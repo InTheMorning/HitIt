@@ -22,7 +22,7 @@ The app tells the user when `mpv` or `ssh` is missing (ADR 0103 Decision 6, musi
 | Capability report | extend | `src/view_models/startup/capabilities.rs` | It owns the text of each dependency failure. Add the missing-program case there. |
 | Playback driver error | extend | `src/playback_driver/mpv.rs` | Give a typed error for `ErrorKind::NotFound` at the spawn. |
 | Remote transport | extend | `src/broadcast/transport.rs` | Give a typed state for a missing `ssh`. |
-| Program probe | reuse | `src/audio_format/probe.rs` | The converter probe already finds a missing program. Use its method if it fits. |
+| Program probe | reuse | `Cargo.toml` | The crate `musicindex-convert` (musicindex ADR 0094) has the converter probe `ConverterProbe`. It already finds a missing program. Use its method if it fits. |
 
 ## Required Changes
 

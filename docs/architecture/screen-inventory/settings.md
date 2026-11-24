@@ -148,8 +148,8 @@ own scrolling.
 2. **Owner files.** `src/view_models/startup/correction.rs` (`CorrectionVm`,
    `CorrectionAction`); `src/config/correction.rs` (`CorrectionField`,
    `CorrectionDraft`); `src/ui/composites/maintenance_forms.rs`
-   (`configuration_correction`); `src/view_models/startup/converter.rs` and
-   `src/audio_format/probe.rs` (the "Test converters" check).
+   (`configuration_correction`); `src/view_models/startup/converter.rs` and the crate
+   `musicindex-convert` (the "Test converters" check, musicindex ADR 0094).
 3. **Layout.** Same `MaintenancePage` toolbar/actions/viewport shape as Database
    tools, but with a plain page heading (no task dropdown). Instructions pane:
    explanation text → field-select button row (one per `CorrectionField`) →

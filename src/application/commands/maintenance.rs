@@ -35,7 +35,7 @@ pub(crate) struct CorrectionCommand {
 pub(crate) enum CorrectionResult {
     Loaded(Arc<CorrectionSource>),
     Validated,
-    ConverterTested(crate::audio_format::probe::ConverterObservation),
+    ConverterTested(musicindex_convert::ConverterObservation),
     Saved(Box<CorrectionReceipt>),
     Failed(String),
 }
@@ -62,7 +62,7 @@ impl CorrectionCommand {
         if self.operation == CorrectionOperation::TestConverter {
             let path = source.converter_path(&self.draft)?;
             return Ok(CorrectionResult::ConverterTested(
-                crate::audio_format::probe::ConverterObservation::refresh(path.as_deref()),
+                musicindex_convert::ConverterObservation::refresh(path.as_deref()),
             ));
         }
         let proposed = source.propose(&self.draft)?;

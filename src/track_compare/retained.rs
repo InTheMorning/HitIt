@@ -8,9 +8,10 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 
 use super::{create_staging_dir, DownloadedTrack, SelectedEnclosure};
-use crate::audio_format::{AudioFormat, ConversionOutcome};
+use crate::audio_format::AudioFormat;
 use crate::config::DownloadConfig;
 use crate::library_path::LibraryRelativePath;
+use musicindex_convert::ConversionOutcome;
 
 #[derive(Debug)]
 pub(crate) struct OwnedStaging {

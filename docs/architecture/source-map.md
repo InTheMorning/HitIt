@@ -83,7 +83,7 @@ When you need to look something up, consult this map first to find the right fil
 | Tag update scan, confirmation and write (ADR 0076) | `src/application/queries/tag_update.rs`, `src/application/commands/tag_update.rs`, `src/runtime/tag_update.rs`, `src/view_models/tag_update.rs`, `src/ui/shells/tag_update_confirmation.rs` |
 | ID3v2.4 read/write, `AudioTags`, `Id3v24Edit`, `apply_id3v24_edits` | `src/audio_tags.rs` |
 | File-byte format detection, `AudioFormat`, existing FLAC/ffmpeg fallback | `src/audio_format.rs` |
-| Fresh bounded converter probes and shared setup reports | `src/audio_format/probe.rs`, `src/view_models/startup/converter.rs`, shared correction command/editor (ADR 0066 task 008) |
+| Fresh bounded converter probes and shared setup reports | `musicindex-convert` (musicindex ADR 0094), `src/view_models/startup/converter.rs`, shared correction command/editor (ADR 0066 task 008) |
 | RSS vs ID3 vs MusicBrainz diff, `TrackContext` compare | `src/track_compare.rs` |
 | `TrackContext`, `TagCompareResult`, `ImageBytes` — no GPUI | `src/metadata.rs` |
 | Pure metadata derivation, `id3_edits_for_track_context` | `src/metadata_service.rs` |

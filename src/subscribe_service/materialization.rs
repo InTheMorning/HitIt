@@ -11,7 +11,7 @@ use anyhow::{anyhow, Context, Result};
 use rusqlite::Connection;
 
 use super::{PreparedTrack, SubscribeTrackOutcome};
-use crate::audio_format::{AudioFormat, ConversionOutcome};
+use crate::audio_format::AudioFormat;
 use crate::audio_tags::write_id3v24_edits;
 use crate::config::DownloadConfig;
 use crate::db::{self, TrackRow};
@@ -22,6 +22,7 @@ use crate::metadata_service::{
 };
 use crate::track_compare::retained::{stage_existing, RetainedArtifact};
 use crate::track_compare::{download_track, select_audio_enclosure, SelectedEnclosure};
+use musicindex_convert::ConversionOutcome;
 
 /// The class of a materialization failure. The step that fails sets it (ADR 0066 task 014).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

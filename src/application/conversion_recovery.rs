@@ -9,11 +9,11 @@ use anyhow::{anyhow, Context, Result};
 use rusqlite::Connection;
 use tokio::sync::watch;
 
-use crate::audio_format::ConversionOutcome;
 use crate::config::ConfigSnapshot;
 use crate::subscribe_service::materialization::Materialization;
 pub(crate) use crate::subscribe_service::materialization::{FailureClass, StorageOperation};
 use crate::subscribe_service::{self, SubscribeTrackOutcome, SubscribeTrackRequest};
+use musicindex_convert::ConversionOutcome;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ConversionState {

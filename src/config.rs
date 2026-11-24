@@ -1355,7 +1355,7 @@ pub fn normalize_music_dir(music_dir: &str) -> Result<PathBuf> {
 
 /// Blank input clears the override (use `$PATH`). Otherwise expand `~` and
 /// return an absolute-ish path; presence and executability are probed lazily
-/// by `audio_format::flac_cli_available`.
+/// by `musicindex_convert::flac_cli_available`.
 pub fn normalize_flac_path(flac_path: &str) -> Result<Option<PathBuf>> {
     let trimmed = flac_path.trim();
     if trimmed.is_empty() {

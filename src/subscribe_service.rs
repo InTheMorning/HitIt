@@ -41,7 +41,7 @@ pub struct SubscribeTrackOutcome {
     pub path: PathBuf,
     pub relative_path: Option<LibraryRelativePath>,
     pub format_warning: Option<String>,
-    pub conversion: crate::audio_format::ConversionOutcome,
+    pub conversion: musicindex_convert::ConversionOutcome,
     pub applied_edits: usize,
     pub marked_downloaded: bool,
     pub compare: Option<TagCompareResult>,

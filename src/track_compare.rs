@@ -10,9 +10,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{anyhow, Context, Result};
 
 use crate::api::{SourceEnclosure, Track};
-use crate::audio_format::{AudioFormat, ConversionOutcome};
+use crate::audio_format::AudioFormat;
 use crate::audio_tags::AudioTags;
 use crate::config::DownloadConfig;
+use musicindex_convert::ConversionOutcome;
 
 const PUBLISHER_TAG_KEY: &str = "V4V_PUBLISHER";
 const MAX_PATH_PART_CHARS: usize = 120;
@@ -152,7 +153,8 @@ impl DownloadedTrack {
             .as_ref()
             .map_err(|_| anyhow!("flac_path is invalid; correct the converter setting"))
             .and_then(|path| {
-                crate::audio_format::convert_retaining_input(&self.path, path.as_deref())
+                musicindex_convert::convert_retaining_input(&self.path, path.as_deref())
+                    .map_err(anyhow::Error::from)
             });
         match result {
             Ok((path, outcome)) => {
@@ -264,7 +266,7 @@ pub fn ensure_taggable_local_path(cfg: &DownloadConfig, path: &Path) -> PathBuf 
         return path.to_path_buf();
     };
     let flac_override = flac_path.as_deref();
-    if !crate::audio_format::flac_cli_available(flac_override) {
+    if !musicindex_convert::flac_cli_available(flac_override) {
         eprintln!(
             "ensure_taggable_local_path: flac CLI not reachable (override: {:?}); leaving {} as WAV",
             flac_override,
@@ -272,7 +274,7 @@ pub fn ensure_taggable_local_path(cfg: &DownloadConfig, path: &Path) -> PathBuf 
         );
         return path.to_path_buf();
     }
-    match crate::audio_format::transcode_wav_to_flac(path, flac_override) {
+    match musicindex_convert::transcode_wav_to_flac(path, flac_override) {
         Ok(flac_path) => flac_path,
         Err(err) => {
             eprintln!(

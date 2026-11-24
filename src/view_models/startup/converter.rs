@@ -2,9 +2,7 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::audio_format::probe::{
-    ConverterObservation, ConverterProbe, ExecutableSource, ProbeOutcome,
-};
+use musicindex_convert::{ConverterObservation, ConverterProbe, ExecutableSource, ProbeOutcome};
 
 pub(crate) const TITLE: &str = "Converter setup";
 pub(crate) const HELP: &str = "Enter the FLAC executable path below, or leave it blank to find flac on PATH. Test converters checks this draft and PATH ffmpeg without saving or converting a track. Save correction preserves the original configuration. Reload file to edit again after saving.";

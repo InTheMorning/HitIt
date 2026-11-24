@@ -28,7 +28,7 @@ pub struct SubscribeTrackResult {
     path: String,
     relative_path: Option<LibraryRelativePath>,
     format_warning: Option<String>,
-    conversion: crate::audio_format::ConversionOutcome,
+    conversion: musicindex_convert::ConversionOutcome,
     applied_edits: usize,
     marked_downloaded: bool,
     compare: Option<TagCompareResult>,
@@ -69,7 +69,7 @@ impl SubscribeTrackResult {
         self.format_warning.as_deref()
     }
 
-    pub fn conversion(&self) -> crate::audio_format::ConversionOutcome {
+    pub fn conversion(&self) -> musicindex_convert::ConversionOutcome {
         self.conversion
     }
 
@@ -647,7 +647,7 @@ mod tests {
             _context: &CommandContext,
         ) -> Result<SubscribeTrackOutcome, DownloadError> {
             Ok(SubscribeTrackOutcome {
-                conversion: crate::audio_format::ConversionOutcome::NotRequired,
+                conversion: musicindex_convert::ConversionOutcome::NotRequired,
                 path: PathBuf::from("/tmp/fake.mp3"),
                 relative_path: None,
                 format_warning: Some("format warning".to_string()),

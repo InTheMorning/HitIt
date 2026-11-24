@@ -17282,37 +17282,16 @@ fn adr_0060_search_uses_music_section_navigation() {
     );
 }
 
-/// Situational ADR 0066: converter repair owns fresh bounded probes outside UI code.
+/// Situational ADR 0066: converter repair asks for a fresh probe outside UI
+/// code. The tests of `musicindex-convert` prove the bounded probe and the
+/// converter sequence (musicindex ADR 0094 R-CONVERT-1).
 #[test]
 fn adr_0066_converter_checks_are_refreshable() {
-    let audio = read_source(&manifest_path("src/audio_format.rs"));
-    let probe = read_source(&manifest_path("src/audio_format/probe.rs"));
     let commands = read_source(&manifest_path("src/application/commands/maintenance.rs"));
     let vm = read_source(&manifest_path("src/view_models/startup/correction.rs"));
     let report = read_source(&manifest_path("src/view_models/startup/converter.rs"));
     let presenter = read_source(&manifest_path("src/presentation/configuration_editor.rs"));
     let form = read_source(&manifest_path("src/ui/composites/maintenance_forms.rs"));
-    for source in [&audio, &probe] {
-        assert!(!source.contains("OnceLock") && !source.contains("LazyLock"));
-    }
-    for requirement in [
-        "Duration::from_secs(5)",
-        "CONVERTER_PROBE_OUTPUT_CAP",
-        "reader.set_nonblocking(true)",
-        "child.kill()",
-        "child.wait()",
-        "child.try_wait()",
-        "recorded_at: chrono::Utc::now()",
-    ] {
-        assert!(
-            probe.contains(requirement),
-            "ADR 0066 bounded observation: {requirement}"
-        );
-    }
-    assert!(audio.contains("ConverterObservation::refresh(binary_override)"));
-    assert!(audio.contains("if observation.flac.available()"));
-    assert!(audio.contains("if observation.ffmpeg.available()"));
-    assert!(audio.contains("&observation.ffmpeg.executable"));
     assert!(commands.contains("CorrectionOperation::TestConverter"));
     assert!(commands.contains("ConverterObservation::refresh(path.as_deref())"));
     assert!(commands.contains("source.converter_path(&self.draft)"));

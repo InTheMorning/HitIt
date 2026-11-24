@@ -5,6 +5,7 @@
 Accepted - 2026-09-10.
 
 - Changed by: [ADR 0083](archive/0083-design-language.md) Decision 7, 2026-10-03: the normal-shell notice opens from the reports item of the status bar. [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-11-15. Its subjects, repair actions and retained actions stay reachable there and in Settings.
+- Changed by: musicindex ADR 0094 R-CONVERT-1 (musicindex 84fab3c), 2026-11-23: the WAV-to-FLAC conversion and the converter probe come from the crate `musicindex-convert`. Musicindex ADR 0094 owns the conversion rules. This ADR keeps the HitIt recovery, the converter setup and the retry.
 
 Amended 2026-09-18: the operator rejected the inline repair/diagnostics layout
 during task 013 acceptance. [ADR 0074](0074-repair-and-diagnostics-pages.md)
@@ -268,14 +269,14 @@ available; validate it before reuse, clean failed output, and do not create a
 duplicate library entry. If input cannot be reused, the retry reports that it
 will download the track again. Existing artifact-validation rules still apply.
 
-Current [`audio_format::transcode_wav_to_flac`](../../src/audio_format.rs) also
-supports ffmpeg fallback, and [`track_compare`](../../src/track_compare.rs) can
-record a conversion warning rather than fail the whole
-download. The report must reflect the actual outcome; it must not claim that
+The conversion and the converter probe come from the crate
+`musicindex-convert`. Musicindex ADR 0094 R-CONVERT-1 owns the conversion
+rules, including the ffmpeg fallback. [`track_compare`](../../src/track_compare.rs)
+can record a conversion warning and not fail the full download. The report must reflect the actual outcome; it must not claim that
 every WAV download needs FLAC or that an existing usable fallback failed.
 Explicit verification/retry makes a fresh probe and refreshes dependent
 availability. Task 008’s `adr_0066_converter_checks_are_refreshable` guard and
-process tests enforce this through the audio-format observation owner.
+process tests of `musicindex-convert` enforce this through the crate observation.
 
 Use the same correction-and-retry pattern for service configuration and
 connection errors. Existing service check/start actions remain available where
@@ -464,7 +465,7 @@ Assigned owners; implementation packets pin the concrete file inventory:
 | New `src/startup.rs` | Renderer-free core outcome, per-capability preparation results, scoped issues, music-storage verification, and safe diagnostic context. Calls database and driver owners. |
 | New `src/view_models/startup.rs` | Core recovery and Settings maintenance models, normal-app notice and issue list, typed repair/check/report/resumption actions, and timestamps. No transport errors or renderer types in the display contract. |
 | `src/view_models`, `src/application`, `src/app/show.rs` | Project typed action availability from actual dependencies and revalidate at dispatch. Preserve independent queries/actions; expose tool failures in the existing feature status models. The packet names each affected owner. |
-| `src/audio_format.rs`, `src/track_compare.rs`, download application/view-model owners | Fresh converter checks, truthful conversion outcomes, recoverable operation identity, and retry without duplicate materialization. The packet names the download/staging owners before changing retention. |
+| `musicindex-convert` (musicindex ADR 0094), `src/track_compare.rs`, download application/view-model owners | Fresh converter checks, truthful conversion outcomes, recoverable operation identity, and retry without duplicate materialization. The packet names the download/staging owners before changing retention. |
 | `src/presentation` and application maintenance commands | Bounded maintenance execution independent of the failed normal runtime; explicit teardown/resumption and original-action retry. Domain work stays in backend owners. |
 | `src/app/bootstrap.rs`, `src/main.rs`, `src/app.rs` and affected child composition roots | Mount `TopApp` when core checks pass, including when optional preparation fails. Carry unavailable resources explicitly; do not call a constructor needing a missing runtime or player. Wire the notice and Settings issue list. Own lifecycle, stderr fallback, and exit outcome. |
 | New `src/ui/composites/startup_report.rs` and shared maintenance form composites | Recovery/Settings repair hierarchy, notice, editors, and responsive geometry; use shared button/text/scroll owners. App screens compose them and wire callbacks. |

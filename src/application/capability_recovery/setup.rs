@@ -127,8 +127,7 @@ pub(crate) fn check(
             let path = snapshot.flac_path.as_ref().map_err(|_| {
                 "App could not validate flac_path. Correct its value before using conversion."
             })?;
-            let checked =
-                crate::audio_format::probe::ConverterObservation::refresh(path.as_deref());
+            let checked = musicindex_convert::ConverterObservation::refresh(path.as_deref());
             if !checked.flac.available() && !checked.ffmpeg.available() {
                 return Err("Neither converter passed its fresh version check. Open converter setup to test the executables and correct them before retrying this track.");
             }

@@ -3222,6 +3222,7 @@ dependencies = [
  "markup5ever_rcdom",
  "mime",
  "musicindex-build-info",
+ "musicindex-convert",
  "musicindex-fetch",
  "musicindex-search",
  "musicindex-tags",
@@ -4489,9 +4490,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "musicindex-convert"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
+dependencies = [
+ "chrono",
+ "musicindex-tags",
+]
+
+[[package]]
 name = "musicindex-fetch"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=babdd863f23723ad8bba439253a29e9758871ea2#babdd863f23723ad8bba439253a29e9758871ea2"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
 dependencies = [
  "chrono",
  "musicindex-tags",
@@ -4516,7 +4526,7 @@ dependencies = [
 [[package]]
 name = "musicindex-tags"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=babdd863f23723ad8bba439253a29e9758871ea2#babdd863f23723ad8bba439253a29e9758871ea2"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
 dependencies = [
  "anyhow",
  "id3",
@@ -4528,7 +4538,7 @@ dependencies = [
 [[package]]
 name = "musicindex-value"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=babdd863f23723ad8bba439253a29e9758871ea2#babdd863f23723ad8bba439253a29e9758871ea2"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
 
 [[package]]
 name = "naga"
