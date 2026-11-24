@@ -19,6 +19,7 @@ use crate::ui::tokens::{
     color, resolve_color, Appearance, FontSize, Radius, SemanticColor, Spacing, TypeDot,
 };
 use crate::view_models::publisher_page::{HeaderRole, PublisherPageVm};
+use crate::view_models::role_words::KnownRole;
 use crate::view_models::track_metadata_grid::TrackMetadataComparisonRole;
 
 /// Domain entity kinds the badge knows how to color.
@@ -121,7 +122,8 @@ impl EntityKind {
             Self::Publisher => PublisherPageVm::FRAME_TITLE_PUBLISHER,
             Self::Producer => "Producer",
             Self::Network => "Network",
-            Self::Hosting => "Hosting",
+            // Musicindex ADR 0097 R-WORD-15: the role hosting shows as "Publisher".
+            Self::Hosting => KnownRole::Hosting.screen_word(),
             Self::Sponsor => "Sponsor",
             Self::Generic => "Item",
         }

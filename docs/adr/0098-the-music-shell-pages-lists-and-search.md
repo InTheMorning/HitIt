@@ -12,6 +12,7 @@ Accepted - 2026-11-14.
 - Supersedes: [ADR 0089](archive/0089-the-shell-destinations-and-list-pages.md), the shell, the destinations and the list pages.
 - Supersedes: [ADR 0090](archive/0090-one-list-bar-above-the-rows.md), one list bar above the rows.
 - Changed by: [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md), 2026-11-07. The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. musicindex ADR 0049 owns the syntax. ADR 0091 records this change against ADR 0087.
+- Changed by: musicindex ADR 0097 (musicindex commit `4d19352`), 2026-11-24. The screen word of the role `hosting` is "Publisher", for example "Label · Publisher" (R-WORD-15). ADR 0097 supersedes musicindex ADR 0036 and ADR 0066 and keeps their rule IDs. Decision 11.7 states the change.
 - Revised: 2026-11-14: Decision 16 states the open point of ADR 0068 Answer 1. No rule changes.
 - Revised: 2026-11-17: the known roles are the nine roles of musicindex ADR 0081 R-CURATOR-1. That record adds curator. When the node lists `playlist_links`, the pages and the lists also show the playlist links of musicindex ADR 0081 R-CURATOR-3 to R-CURATOR-6. No rule of this record changes.
 
@@ -283,9 +284,9 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 | "Listed by <feed title> only" | The feed lists the release, and the release does not name the feed (`album_names_as` is null) |
 
 - No section heading names the relation "artist". On an artist page, the heading is the release kind.
-- An "As <roles>" heading gives only the known roles, in the sequence of musicindex ADR 0036 R-ROLE-1. It joins the last two words with "and" (musicindex ADR 0066 R-ROLE-6).
-  A link with an agreed role set that has no known role has no role (musicindex ADR 0066 R-ROLE-4). Its release goes in "Albums and EPs" or "Singles". The agreement of the two sides compares the words of the feeds, so "label" and "recordLabel" on the two sides gives the agreement `conflict`.
-- Each row in "Role not confirmed" tells who stated which role, by feed title. A known word stays a role word. The unknown words of one side show as RSS text in one `rel="…"` (musicindex ADR 0066 R-ROLE-5 items 3 and 4). Examples: "Sir Libre Records: label · the album: rel="recordLabel"" and "The album: label · Sir Libre Records: no role".
+- An "As <roles>" heading gives only the known roles, in the sequence of musicindex ADR 0097 R-ROLE-1. It joins the last two words with "and" (musicindex ADR 0097 R-ROLE-6).
+  A link with an agreed role set that has no known role has no role (musicindex ADR 0097 R-ROLE-4). Its release goes in "Albums and EPs" or "Singles". The agreement of the two sides compares the words of the feeds, so "label" and "recordLabel" on the two sides gives the agreement `conflict`.
+- Each row in "Role not confirmed" tells who stated which role, by feed title. A known word stays a role word. The unknown words of one side show as RSS text in one `rel="…"` (musicindex ADR 0097 R-ROLE-5 items 3 and 4). Examples: "Sir Libre Records: label · the album: rel="recordLabel"" and "The album: label · Sir Libre Records: no role".
 - A row in another section shows no role line. Its section already tells the relation.
 - A release appears one time. A section with no release is absent.
 
@@ -316,7 +317,7 @@ The named feeds of an album keep the sequence of the RSS: the `position` of each
 
 #### 11.7 The Frame Title Of A Feed Page Names Its Relation
 
-The frame title of a feed page is the type label of musicindex ADR 0033 R-WORD-3. The title and the header badge show the same word (ADR 0033 R-WORD-3 item 6). A known role counts when a side states it (musicindex ADR 0066 R-ROLE-3).
+The frame title of a feed page is the type label of musicindex ADR 0033 R-WORD-3. The title and the header badge show the same word (ADR 0033 R-WORD-3 item 6). A known role counts when a side states it (musicindex ADR 0097 R-ROLE-3).
 
 | Page | Frame title |
 |---|---|
@@ -327,10 +328,11 @@ The frame title of a feed page is the type label of musicindex ADR 0033 R-WORD-3
 
 - "Definitely not an artist" is the test of this decision: no side states `artist`, and each named link has a known rank that is not 1. ADR 0033 R-WORD-3 item 4 cites it.
 - An unknown rank never gives "Publisher". Before the page facts load, the title is "Feed".
-- The R-WORD-7 label lists each stated role. Two or more roles do not give the label "Publisher".
-- A type label and its dot use only the known roles of musicindex ADR 0081 R-CURATOR-1 items 1 and 2. They ignore each other role word, and the compare ignores capital letters (musicindex ADR 0066 R-ROLE-3). A feed with only unknown role words has no role (R-ROLE-4).
-- The badge has one dot. The dot has the color of the first role in the label, in the R-ROLE-1 sequence. It is filled when the two sides give that role (musicindex ADR 0066 R-WORD-8). A feed with no role has a hollow dot, with the word "Publisher" or "Feed" of this decision.
-- Each interface text that names the roles of a feed uses only the known roles, in the R-ROLE-1 sequence. The "Roles" fact joins them with ", ", and the "As <roles>" heading of Decision 11.3 joins them with "and". A text that only lists the roles does not show when no known role stays (musicindex ADR 0066 R-ROLE-6).
+- The R-WORD-7 label lists each stated role. Two or more roles do not give the one-word label "Publisher" of a feed with no role.
+- The screen word of the role `hosting` is "Publisher", for example "Label · Publisher" (musicindex ADR 0097 R-WORD-15 item 1). The "Roles" fact and the "As <roles>" heading use the same word. A text that tells what one source states keeps the RSS word `hosting`.
+- A type label and its dot use only the known roles of musicindex ADR 0097 R-ROLE-1 items 1 and 2. They ignore each other role word, and the compare ignores capital letters (musicindex ADR 0097 R-ROLE-3). A feed with only unknown role words has no role (R-ROLE-4).
+- The badge has one dot. The dot has the color of the first role in the label, in the R-ROLE-1 sequence. It is filled when the two sides give that role (musicindex ADR 0097 R-WORD-8). A feed with no role has a hollow dot, with the word "Publisher" or "Feed" of this decision.
+- Each interface text that names the roles of a feed uses only the known roles, in the R-ROLE-1 sequence. The "Roles" fact joins them with ", ", and the "As <roles>" heading of Decision 11.3 joins them with "and". A text that only lists the roles does not show when no known role stays (musicindex ADR 0097 R-ROLE-6).
 - A text that tells what one source states, such as the line of a "Role not confirmed" row, shows an unknown word as RSS text in the form `rel="…"` (R-ROLE-5 items 3 and 4). Inspect sources shows each role word as RSS text (R-ROLE-5).
 - The header, the sections and the rows keep Decision 11.1.
 

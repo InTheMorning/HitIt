@@ -30,8 +30,8 @@ use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::release_row_actions::ReleaseRowMenuVm;
 use crate::view_models::release_section_order::ReleaseSectionControlsVm;
 use crate::view_models::role_words::{
-    capitalize_first, known_roles, role_contains_artist, role_list_text, role_words,
-    stated_sides_text, type_label, KnownRole,
+    known_roles, role_contains_artist, role_list_text, role_words, stated_sides_text, type_label,
+    KnownRole,
 };
 use crate::view_models::workspace::ReleaseKey;
 use std::collections::{BTreeMap, BTreeSet};
@@ -809,7 +809,7 @@ impl PublisherPageVm {
 
     /// The type label of this feed page (ADR 0085 Decision 7, musicindex ADR
     /// 0037 R-WORD-7). The page title and the header badge both read this
-    /// function. The word lists each known role in the sequence of ADR 0036
+    /// function. The word lists each known role in the sequence of ADR 0097
     /// R-ROLE-1. The dot has the color and the fill of the first role.
     #[must_use]
     pub(crate) fn header_badge(&self) -> HeaderBadge {
@@ -826,7 +826,7 @@ impl PublisherPageVm {
         roles.dedup();
         let Some(&first) = roles.first() else {
             // No side gives a known role, so the dot is hollow (musicindex
-            // ADR 0066 R-ROLE-4).
+            // ADR 0097 R-ROLE-4).
             return if self.is_definitely_not_artist() {
                 HeaderBadge {
                     role: HeaderRole::Publisher,
@@ -842,7 +842,7 @@ impl PublisherPageVm {
             };
         };
         // The dot is filled when the two sides give the first role
-        // (musicindex ADR 0066 R-WORD-8). The level Artist gives "Artist".
+        // (musicindex ADR 0097 R-WORD-8). The level Artist gives "Artist".
         let confirmed =
             agreed.contains(&first) || (first == KnownRole::Artist && level == FeedLevel::Artist);
         HeaderBadge {
@@ -903,7 +903,7 @@ impl PublisherPageVm {
             });
         }
         // The fact lists only the known roles, in the R-ROLE-1 sequence. It
-        // does not show when no known role stays (musicindex ADR 0066
+        // does not show when no known role stays (musicindex ADR 0097
         // R-ROLE-6 items 1, 2, 4 and 5).
         let agreed_roles = self.agreed_known_roles();
         if !agreed_roles.is_empty() {
@@ -911,7 +911,7 @@ impl PublisherPageVm {
                 label: Self::ROLES_LABEL,
                 value: agreed_roles
                     .iter()
-                    .map(|role| capitalize_first(role.word()))
+                    .map(|role| role.screen_word())
                     .collect::<Vec<_>>()
                     .join(", "),
             });
@@ -938,7 +938,7 @@ impl PublisherPageVm {
     }
 
     /// The known roles of the agreed rows, in the R-ROLE-1 sequence (ADR
-    /// 0082 Decision 4, musicindex ADR 0066 R-ROLE-6). An agreed "label,
+    /// 0082 Decision 4, musicindex ADR 0097 R-ROLE-6). An agreed "label,
     /// producer" row gives both roles. An unknown word gives no role. Empty
     /// when the page has no agreed row with a known role.
     fn agreed_known_roles(&self) -> Vec<KnownRole> {
@@ -989,10 +989,10 @@ impl PublisherPageVm {
                 }
                 SectionBucket::AsRoles => {
                     // Only the known roles, in the R-ROLE-1 sequence, with
-                    // the "and" join (musicindex ADR 0066 R-ROLE-6).
+                    // the "and" join (musicindex ADR 0097 R-ROLE-6).
                     let words: Vec<String> = known_roles(album.role.as_deref())
                         .into_iter()
-                        .map(|role| role.word().to_owned())
+                        .map(|role| role.screen_word().to_lowercase())
                         .collect();
                     let heading = format!("As {}", role_list_text(&words));
                     as_roles
@@ -1155,7 +1155,7 @@ impl PublisherPageVm {
             None => SectionBucket::Discography,
             Some(RoleAgreement::Both) => {
                 // An agreed set with no known role has no role (musicindex
-                // ADR 0066 R-ROLE-4), so it is a release with no stated role.
+                // ADR 0097 R-ROLE-4), so it is a release with no stated role.
                 if role_contains_artist(album.role.as_deref())
                     || known_roles(album.role.as_deref()).is_empty()
                 {
@@ -1648,7 +1648,7 @@ mod tests {
             false,
         );
 
-        // A word that is not known gives no role (musicindex ADR 0066
+        // A word that is not known gives no role (musicindex ADR 0097
         // R-ROLE-4): "Publisher", hollow, because the named rank is 2.
         let mut unknown_role = album_with_guid(
             "a6",
@@ -1667,7 +1667,7 @@ mod tests {
     }
 
     /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7 item 1: two or
-    /// more roles give each role in the sequence of ADR 0036 R-ROLE-1. The dot
+    /// more roles give each role in the sequence of ADR 0097 R-ROLE-1. The dot
     /// has the color of the first role. It is filled when both sides give it.
     #[test]
     fn adr_0033_r_word_3_item_1_two_roles_rows() {
@@ -1916,7 +1916,7 @@ mod tests {
 
     /// R85-8-04: agreed sets `label` and `label, producer` give two
     /// sections, "As label" and "As label and producer". An agreed
-    /// `recordLabel` has no known role (musicindex ADR 0066 R-ROLE-4 and
+    /// `recordLabel` has no known role (musicindex ADR 0097 R-ROLE-4 and
     /// R-ROLE-6 item 2), so it gives no "As" heading. Its release is in the
     /// discography, as a release with no stated role (Decision 3).
     #[test]
@@ -1968,11 +1968,11 @@ mod tests {
                 PublisherPageVm::ALBUMS_AND_EPS_HEADING.to_owned(),
                 "As label".to_owned()
             ],
-            "ADR 0085 Decision 3, musicindex ADR 0066 R-ROLE-6: recordLabel gives no As heading"
+            "ADR 0085 Decision 3, musicindex ADR 0097 R-ROLE-6: recordLabel gives no As heading"
         );
     }
 
-    /// musicindex ADR 0066 R-ROLE-6 items 1, 2, 4 and 5: the "Roles" fact
+    /// musicindex ADR 0097 R-ROLE-6 items 1, 2, 4 and 5: the "Roles" fact
     /// and the "As" heading list only the known roles, in the R-ROLE-1
     /// sequence. The fact joins with ", " and the heading joins with "and".
     /// No "Roles" fact shows when no known role stays.
@@ -1993,7 +1993,7 @@ mod tests {
         assert_eq!(
             roles_fact.as_deref(),
             Some("Producer, Host"),
-            "ADR 0085, musicindex ADR 0066 R-ROLE-6: known roles in R-ROLE-1 sequence"
+            "ADR 0085, musicindex ADR 0097 R-ROLE-6: known roles in R-ROLE-1 sequence"
         );
         let headings: Vec<String> = vm
             .sections()
@@ -2013,7 +2013,7 @@ mod tests {
             vm.header_facts()
                 .iter()
                 .all(|fact| fact.label != PublisherPageVm::ROLES_LABEL),
-            "musicindex ADR 0066 R-ROLE-6 item 2: no Roles fact without a known role"
+            "musicindex ADR 0097 R-ROLE-6 item 2: no Roles fact without a known role"
         );
     }
 

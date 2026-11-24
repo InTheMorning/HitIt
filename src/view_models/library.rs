@@ -2707,7 +2707,7 @@ pub(crate) fn tree_name_feed_matches(tree: &LibraryTree) -> NameFeedMatches {
 /// The confirmed roles of one feed in the Artists list (ADR 0085 Decision 7,
 /// musicindex ADR 0037 R-WORD-7). A role counts when both sides agree on it.
 /// The list has the known roles only, each one time, in the sequence of
-/// musicindex ADR 0036 R-ROLE-1.
+/// musicindex ADR 0097 R-ROLE-1.
 fn confirmed_feed_roles(members: &[&AlbumNode], feed_guid: &str) -> Vec<KnownRole> {
     let mut roles: Vec<KnownRole> = members
         .iter()
@@ -11203,7 +11203,7 @@ mod tests {
         assert!(confirmed_feed_roles(&[&one_side], "feed-guid").is_empty());
 
         // ADR 0085 Decision 7: the roles follow the sequence of musicindex
-        // ADR 0036 R-ROLE-1, and a word that is not known gives no role.
+        // ADR 0097 R-ROLE-1, and a word that is not known gives no role.
         let sequence = with_named_feed(
             minimal_album("Sequence Release", 3),
             "feed-guid",

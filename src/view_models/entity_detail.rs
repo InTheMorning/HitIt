@@ -1014,11 +1014,11 @@ impl<'a> ReleaseDetailVm<'a> {
         let target = AlbumNameLinkTarget::Publisher(feed.feed_guid.clone());
         let a11y_label = format!("Open the page of {title}");
         if feed.role_agreement.as_deref() == Some(Self::ROLE_AGREEMENT_BOTH) {
-            // Only a known role gives a row label (musicindex ADR 0066
+            // Only a known role gives a row label (musicindex ADR 0097
             // R-ROLE-3). A feed with no known role is an "Also named" row.
             let words: Vec<String> = known_roles(feed.role.as_deref())
                 .into_iter()
-                .map(|role| role.word().to_owned())
+                .map(|role| role.screen_word().to_lowercase())
                 .collect();
             let label = if words.is_empty() {
                 Self::ALSO_NAMED_LABEL.to_owned()
@@ -2516,8 +2516,8 @@ mod tests {
         );
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0066 R-ROLE-3: the role row
-    /// leaves out a word that is not known and keeps the sequence of ADR 0036
+    /// ADR 0085 Decision 7 and musicindex ADR 0097 R-ROLE-3: the role row
+    /// leaves out a word that is not known and keeps the sequence of ADR 0097
     /// R-ROLE-1. A link with no known role gives an "Also named" row.
     #[test]
     fn adr_0085_decision_7_role_row_ignores_unknown_role_words() {
@@ -2577,7 +2577,7 @@ mod tests {
         assert_eq!(
             rows[0].detail.as_deref(),
             Some("Sir Libre Records: label \u{b7} the album: rel=\"recordLabel\""),
-            "musicindex ADR 0066 R-ROLE-5 item 4: an unknown word shows as RSS text"
+            "musicindex ADR 0097 R-ROLE-5 item 4: an unknown word shows as RSS text"
         );
         assert_eq!(rows[1].label, "Also named");
         assert_eq!(rows[1].value, "Quiet Feed");

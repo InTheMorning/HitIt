@@ -6,13 +6,15 @@
 //! packet 008 uses it for the "As <roles>" headings and the "Role not
 //! confirmed" rows of a feed page.
 //!
-//! The nine known roles are [`KnownRole`] (musicindex ADR 0066 R-ROLE-3 and
-//! musicindex ADR 0081 R-CURATOR-1).
+//! The nine known roles are [`KnownRole`] (musicindex ADR 0097 R-ROLE-1 and
+//! R-ROLE-3).
 //! A text that tells what one source states shows each other word as RSS
 //! text (R-ROLE-5 item 3). "label" and "recordLabel" are two different
 //! words.
 
 #![warn(clippy::pedantic)]
+
+use crate::view_models::publisher_page::PublisherPageVm;
 
 /// The separator between the two sides of a stated-sides text.
 pub(crate) const SIDE_SEPARATOR: &str = " \u{b7} ";
@@ -52,10 +54,9 @@ pub(crate) fn role_words(role_set: Option<&str>) -> Vec<String> {
 /// R-WORD-7 item 1): a space, the middle dot and a space.
 const ROLE_SEPARATOR: &str = " \u{b7} ";
 
-/// One of the nine known roles (musicindex ADR 0066 R-ROLE-3 and musicindex
-/// ADR 0081 R-CURATOR-1 item 2). The variants are in the sequence of
-/// musicindex ADR 0081 R-CURATOR-1 item 1, so the derived order is the
-/// sequence of a type label.
+/// One of the nine known roles (musicindex ADR 0097 R-ROLE-1 item 2). The
+/// variants are in the sequence of R-ROLE-1 item 1, so the derived order is
+/// the sequence of a type label.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) enum KnownRole {
     Artist,
@@ -105,10 +106,28 @@ impl KnownRole {
             Self::Sponsor => "sponsor",
         }
     }
+
+    /// The screen word of this role, with a capital first letter (musicindex
+    /// ADR 0097 R-WORD-15). The role `hosting` shows as "Publisher". A text
+    /// that tells what one source states shows the RSS word of [`Self::word`].
+    #[must_use]
+    pub(crate) const fn screen_word(self) -> &'static str {
+        match self {
+            Self::Artist => "Artist",
+            Self::Label => "Label",
+            Self::Hosting => PublisherPageVm::FRAME_TITLE_PUBLISHER,
+            Self::Curator => "Curator",
+            Self::Producer => "Producer",
+            Self::Host => "Host",
+            Self::Author => "Author",
+            Self::Network => "Network",
+            Self::Sponsor => "Sponsor",
+        }
+    }
 }
 
 /// The known roles of `role_set`, each one time, in the sequence of
-/// musicindex ADR 0036 R-ROLE-1. The function ignores each other word.
+/// musicindex ADR 0097 R-ROLE-1. The function ignores each other word.
 #[must_use]
 pub(crate) fn known_roles(role_set: Option<&str>) -> Vec<KnownRole> {
     let mut roles: Vec<KnownRole> = role_set
@@ -128,7 +147,7 @@ pub(crate) fn known_roles(role_set: Option<&str>) -> Vec<KnownRole> {
 pub(crate) fn type_label(roles: &[KnownRole]) -> String {
     roles
         .iter()
-        .map(|role| capitalize_first(role.word()))
+        .map(|role| role.screen_word())
         .collect::<Vec<_>>()
         .join(ROLE_SEPARATOR)
 }
@@ -189,7 +208,7 @@ pub(crate) fn capitalize_first(text: &str) -> String {
 /// role, the feed side comes first. A side with no role gives "no role".
 ///
 /// A known word stays a role word. The unknown words of one side show as
-/// RSS text in one `rel="…"` (musicindex ADR 0066 R-ROLE-5 items 3 and 4).
+/// RSS text in one `rel="…"` (musicindex ADR 0097 R-ROLE-5 items 3 and 4).
 ///
 /// Examples: "Sir Libre Records: label \u{b7} the album: rel=\"recordLabel\""
 /// and "The album: label \u{b7} Sir Libre Records: no role".
@@ -298,7 +317,7 @@ mod tests {
         assert_eq!(capitalize_first(""), "");
     }
 
-    /// R85-3-11 and musicindex ADR 0066 R-ROLE-5 items 3 and 4:
+    /// R85-3-11 and musicindex ADR 0097 R-ROLE-5 items 3 and 4:
     /// `stated_sides_text` gives "Sir Libre Records: label \u{b7} the album:
     /// rel=\"recordLabel\"" and "The album: label \u{b7} Sir Libre Records:
     /// no role". A known word stays a role word, and the unknown words of a
@@ -308,7 +327,7 @@ mod tests {
         assert_eq!(
             stated_sides_text("Sir Libre Records", Some("label"), Some("recordLabel")),
             "Sir Libre Records: label \u{b7} the album: rel=\"recordLabel\"",
-            "musicindex ADR 0066 R-ROLE-5 item 4: an unknown word shows as RSS text"
+            "musicindex ADR 0097 R-ROLE-5 item 4: an unknown word shows as RSS text"
         );
         assert_eq!(
             stated_sides_text(
@@ -370,6 +389,13 @@ mod tests {
             "Artist \u{b7} Label \u{b7} Producer"
         );
         assert_eq!(type_label(&[KnownRole::Label]), "Label");
+        // Musicindex ADR 0097 R-WORD-15 item 1: the role hosting shows as
+        // "Publisher". The RSS word stays `hosting`.
+        assert_eq!(
+            type_label(&known_roles(Some("hosting, label"))),
+            "Label \u{b7} Publisher"
+        );
+        assert_eq!(KnownRole::Hosting.word(), "hosting");
         assert_eq!(type_label(&[]), "");
     }
 }

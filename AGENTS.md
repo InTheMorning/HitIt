@@ -155,7 +155,7 @@ The app name is HitIt, with the machine name `hitit`
   implements the fix. Its checks are open in section 15.
 - A feed page with two or more roles shows "Publisher", and Sir Libre Records
   shows "Publisher" for `rel="recordLabel"`. ADR 0098 Decision 11.7 and
-  musicindex ADR 0066 own the rules.
+  musicindex ADR 0097 own the rules.
   [ADR 0085 task 001](docs/tasks/adr-0085-task-001-type-label-of-known-roles.md)
   implements the fix. Its checks are open in section 16.
 - Tab does not go to an artist tile on Artists, and after "Show more" the focus

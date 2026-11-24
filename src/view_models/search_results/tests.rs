@@ -1652,7 +1652,7 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
 
 /// R29-07, the role text: two other roles give the type label of the feed
 /// page (musicindex ADR 0037 R-WORD-7). A word that is not known is left out
-/// (musicindex ADR 0066 R-ROLE-3).
+/// (musicindex ADR 0097 R-ROLE-3).
 #[test]
 fn adr_0084_search_link_facts_r29_07_two_roles_give_the_frame_title_text() {
     let mut vm = SearchResultsInspectorPageVm::new("label");

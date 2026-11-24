@@ -19341,19 +19341,22 @@ fn feed_publisher_word_scan_files() -> Vec<PathBuf> {
 /// comment strip.
 const WORD_RULE_NOT_INTERFACE_MARKER: &str = "// ADR 0033 R-WORD-4: not interface text";
 
-/// The message of ADR 0033 R-WORD-5. Each failure of the guard below carries it.
+/// The message of ADR 0033 R-WORD-5, in the text of musicindex ADR 0097
+/// R-WORD-15 item 6. Each failure of the guard below carries it.
 const ADR_0033_R_WORD_5_MESSAGE: &str = r#"musicindex ADR 0033 R-WORD-4: most artists do not know the RSS word
-"publisher". Show the role of a publisher feed: "Artist", "Label" or
-the word of its one role. Use "Publisher" only for a feed with two or
-more roles and no artist role, or for a feed that is definitely not an
-artist and that states no role. Use "Feed" when the role is not known.
-A technical view can show the RSS name, for example `podcast:publisher`."#;
+"publisher". Show the roles of a publisher feed: the word of each role
+(ADR 0037 R-WORD-7), for example "Artist" or "Label · Publisher".
+"Publisher" is the word of the role hosting (ADR 0097 R-WORD-15), or
+the label of a feed that is definitely not an artist and that states no
+role. Use "Feed" when the role is not known. A technical view can show
+the RSS name, for example `podcast:publisher`."#;
 
 /// Situational — owner: musicindex ADR 0033 R-WORD-3 and R-WORD-4, applied to
 /// HitIt by ADR 0085 §1. The guard finds the word "publisher" in interface
 /// text (R-WORD-4 item 3) and prints the R-WORD-5 message. Its HitIt
 /// exceptions are `FRAME_TITLE_PUBLISHER` (ADR 0085 Decision 7), which the
-/// Publisher badge label reuses, and the line marker. The service
+/// Publisher badge label and the screen word of the role `hosting`
+/// (musicindex ADR 0097 R-WORD-15) reuse, and the line marker. The service
 /// `musicindex-live-publisher` has the name "Relay sender" in interface text
 /// (R-WORD-4 item 4), so its screen text is examined too. Delete this guard
 /// when ADR 0085 §1 and ADR 0033 no longer give the word rule.

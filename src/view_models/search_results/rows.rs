@@ -115,9 +115,9 @@ pub(crate) enum SearchRowBadge {
     /// A feed row with agreed roles and no `artist` role. The text is the
     /// role words with a capital first letter, for example "Label" (ADR
     /// 0085 Decision 7, the frame title of the feed page). `first` is the
-    /// first known role in the sequence of musicindex ADR 0036 R-ROLE-1. It
+    /// first known role in the sequence of musicindex ADR 0097 R-ROLE-1. It
     /// gives the dot color (musicindex ADR 0037 R-WORD-7 item 2). The agreed
-    /// roles give the row, so the dot is filled (musicindex ADR 0066
+    /// roles give the row, so the dot is filled (musicindex ADR 0097
     /// R-WORD-8).
     Roles { words: String, first: HeaderRole },
     /// Each other feed row. No row text calls a feed a "publisher" (ADR

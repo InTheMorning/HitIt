@@ -154,7 +154,7 @@ pub(crate) enum FeedLinkClass {
     Artist,
     /// The agreed known roles are not empty and hold no `artist`, for
     /// example `[KnownRole::Label]`. A word that is not known is not a role
-    /// (musicindex ADR 0066 R-ROLE-3 and R-ROLE-4).
+    /// (musicindex ADR 0097 R-ROLE-3 and R-ROLE-4).
     OtherRoles(Vec<KnownRole>),
     /// The feed has no agreed role, and a confirmed link names it first.
     UnverifiedArtist,
@@ -985,7 +985,7 @@ mod tests {
         );
     }
 
-    /// Musicindex ADR 0066 R-ROLE-3 and R-ROLE-4: a word that is not known is
+    /// Musicindex ADR 0097 R-ROLE-3 and R-ROLE-4: a word that is not known is
     /// not a role. A feed with only unknown role words has no role.
     #[test]
     fn adr_0085_feed_link_class_ignores_unknown_role_words() {
