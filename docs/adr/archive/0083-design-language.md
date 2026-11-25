@@ -6,7 +6,7 @@ Superseded by ADR 0101 - 2026-11-15. [ADR 0101](../0101-the-design-language-foll
 
 Accepted - 2026-10-03. The operator chose the direction on 2026-10-03 from a private mockup canvas, and accepted this text on the same day. Phase 3 of the [overhaul plan](../../plans/design-and-cleanup-overhaul-plan.md) implements Decisions 1 to 4.
 
-- Changed by: [ADR 0084](0084-music-column-browser.md), 2026-10-08: Decision 9 is superseded by ADR 0084 Decision 3, except that a tile is a release. Decision 4 gains the logo frame for a collection (ADR 0084 Decision 12). Decision 5 names a release by its kind in labels (ADR 0084 Decision 5). Decision 6 gains the shared selection checkbox and action bar (ADR 0084 Decision 10). [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates ADR 0084.
+- Changed by: [ADR 0084](0084-music-column-browser.md), 2026-10-08: Decision 9 is superseded by ADR 0084 Decision 3, except that a tile is a release. Decision 4 gains the logo frame for a collection (ADR 0084 Decision 12). Decision 5 names a release by its kind in labels (ADR 0084 Decision 5). Decision 6 gains the shared selection checkbox and action bar (ADR 0084 Decision 10). [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates ADR 0084.
 
 Amended 2026-10-20: Decision 6 gives the drop target of a dragged track (operator decision).
 

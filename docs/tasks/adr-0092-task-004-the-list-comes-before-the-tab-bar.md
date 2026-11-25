@@ -10,7 +10,7 @@ At a window width of 390 px, Tab goes from the last control of a list page heade
 
 - [ADR 0092](../adr/0092-the-keys-of-a-list-row.md): Tab reaches the list, and the list is one Tab stop.
 - [ADR 0092 task 002](adr-0092-task-002-detail-list-follows-the-page-controls.md): the list comes after the controls of its page.
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md): in a narrow window, the tab bar of R-SHELL-1 item 7 has Search, Releases, Show, Inbox and More.
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md): in a narrow window, the tab bar of R-SHELL-1 item 7 has Search, Releases, Show, Inbox and More.
 - [ADR 0101 task 008](adr-0101-task-008-status-bar-and-notices.md): the status bar items come after the list.
 
 ## Defect

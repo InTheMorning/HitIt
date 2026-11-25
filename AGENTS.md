@@ -65,9 +65,13 @@ The app name is HitIt, with the machine name `hitit`
 
 ### Music Shell
 
-- [ADR 0098](docs/adr/0098-the-music-shell-pages-lists-and-search.md) is the
-  current record for the Music pages, lists and search. Its item map gives the
-  new place of each item of the archived ADRs 0084 to 0087, 0089 and 0090.
+- [ADR 0116](docs/adr/0116-the-music-shell-pages-lists-and-search.md) is the
+  current record for the Music pages, lists and search. It restates the
+  archived ADR 0098 with the same decision numbers. The item map of ADR 0098
+  gives the place of each item of the archived ADRs 0084 to 0087, 0089 and 0090.
+- My playlists has the Curator Order only, with no sort menu and no Reverse.
+  Its Rows view and its Tiles view show that order, and only a row moves
+  (ADR 0116 Decision 5).
 - The packets of the [ADR 0084 phase plan](docs/plans/adr-0084-music-column-browser-phase-plan.md)
   and the [ADR 0089 phase plan](docs/plans/adr-0089-shell-phase-plan.md) are
   implemented, but not ADR 0089 packet 016. Their checks are open in sections
@@ -150,11 +154,11 @@ The app name is HitIt, with the machine name `hitit`
 - The MP4 `TYER` difference in "Update n files": the fix is implemented.
   [ADR 0080 packet 013](docs/tasks/adr-0080-task-013-mp4-date-shares-one-value.md)
   owns the open operator check.
-- A Music column must bring a focused control into view (ADR 0098 Invariants).
+- A Music column must bring a focused control into view (ADR 0116 Invariants).
   [ADR 0090 task 005](docs/tasks/adr-0090-task-005-each-music-column-shows-the-focus.md)
   implements the fix. Its checks are open in section 15.
 - A feed page with two or more roles shows "Publisher", and Sir Libre Records
-  shows "Publisher" for `rel="recordLabel"`. ADR 0098 Decision 11.7 and
+  shows "Publisher" for `rel="recordLabel"`. ADR 0116 Decision 11.7 and
   musicindex ADR 0097 own the rules.
   [ADR 0085 task 001](docs/tasks/adr-0085-task-001-type-label-of-known-roles.md)
   implements the fix. Its checks are open in section 16.
@@ -186,20 +190,20 @@ A defect stays in this list until the operator passes its checks.
 playlists and Live, then Show, Inbox and Settings. Music is curation and holds
 index results and the library together. `Show` is broadcasting. Search is a
 toolbar command on each page, and the Search destination holds the saved
-searches. ADR 0098 Decision 1.
+searches. ADR 0116 Decision 1.
 
-**One list bar above the rows.** A list of selectable rows has one bar directly above its rows, with selection at its left and sort and view at its right. ADR 0098 Decision 13. The singles group page and the window group page have it, and the [phase plan](docs/plans/adr-0090-list-bar-phase-plan.md) moves each other page.
+**One list bar above the rows.** A list of selectable rows has one bar directly above its rows, with selection at its left and sort and view at its right. ADR 0116 Decision 13. The singles group page and the window group page have it, and the [phase plan](docs/plans/adr-0090-list-bar-phase-plan.md) moves each other page.
 
 **Curation shows nothing operational.** While nothing plays and no show is
 active, `Music` and `Settings` show no queue, no transport, and no broadcast
-status. A surface that cannot act is absent, not disabled. ADR 0098 Decision 18.
+status. A surface that cannot act is absent, not disabled. ADR 0116 Decision 18.
 
-**One page for each item.** A list is a page, and an item opens over it (musicindex ADR 0080, ADR 0098 Decision 6). Each release, track, artist and playlist has one
-page, whatever its origin. The Library is a state that each page and list shows, not a place. ADR 0098 Decision 6.
+**One page for each item.** A list is a page, and an item opens over it (musicindex ADR 0080, ADR 0116 Decision 6). Each release, track, artist and playlist has one
+page, whatever its origin. The Library is a state that each page and list shows, not a place. ADR 0116 Decision 6.
 
 **Artists, not publishers.** A feed shows its role word, not the RSS word. The word rules are musicindex ADR 0033
-R-WORD-3 and R-WORD-4, and ADR 0098 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, confirmed or unverified.
-Each artist list shows the stated artists, then the inferred artists, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0098 Decision 11.8).
+R-WORD-3 and R-WORD-4, and ADR 0116 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, confirmed or unverified.
+Each artist list shows the stated artists, then the inferred artists, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0116 Decision 11.8).
 
 **Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0101 Decision 11 own the interface rules that
 musicindex.org, Studio and HitIt share. ADR 0101 adopts them and gives the HitIt design language. A change to a

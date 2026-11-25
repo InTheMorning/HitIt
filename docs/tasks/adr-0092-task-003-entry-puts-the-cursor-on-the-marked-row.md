@@ -9,7 +9,7 @@ When a list with a Back mark gets the keyboard focus, the cursor goes to the mar
 ## Authority
 
 - [ADR 0092](../adr/0092-the-keys-of-a-list-row.md) Decision 1: a list with rows is one Tab stop with the keys of musicindex ADR 0061 R-LISTKEY-1.
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md) Invariants: the list shows the cursor row when it takes the focus.
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Invariants: the list shows the cursor row when it takes the focus.
 - ADR 0089 Decision 9 and musicindex ADR 0026 R-FOCUS-1: only keyboard input shows the focus.
 - [ADR 0092 task 001](adr-0092-task-001-artists-list-focus.md) Walk Correction of 2026-11-15, V2.
 

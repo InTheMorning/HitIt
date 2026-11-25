@@ -125,7 +125,7 @@ impl ListPageKey {
 
     /// Whether the page reverses its rows locally in `scope` (musicindex ADR
     /// 0043 R-LIST-7 items 9 and 10). The rows of a local list reverse here:
-    /// Releases and Artists with the scope In Library, My playlists, and
+    /// Releases and Artists with the scope In Library, and
     /// Results and Saved search with the scope In Library (musicindex ADR
     /// 0053 R-LIST-9). The Index lists reverse through the node instead
     /// (`index_reverses`), so they are not reversed here.
@@ -135,13 +135,15 @@ impl ListPageKey {
             Self::Releases | Self::Artists | Self::Results | Self::SavedSearch => {
                 matches!(scope, ListScope::InLibrary)
             }
-            Self::MyPlaylists
-            | Self::SinglesGroup
+            Self::SinglesGroup
             | Self::WindowGroup
             | Self::ReleaseTracks
             | Self::PublicPlaylistItems
             | Self::ReleaseSection => true,
-            Self::PublicPlaylists | Self::Live => false,
+            // My playlists keeps the order that the curator edits, with no
+            // reverse (ADR 0116 Decision 5, musicindex ADR 0098 R-LIST-15
+            // item 3).
+            Self::MyPlaylists | Self::PublicPlaylists | Self::Live => false,
         }
     }
 
@@ -181,9 +183,9 @@ impl ListPageKey {
             Self::Artists => &[ListSort::AToZ, ListSort::Newest],
             Self::ReleaseTracks => &[ListSort::TrackOrder],
             Self::PublicPlaylistItems => &[ListSort::PlaylistOrder],
-            // ADR 0089 amendment of 2026-11-08, musicindex ADR 0053 R-LIST-9
-            // row "Playlists that a person curates".
-            Self::MyPlaylists => &[ListSort::CuratorOrder, ListSort::AToZ, ListSort::Newest],
+            // One fixed order with no menu and no reverse (ADR 0116 Decision
+            // 5, musicindex ADR 0098 R-LIST-15 items 2 and 3).
+            Self::MyPlaylists => &[ListSort::CuratorOrder],
             Self::Live => &[],
         }
     }
@@ -255,8 +257,8 @@ pub(crate) enum ListSort {
     /// `PublicPlaylistItems` offers it (musicindex ADR 0053 R-LIST-9).
     PlaylistOrder,
     /// The playlists in the sequence that the curator set, by the stored
-    /// position. Only the key `MyPlaylists` offers it (ADR 0089 amendment of
-    /// 2026-11-08, musicindex ADR 0053 R-LIST-9).
+    /// position. Only the key `MyPlaylists` offers it, with no other sort and
+    /// no reverse (ADR 0116 Decision 5, musicindex ADR 0098 R-LIST-15).
     CuratorOrder,
 }
 
@@ -275,8 +277,8 @@ impl ListSort {
             (Self::TrackOrder, true) => "Track Order, Reversed",
             (Self::PlaylistOrder, false) => "Playlist Order",
             (Self::PlaylistOrder, true) => "Playlist Order, Reversed",
-            (Self::CuratorOrder, false) => "Curator Order",
-            (Self::CuratorOrder, true) => "Curator Order, Reversed",
+            // Curator Order has no reverse (ADR 0116 Decision 5).
+            (Self::CuratorOrder, _) => "Curator Order",
         }
     }
 
@@ -296,8 +298,7 @@ impl ListSort {
             (Self::TrackOrder, true) => "music-list-sort-track-order-reversed",
             (Self::PlaylistOrder, false) => "music-list-sort-playlist-order",
             (Self::PlaylistOrder, true) => "music-list-sort-playlist-order-reversed",
-            (Self::CuratorOrder, false) => "music-list-sort-curator-order",
-            (Self::CuratorOrder, true) => "music-list-sort-curator-order-reversed",
+            (Self::CuratorOrder, _) => "music-list-sort-curator-order",
         }
     }
 }
@@ -529,8 +530,7 @@ impl ListPageState {
                 reversed: false,
                 index_sorts: NodeSorts::NONE,
             },
-            // ADR 0089 amendment of 2026-11-08: Curator Order, rows and no
-            // scope.
+            // ADR 0116 Decision 4: Curator Order, rows and no scope.
             ListPageKey::MyPlaylists => Self {
                 sort: Some(ListSort::CuratorOrder),
                 view: ListView::Rows,
@@ -718,10 +718,11 @@ impl ListPages {
         state.letter = None;
     }
 
-    /// Sets the reversed state of `key`. A page with no sort keeps false.
-    /// Each page keeps its own state.
+    /// Sets the reversed state of `key`. A page with no sort keeps false, and
+    /// so does My playlists, which has no reverse (ADR 0116 Decision 5). Each
+    /// page keeps its own state.
     pub(crate) fn set_reversed(&mut self, key: ListPageKey, reversed: bool) {
-        if key.sorts().is_empty() {
+        if key.sorts().is_empty() || key == ListPageKey::MyPlaylists {
             return;
         }
         self.get_mut(key).reversed = reversed;
@@ -1025,10 +1026,9 @@ impl ListPageHeadVm {
                 .scope
                 .map(|selected| scope_control(key, selected, library_count)),
             sort: sort_menu_vm(key, state),
-            // My playlists has no letter bar: it holds local rows only, and
-            // it shows no name list of the Index.
-            letters: (key != ListPageKey::MyPlaylists
-                && state.effective_sort(key, scope) == Some(ListSort::AToZ))
+            // My playlists has no sort A to Z, so it has no letter bar
+            // (ADR 0116 Decision 5).
+            letters: (state.effective_sort(key, scope) == Some(ListSort::AToZ))
             .then(|| ordered_letters(LetterBarVm::new(key, state.letter), reversed)),
             view: (key.views().len() > 1).then(|| view_control(key, state.view)),
             select,
@@ -1297,60 +1297,32 @@ mod tests {
             .any(|option| option.selected && option.reversed)
     }
 
-    /// ADR 0089 amendment of 2026-11-08, musicindex ADR 0053 R-LIST-9 row
-    /// "Playlists that a person curates": My playlists offers Curator Order,
-    /// A to Z and Newest, rows and tiles, and a reversed entry for each sort.
-    /// It starts with Curator Order and Rows. The sort menu names the reversed
-    /// order of each sort.
+    /// ADR 0116 Decision 5, musicindex ADR 0098 R-LIST-15 items 2 to 4: My
+    /// playlists has the Curator Order only, with no sort menu, no letter bar
+    /// and no Reverse toggle. It offers rows and tiles, and starts with Rows.
+    /// A stored reversed state does not reverse the order.
     #[test]
-    fn adr_0053_r9_curated_my_playlists_sorts_default_views_and_reverse() {
+    fn adr_0116_my_playlists_has_one_order_and_two_views() {
         let key = ListPageKey::MyPlaylists;
-        assert_eq!(
-            key.sorts(),
-            [ListSort::CuratorOrder, ListSort::AToZ, ListSort::Newest]
-        );
+        assert_eq!(key.sorts(), [ListSort::CuratorOrder]);
         assert_eq!(key.views(), [ListView::Rows, ListView::Tiles]);
         let state = ListPageState::default_for(key);
         assert_eq!(state.sort, Some(ListSort::CuratorOrder));
         assert_eq!(state.view, ListView::Rows);
         assert_eq!(state.scope, None);
         assert!(!state.reversed);
-        assert_eq!(
-            ListSort::CuratorOrder.entry_id(false),
-            "music-list-sort-curator-order"
-        );
-        let head = ListPageHeadVm::new(key, state, None, None);
-        assert_eq!(head.sort.as_ref().expect("sort").label, "Curator Order");
-        assert_eq!(
-            head.view.expect("view").options.len(),
-            2,
-            "rows and tiles icons"
-        );
-        assert!(head.letters.is_none(), "no letter bar on a local list");
-        let expected = [
-            (
-                ListSort::CuratorOrder,
-                "Curator Order",
-                "Curator Order, Reversed",
-            ),
-            (ListSort::AToZ, "A to Z", "Z to A"),
-            (ListSort::Newest, "Newest", "Oldest"),
-        ];
-        let mut pages = ListPages::default();
-        for (sort, usual, reversed_name) in expected {
-            pages.set_sort(key, sort);
-            for (reversed, name) in [(false, usual), (true, reversed_name)] {
-                pages.set_reversed(key, reversed);
-                let head = ListPageHeadVm::new(key, *pages.get(key), None, None);
-                assert_eq!(head.sort.as_ref().expect("sort").label, name);
-                let menu = head.sort.expect("sort");
-                assert!(has_reversed_entry(Some(&menu)), "an entry for each sort");
-                assert_eq!(checked_entry_is_reversed(&menu), reversed);
-                assert!(menu
-                    .options
-                    .iter()
-                    .all(|option| { option.label == option.sort.name(option.reversed) }));
-            }
+        let reversed = ListPageState {
+            reversed: true,
+            ..state
+        };
+        for state in [state, reversed] {
+            let head = ListPageHeadVm::new(key, state, None, None);
+            assert!(head.sort.is_none(), "no sort menu");
+            assert!(head.letters.is_none(), "no letter bar");
+            assert_eq!(head.view.expect("view").options.len(), 2, "rows and tiles");
+            let bar = ListBarControlsVm::new(key, state);
+            assert!(bar.sort.is_none() && bar.reverse_toggle.is_none());
+            assert!(!state.order_reversed(key, ListScope::All));
         }
         // No other list offers Curator Order.
         for other in [
@@ -1472,7 +1444,10 @@ mod tests {
         pages.set_reversed(ListPageKey::Live, true);
         assert!(!pages.get(ListPageKey::Live).reversed);
         pages.set_reversed(ListPageKey::MyPlaylists, true);
-        assert!(pages.get(ListPageKey::MyPlaylists).reversed);
+        assert!(
+            !pages.get(ListPageKey::MyPlaylists).reversed,
+            "My playlists has no reverse (ADR 0116 Decision 5)"
+        );
     }
 
     /// R-LIST-7 item 7: the letters of a reversed A to Z list run from Z to
@@ -1531,19 +1506,8 @@ mod tests {
             assert_eq!(head.sort.expect("sort").label, "A to Z");
             assert_eq!(head.letters.expect("letters").letters[0].label, "A");
         }
-        let playlists = ListPageHeadVm::new(
-            ListPageKey::MyPlaylists,
-            ListPageState {
-                reversed: true,
-                ..ListPageState::default_for(ListPageKey::MyPlaylists)
-            },
-            None,
-            None,
-        );
-        let menu = playlists.sort.expect("sort");
-        assert!(has_reversed_entry(Some(&menu)));
-        assert!(checked_entry_is_reversed(&menu));
         for key in [
+            ListPageKey::MyPlaylists,
             ListPageKey::PublicPlaylists,
             ListPageKey::Live,
             ListPageKey::SavedSearch,
@@ -1709,8 +1673,8 @@ mod tests {
     }
 
     /// The title row: the sort button shows the current sort, no view
-    /// icon shows on a page with one view, and My playlists has its sort
-    /// button and its view icons, and no scope.
+    /// icon shows on a page with one view, and My playlists has its view
+    /// icons, and no sort button and no scope (ADR 0116 Decision 5).
     #[test]
     fn adr_0089_list_page_head_shows_current_sort_and_no_view_icon() {
         let playlists = ListPageState::default_for(ListPageKey::MyPlaylists);
@@ -1730,7 +1694,7 @@ mod tests {
         let playlists = ListPageState::default_for(ListPageKey::MyPlaylists);
         let head = ListPageHeadVm::new(ListPageKey::MyPlaylists, playlists, None, None);
         assert_eq!(head.title, "My playlists");
-        assert_eq!(head.sort.expect("sort").label, "Curator Order");
+        assert!(head.sort.is_none());
         assert!(head.scope.is_none());
         assert!(head.letters.is_none());
     }
@@ -1887,13 +1851,8 @@ mod tests {
         pages.set_sort(ListPageKey::MyPlaylists, ListSort::AToZ);
         assert_eq!(
             pages.get(ListPageKey::MyPlaylists).sort,
-            Some(ListSort::AToZ)
-        );
-        pages.set_sort(ListPageKey::MyPlaylists, ListSort::Relevance);
-        assert_eq!(
-            pages.get(ListPageKey::MyPlaylists).sort,
-            Some(ListSort::AToZ),
-            "My playlists does not offer Relevance"
+            Some(ListSort::CuratorOrder),
+            "My playlists has no other sort (ADR 0116 Decision 5)"
         );
         pages.set_sort(ListPageKey::Live, ListSort::AToZ);
         assert_eq!(pages.get(ListPageKey::Live).sort, None);
@@ -2481,14 +2440,14 @@ mod tests {
 
     /// Musicindex ADR 0054 R-LIST-13 item 1 and 2: the entry "Z to A" gives
     /// the sort A to Z and the direction reversed together, so one command
-    /// sets both. The entry "Curator Order, Reversed" does the same for My
-    /// playlists.
+    /// sets both.
     #[test]
     fn adr_0054_a_reversed_entry_carries_the_sort_and_the_direction() {
-        let menu = ListBarControlsVm::new(
-            ListPageKey::MyPlaylists,
-            ListPageState::default_for(ListPageKey::MyPlaylists),
-        )
+        let state = ListPageState {
+            scope: Some(ListScope::InLibrary),
+            ..ListPageState::default_for(ListPageKey::Releases)
+        };
+        let menu = ListBarControlsVm::new(ListPageKey::Releases, state)
         .sort
         .expect("a sort menu");
         let entry = |label: &str| {
@@ -2499,14 +2458,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("an entry {label}"));
             (option.sort, option.reversed, option.id)
         };
-        assert_eq!(
-            entry("Curator Order, Reversed"),
-            (
-                ListSort::CuratorOrder,
-                true,
-                "music-list-sort-curator-order-reversed"
-            )
-        );
         assert_eq!(entry("Z to A").0, ListSort::AToZ);
         assert!(entry("Z to A").1);
         assert_eq!(entry("Oldest").0, ListSort::Newest);

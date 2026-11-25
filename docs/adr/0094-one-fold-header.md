@@ -4,7 +4,7 @@
 
 Accepted - 2026-11-10. The operator accepted musicindex ADR 0060 R-FOLD-1 and R-FOLD-2 on 2026-11-10 (musicindex `1959db9`, updated in `1e0bb12`). The orchestrator session relayed the rules and the operator decisions. This record applies them to v4vmm. Decisions 3 and 5 are choices of the planning session. This record changes no code.
 
-- Revised: 2026-11-14: each citation of a live rule of the six archived Music shell ADRs names the item of [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) that restates it. No rule changes.
+- Revised: 2026-11-14: each citation of a live rule of the six archived Music shell ADRs names the item of [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) that restates it. No rule changes.
 
 On 2026-11-10 the operator also accepted musicindex `5123573`. It changes R-FOLD-1 items 1, 3 and 5. It adds R-FOLD-3 and musicindex ADR 0061.
 

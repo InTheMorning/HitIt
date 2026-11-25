@@ -3982,21 +3982,13 @@ impl LibraryViewModel {
             .cloned()
     }
 
-    /// The My playlists list in the shown order (ADR 0089 amendment of
-    /// 2026-11-08, musicindex ADR 0053 R-LIST-9). The sort and the reverse
-    /// state of the page decide the order, and the view decides the drag.
+    /// The My playlists list in the Curator Order (ADR 0116 Decision 5,
+    /// musicindex ADR 0098 R-LIST-15). The view decides the drag.
     #[must_use]
     pub(crate) fn playlist_sidebar(&self) -> PlaylistSidebarVm {
-        let key = ListPageKey::MyPlaylists;
-        let state = self.list_page_state(key);
-        let scope = state.scope.unwrap_or_default();
-        let sort = state
-            .effective_sort(key, scope)
-            .unwrap_or(ListSort::CuratorOrder);
-        let reversed = state.order_reversed(key, scope);
-        let reorders = playlist_curation::can_reorder(sort, reversed, state.view);
-        let ordered =
-            playlist_curation::ordered_playlists(&self.snapshot.playlists, sort, reversed);
+        let state = self.list_page_state(ListPageKey::MyPlaylists);
+        let reorders = playlist_curation::can_reorder(state.view);
+        let ordered = playlist_curation::ordered_playlists(&self.snapshot.playlists);
         let last = ordered.len().saturating_sub(1);
         PlaylistSidebarVm {
             header_id: "playlists-header",
@@ -5980,13 +5972,11 @@ impl LibraryViewModel {
         self.renaming_playlist_id == Some(playlist_id)
     }
 
-    /// Sorts the stored playlists by `position`, the order of My playlists
-    /// in Curator Order, not reversed (the decision of 2026-11-08 under
-    /// musicindex ADR 0054). The "Add to playlist" menus read this order. A
+    /// Sorts the stored playlists by `position`, the Curator Order of My
+    /// playlists (ADR 0116 Decision 5). The "Add to playlist" menus read this order. A
     /// tie falls to the name, A to Z in the language of the reader (musicindex
-    /// ADR 0053 R-LIST-12), then to the id. The My playlists list sorts
-    /// again in `playlist_sidebar`, by its own sort, and the values of the
-    /// field `playlist:` sort by name in `LibraryFieldValues`.
+    /// ADR 0053 R-LIST-12), then to the id. The values of the field
+    /// `playlist:` sort by name in `LibraryFieldValues`.
     fn sort_playlists_by_position(playlists: &mut [db::Playlist]) {
         playlists.sort_by(|a, b| {
             a.position
@@ -9607,7 +9597,7 @@ mod tests {
 
     /// The decision of 2026-11-08 under musicindex ADR 0054: the stored
     /// playlists, which the "Add to playlist" menus list, follow `position`,
-    /// the order of My playlists in Curator Order, not reversed. The values of
+    /// the Curator Order of My playlists (ADR 0116 Decision 5). The values of
     /// the field `playlist:` stay A to Z.
     #[test]
     fn adr_0054_add_to_playlist_list_follows_position() {
@@ -10632,14 +10622,15 @@ mod tests {
             .iter()
             .map(|row| row.id)
             .collect();
+        // My playlists keeps the Curator Order (ADR 0116 Decision 5).
         vm.set_list_reversed(ListPageKey::MyPlaylists, true);
-        let flipped: Vec<i64> = vm
+        let kept: Vec<i64> = vm
             .playlist_sidebar()
             .rows
             .iter()
             .map(|row| row.id)
             .collect();
-        assert_eq!(flipped, usual.into_iter().rev().collect::<Vec<i64>>());
+        assert_eq!(kept, usual);
     }
 
     /// R31-07 (task 031, decision D2): an Artists row has no release row

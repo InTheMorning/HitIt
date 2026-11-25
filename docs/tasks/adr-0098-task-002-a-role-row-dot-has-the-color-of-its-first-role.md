@@ -11,8 +11,8 @@ The search row of a feed with known roles and its feed page show the dot in the 
 ## Authority
 
 - musicindex ADR 0037 R-WORD-7 item 2: the dot has the color of the first role in the R-ROLE-1 sequence. musicindex ADR 0066 R-WORD-8 gives the fill.
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md) Decision 11.7: the badge has one dot. The dot has the color of the first role in the label, in the R-ROLE-1 sequence (musicindex ADR 0066 R-WORD-8).
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md): each list row shows its type dot and type word (musicindex ADR 0038 R-DOT-4).
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Decision 11.7: the badge has one dot. The dot has the color of the first role in the label, in the R-ROLE-1 sequence (musicindex ADR 0066 R-WORD-8).
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md): each list row shows its type dot and type word (musicindex ADR 0038 R-DOT-4).
 
 ## Defect
 

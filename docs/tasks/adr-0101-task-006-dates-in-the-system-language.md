@@ -14,7 +14,7 @@ The date of an item shows in the language of the system, with the day, the short
   2. The duration of a track is `m:ss`, or `h:mm:ss` from one hour.
   3. A total time is "41 min", or "1 h 12 min" from one hour.
   4. A percentage has one decimal place (R-VALUE-1).
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md) owns the dates of the new releases window groups (item map, ADR 0086 Decision 3).
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) owns the dates of the new releases window groups (item map, ADR 0086 Decision 3).
 - The `rust-dev` skill applies to each Rust change.
 
 ## Recorded Facts

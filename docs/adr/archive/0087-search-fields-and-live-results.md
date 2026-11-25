@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0098 - 2026-11-14. [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-23. The operator asked for this design, answered its first four questions and accepted it on 2026-10-23 (see "Operator Answers").
+Superseded by ADR 0098 - 2026-11-14. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-23. The operator asked for this design, answered its first four questions and accepted it on 2026-10-23 (see "Operator Answers").
 The [ADR 0087 phase plan](../../plans/adr-0087-search-fields-phase-plan.md) holds its packets.
 
 - Changes: [ADR 0084](0084-music-column-browser.md), Decisions 2 and 3.

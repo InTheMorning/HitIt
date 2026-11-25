@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0098 - 2026-11-14. [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-23. The operator asked for this proposal and answered its first questions on 2026-10-22. The operator answered the four open questions and accepted the ADR on 2026-10-23 (see "Operator Answers").
+Superseded by ADR 0098 - 2026-11-14. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-23. The operator asked for this proposal and answered its first questions on 2026-10-22. The operator answered the four open questions and accepted the ADR on 2026-10-23 (see "Operator Answers").
 The [ADR 0086 phase plan](../../plans/adr-0086-new-releases-window-groups-phase-plan.md) holds its packets.
 
 - Changes: [ADR 0062](../0062-music-content-surface.md), the New releases pager.

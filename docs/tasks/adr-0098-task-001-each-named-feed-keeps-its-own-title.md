@@ -8,7 +8,7 @@ After a download, the release page and the publisher page of a Library album sho
 
 ## Authority
 
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md) Decision 11.6: each other named feed with a stated role shows as a role row, for example "Label: Sir Libre Records". An "Also named" row shows its feed title.
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Decision 11.6: each other named feed with a stated role shows as a role row, for example "Label: Sir Libre Records". An "Also named" row shows its feed title.
 - [ADR 0077](../adr/0077-publisher-feed-artist-binding.md), Artist page title: the title is the `<title>` of the publisher feed.
 
 ## Defect

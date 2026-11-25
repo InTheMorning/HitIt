@@ -79,7 +79,7 @@ An entity color appears only when the source states the kind. A payment recipien
 - Art has a shadow (R-ART-4 item 3). A larger image has a larger shadow. A popover, a menu and a sheet have one shadow (musicindex ADR 0068 R-ELEVATION-1 item 2).
 - A page header shows a blurred glow from the cover with film grain, and a veil that keeps the header text at 4.5:1 (musicindex ADR 0021 R-ART-5).
 - A missing cover shows the logo shape in 45 % of the entity color at each size, with no letters and no icon (R-ART-2). It never shows an emoji.
-- A collection has the logo frame of [ADR 0098](0098-the-music-shell-pages-lists-and-search.md). Its item map gives the place of ADR 0084 Decision 12.
+- A collection has the logo frame of [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md). Its item map gives the place of ADR 0084 Decision 12.
 - Show displays the cover of the current track.
 
 The renderer gets the header art from a view-model fact, for example a prepared image. The view model carries no renderer type. GPUI 0.3.1 has no blur filter, no blend mode and only two stops in a gradient. Thus the app prepares the glow image outside the renderer: it blurs and saturates the cover and adds the grain with the `image` crate. GPUI draws that image below a veil of two stacked gradients. The first glow packet must prove this method, also for an animated cover.
@@ -96,7 +96,7 @@ The renderer gets the header art from a view-model fact, for example a prepared 
 | Rare, technical or destructive action | The "⋯" menu and the right-click menu | MusicBrainz lookup, download again, remove |
 
 - A download action is a button of the role Secondary, because a download changes stored data (R-ACT-4 item 3, `ControlStyle::by_result` in `src/ui/control_styles.rs:139`). Until a track page has an audio action, it has no primary button. The download state icon of Decision 6 shows the download step.
-- Buttons and menu items use title case (musicindex ADR 0085 R-CASE-1), for example "Add to Playlist" and "Download Album". A label names a release by its kind ([ADR 0098](0098-the-music-shell-pages-lists-and-search.md) item map, ADR 0084 Decision 5).
+- Buttons and menu items use title case (musicindex ADR 0085 R-CASE-1), for example "Add to Playlist" and "Download Album". A label names a release by its kind ([ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) item map, ADR 0084 Decision 5).
 - A destructive item is last in its menu, after a divider. Its label ends with "…" (musicindex ADR 0026 R-ELLIPSIS-1 item 2). It has a red label on a red tint and is never filled. Its label names the result (musicindex ADR 0080 R-ACT-3).
 - A destructive item asks for a confirmation, except when the person can undo in the same view (R-ACT-3). The confirmation is a sheet with "Cancel" (musicindex ADR 0085 R-CONFIRM-1).
 - In a horizontal row of buttons, musicindex ADR 0064 R-ACT-8 applies. This includes a dialog, a bar and the buttons of a list entry. The destructive button is the leftmost button, a larger space follows it, and the safe action is the rightmost button. When a row has two destructive buttons and other buttons, the two destructive buttons are at the left end.
@@ -122,7 +122,7 @@ These items of ADR 0083 stay open for the operator:
 - Each download state icon has a tooltip and an accessibility label, so color is never the only signal. A partly downloaded release also shows a short count beside its icon, for example "3 of 9".
 - A row shows its actions on hover and on keyboard focus.
 - The right-click menu of a row holds the same items as its "⋯" menu.
-- A list with selection has the shared check box and the action bar of [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) (item map, ADR 0084 Decision 10). The check box obeys musicindex ADR 0063 (Decision 11).
+- A list with selection has the shared check box and the action bar of [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) (item map, ADR 0084 Decision 10). The check box obeys musicindex ADR 0063 (Decision 11).
 - A track row starts its drag from the full row (musicindex ADR 0080 R-LIST-2 item 4). This drag adds a copy of the track to a different list, so it has no drag handle. The row shows the open hand, and the drag shows the closed hand (R-LIST-3).
 - A drop target shows a mark in two levels (musicindex ADR 0080 R-LIST-3 item 4). The two marks have the accent color:
   - The quiet mark is a 1 px dashed outline. A drag that adds a copy of a row to a different list gives it to each target that accepts the drop. The quiet mark shows from the start of the drag to its end. A drag of a track row gives it to each playlist row. A drag of a playlist entry gives it to each other playlist row.
@@ -140,7 +140,7 @@ The window has one status bar at the bottom, the same on every section. One shar
 
 - **Left:** the latest event of one bounded app event list. The list holds the show event reports ([ADRs 0059 and 0063](archive/0059-broadcast-control-surface.md)) and the events with no visible action of musicindex ADR 0026 R-NOTICE-1 item 2: a feed check, a download or a tag write that fails. Each event keeps the words of its owner and its recorded time.
 - **Right:** small items with a simple icon and a short word. Each item opens its detail. The items are feed state, files to update, reports with a count, and show state.
-- **The show item appears only while a show is active.** With no active show, Music and Settings show no broadcast state ([ADR 0098](0098-the-music-shell-pages-lists-and-search.md) Decision 18).
+- **The show item appears only while a show is active.** With no active show, Music and Settings show no broadcast state ([ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) Decision 18).
 
 The status bar replaces the live status band. The reports item opens the normal-shell notice of ADR 0066. Its full subjects, repair actions and retained actions stay reachable there and in Settings. A notice obeys musicindex ADR 0026 R-NOTICE-1 (Decision 11).
 
@@ -153,7 +153,7 @@ The status bar replaces the live status band. The reports item opens the normal-
 
 ### 9. A Tile Is A Release
 
-The tile view shows one tile for each release, not for each track. [ADR 0062](0062-music-content-surface.md) stays for recency order and paging. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) owns the start page of the app.
+The tile view shows one tile for each release, not for each track. [ADR 0062](0062-music-content-surface.md) stays for recency order and paging. [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) owns the start page of the app.
 
 ### 10. Simple Icons
 
@@ -186,7 +186,7 @@ HitIt adopts the rules in this table, at musicindex commit `3baa6f0`. musicindex
 | 0077, a sheet fits the window | R-SHEET-1, R-SHEET-2, at musicindex commit `d3db352`. R-SHEET-2 replaces R-FIT-2 item 4 of musicindex ADR 0065. ADR 0097 task 005 makes the check | None |
 | 0071, the edge indicator | R-EDGE-3, the token copy | R-EDGE-1 and R-EDGE-2. HitIt keeps its desktop tab bar |
 
-[ADR 0098](0098-the-music-shell-pages-lists-and-search.md), [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md), [ADR 0093](0093-settings-has-a-tab-row-and-one-save-bar.md), [ADR 0094](0094-one-fold-header.md) and [ADR 0097](0097-the-fit-check-at-two-widths.md) adopt other shared rules. They stay the owners of those adoptions. musicindex ADRs 0022, 0028, 0032, 0042, 0056, 0064 and 0073 are not in the list of the orchestrator brief. ADR 0073 records the operator choice of the focus ring. ADR 0083 adopted 0022, 0028, 0032, 0042 and 0064, so this ADR restates those adoptions. It adopts 0056, because HitIt builds R-SIDE-1 and no HitIt ADR adopts it.
+[ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md), [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md), [ADR 0093](0093-settings-has-a-tab-row-and-one-save-bar.md), [ADR 0094](0094-one-fold-header.md) and [ADR 0097](0097-the-fit-check-at-two-widths.md) adopt other shared rules. They stay the owners of those adoptions. musicindex ADRs 0022, 0028, 0032, 0042, 0056, 0064 and 0073 are not in the list of the orchestrator brief. ADR 0073 records the operator choice of the focus ring. ADR 0083 adopted 0022, 0028, 0032, 0042 and 0064, so this ADR restates those adoptions. It adopts 0056, because HitIt builds R-SIDE-1 and no HitIt ADR adopts it.
 
 ### 12. The Known Differences And Their Packets
 

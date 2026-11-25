@@ -2230,9 +2230,8 @@ impl LibraryApp {
             TrackRowMenuAction::LoadShowCue => {
                 self.load_show_cue(playlist_id, cx);
             }
-            // ADR 0089 amendment of 2026-11-08: the keyboard way to move a
-            // playlist. The view model offers these two items only in the
-            // sort Curator Order, not reversed, in the Rows view.
+            // ADR 0116 Decision 5: the keyboard way to move a playlist. The
+            // view model offers these two items only in the Rows view.
             TrackRowMenuAction::MoveUp | TrackRowMenuAction::MoveDown => {
                 let step = if action == TrackRowMenuAction::MoveUp {
                     -1
@@ -6493,9 +6492,8 @@ impl LibraryApp {
     }
 
     /// Renders the title row of the Artists list (ADR 0089 Decision 6).
-    /// The title row of My playlists (ADR 0089 amendment of 2026-11-08,
-    /// musicindex ADR 0053 R-LIST-9). It has the sort menu and the view icons
-    /// of the page, and the action "New Playlist".
+    /// The title row of My playlists (ADR 0116 Decision 5). It has the view
+    /// icons of the page and the action "New Playlist", and no sort menu.
     fn render_playlists_page_head(
         &self,
         sidebar: &PlaylistSidebarVm,
@@ -6511,11 +6509,6 @@ impl LibraryApp {
             style: SearchPageActionStyle::Action,
         }];
         let entity = cx.entity();
-        let sort_entity = entity.clone();
-        let on_sort: ListSortHandler = Rc::new(move |sort, reversed, _window, cx| {
-            let sort = *sort;
-            sort_entity.update(cx, |this, cx| this.set_list_order(key, sort, reversed, cx));
-        });
         let view_entity = entity.clone();
         let on_view: ListViewHandler = Rc::new(move |view, _window, cx| {
             let view = *view;
@@ -6524,7 +6517,6 @@ impl LibraryApp {
         list_page_head(
             display,
             ListPageHeadHandlers {
-                sort: Some(on_sort),
                 view: Some(on_view),
                 actions: vec![Rc::new(move |_window, cx| {
                     entity.update(cx, LibraryApp::toggle_creating_playlist);

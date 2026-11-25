@@ -1,10 +1,9 @@
 //! The My playlists list, in the Rows view and in the Tiles view (ADR 0084
-//! Decision 2, ADR 0089 amendment of 2026-11-08, musicindex ADR 0053 R-LIST-9
-//! row "Playlists that a person curates").
+//! Decision 2, ADR 0116 Decision 5, musicindex ADR 0098 R-LIST-15).
 //!
 //! The view model gives the rows in the shown order, the tiles, and the drag
-//! of each row. This shell owns only layout and interaction wiring. With the
-//! sort Curator Order, not reversed, in the Rows view, a playlist row drags to
+//! of each row. This shell owns only layout and interaction wiring. In the Rows
+//! view, a playlist row drags to
 //! a new place, and a drop calls `LibraryApp::move_playlist_to`. The Rows view
 //! also keeps the drop of tracks on a row (ADR 0083 task 008).
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0098 - 2026-11-14. [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-08. The operator accepted this text on 2026-10-08. The operator made each choice below on 2026-10-08, in Phase 4A of the [overhaul plan](../../plans/design-and-cleanup-overhaul-plan.md#phase-4a-flow-and-information-architecture). The choices come from the [Music flow map](../../architecture/music-flow-map.md) and a private prototype canvas.
+Superseded by ADR 0098 - 2026-11-14. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-08. The operator accepted this text on 2026-10-08. The operator made each choice below on 2026-10-08, in Phase 4A of the [overhaul plan](../../plans/design-and-cleanup-overhaul-plan.md#phase-4a-flow-and-information-architecture). The choices come from the [Music flow map](../../architecture/music-flow-map.md) and a private prototype canvas.
 
 - Changes: [ADR 0046](../0046-workspace-frame-architecture.md), the Music frames.
 - Changes: [ADR 0047](../0047-library-search-unification.md), items 1, 5 and 9.

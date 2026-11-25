@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0098 - 2026-11-14. [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-18. The operator asked for this decision, answered its open questions and accepted it on 2026-10-18.
+Superseded by ADR 0098 - 2026-11-14. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-10-18. The operator asked for this decision, answered its open questions and accepted it on 2026-10-18.
 Implementation partial: ADR 0082 task 003 and ADR 0084 task 008 built Decisions 1 to 7. The operator passed their checks on 2026-10-18. The name level of Decision 2 waits for ADR 0084 packet 017.
 
 - Changes: [ADR 0084](0084-music-column-browser.md), Decision 7.

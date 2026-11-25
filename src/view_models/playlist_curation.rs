@@ -17,7 +17,7 @@
 use crate::db;
 use crate::view_models::collection_art::CollectionArtVm;
 use crate::view_models::library::{PlaylistSidebarRowVm, PlaylistSidebarVm, RowTypeTag};
-use crate::view_models::list_page::{ListSort, ListView};
+use crate::view_models::list_page::ListView;
 use crate::view_models::name_order::compare_names;
 use crate::view_models::row_keys::RowKeysVm;
 use crate::view_models::show::{ShowPlaylistRowDisplay, LOAD_INTO_SHOW_CUE_LABEL};
@@ -26,27 +26,18 @@ use crate::view_models::workspace::FrameNavigationEntry;
 /// The word between the first and the second part of a tile line.
 const SECOND_LINE_SEPARATOR: &str = " \u{b7} ";
 
-/// The playlists in the shown order of the sort `sort`, reversed when
-/// `reversed`. A tie falls to the name, then to the id, so the order is
-/// stable. A sort that My playlists does not offer reads as Curator Order.
+/// The playlists in the Curator Order, by `position` (ADR 0116 Decision 5).
+/// A tie falls to the name, then to the id, so the order is stable. My
+/// playlists has no other sort and no reverse (musicindex ADR 0098 R-LIST-15).
 #[must_use]
-pub(crate) fn ordered_playlists(
-    playlists: &[db::Playlist],
-    sort: ListSort,
-    reversed: bool,
-) -> Vec<&db::Playlist> {
-    let by_name = |a: &db::Playlist, b: &db::Playlist| {
-        compare_names(&a.name, &b.name).then_with(|| a.id.cmp(&b.id))
-    };
+pub(crate) fn ordered_playlists(playlists: &[db::Playlist]) -> Vec<&db::Playlist> {
     let mut ordered: Vec<&db::Playlist> = playlists.iter().collect();
-    ordered.sort_by(|a, b| match sort {
-        ListSort::AToZ => by_name(a, b),
-        ListSort::Newest => b.created_at.cmp(&a.created_at).then_with(|| by_name(a, b)),
-        _ => a.position.cmp(&b.position).then_with(|| by_name(a, b)),
+    ordered.sort_by(|a, b| {
+        a.position
+            .cmp(&b.position)
+            .then_with(|| compare_names(&a.name, &b.name))
+            .then_with(|| a.id.cmp(&b.id))
     });
-    if reversed {
-        ordered.reverse();
-    }
     ordered
 }
 
@@ -56,7 +47,7 @@ pub(crate) fn ordered_playlists(
 /// action "Load into Show cue".
 #[must_use]
 pub(crate) fn show_playlist_rows(playlists: &[db::Playlist]) -> Vec<ShowPlaylistRowDisplay> {
-    ordered_playlists(playlists, ListSort::CuratorOrder, false)
+    ordered_playlists(playlists)
         .into_iter()
         .map(|playlist| ShowPlaylistRowDisplay {
             playlist_id: playlist.id,
@@ -72,12 +63,11 @@ pub(crate) fn show_playlist_rows(playlists: &[db::Playlist]) -> Vec<ShowPlaylist
         .collect()
 }
 
-/// Whether a playlist row can be dragged or moved: only with the sort
-/// Curator Order, not reversed, in the Rows view (ADR 0089 amendment of
-/// 2026-11-08).
+/// Whether a playlist row can be dragged or moved: only in the Rows view. A
+/// tile does not move (ADR 0116 Decision 5 item 4).
 #[must_use]
-pub(crate) fn can_reorder(sort: ListSort, reversed: bool, view: ListView) -> bool {
-    sort == ListSort::CuratorOrder && !reversed && view == ListView::Rows
+pub(crate) fn can_reorder(view: ListView) -> bool {
+    view == ListView::Rows
 }
 
 /// One move of a playlist by a key (ADR 0092 Decision 3): the playlist and
@@ -218,6 +208,7 @@ impl PlaylistSidebarVm {
 mod tests {
     use super::*;
     use crate::view_models::collection_art::CollectionKind;
+    use crate::view_models::list_page::ListSort;
 
     fn playlist(id: i64, name: &str, position: i64, created_at: i64) -> db::Playlist {
         db::Playlist {
@@ -264,63 +255,32 @@ mod tests {
         assert_eq!(rows[0].track_count_label, "0 tracks");
     }
 
-    /// ADR 0089 amendment of 2026-11-08: Curator Order follows `position`.
+    /// ADR 0116 Decision 5: My playlists shows only the Curator Order, by
+    /// `position`.
     #[test]
-    fn adr_0053_r9_curated_curator_order_follows_position() {
+    fn adr_0116_my_playlists_follow_the_curator_order() {
         let playlists = sample();
-        let shown = ordered_playlists(&playlists, ListSort::CuratorOrder, false);
+        let shown = ordered_playlists(&playlists);
         assert_eq!(names(&shown), ["Apple", "zebra", "mango", "banana"]);
-        let shown = ordered_playlists(&playlists, ListSort::CuratorOrder, true);
-        assert_eq!(names(&shown), ["banana", "mango", "zebra", "Apple"]);
     }
 
-    /// A to Z uses `compare_names`, so case does not decide, and Z to A is
-    /// the reverse of it.
+    /// ADR 0116 Decision 5 item 4: a row moves in the Rows view, and a tile
+    /// does not move.
     #[test]
-    fn adr_0053_r9_curated_a_to_z_uses_compare_names() {
-        let playlists = sample();
-        let shown = ordered_playlists(&playlists, ListSort::AToZ, false);
-        assert_eq!(names(&shown), ["Apple", "banana", "mango", "zebra"]);
-        let shown = ordered_playlists(&playlists, ListSort::AToZ, true);
-        assert_eq!(names(&shown), ["zebra", "mango", "banana", "Apple"]);
-    }
-
-    /// Newest reads `created_at`, newest first, and a tie falls to the name.
-    /// Oldest is the reverse of it.
-    #[test]
-    fn adr_0053_r9_curated_newest_reads_created_at() {
-        let playlists = sample();
-        let shown = ordered_playlists(&playlists, ListSort::Newest, false);
-        assert_eq!(names(&shown), ["Apple", "banana", "zebra", "mango"]);
-        let shown = ordered_playlists(&playlists, ListSort::Newest, true);
-        assert_eq!(names(&shown), ["mango", "zebra", "banana", "Apple"]);
-    }
-
-    /// Only Curator Order, not reversed, in Rows reorders.
-    #[test]
-    fn adr_0053_r9_curated_drag_exists_only_in_curator_order_not_reversed_rows() {
-        for sort in [ListSort::CuratorOrder, ListSort::AToZ, ListSort::Newest] {
-            for reversed in [false, true] {
-                for view in [ListView::Rows, ListView::Tiles] {
-                    assert_eq!(
-                        can_reorder(sort, reversed, view),
-                        sort == ListSort::CuratorOrder && !reversed && view == ListView::Rows,
-                        "{sort:?} reversed {reversed} {view:?}"
-                    );
-                }
-            }
-        }
+    fn adr_0116_a_row_moves_and_a_tile_does_not() {
+        assert!(can_reorder(ListView::Rows));
+        assert!(!can_reorder(ListView::Tiles));
         let drag = PlaylistRowDragVm::new(7, 0, "Focus");
         assert_eq!(drag.playlist_id, 7);
         assert_eq!(drag.label, "Focus");
         assert!(drag.a11y_label.contains("Focus"));
     }
 
-    /// The sidebar gives the drag and the Move Up and Move Down items only in
-    /// Curator Order, not reversed, in the Rows view. The first row has no
-    /// Move Up, and the last row has no Move Down.
+    /// ADR 0116 Decision 5: the sidebar gives the drag and the Move Up and
+    /// Move Down items only in the Rows view. The first row has no Move Up,
+    /// and the last row has no Move Down.
     #[test]
-    fn adr_0053_r9_curated_sidebar_drag_only_in_curator_order_not_reversed_rows() {
+    fn adr_0116_sidebar_drag_only_in_rows() {
         use crate::view_models::library::LibraryViewModel;
         use crate::view_models::list_page::ListPageKey;
         use crate::view_models::release_page::TrackRowMenuAction;
@@ -352,22 +312,24 @@ mod tests {
                     && !moves(row).contains(&TrackRowMenuAction::MoveDown)
             })
         };
+        // ADR 0116 Decision 5: a request to reverse or to sort changes
+        // neither the order nor the drag.
         vm.set_list_reversed(key, true);
-        assert!(has_no_move(&vm.playlist_sidebar()), "reversed");
-        vm.set_list_reversed(key, false);
         for sort in [ListSort::AToZ, ListSort::Newest] {
             vm.set_list_sort(key, sort);
-            assert!(has_no_move(&vm.playlist_sidebar()), "{sort:?}");
+            let sidebar = vm.playlist_sidebar();
+            let shown: Vec<&str> = sidebar.rows.iter().map(|row| row.name.as_str()).collect();
+            assert_eq!(shown, ["Apple", "zebra", "mango", "banana"], "{sort:?}");
+            assert!(sidebar.rows.iter().all(|row| row.drag.is_some()), "{sort:?}");
         }
-        vm.set_list_sort(key, ListSort::CuratorOrder);
         vm.set_list_view(key, ListView::Tiles);
         assert!(has_no_move(&vm.playlist_sidebar()), "tiles");
         assert_eq!(vm.playlist_sidebar().tiles().len(), 4);
     }
 
     /// ADR 0092 Decisions 2 and 3: the row keys of each condition. The first
-    /// row has no Move up, the last row has no Move down, and A to Z, Newest,
-    /// reversed and Tiles give no move key. The menu key stays for each
+    /// row has no Move up, the last row has no Move down, and Tiles give no
+    /// move key (ADR 0116 Decision 5). The menu key stays for each
     /// condition that shows a row with a menu.
     #[test]
     fn adr_0092_playlist_row_keys_follow_the_condition() {
@@ -400,14 +362,12 @@ mod tests {
                     && sidebar.key_move(Some(*id), false).is_none()
             })
         };
+        // ADR 0116 Decision 5: a request to reverse or to sort keeps the
+        // move keys.
         vm.set_list_reversed(key, true);
-        assert!(has_no_move_key(&vm.playlist_sidebar()), "reversed");
-        vm.set_list_reversed(key, false);
-        for sort in [ListSort::AToZ, ListSort::Newest] {
-            vm.set_list_sort(key, sort);
-            assert!(has_no_move_key(&vm.playlist_sidebar()), "{sort:?}");
-        }
-        vm.set_list_sort(key, ListSort::CuratorOrder);
+        vm.set_list_sort(key, ListSort::AToZ);
+        let keys = vm.playlist_sidebar().row_keys(Some(3));
+        assert!(keys.move_up.available && keys.move_down.available);
         vm.set_list_view(key, ListView::Tiles);
         assert!(has_no_move_key(&vm.playlist_sidebar()), "tiles");
     }

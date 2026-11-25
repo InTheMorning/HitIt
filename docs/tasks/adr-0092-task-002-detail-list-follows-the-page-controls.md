@@ -9,7 +9,7 @@ On a detail page with a track list, Tab reaches the page controls first and the 
 ## Authority
 
 - [ADR 0092](../adr/0092-the-keys-of-a-list-row.md) Decision 1: a list with rows is one Tab stop with the keys of musicindex ADR 0061 R-LISTKEY-1.
-- [ADR 0098](../adr/0098-the-music-shell-pages-lists-and-search.md) Invariants: each control of the list bar keeps its keyboard reach.
+- [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Invariants: each control of the list bar keeps its keyboard reach.
 - [ADR 0092 task 001](adr-0092-task-001-artists-list-focus.md) Walk Correction of 2026-11-15: the same fault on the Artists list, and its correction with `tab_index(1)`.
 
 ## Recorded Facts

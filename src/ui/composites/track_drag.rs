@@ -76,8 +76,7 @@ pub(crate) struct PlaylistTrackDragPayload {
 }
 
 /// The drag of one playlist row of My playlists, to move it in the curator
-/// order (ADR 0089 amendment of 2026-11-08). Only a row with the sort
-/// Curator Order, not reversed, in the Rows view starts it.
+/// order (ADR 0116 Decision 5). Only a row in the Rows view starts it.
 #[derive(Clone, Debug)]
 pub(crate) struct PlaylistRowDragPayload {
     pub(crate) playlist_id: i64,

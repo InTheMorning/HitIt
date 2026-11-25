@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0098 - 2026-11-14. [ADR 0098](../0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-11-06. The operator selected this option from the [mockups](https://claude.ai/artifact/G7nujJr3pXwU77Y3oeiQ9E), walked the singles group page and the window group page, and accepted it.
+Superseded by ADR 0098 - 2026-11-14. [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) restates each live rule, and its item map gives the new place of each item. Accepted - 2026-11-06. The operator selected this option from the [mockups](https://claude.ai/artifact/G7nujJr3pXwU77Y3oeiQ9E), walked the singles group page and the window group page, and accepted it.
 
 - Changes: [ADR 0084](0084-music-column-browser.md), the position of Select, Done and the action bar in Decision 10.
 
