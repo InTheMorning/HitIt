@@ -30,7 +30,7 @@ use crate::ui::composites::list_row::{
 use crate::ui::composites::music_column_scroll::music_column_tracked_scrollbar;
 use crate::ui::composites::page_scroll_content::page_scroll_content;
 use crate::ui::composites::remove_menu::{remove_menu, RemoveMenuItem};
-use crate::ui::composites::track_drag::{PlaylistTrackDragPayload, TrackDragPreview};
+use crate::ui::composites::track_drag::{drag_handle, PlaylistTrackDragPayload, TrackDragPreview};
 use crate::ui::composites::track_row::checkbox_state_for;
 use crate::ui::composites::track_row_menu::{
     menu_cell_visibility, MenuCellVisibility, TrackRowMenuCell, TRACK_ROW_GROUP,
@@ -40,7 +40,6 @@ use crate::ui::composites::{
     DetailTextRow, EntityKind, PageTitleKind, StatusRole, ThumbnailSize,
 };
 use crate::ui::control_styles::ControlStyle;
-use crate::ui::icons::{Icon, IconName, IconSize};
 use crate::ui::primitives::primary_selection::PrimarySelectionExt as _;
 use crate::ui::primitives::selected_look::selected_look;
 use crate::ui::primitives::{Button as UiButton, Checkbox};
@@ -971,37 +970,18 @@ fn render_playlist_drag_handle(
     payload: PlaylistTrackDragPayload,
     cx: &App,
 ) -> AnyElement {
-    let handle = div()
-        .id(SharedString::from(controls.drag_handle_id.clone()))
-        .min_w(TokenSize::MinHitTarget.scaled(cx))
-        .min_h(TokenSize::MinHitTarget.scaled(cx))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(Radius::SM.scaled(cx))
-        .text_color(color::text_muted())
-        .cursor_move()
-        .hover(|el| el.bg(color::bg_group()))
-        .tooltip({
-            let label = SharedString::from(controls.drag_handle_a11y_label);
-            move |window, cx| crate::ui::primitives::Tooltip::new(label.clone()).build(window, cx)
-        })
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
-            // ADR 0044: the handle owns this gesture; Root must not start text selection.
-            cx.stop_propagation();
-        })
-        .on_drag(
-            payload,
-            |payload: &PlaylistTrackDragPayload,
-             _position: Point<Pixels>,
-             _window,
-             cx: &mut App| { TrackDragPreview::build(&payload.title, cx) },
-        )
-        .child(
-            Icon::new(IconName::DragHandle)
-                .size(IconSize::Action)
-                .color(color::text_muted()),
-        );
+    let handle = drag_handle(
+        controls.drag_handle_id.clone(),
+        controls.drag_handle_a11y_label,
+        cx,
+    )
+    .on_drag(
+        payload,
+        |payload: &PlaylistTrackDragPayload,
+         _position: Point<Pixels>,
+         window: &mut Window,
+         cx: &mut App| { TrackDragPreview::build(&payload.title, window, cx) },
+    );
     #[cfg(test)]
     let handle = handle.debug_selector(|| "playlist-drag-handle".to_owned());
     handle.into_any_element()

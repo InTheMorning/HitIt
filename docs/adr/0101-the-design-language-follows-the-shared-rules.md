@@ -6,6 +6,7 @@ Accepted - 2026-11-15. The operator accepted this ADR on 2026-11-15, and the orc
 
 - Bar: crosses repositories. musicindex owns each rule that this ADR adopts, and musicindex.org and Studio obey the same rules.
 - Supersedes: [ADR 0083](archive/0083-design-language.md), the design language.
+- Changed by: musicindex ADR 0080 R-LIST-2 item 4 and R-LIST-3 (musicindex commits `799c35d` and `c523fa6`), 2026-11-25. Decision 6 states the cursors of the track drag.
 - Revised: 2026-11-16, Decision 7, by the orchestrator session, because musicindex ADR 0026 R-NOTICE-1 item 2 requires it: the left side of the status bar shows the latest event of one bounded app event list. The list holds the show event reports and the events with no visible action of musicindex ADR 0026 R-NOTICE-1 item 2. [ADR 0101 task 008](../tasks/adr-0101-task-008-status-bar-and-notices.md) builds it.
 
 Operator choice, 2026-11-15: HitIt adopts musicindex ADR 0045 R-ACT-7 for the main action ([Decision 5](#5-actions-have-a-hierarchy)). HitIt keeps the focus ring of 2 px with no gap ([Decision 1](#1-the-palette)). musicindex ADR 0073 R-FOCUS-2 (musicindex commit `785ae28`) gives this ring to Studio and HitIt. It replaces musicindex ADR 0068 R-SCALE-4 item 6.
@@ -121,6 +122,7 @@ These items of ADR 0083 stay open for the operator:
 - A row shows its actions on hover and on keyboard focus.
 - The right-click menu of a row holds the same items as its "⋯" menu.
 - A list with selection has the shared check box and the action bar of [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) (item map, ADR 0084 Decision 10). The check box obeys musicindex ADR 0063 (Decision 11).
+- A track row starts its drag from the full row (musicindex ADR 0080 R-LIST-2 item 4). The row shows the open hand, and the drag shows the closed hand (R-LIST-3).
 - A track can be dragged onto "My playlists" in the sidebar, the destination of ADR 0098 Decision 1. While a track is held over it, the page opens My playlists, and the track drops on a playlist row there.
 - In selection mode, a drag that starts on a checked track row carries each checked track, in list order. The drag image shows the count, for example "3 tracks". A drag that starts on a row that is not checked does nothing. The drop adds each track, and the status names the count.
 - Each action is reachable with the mouse. A keyboard shortcut is optional ([ADR 0067](archive/0067-platform-shortcut-modifiers.md) stays).

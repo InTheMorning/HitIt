@@ -23,7 +23,8 @@ use gpui::{
 
 use crate::ui::composites::playlist_popover::PlaylistOption;
 use crate::ui::composites::track_drag::{
-    attach_playlist_row_drag, attach_track_drag, PlaylistRowDragPayload, TrackDragPayload,
+    attach_playlist_row_drag, attach_track_drag, drag_handle, PlaylistRowDragPayload,
+    TrackDragPayload,
 };
 use crate::ui::composites::track_row_menu::{
     row_menu_state, track_row_menu_items, track_row_pointer_menu, TrackRowMenuCell,
@@ -314,6 +315,20 @@ impl RenderOnce for ListRow {
         // always renders, with no hover reveal.
         let checkbox = self.checkbox;
 
+        // Musicindex ADR 0080 R-LIST-2: a row of My playlists moves only from
+        // its drag handle, the first item at the left side of the row.
+        let playlist_handle = self.playlist_drag.as_ref().map(|drag| {
+            attach_playlist_row_drag(
+                drag_handle(
+                    format!("playlist-row-drag-handle-{}", drag.playlist_id),
+                    drag.a11y_label.clone(),
+                    cx,
+                ),
+                PlaylistRowDragPayload::from_vm(drag),
+            )
+            .into_any_element()
+        });
+
         // ADR 0083 task 007: the menu cell is the last fixed column.
         let has_menu_cell = self.has_menu_cell;
         let (menu_cell, menu_root) = if has_menu_cell {
@@ -361,8 +376,9 @@ impl RenderOnce for ListRow {
                     // Decision 11: the audition slot trails it. Each is
                     // `None` until its owning decision fills it, so neither
                     // reserves space here.
-                    checkbox
+                    playlist_handle
                         .into_iter()
+                        .chain(checkbox)
                         .chain(self.children)
                         .chain(self.audition)
                         .chain(time_column)
@@ -404,8 +420,6 @@ impl RenderOnce for ListRow {
         // element as the click, so a drag clears the pending click.
         if let Some(drag) = &self.drag {
             row = attach_track_drag(row, TrackDragPayload::from_vm(drag));
-        } else if let Some(drag) = &self.playlist_drag {
-            row = attach_playlist_row_drag(row, PlaylistRowDragPayload::from_vm(drag));
         }
 
         row

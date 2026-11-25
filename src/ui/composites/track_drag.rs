@@ -11,6 +11,13 @@
 //! - Both drags show [`TrackDragPreview`].
 //! - [`playlist_drop_target`] gives each drop to the handler of its host.
 //!
+//! The drag cursors and the handle follow musicindex ADR 0080 R-LIST-2 and
+//! R-LIST-3. A drag that changes the order of a list starts only from a
+//! [`drag_handle`] at the left side of the row: a playlist entry, a row of
+//! My playlists and a cue row. A drag that adds a track to a playlist keeps
+//! the full row (R-LIST-2 item 4). The part that starts a drag shows the open
+//! hand, and the drag shows the closed hand (R-LIST-3 items 2 and 3).
+//!
 //! The drag is for the mouse only (decision D11). The row menu and the
 //! action bar stay the paths for the keyboard (ADR 0084 Decision 10).
 
@@ -19,14 +26,18 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::*, AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, Pixels, Point,
-    SharedString, Stateful, Window,
+    div, prelude::*, AnyElement, App, Context, CursorStyle, Div, Entity, FontWeight, MouseButton,
+    Pixels, Point, SharedString, Stateful, Window,
 };
 
 use gpui_base::GlobalState;
 
+use crate::ui::icons::{Icon, IconName, IconSize};
+use crate::ui::primitives::Tooltip;
 use crate::ui::style::color;
-use crate::ui::tokens::{color as token_color, FontSize, Radius, SemanticColor, Spacing};
+use crate::ui::tokens::{
+    color as token_color, FontSize, Radius, SemanticColor, Size as TokenSize, Spacing,
+};
 use crate::view_models::library::{playlist_accepts_drop, TrackDragVm};
 use crate::view_models::playlist_curation::PlaylistRowDragVm;
 
@@ -112,7 +123,16 @@ pub(crate) struct TrackDragPreview {
 
 impl TrackDragPreview {
     /// The preview entity that GPUI draws at the pointer during the drag.
-    pub(crate) fn build(title: &SharedString, cx: &mut App) -> Entity<Self> {
+    ///
+    /// Musicindex ADR 0080 R-LIST-3 item 3: the drag shows the closed hand.
+    /// GPUI starts the drag with the cursor of its source, the open hand, so
+    /// a deferred call sets the closed hand when the drag is active. A GPUI
+    /// drag in the window is not a native drag of the platform, so item 6
+    /// does not apply.
+    pub(crate) fn build(title: &SharedString, window: &mut Window, cx: &mut App) -> Entity<Self> {
+        window.defer(cx, |window, cx| {
+            cx.set_active_drag_cursor_style(CursorStyle::ClosedHand, window);
+        });
         let title = title.clone();
         cx.new(|_| Self { title })
     }
@@ -134,8 +154,43 @@ impl Render for TrackDragPreview {
     }
 }
 
+/// The drag handle at the left side of a row that the user drags to change
+/// the order of a list (musicindex ADR 0080 R-LIST-2). The caller attaches
+/// the drag to the handle. The handle has the minimum target size and shows
+/// the open hand (R-LIST-3 item 2). It takes the left mouse-down, so the
+/// window root starts no text selection (ADR 0044).
+pub(crate) fn drag_handle(
+    id: impl Into<SharedString>,
+    a11y_label: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    let label: SharedString = a11y_label.into();
+    div()
+        .id(id.into())
+        .flex_shrink_0()
+        .min_w(TokenSize::MinHitTarget.scaled(cx))
+        .min_h(TokenSize::MinHitTarget.scaled(cx))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(Radius::SM.scaled(cx))
+        .text_color(color::text_muted())
+        .cursor_grab()
+        .hover(|el| el.bg(color::bg_group()))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+            cx.stop_propagation();
+        })
+        .child(
+            Icon::new(IconName::DragHandle)
+                .size(IconSize::Action)
+                .color(color::text_muted()),
+        )
+}
+
 /// Attaches the drag of one track to `el`, the clickable element of a row
-/// (decision D12).
+/// (decision D12). The full row starts the drag and shows the open hand
+/// (musicindex ADR 0080 R-LIST-2 item 4 and R-LIST-3 item 2).
 ///
 /// - The drag starts only after the pointer moves. GPUI then clears the
 ///   pending click of `el`, so a drag never opens the row page.
@@ -148,50 +203,44 @@ impl Render for TrackDragPreview {
 ///   2026-10-21). Do not stop the propagation and do not prevent the
 ///   default here: GPUI then does not move the focus.
 pub(crate) fn attach_track_drag(el: Stateful<Div>, payload: TrackDragPayload) -> Stateful<Div> {
-    el.on_mouse_down(MouseButton::Left, |_, _, cx| {
-        if cx.has_global::<GlobalState>() {
-            GlobalState::suppress_text_selection(cx);
-        }
-    })
-    .on_drag(
-        payload,
-        |payload: &TrackDragPayload, _: Point<Pixels>, _: &mut Window, cx: &mut App| {
-            TrackDragPreview::build(&payload.label, cx)
-        },
-    )
+    el.cursor_grab()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+            if cx.has_global::<GlobalState>() {
+                GlobalState::suppress_text_selection(cx);
+            }
+        })
+        .on_drag(
+            payload,
+            |payload: &TrackDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                TrackDragPreview::build(&payload.label, window, cx)
+            },
+        )
 }
 
-/// Attaches the drag of a playlist row to `el`, the clickable element of the
-/// row. It follows the rules of [`attach_track_drag`].
+/// Attaches the drag of a row of My playlists to `handle`, the
+/// [`drag_handle`] of the row (musicindex ADR 0080 R-LIST-2).
 pub(crate) fn attach_playlist_row_drag(
-    el: Stateful<Div>,
+    handle: Stateful<Div>,
     payload: PlaylistRowDragPayload,
 ) -> Stateful<Div> {
-    el.on_mouse_down(MouseButton::Left, |_, _, cx| {
-        if cx.has_global::<GlobalState>() {
-            GlobalState::suppress_text_selection(cx);
-        }
-    })
-    .on_drag(
+    handle.on_drag(
         payload,
-        |payload: &PlaylistRowDragPayload, _: Point<Pixels>, _: &mut Window, cx: &mut App| {
-            TrackDragPreview::build(&payload.label, cx)
+        |payload: &PlaylistRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            TrackDragPreview::build(&payload.label, window, cx)
         },
     )
 }
 
-/// Attaches the drag of a Show cue row to `el`, the row element. It follows
-/// the rules of [`attach_track_drag`].
-pub(crate) fn attach_cue_row_drag(el: Stateful<Div>, payload: CueRowDragPayload) -> Stateful<Div> {
-    el.on_mouse_down(MouseButton::Left, |_, _, cx| {
-        if cx.has_global::<GlobalState>() {
-            GlobalState::suppress_text_selection(cx);
-        }
-    })
-    .on_drag(
+/// Attaches the drag of a Show cue row to `handle`, the [`drag_handle`] of
+/// the row (musicindex ADR 0080 R-LIST-2).
+pub(crate) fn attach_cue_row_drag(
+    handle: Stateful<Div>,
+    payload: CueRowDragPayload,
+) -> Stateful<Div> {
+    handle.on_drag(
         payload,
-        |payload: &CueRowDragPayload, _: Point<Pixels>, _: &mut Window, cx: &mut App| {
-            TrackDragPreview::build(&payload.label, cx)
+        |payload: &CueRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            TrackDragPreview::build(&payload.label, window, cx)
         },
     )
 }
@@ -321,6 +370,7 @@ mod track_drag_tests {
     use crate::ui::composites::{ListRow, SelectableText, TrackRow};
     use crate::view_models::library::TrackDragVm;
     use crate::view_models::list_selection::RowSelectionVm;
+    use crate::view_models::playlist_curation::PlaylistRowDragVm;
     use crate::view_models::track_detail::TrackRowVm;
 
     /// The recorded results of one test window.
@@ -486,6 +536,17 @@ mod track_drag_tests {
         cx.simulate_mouse_down(source, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_move(target, MouseButton::Left, Modifiers::default());
         cx.update(|_, cx| assert!(cx.has_active_drag()));
+        // Musicindex ADR 0080 R-LIST-3 item 3: the drag shows the closed hand.
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.update(|_, cx| {
+            assert_eq!(
+                cx.active_drag_cursor_style(),
+                Some(gpui::CursorStyle::ClosedHand),
+                "musicindex ADR 0080 R-LIST-3 item 3: the drag must show the closed hand"
+            );
+        });
         cx.simulate_mouse_up(target, MouseButton::Left, Modifiers::default());
         cx.update(|_, cx| assert!(!cx.has_active_drag()));
         assert_eq!(
@@ -496,6 +557,66 @@ mod track_drag_tests {
             }]
         );
         assert_eq!(record.borrow().clicks, 0, "a drag opens no page");
+    }
+
+    /// A row of My playlists with a drag (musicindex ADR 0080 R-LIST-2).
+    struct HandleTest;
+
+    impl gpui::Render for HandleTest {
+        fn render(
+            &mut self,
+            _window: &mut gpui::Window,
+            _cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            div().size_full().child(
+                div()
+                    .w(gpui::px(400.))
+                    .debug_selector(|| "reorder-row".to_owned())
+                    .child(
+                        ListRow::new("playlist-9")
+                            .playlist_drag(Some(PlaylistRowDragVm::new(9, "Mix")))
+                            .on_click(|_, _, _| {})
+                            .child("Mix"),
+                    ),
+            )
+        }
+    }
+
+    /// Musicindex ADR 0080 R-LIST-2 items 1 and 2: a row of My playlists
+    /// moves only from the drag handle at its left side. A drag from the
+    /// body of the row starts no drag.
+    #[gpui::test]
+    fn musicindex_adr_0080_r_list_2_playlist_row_drags_only_from_its_handle(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let (_root, cx) = cx.add_window_view(|window, cx| {
+            let view = cx.new(|_| HandleTest);
+            DropRoot(cx.new(|cx| gpui_component::Root::new(view, window, cx)))
+        });
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let row = cx.debug_bounds("reorder-row").expect("the playlist row");
+        let middle = row.size.height / 2.;
+        let body = row.origin + gpui::point(gpui::px(200.), middle);
+        let handle = row.origin + gpui::point(gpui::px(16.), middle);
+        let away = gpui::point(gpui::px(60.), gpui::px(0.));
+
+        cx.simulate_mouse_down(body, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(body + away, MouseButton::Left, Modifiers::default());
+        cx.update(|_, cx| {
+            assert!(
+                !cx.has_active_drag(),
+                "musicindex ADR 0080 R-LIST-2 item 2: the drag starts only from the handle"
+            );
+        });
+        cx.simulate_mouse_up(body + away, MouseButton::Left, Modifiers::default());
+
+        cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(handle + away, MouseButton::Left, Modifiers::default());
+        cx.update(|_, cx| assert!(cx.has_active_drag(), "the handle starts the drag"));
+        cx.simulate_mouse_up(handle + away, MouseButton::Left, Modifiers::default());
     }
 
     /// R83-8-03, decision D1: the drag continues after its source row

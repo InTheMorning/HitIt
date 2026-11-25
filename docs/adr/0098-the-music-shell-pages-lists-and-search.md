@@ -13,6 +13,7 @@ Accepted - 2026-11-14.
 - Supersedes: [ADR 0090](archive/0090-one-list-bar-above-the-rows.md), one list bar above the rows.
 - Changed by: [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md), 2026-11-07. The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. musicindex ADR 0049 owns the syntax. ADR 0091 records this change against ADR 0087.
 - Changed by: musicindex ADR 0097 (musicindex commit `4d19352`), 2026-11-24. The screen word of the role `hosting` is "Publisher", for example "Label · Publisher" (R-WORD-15). ADR 0097 supersedes musicindex ADR 0036 and ADR 0066 and keeps their rule IDs. Decision 11.7 states the change.
+- Changed by: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`), 2026-11-25. A playlist row moves only from a drag handle at its left side. The part that starts a drag shows the open hand, and the drag shows the closed hand. Decision 5 states the change.
 - Revised: 2026-11-14: Decision 16 states the open point of ADR 0068 Answer 1. No rule changes.
 - Revised: 2026-11-17: the known roles are the nine roles of musicindex ADR 0081 R-CURATOR-1. That record adds curator. When the node lists `playlist_links`, the pages and the lists also show the playlist links of musicindex ADR 0081 R-CURATOR-3 to R-CURATOR-6. No rule of this record changes.
 
@@ -123,7 +124,7 @@ musicindex ADR 0053 R-LIST-9 gives a playlist that a person curates the sorts Cu
 
 1. **The sequence is stored.** The table `playlists` has the column `position`. The migration of schema 24 fills it from the name sequence of 2026-11-08, so no playlist moves. The migration registry of ADR 0016 owns the change.
 2. **A new playlist goes last.** It gets the next free position.
-3. **The curator drags a row to move it.** On My playlists with the sort Curator Order, the curator drags a playlist row to a new position. The app writes the new positions in one transaction. With A to Z or Newest, a row has no drag. In Curator Order, the row menu also has "Move up" and "Move down", so the keyboard can move a playlist.
+3. **The curator drags a row to move it.** On My playlists with the sort Curator Order, the curator drags a playlist row to a new position. The drag starts only from the drag handle at the left side of the row (musicindex ADR 0080 R-LIST-2). The app writes the new positions in one transaction. With A to Z or Newest, a row has no drag. In Curator Order, the row menu also has "Move up" and "Move down", so the keyboard can move a playlist.
 4. **Newest uses the time that the curator made the playlist** (`created_at`), newest first. An edit does not make a playlist new.
 5. **Each sort has a reversed entry.** The sort menu lists "Curator Order, Reversed" after "Curator Order", "Z to A" after "A to Z", and "Oldest" after "Newest" (musicindex ADR 0054 R-LIST-13).
 6. **The "Add to playlist" menus follow the Curator Order.** The curator puts the playlists that they use most at the top.

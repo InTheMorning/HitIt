@@ -9624,7 +9624,8 @@ fn playlist_reorder_display_contract_uses_drag_handle_and_menu_fallbacks() {
 
     let playlist_shell_source = read_source(&manifest_path("src/ui/shells/playlist.rs"));
     for required in [
-        "Icon::new(IconName::DragHandle)",
+        // Musicindex ADR 0080 R-LIST-2: the shared handle of `track_drag.rs`.
+        "drag_handle(",
         "row_menu_parts(menu, menu_cell(cx), focused, window, cx)",
         ".can_drop(",
         ".drag_over(",
@@ -22509,7 +22510,7 @@ fn adr_0083_track_drag_r83_8_08_one_drag_preview() {
         violations.push("src/ui/composites/track_drag.rs: the preview is missing.".to_owned());
     }
     let playlist = read_source(&manifest_path("src/ui/shells/playlist.rs"));
-    if !playlist.contains("TrackDragPreview::build(&payload.title, cx)") {
+    if !playlist.contains("TrackDragPreview::build(&payload.title, window, cx)") {
         violations.push(
             "src/ui/shells/playlist.rs: the drag handle must show `TrackDragPreview`.".to_owned(),
         );

@@ -5,6 +5,7 @@
 Accepted - 2026-11-19. The orchestrator session relayed the operator choice of 2026-11-19: the operator selected each proposal of the show host analysis. This record decides the cue part of row 3 and the direction "From a playlist to the Show" (T8), which has no mockup.
 
 - Bar: opposite choice by mistake. The database refuses each cue change while the Show plays or is paused (`src/db/show_cue.rs:280`). An agent that reads only ADR 0068 keeps that lock for each change.
+- Changed by: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`), 2026-11-25. A cue row moves only from a drag handle at its left side. Decision 2 states the change.
 - Changes: [ADR 0068](0068-show-cue-and-audition-isolation.md) §The Show Cue Exists Before Playback. The host can move a cue entry that did not play, also while the Show plays or is paused. After a load, the app opens Show.
 
 Uses:
@@ -37,7 +38,7 @@ Terms:
 
 ### 2. The host moves an entry in three ways
 
-1. A drag of the row.
+1. A drag of the row. The drag starts only from the drag handle at the left side of the row (musicindex ADR 0080 R-LIST-2).
 2. Alt+Up and Alt+Down on the focused row, as ADR 0092 gives for My playlists.
 3. "Play next" in the row menu and on the row. It moves the entry to the position directly after the current entry. It shows only on an entry that is not already next.
 

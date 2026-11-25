@@ -254,6 +254,13 @@ impl QueueRowDisplay {
         !matches!(self.cue_move, CueRowMove::Locked)
     }
 
+    /// The accessibility label of the drag handle of this row (musicindex
+    /// ADR 0080 R-LIST-2).
+    #[must_use]
+    pub(crate) fn drag_handle_a11y_label(&self) -> String {
+        format!("Drag \"{}\" to a new place in the cue", self.title)
+    }
+
     /// Whether "Play next" shows on this row: a row after the next row,
     /// while the Show plays or is paused.
     #[must_use]

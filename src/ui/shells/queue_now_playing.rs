@@ -12,7 +12,7 @@ use gpui::{
     SharedString, Stateful, Styled, Window,
 };
 
-use crate::ui::composites::track_drag::{attach_cue_row_drag, CueRowDragPayload};
+use crate::ui::composites::track_drag::{attach_cue_row_drag, drag_handle, CueRowDragPayload};
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::{Icon, IconName, IconSize};
 use crate::ui::primitives::{
@@ -272,16 +272,33 @@ fn render_queue_row(
                 .filter(|_| row.can_move())
                 .zip(move_entry.clone()),
             |el, (entry_id, handler)| {
-                let drag = CueRowDragPayload {
-                    entry_id,
-                    label: SharedString::from(row.title.clone()),
-                };
                 let to_index = row.cue_index;
                 let drop: CueRowDropHandler =
                     Rc::new(move |dragged: i64, window: &mut Window, cx: &mut App| {
                         handler(dragged, CueMoveTarget::Index(to_index), window, cx);
                     });
-                cue_row_drop_target(attach_cue_row_drag(el, drag), entry_id, true, accent, drop)
+                cue_row_drop_target(el, entry_id, true, accent, drop)
+            },
+        )
+        // Musicindex ADR 0080 R-LIST-2: a cue row moves only from its drag
+        // handle at the left side of the row.
+        .when_some(
+            row.entry_id
+                .filter(|_| row.can_move())
+                .filter(|_| move_entry.is_some()),
+            |el, entry_id| {
+                let drag = CueRowDragPayload {
+                    entry_id,
+                    label: SharedString::from(row.title.clone()),
+                };
+                el.child(attach_cue_row_drag(
+                    drag_handle(
+                        format!("{}-drag-handle", row.id),
+                        row.drag_handle_a11y_label(),
+                        cx,
+                    ),
+                    drag,
+                ))
             },
         )
         .tooltip({
