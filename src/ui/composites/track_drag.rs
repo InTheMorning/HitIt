@@ -26,8 +26,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::*, AnyElement, App, Context, CursorStyle, Div, Entity, FontWeight, MouseButton,
-    Pixels, Point, SharedString, Stateful, Window,
+    div, prelude::*, AnyElement, App, BorderStyle, Context, CursorStyle, Div, Entity, FontWeight,
+    Hsla, MouseButton, Pixels, Point, SharedString, Stateful, StyleRefinement, Window,
 };
 
 use gpui_base::GlobalState;
@@ -81,6 +81,8 @@ pub(crate) struct PlaylistTrackDragPayload {
 #[derive(Clone, Debug)]
 pub(crate) struct PlaylistRowDragPayload {
     pub(crate) playlist_id: i64,
+    /// The place of the dragged row in the shown list.
+    pub(crate) from_index: usize,
     pub(crate) label: SharedString,
 }
 
@@ -90,6 +92,7 @@ impl PlaylistRowDragPayload {
     pub(crate) fn from_vm(drag: &PlaylistRowDragVm) -> Self {
         Self {
             playlist_id: drag.playlist_id,
+            from_index: drag.from_index,
             label: SharedString::from(drag.label.clone()),
         }
     }
@@ -100,7 +103,117 @@ impl PlaylistRowDragPayload {
 #[derive(Clone, Debug)]
 pub(crate) struct CueRowDragPayload {
     pub(crate) entry_id: i64,
+    /// The place of the dragged row in the cue.
+    pub(crate) from_index: usize,
     pub(crate) label: SharedString,
+}
+
+/// The kind of the active row drag. A drop target reads it when it renders,
+/// so it can show the quiet mark from the start of the drag (musicindex
+/// ADR 0080 R-LIST-3 item 4.1).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum RowDragKind {
+    /// No row drag is active.
+    #[default]
+    None,
+    /// A drag of tracks from a track row. It adds the tracks to a playlist.
+    Tracks,
+    /// A drag of one entry of the playlist `playlist_id`. It adds the track
+    /// to another playlist, or it moves the entry in its own playlist.
+    PlaylistEntry { playlist_id: i64 },
+    /// A drag that only changes the order of a list (R-LIST-2): a row of My
+    /// playlists or a cue row. It has no quiet mark (R-LIST-3 item 4.4).
+    Reorder,
+}
+
+/// The kind of the last row drag that started. [`active_row_drag`] reads it
+/// only while GPUI has an active drag.
+#[derive(Default)]
+struct ActiveRowDrag(RowDragKind);
+
+impl gpui::Global for ActiveRowDrag {}
+
+/// Records the kind of a row drag. Each drag source calls it when its drag
+/// starts.
+pub(crate) fn note_row_drag(kind: RowDragKind, cx: &mut App) {
+    cx.set_global(ActiveRowDrag(kind));
+}
+
+/// The kind of the active row drag, or [`RowDragKind::None`] when no drag
+/// is active.
+#[must_use]
+pub(crate) fn active_row_drag(cx: &App) -> RowDragKind {
+    if !cx.has_active_drag() {
+        return RowDragKind::None;
+    }
+    cx.try_global::<ActiveRowDrag>()
+        .map_or(RowDragKind::None, |active| active.0)
+}
+
+/// True when the playlist `playlist_id` shows the quiet mark during `drag`
+/// (musicindex ADR 0080 R-LIST-3 item 4.1). Only a drag that adds a row to
+/// a different place gives the quiet mark, and only on a playlist that
+/// takes the drop.
+#[must_use]
+pub(crate) fn playlist_shows_quiet_mark(drag: RowDragKind, playlist_id: i64) -> bool {
+    match drag {
+        RowDragKind::Tracks => true,
+        RowDragKind::PlaylistEntry {
+            playlist_id: source,
+        } => playlist_accepts_drop(Some(source), playlist_id),
+        RowDragKind::None | RowDragKind::Reorder => false,
+    }
+}
+
+/// The quiet mark of a drop target (musicindex ADR 0080 R-LIST-3 item 4.1):
+/// a 1 px dashed outline in `color`, the color of the strong mark (item
+/// 4.3).
+pub(crate) fn quiet_drop_mark<E: Styled>(el: E, color: impl Into<Hsla>) -> E {
+    el.border_1().border_dashed().border_color(color)
+}
+
+/// The strong mark of the drop target under the pointer (musicindex ADR
+/// 0080 R-LIST-3 item 4.2): a 2 px solid outline in `color`. It replaces the
+/// quiet mark.
+pub(crate) fn strong_drop_mark(el: StyleRefinement, color: impl Into<Hsla>) -> StyleRefinement {
+    let mut el = el.border_2().border_color(color);
+    el.border_style = Some(BorderStyle::Solid);
+    el
+}
+
+/// The side of a row where a reorder drop puts the dragged row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum InsertionEdge {
+    Before,
+    After,
+}
+
+/// The insertion edge of a drop on the row at `to` of a row that was at
+/// `from`. The dragged row takes the place of the target row, so a row that
+/// moves down goes after it and a row that moves up goes before it. A drop
+/// on the dragged row itself has no edge.
+#[must_use]
+pub(crate) fn insertion_edge<T: Ord + Copy>(from: T, to: T) -> Option<InsertionEdge> {
+    match to.cmp(&from) {
+        std::cmp::Ordering::Greater => Some(InsertionEdge::After),
+        std::cmp::Ordering::Less => Some(InsertionEdge::Before),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
+/// The strong mark of a reorder drop (musicindex ADR 0080 R-LIST-3 item
+/// 4.4): an insertion line of `width` at the `edge` of the target row.
+pub(crate) fn insertion_line(
+    el: StyleRefinement,
+    edge: Option<InsertionEdge>,
+    width: Pixels,
+    color: impl Into<Hsla>,
+) -> StyleRefinement {
+    match edge {
+        Some(InsertionEdge::Before) => el.border_t(width).border_color(color),
+        Some(InsertionEdge::After) => el.border_b(width).border_color(color),
+        None => el,
+    }
 }
 
 /// One drop of a playlist row on another playlist row. The host moves the
@@ -212,6 +325,7 @@ pub(crate) fn attach_track_drag(el: Stateful<Div>, payload: TrackDragPayload) ->
         .on_drag(
             payload,
             |payload: &TrackDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+                note_row_drag(RowDragKind::Tracks, cx);
                 TrackDragPreview::build(&payload.label, window, cx)
             },
         )
@@ -226,6 +340,7 @@ pub(crate) fn attach_playlist_row_drag(
     handle.on_drag(
         payload,
         |payload: &PlaylistRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            note_row_drag(RowDragKind::Reorder, cx);
             TrackDragPreview::build(&payload.label, window, cx)
         },
     )
@@ -240,6 +355,7 @@ pub(crate) fn attach_cue_row_drag(
     handle.on_drag(
         payload,
         |payload: &CueRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            note_row_drag(RowDragKind::Reorder, cx);
             TrackDragPreview::build(&payload.label, window, cx)
         },
     )
@@ -270,16 +386,19 @@ pub(crate) fn playlist_drop_handler(
 /// - The row accepts a track from a track row, and an entry of another
 ///   playlist (decision D7). It does not accept an entry of its own
 ///   playlist.
-/// - An accepting row shows a 2 px accent outline while the pointer is on
-///   it (decision D8). The outline is on a layer over the row, so the row
-///   does not move.
+/// - Musicindex ADR 0080 R-LIST-3 item 4: from the start of a drag that it
+///   takes, an accepting row shows the quiet mark, a 1 px dashed accent
+///   outline. The row under the pointer shows the strong mark, a 2 px solid
+///   accent outline, in its place. The marks are on a layer over the row,
+///   so the row does not move.
 /// - A drop gives one [`PlaylistDrop`] to `on_drop`, with each dragged
 ///   track.
 /// - The row also takes the drop of another playlist row of My playlists
 ///   when `reorder` is `Some` (ADR 0089 amendment of 2026-11-08). `reorder`
 ///   holds the place of this row in the shown list and the handler. A row
-///   does not take its own drag. The overlay and the outline are the ones of
-///   the track drop.
+///   does not take its own drag. This drag changes the order of the list,
+///   so it has no quiet mark. Its strong mark is an insertion line at the
+///   side where the dragged row goes (R-LIST-3 item 4.4).
 pub(crate) fn playlist_drop_target(
     row: AnyElement,
     playlist_id: i64,
@@ -288,14 +407,18 @@ pub(crate) fn playlist_drop_target(
     cx: &App,
 ) -> AnyElement {
     let accent = token_color(cx, SemanticColor::Accent);
+    let line = Spacing::XS.scaled(cx);
+    let quiet = playlist_shows_quiet_mark(active_row_drag(cx), playlist_id);
     let on_track_drop = Rc::clone(on_drop);
     let on_drop = Rc::clone(on_drop);
+    let reorder_index = reorder.map(|(to_index, _)| to_index);
     let accepts_reorder = reorder.is_some();
     let on_reorder = reorder.map(|(to_index, handler)| (to_index, Rc::clone(handler)));
     let target = div()
         .absolute()
         .inset_0()
         .rounded(Radius::SM.scaled(cx))
+        .when(quiet, |el| quiet_drop_mark(el, accent))
         .can_drop(move |drag, _window, _cx| {
             drag.downcast_ref::<TrackDragPayload>().is_some()
                 || drag
@@ -308,17 +431,17 @@ pub(crate) fn playlist_drop_target(
                         .downcast_ref::<PlaylistRowDragPayload>()
                         .is_some_and(|entry| entry.playlist_id != playlist_id))
         })
-        .drag_over::<PlaylistRowDragPayload>(move |el, _, _, _| {
-            if accepts_reorder {
-                el.border_2().border_color(accent)
-            } else {
-                el
-            }
+        .drag_over::<PlaylistRowDragPayload>(move |el, payload, _, _| match reorder_index {
+            Some(to_index) => insertion_line(
+                el,
+                insertion_edge(payload.from_index, to_index),
+                line,
+                accent,
+            ),
+            None => el,
         })
-        .drag_over::<TrackDragPayload>(move |el, _, _, _| el.border_2().border_color(accent))
-        .drag_over::<PlaylistTrackDragPayload>(move |el, _, _, _| {
-            el.border_2().border_color(accent)
-        })
+        .drag_over::<TrackDragPayload>(move |el, _, _, _| strong_drop_mark(el, accent))
+        .drag_over::<PlaylistTrackDragPayload>(move |el, _, _, _| strong_drop_mark(el, accent))
         .on_drop(
             move |payload: &TrackDragPayload, window: &mut Window, cx: &mut App| {
                 let drop = PlaylistDrop {
@@ -546,9 +669,22 @@ mod track_drag_tests {
                 Some(gpui::CursorStyle::ClosedHand),
                 "musicindex ADR 0080 R-LIST-3 item 3: the drag must show the closed hand"
             );
+            assert_eq!(
+                super::active_row_drag(cx),
+                super::RowDragKind::Tracks,
+                "musicindex ADR 0080 R-LIST-3 item 4.1: a target must know the drag kind \
+                 from the start of the drag, to show the quiet mark"
+            );
         });
         cx.simulate_mouse_up(target, MouseButton::Left, Modifiers::default());
-        cx.update(|_, cx| assert!(!cx.has_active_drag()));
+        cx.update(|_, cx| {
+            assert!(!cx.has_active_drag());
+            assert_eq!(
+                super::active_row_drag(cx),
+                super::RowDragKind::None,
+                "musicindex ADR 0080 R-LIST-3 item 4.1: the quiet mark ends with the drag"
+            );
+        });
         assert_eq!(
             record.borrow().drops,
             vec![PlaylistDrop {
@@ -574,7 +710,7 @@ mod track_drag_tests {
                     .debug_selector(|| "reorder-row".to_owned())
                     .child(
                         ListRow::new("playlist-9")
-                            .playlist_drag(Some(PlaylistRowDragVm::new(9, "Mix")))
+                            .playlist_drag(Some(PlaylistRowDragVm::new(9, 0, "Mix")))
                             .on_click(|_, _, _| {})
                             .child("Mix"),
                     ),
@@ -615,8 +751,45 @@ mod track_drag_tests {
 
         cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_move(handle + away, MouseButton::Left, Modifiers::default());
-        cx.update(|_, cx| assert!(cx.has_active_drag(), "the handle starts the drag"));
+        cx.update(|_, cx| {
+            assert!(cx.has_active_drag(), "the handle starts the drag");
+            assert_eq!(
+                super::active_row_drag(cx),
+                super::RowDragKind::Reorder,
+                "musicindex ADR 0080 R-LIST-3 item 4.4: a reorder drag gives no quiet mark"
+            );
+        });
         cx.simulate_mouse_up(handle + away, MouseButton::Left, Modifiers::default());
+    }
+
+    /// Musicindex ADR 0080 R-LIST-3 item 4.1: a drag of tracks gives the
+    /// quiet mark to each playlist. A drag of a playlist entry gives it to
+    /// each other playlist. A reorder drag gives it to no playlist (item
+    /// 4.4).
+    #[test]
+    fn musicindex_adr_0080_r_list_3_quiet_mark_shows_on_each_accepting_playlist() {
+        use super::{playlist_shows_quiet_mark, RowDragKind};
+        assert!(playlist_shows_quiet_mark(RowDragKind::Tracks, 7));
+        assert!(playlist_shows_quiet_mark(
+            RowDragKind::PlaylistEntry { playlist_id: 3 },
+            7
+        ));
+        assert!(
+            !playlist_shows_quiet_mark(RowDragKind::PlaylistEntry { playlist_id: 7 }, 7),
+            "a playlist does not take an entry of its own"
+        );
+        assert!(!playlist_shows_quiet_mark(RowDragKind::Reorder, 7));
+        assert!(!playlist_shows_quiet_mark(RowDragKind::None, 7));
+    }
+
+    /// Musicindex ADR 0080 R-LIST-3 item 4.4: the insertion line is at the
+    /// side where the dragged row goes.
+    #[test]
+    fn musicindex_adr_0080_r_list_3_insertion_edge_follows_the_move_direction() {
+        use super::{insertion_edge, InsertionEdge};
+        assert_eq!(insertion_edge(1_usize, 3), Some(InsertionEdge::After));
+        assert_eq!(insertion_edge(3_usize, 1), Some(InsertionEdge::Before));
+        assert_eq!(insertion_edge(2_usize, 2), None);
     }
 
     /// R83-8-03, decision D1: the drag continues after its source row

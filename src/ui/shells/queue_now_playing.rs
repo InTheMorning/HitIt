@@ -12,7 +12,9 @@ use gpui::{
     SharedString, Stateful, Styled, Window,
 };
 
-use crate::ui::composites::track_drag::{attach_cue_row_drag, drag_handle, CueRowDragPayload};
+use crate::ui::composites::track_drag::{
+    attach_cue_row_drag, drag_handle, insertion_edge, insertion_line, CueRowDragPayload,
+};
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::{Icon, IconName, IconSize};
 use crate::ui::primitives::{
@@ -272,12 +274,7 @@ fn render_queue_row(
                 .filter(|_| row.can_move())
                 .zip(move_entry.clone()),
             |el, (entry_id, handler)| {
-                let to_index = row.cue_index;
-                let drop: CueRowDropHandler =
-                    Rc::new(move |dragged: i64, window: &mut Window, cx: &mut App| {
-                        handler(dragged, CueMoveTarget::Index(to_index), window, cx);
-                    });
-                cue_row_drop_target(el, entry_id, true, accent, drop)
+                cue_row_drop_target(el, entry_id, row.cue_index, accent, handler, cx)
             },
         )
         // Musicindex ADR 0080 R-LIST-2: a cue row moves only from its drag
@@ -289,6 +286,7 @@ fn render_queue_row(
             |el, entry_id| {
                 let drag = CueRowDragPayload {
                     entry_id,
+                    from_index: row.cue_index,
                     label: SharedString::from(row.title.clone()),
                 };
                 el.child(attach_cue_row_drag(
@@ -345,37 +343,37 @@ fn render_queue_row(
         )
 }
 
-/// The handler of a drop of a cue row. It gets the entry id of the dragged row.
-type CueRowDropHandler = Rc<dyn Fn(i64, &mut Window, &mut App)>;
-
-/// Makes `el` a drop target of a dragged cue row (ADR 0106 Decision 2).
-/// A row that cannot take the entry (`accepts` is false) takes no drop. A row
-/// does not take its own drag. An accepting row shows a 2 px accent border
-/// while the pointer is on it. `on_drop` gets the entry id of the dragged row.
+/// Makes `el`, the cue row at `to_index`, a drop target of a dragged cue
+/// row (ADR 0106 Decision 2). A row does not take its own drag. The drag
+/// changes the order of the cue, so it has no quiet mark. The row under the
+/// pointer shows an accent insertion line at the side where the dragged row
+/// goes (musicindex ADR 0080 R-LIST-3 item 4.4). A drop gives the entry id
+/// of the dragged row and `to_index` to `on_move`.
 fn cue_row_drop_target(
     el: Stateful<Div>,
     own_entry_id: i64,
-    accepts: bool,
+    to_index: usize,
     accent: gpui::Rgba,
-    on_drop: CueRowDropHandler,
+    on_move: QueueMoveHandler,
+    cx: &App,
 ) -> Stateful<Div> {
+    let line = Spacing::XS.scaled(cx);
     el.can_drop(move |drag, _window, _cx| {
-        accepts
-            && drag
-                .downcast_ref::<CueRowDragPayload>()
-                .is_some_and(|payload| payload.entry_id != own_entry_id)
+        drag.downcast_ref::<CueRowDragPayload>()
+            .is_some_and(|payload| payload.entry_id != own_entry_id)
     })
-    .drag_over::<CueRowDragPayload>(move |el, _, _, _| {
-        if accepts {
-            el.border_2().border_color(accent)
-        } else {
-            el
-        }
+    .drag_over::<CueRowDragPayload>(move |el, payload, _, _| {
+        insertion_line(
+            el,
+            insertion_edge(payload.from_index, to_index),
+            line,
+            accent,
+        )
     })
     .on_drop(
         move |payload: &CueRowDragPayload, window: &mut Window, cx: &mut App| {
             if payload.entry_id != own_entry_id {
-                on_drop(payload.entry_id, window, cx);
+                on_move(payload.entry_id, CueMoveTarget::Index(to_index), window, cx);
             }
         },
     )

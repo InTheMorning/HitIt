@@ -4045,7 +4045,8 @@ impl LibraryViewModel {
                             .flatten(),
                         CollectionKind::Playlist,
                     ),
-                    drag: reorders.then(|| PlaylistRowDragVm::new(playlist.id, &playlist.name)),
+                    drag: reorders
+                        .then(|| PlaylistRowDragVm::new(playlist.id, index, &playlist.name)),
                     shown_index: index,
                 })
                 .collect(),

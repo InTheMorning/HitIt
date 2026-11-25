@@ -30,7 +30,10 @@ use crate::ui::composites::list_row::{
 use crate::ui::composites::music_column_scroll::music_column_tracked_scrollbar;
 use crate::ui::composites::page_scroll_content::page_scroll_content;
 use crate::ui::composites::remove_menu::{remove_menu, RemoveMenuItem};
-use crate::ui::composites::track_drag::{drag_handle, PlaylistTrackDragPayload, TrackDragPreview};
+use crate::ui::composites::track_drag::{
+    drag_handle, insertion_edge, insertion_line, note_row_drag, InsertionEdge,
+    PlaylistTrackDragPayload, RowDragKind, TrackDragPreview,
+};
 use crate::ui::composites::track_row::checkbox_state_for;
 use crate::ui::composites::track_row_menu::{
     menu_cell_visibility, MenuCellVisibility, TrackRowMenuCell, TRACK_ROW_GROUP,
@@ -666,31 +669,11 @@ const fn playlist_reorder_target(from: i64, drop_index: i64) -> Option<i64> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum PlaylistInsertionEdge {
-    Before,
-    After,
-}
-
 #[must_use]
-const fn playlist_row_drop_index(from: i64, row_position: i64) -> i64 {
-    match playlist_row_insertion_edge(from, row_position) {
-        Some(PlaylistInsertionEdge::After) => row_position + 1,
-        Some(PlaylistInsertionEdge::Before) | None => row_position,
-    }
-}
-
-#[must_use]
-const fn playlist_row_insertion_edge(
-    from: i64,
-    row_position: i64,
-) -> Option<PlaylistInsertionEdge> {
-    if row_position > from {
-        Some(PlaylistInsertionEdge::After)
-    } else if row_position < from {
-        Some(PlaylistInsertionEdge::Before)
-    } else {
-        None
+fn playlist_row_drop_index(from: i64, row_position: i64) -> i64 {
+    match insertion_edge(from, row_position) {
+        Some(InsertionEdge::After) => row_position + 1,
+        Some(InsertionEdge::Before) | None => row_position,
     }
 }
 
@@ -812,15 +795,12 @@ fn render_playlist_track_row(
                     if playlist_reorder_target(payload.from_position, drop_index).is_none() {
                         return el;
                     }
-                    match playlist_row_insertion_edge(payload.from_position, row_drop_index) {
-                        Some(PlaylistInsertionEdge::Before) => {
-                            el.border_t(drop_indicator).border_color(color::accent())
-                        }
-                        Some(PlaylistInsertionEdge::After) => {
-                            el.border_b(drop_indicator).border_color(color::accent())
-                        }
-                        None => el,
-                    }
+                    insertion_line(
+                        el,
+                        insertion_edge(payload.from_position, row_drop_index),
+                        drop_indicator,
+                        color::accent(),
+                    )
                 },
             )
             .on_drop(
@@ -980,7 +960,15 @@ fn render_playlist_drag_handle(
         |payload: &PlaylistTrackDragPayload,
          _position: Point<Pixels>,
          window: &mut Window,
-         cx: &mut App| { TrackDragPreview::build(&payload.title, window, cx) },
+         cx: &mut App| {
+            note_row_drag(
+                RowDragKind::PlaylistEntry {
+                    playlist_id: payload.playlist_id,
+                },
+                cx,
+            );
+            TrackDragPreview::build(&payload.title, window, cx)
+        },
     );
     #[cfg(test)]
     let handle = handle.debug_selector(|| "playlist-drag-handle".to_owned());
@@ -1222,10 +1210,8 @@ fn apply_click_handler(button: UiButton, handler: Option<PlaylistClickHandler>) 
 mod tests {
     use gpui::{prelude::*, AppContext, Modifiers, MouseButton, TestAppContext};
 
-    use super::{
-        playlist_reorder_target, playlist_row_drop_index, playlist_row_insertion_edge,
-        PlaylistInsertionEdge,
-    };
+    use super::{playlist_reorder_target, playlist_row_drop_index};
+    use crate::ui::composites::track_drag::{insertion_edge, InsertionEdge};
 
     struct DragTest {
         drops: Vec<(i64, i64)>,
@@ -1707,24 +1693,18 @@ mod tests {
     #[test]
     fn playlist_row_drop_index_quantizes_by_drag_direction() {
         assert_eq!(playlist_row_drop_index(1, 3), 4);
-        assert_eq!(
-            playlist_row_insertion_edge(1, 3),
-            Some(PlaylistInsertionEdge::After)
-        );
+        assert_eq!(insertion_edge(1, 3), Some(InsertionEdge::After));
         assert_eq!(
             playlist_reorder_target(1, playlist_row_drop_index(1, 3)),
             Some(3)
         );
         assert_eq!(playlist_row_drop_index(3, 1), 1);
-        assert_eq!(
-            playlist_row_insertion_edge(3, 1),
-            Some(PlaylistInsertionEdge::Before)
-        );
+        assert_eq!(insertion_edge(3, 1), Some(InsertionEdge::Before));
         assert_eq!(
             playlist_reorder_target(3, playlist_row_drop_index(3, 1)),
             Some(1)
         );
-        assert_eq!(playlist_row_insertion_edge(2, 2), None);
+        assert_eq!(insertion_edge(2, 2), None);
         assert_eq!(
             playlist_reorder_target(2, playlist_row_drop_index(2, 2)),
             None

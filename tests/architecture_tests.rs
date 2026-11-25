@@ -9634,13 +9634,13 @@ fn playlist_reorder_display_contract_uses_drag_handle_and_menu_fallbacks() {
         "playlist_row_drop_index(payload.from_position, row_drop_index)",
         "playlist_reorder_target(payload.from_position, drop_index).is_none()",
         "let drop_index = playlist_row_drop_index(payload.from_position, row_drop_index);",
-        "match playlist_row_insertion_edge(payload.from_position, row_drop_index)",
-        "Some(PlaylistInsertionEdge::Before) =>",
-        "Some(PlaylistInsertionEdge::After) =>",
+        // Musicindex ADR 0080 R-LIST-3 item 4.4: the shared insertion line of
+        // `track_drag.rs`.
+        "insertion_edge(payload.from_position, row_drop_index)",
+        "insertion_line(",
         "render_playlist_rows_with_reorder_targets(page.playlist_id(), rows, on_reorder.as_ref(), cx)",
         "on_reorder.cloned()",
-        ".border_t(drop_indicator)",
-        ".border_b(drop_indicator)",
+        "drop_indicator,",
         "if target == from",
         ".cursor_no_drop()",
         "render_playlist_rows_with_reorder_targets(",

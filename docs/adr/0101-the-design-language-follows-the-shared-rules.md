@@ -7,6 +7,7 @@ Accepted - 2026-11-15. The operator accepted this ADR on 2026-11-15, and the orc
 - Bar: crosses repositories. musicindex owns each rule that this ADR adopts, and musicindex.org and Studio obey the same rules.
 - Supersedes: [ADR 0083](archive/0083-design-language.md), the design language.
 - Changed by: musicindex ADR 0080 R-LIST-2 item 4 and R-LIST-3 (musicindex commits `799c35d` and `c523fa6`), 2026-11-25. Decision 6 states the cursors of the track drag.
+- Changed by: musicindex ADR 0080 R-LIST-3 item 4 (musicindex commits `100eabf` and `90ea570`), 2026-11-25. A drop target shows a quiet mark from the start of the drag and a strong mark at the pointer. A reorder drag shows an insertion line. Decision 6 states the marks of each HitIt drag.
 - Revised: 2026-11-16, Decision 7, by the orchestrator session, because musicindex ADR 0026 R-NOTICE-1 item 2 requires it: the left side of the status bar shows the latest event of one bounded app event list. The list holds the show event reports and the events with no visible action of musicindex ADR 0026 R-NOTICE-1 item 2. [ADR 0101 task 008](../tasks/adr-0101-task-008-status-bar-and-notices.md) builds it.
 
 Operator choice, 2026-11-15: HitIt adopts musicindex ADR 0045 R-ACT-7 for the main action ([Decision 5](#5-actions-have-a-hierarchy)). HitIt keeps the focus ring of 2 px with no gap ([Decision 1](#1-the-palette)). musicindex ADR 0073 R-FOCUS-2 (musicindex commit `785ae28`) gives this ring to Studio and HitIt. It replaces musicindex ADR 0068 R-SCALE-4 item 6.
@@ -122,7 +123,13 @@ These items of ADR 0083 stay open for the operator:
 - A row shows its actions on hover and on keyboard focus.
 - The right-click menu of a row holds the same items as its "⋯" menu.
 - A list with selection has the shared check box and the action bar of [ADR 0098](0098-the-music-shell-pages-lists-and-search.md) (item map, ADR 0084 Decision 10). The check box obeys musicindex ADR 0063 (Decision 11).
-- A track row starts its drag from the full row (musicindex ADR 0080 R-LIST-2 item 4). The row shows the open hand, and the drag shows the closed hand (R-LIST-3).
+- A track row starts its drag from the full row (musicindex ADR 0080 R-LIST-2 item 4). This drag adds a copy of the track to a different list, so it has no drag handle. The row shows the open hand, and the drag shows the closed hand (R-LIST-3).
+- A drop target shows a mark in two levels (musicindex ADR 0080 R-LIST-3 item 4). The two marks have the accent color:
+  - The quiet mark is a 1 px dashed outline. A drag that adds a copy of a row to a different list gives it to each target that accepts the drop. The quiet mark shows from the start of the drag to its end. A drag of a track row gives it to each playlist row. A drag of a playlist entry gives it to each other playlist row.
+  - The target at the pointer shows the strong mark, a 2 px solid outline. It replaces the quiet mark.
+  - A drag that changes the sequence of a list has no quiet mark. Its strong mark is an insertion line at the side where the dragged row goes. This applies to a playlist entry, a row of My playlists and a cue row.
+  - No HitIt drag moves a row to a new parent row.
+  - Open point: R-LIST-3 item 4 gives no shared token for the color of the marks. HitIt uses its accent color. The operator did not select the token.
 - A track can be dragged onto "My playlists" in the sidebar, the destination of ADR 0098 Decision 1. While a track is held over it, the page opens My playlists, and the track drops on a playlist row there.
 - In selection mode, a drag that starts on a checked track row carries each checked track, in list order. The drag image shows the count, for example "3 tracks". A drag that starts on a row that is not checked does nothing. The drop adds each track, and the status names the count.
 - Each action is reachable with the mouse. A keyboard shortcut is optional ([ADR 0067](archive/0067-platform-shortcut-modifiers.md) stays).

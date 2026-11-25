@@ -141,6 +141,8 @@ impl PlaylistSidebarVm {
 pub(crate) struct PlaylistRowDragVm {
     /// The playlist that the drag moves.
     pub(crate) playlist_id: i64,
+    /// The place of the row in the shown list.
+    pub(crate) from_index: usize,
     /// The text of the drag preview: the name of the playlist.
     pub(crate) label: String,
     /// The accessibility label of the drag.
@@ -148,11 +150,13 @@ pub(crate) struct PlaylistRowDragVm {
 }
 
 impl PlaylistRowDragVm {
-    /// The drag of the playlist `playlist_id` named `name`.
+    /// The drag of the playlist `playlist_id` named `name`, at the place
+    /// `from_index` of the shown list.
     #[must_use]
-    pub(crate) fn new(playlist_id: i64, name: &str) -> Self {
+    pub(crate) fn new(playlist_id: i64, from_index: usize, name: &str) -> Self {
         Self {
             playlist_id,
+            from_index,
             label: name.to_owned(),
             a11y_label: format!("Drag the playlist \"{name}\" to a new place in the list"),
         }
@@ -306,7 +310,7 @@ mod tests {
                 }
             }
         }
-        let drag = PlaylistRowDragVm::new(7, "Focus");
+        let drag = PlaylistRowDragVm::new(7, 0, "Focus");
         assert_eq!(drag.playlist_id, 7);
         assert_eq!(drag.label, "Focus");
         assert!(drag.a11y_label.contains("Focus"));
