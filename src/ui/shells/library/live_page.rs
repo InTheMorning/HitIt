@@ -58,7 +58,7 @@ pub(crate) fn render_live_list_item(
 }
 
 /// One live row. The row opens the release page of its feed. Its type dot
-/// and word come from the shared `TagBadge` (musicindex ADR 0033 R-DOT).
+/// and word come from the shared `TagBadge` (musicindex ADR 0032 R-DOT-1).
 fn render_live_row(
     row: LiveRowVm,
     art: Option<CollectionArtImage>,

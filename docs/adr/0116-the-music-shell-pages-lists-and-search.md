@@ -8,6 +8,7 @@ Accepted - 2026-11-25.
 - Supersedes: [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.
 - Restates: [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md). The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. ADR 0091 stays current.
 - Restates: musicindex ADR 0097 R-WORD-15 (musicindex commit `4d19352`) in Decision 11.7.
+- Revised: 2026-11-26. musicindex ADR 0102 (musicindex commit `0bcdda9`) supersedes musicindex ADR 0033, 0035 and 0037. Its word rules are a convention, with no word guard. Decision 11.1 and the verification list cite ADR 0102, and the guard of the word "publisher" is deleted. The orchestrator sent this change on 2026-11-26.
 - Restates: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`) in Decision 5.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
 
@@ -242,15 +243,14 @@ An artist page has one layout and one of two identities. The page says which ide
 
 The artist name on a release page opens the feed level of the artist feed of Decision 11.6. When the release names no feed, it opens the name level. Decisions 11.5 and 11.6 give the role rows and the "Also named" rows of the other named feeds.
 
-### 11. Artists By Confirmation, And No Publisher Word
+### 11. Artists By Confirmation, And The Words Of A Feed Role
 
-#### 11.1 The Interface Does Not Name A Feed "Publisher"
+#### 11.1 The Words Of A Feed Role Are A Convention
 
-musicindex ADR 0033 R-WORD-3 and R-WORD-4 own the words for a publisher feed in all apps. This decision keeps only the parts that apply to HitIt:
+musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7 own the words of a feed role in all apps. The words are a convention, and no app has a test for a word (R-WORD-4 item 8). This decision keeps only the parts that apply to HitIt:
 
-- The frame title "Publisher" of Decision 11.7 is the test for a feed that is definitely not an artist. ADR 0033 R-WORD-3 item 3 cites it. Its frame title constant is also the label of the Publisher badge.
-- The Inspect sources view shows each RSS value with its element name, for example `podcast:remoteItem medium="publisher"`. ADR 0033 R-WORD-4 item 2 permits it.
-- Code identifiers, database columns, API field names and the CLI JSON output keep the technical term. ADR 0033 R-WORD-4 item 3 permits it.
+- The frame title "Publisher" of Decision 11.7 is the test for a feed that is definitely not an artist. ADR 0102 R-WORD-3 item 3 cites it. Its frame title constant is also the label of the Publisher badge.
+- The Inspect sources view shows each RSS value with its element name, for example `podcast:remoteItem medium="publisher"`. ADR 0102 R-WORD-4 item 6 permits it.
 
 #### 11.2 Artists Have Three Confirmation Levels
 
@@ -314,16 +314,16 @@ The named feeds of an album keep the sequence of the RSS: the `position` of each
 
 #### 11.7 The Frame Title Of A Feed Page Names Its Relation
 
-The frame title of a feed page is the type label of musicindex ADR 0033 R-WORD-3. The title and the header badge show the same word (ADR 0033 R-WORD-3 item 6). A known role counts when a side states it (musicindex ADR 0097 R-ROLE-3).
+The frame title of a feed page is the type label of musicindex ADR 0102 R-WORD-3. The title and the header badge show the same word (ADR 0102 R-WORD-3 item 6). A known role counts when a side states it (musicindex ADR 0097 R-ROLE-3).
 
 | Page | Frame title |
 |---|---|
-| A side states one or more roles | The label of musicindex ADR 0037 R-WORD-7. When the level is Artist or Unverified artist (Decision 11.2) and no side states `artist`, "Artist" comes first |
+| A side states one or more roles | The label of musicindex ADR 0102 R-WORD-7. When the level is Artist or Unverified artist (Decision 11.2) and no side states `artist`, "Artist" comes first |
 | No side states a role, and the level is Artist or Unverified artist | "Artist" |
 | No role, no side states `artist`, and each named link has a known rank that is not 1 | "Publisher" |
 | Each other page | "Feed" |
 
-- "Definitely not an artist" is the test of this decision: no side states `artist`, and each named link has a known rank that is not 1. ADR 0033 R-WORD-3 item 4 cites it.
+- "Definitely not an artist" is the test of this decision: no side states `artist`, and each named link has a known rank that is not 1. ADR 0102 R-WORD-3 item 4 cites it. The rows "Publisher" and "Feed" follow musicindex ADR 0102 R-WORD-3 items 4 and 5.
 - An unknown rank never gives "Publisher". Before the page facts load, the title is "Feed".
 - The R-WORD-7 label lists each stated role. Two or more roles do not give the one-word label "Publisher" of a feed with no role.
 - The screen word of the role `hosting` is "Publisher", for example "Label · Publisher" (musicindex ADR 0097 R-WORD-15 item 1). The "Roles" fact and the "As <roles>" heading use the same word. A text that tells what one source states keeps the RSS word `hosting`.
@@ -572,7 +572,7 @@ The research request of ADR 0089 leaves these open, and this ADR does not decide
 - No two singles of one window group are more than one window length apart.
 - Albums and EPs are never in a window group.
 - Releases with the sort A to Z keeps the Decision 8 groups, with no window.
-- The word rules of musicindex ADR 0033 R-WORD-3 and R-WORD-4 hold. The frame title of Decision 11.7 is the one HitIt exception.
+- The word rules of musicindex ADR 0102 R-WORD-3 and R-WORD-4 hold.
 - A level comes from `role_agreement`, `role`, `album_names_as`, `two_way_validated` and the rank of the named feed only. A count, a name match or a credit text never selects it.
 - Each level shows in words. Color is never the only difference.
 - A release appears one time on one page.
@@ -638,7 +638,6 @@ Mechanical criteria, each at the layer that owns it:
 - A saved search view model loads no extra page for a window, and an open group exposes the open state.
 - The window group page view model lists the singles newest first. It gives the main action of Decision 9.4 and the link to the Decision 8 group.
 - A config with no window value loads with 14 days. The Settings editor accepts 1 to 60, and rejects 0 and 61. A change of the value makes the groups again in the mounted page view model.
-- The guard `adr_0085_feed_page_guard_no_interface_text_names_a_feed_publisher` finds no interface string in `src/view_models`, `src/ui`, `src/app` or the views that names a feed "publisher" (ADR 0033 R-WORD-5). The frame title constant of Decision 11.7 is the exception.
 - The feed page view model gives the frame title of Decision 11.7 for each row of its table. A feed with an unknown rank gets "Feed", not "Publisher".
 - The artists view model gives the level of Decision 11.2 for each `role_agreement` and `album_names_as` combination. Its list rows expose no level text.
 - The artist page view model gives the sections of Decision 11.3 in their sequence, with each release one time. A test uses the Sir Libre Records facts of 2026-10-18: 3 agreed `label` links, 3 conflicts of `label` and `recordLabel`, and 1 listed release.
@@ -670,7 +669,7 @@ Visual criteria, for the operator, in Light and Dark, at normal and narrow width
 - Releases with the sort Newest in Tiles and in Rows, with an artist that has many singles, such as jSmovie: the group tile, its logo frame, title, date span, "n Singles" badge and state word, the "+" of an open group and its change when the next page loads, and the loading state while the pager loads extra pages.
 - The window group page and the link to the full group.
 - The Settings row of the window length, and the change of Releases after a change of the value.
-- HeyCitizen shows "Artist" and its five roles. DETOX shows "Unverified artist". No screen shows the word "publisher", apart from the frame title of Decision 11.7.
+- HeyCitizen shows "Artist" and its five roles. DETOX shows "Unverified artist".
 - The frame title of the Sir Libre Records page is "Label". Sir Libre Records shows "As label", "Role not confirmed" and "Listed by Sir Libre Records only". Its release shows the "Label:" row.
 - The field list opens under the field on a click. The focus stays in the field while the curator moves through the list with the keys.
 - The values of `artist:` and `playlist:` show and update while the curator types.

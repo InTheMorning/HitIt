@@ -306,7 +306,7 @@ const fn entity_kind_for_tab(tab: SearchResultsTab) -> EntityKind {
 }
 
 /// The entity color of a badge. A role badge has the color of its first
-/// role, as the badge on its feed page (musicindex ADR 0037 R-WORD-7 item
+/// role, as the badge on its feed page (musicindex ADR 0102 R-WORD-7 item
 /// 2). The shared map is [`EntityKind::from_header_role`].
 const fn entity_kind_for_badge(badge: &SearchRowBadge) -> EntityKind {
     match badge {

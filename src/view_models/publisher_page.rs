@@ -483,7 +483,7 @@ impl PublisherPageLoadDisplay {
     }
 }
 
-/// The role of a feed page header dot (musicindex ADR 0033 R-WORD-3 item 2).
+/// The role of a feed page header dot (musicindex ADR 0102 R-WORD-3 item 2).
 /// The screen maps each role to its entity color (ADR 0012 item 5).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HeaderRole {
@@ -503,7 +503,7 @@ pub(crate) enum HeaderRole {
     Feed,
 }
 
-/// The type label of a feed page (musicindex ADR 0033 R-WORD-3). `word` is
+/// The type label of a feed page (musicindex ADR 0102 R-WORD-3). `word` is
 /// the word of the page title and of the header badge (item 6). `role` gives
 /// the dot color. `confirmed` is true when both sides give the role, and false
 /// when the role is inferred or one side gives it (item 3).
@@ -850,7 +850,7 @@ impl PublisherPageVm {
 
     /// The frame title of this feed page (ADR 0085 Decision 7). It is the word
     /// of the type label, so the title and the header badge agree (musicindex
-    /// ADR 0033 R-WORD-3 item 6).
+    /// ADR 0102 R-WORD-3 item 6).
     #[must_use]
     pub(crate) fn frame_title(&self) -> String {
         self.header_badge().word
@@ -922,7 +922,7 @@ impl PublisherPageVm {
     }
 
     /// Every role word that one side of a row states, sorted and unique
-    /// (musicindex ADR 0033 R-WORD-3 item 3: one side can give a role).
+    /// (musicindex ADR 0102 R-WORD-3 item 3: one side can give a role).
     fn side_role_words(&self) -> Vec<String> {
         let mut words: Vec<String> = self
             .facts
@@ -1644,7 +1644,7 @@ mod tests {
     }
 
     /// Asserts the type label of a feed page, and that its title shows the
-    /// same word (musicindex ADR 0033 R-WORD-3 item 6).
+    /// same word (musicindex ADR 0102 R-WORD-3 item 6).
     fn assert_type_label(vm: &PublisherPageVm, role: HeaderRole, word: &str, confirmed: bool) {
         let badge = vm.header_badge();
         assert_eq!(
@@ -1662,7 +1662,7 @@ mod tests {
         );
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7, one row of the
+    /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7, one row of the
     /// rule for each case. A feed with the role artist and another role lists
     /// both. One role gives its own word. A word that is not known gives no
     /// role.
@@ -1749,7 +1749,7 @@ mod tests {
         );
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7 item 1: two or
+    /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7 item 1: two or
     /// more roles give each role in the sequence of ADR 0097 R-ROLE-1. The dot
     /// has the color of the first role. It is filled when both sides give it.
     #[test]
@@ -1814,7 +1814,7 @@ mod tests {
         );
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7, ADR 0066
+    /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7, ADR 0066
     /// R-ROLE-3 and R-WORD-8: the sides `label` and `label, recordLabel` give
     /// "Label" with a filled dot. The album side alone gives `producer`, so
     /// the label comes first and stays filled.
@@ -1890,7 +1890,7 @@ mod tests {
         );
     }
 
-    /// musicindex ADR 0033 R-WORD-3 items 4 and 5, and ADR 0085 Decision 7: a
+    /// musicindex ADR 0102 R-WORD-3 items 4 and 5, and ADR 0085 Decision 7: a
     /// feed with no role is "Publisher" when it is definitely not an artist,
     /// and "Feed" otherwise. Both are hollow, because no side gives a role.
     #[test]
@@ -2275,7 +2275,7 @@ mod tests {
         );
         one_side_artist_rank_two.publisher_rel = Some("artist".into());
         one_side_artist_rank_two.named_rank = Some(2);
-        // musicindex ADR 0033 R-WORD-3 item 1: a stated role `artist` gives the
+        // musicindex ADR 0102 R-WORD-3 item 1: a stated role `artist` gives the
         // word "Artist". Item 3: one side gives it, so the dot is hollow.
         assert_eq!(
             PublisherPageVm::new(facts(vec![one_side_artist_rank_two])).frame_title(),

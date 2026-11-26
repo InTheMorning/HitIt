@@ -116,7 +116,7 @@ pub(crate) enum SearchRowBadge {
     /// role words with a capital first letter, for example "Label" (ADR
     /// 0085 Decision 7, the frame title of the feed page). `first` is the
     /// first known role in the sequence of musicindex ADR 0097 R-ROLE-1. It
-    /// gives the dot color (musicindex ADR 0037 R-WORD-7 item 2). The agreed
+    /// gives the dot color (musicindex ADR 0102 R-WORD-7 item 2). The agreed
     /// roles give the row, so the dot is filled (musicindex ADR 0097
     /// R-WORD-8).
     Roles { words: String, first: HeaderRole },
@@ -144,7 +144,7 @@ impl SearchRowBadge {
     /// row with no link class is "Feed".
     fn for_feed(is_library_artist: bool, link_class: Option<&FeedLinkClass>) -> Self {
         match link_class {
-            // The type label of musicindex ADR 0037 R-WORD-7.
+            // The type label of musicindex ADR 0102 R-WORD-7.
             Some(FeedLinkClass::OtherRoles(roles)) => match roles.first() {
                 Some(&first) => Self::Roles {
                     words: type_label(roles),
@@ -350,7 +350,7 @@ pub(super) fn track_row_vm(
 
 /// The group tab of an artist row (ADR 0089 Decision 4). A feed whose
 /// agreed roles hold a role other than artist is a label row, by its link
-/// facts (musicindex ADR 0033 R-WORD-3). Each other row, a name row
+/// facts (musicindex ADR 0102 R-WORD-3). Each other row, a name row
 /// included, is an artist row.
 #[must_use]
 pub(super) fn artist_tab(row: &ArtistResultDisplay) -> SearchResultsTab {

@@ -1651,7 +1651,7 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
 }
 
 /// R29-07, the role text: two other roles give the type label of the feed
-/// page (musicindex ADR 0037 R-WORD-7). A word that is not known is left out
+/// page (musicindex ADR 0102 R-WORD-7). A word that is not known is left out
 /// (musicindex ADR 0097 R-ROLE-3).
 #[test]
 fn adr_0084_search_link_facts_r29_07_two_roles_give_the_frame_title_text() {
@@ -2227,7 +2227,7 @@ fn adr_0089_task_008_results_page_scope_reads_the_query_and_tab_keeps_it() {
 
 /// ADR 0089 Decision 4: each tab counts the rows of its group, and the tab
 /// All sums the groups. The feed rows of artists and labels are divided by
-/// their roles (musicindex ADR 0033 R-WORD-3). A name row stays in Artists.
+/// their roles (musicindex ADR 0102 R-WORD-3). A name row stays in Artists.
 #[test]
 fn adr_0089_task_008_each_tab_counts_its_group_and_all_sums_them() {
     let mut vm = SearchResultsInspectorPageVm::new("q");

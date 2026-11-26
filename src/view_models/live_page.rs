@@ -1,6 +1,6 @@
 //! The Live list of the Index (ADR 0089 Decision 1, packet 011). It takes
 //! the empty state of musicindex ADR 0026 R-EMPTY-1 and the type dot of
-//! musicindex ADR 0033 R-DOT.
+//! musicindex ADR 0032 R-DOT-1.
 //!
 //! The list shows what is live now, from `GET /v1/live-items` with
 //! `view=now`. Each row names its feed. A click opens the release page of

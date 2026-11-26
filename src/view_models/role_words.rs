@@ -50,7 +50,7 @@ pub(crate) fn role_words(role_set: Option<&str>) -> Vec<String> {
     words
 }
 
-/// The separator between two roles of a type label (musicindex ADR 0037
+/// The separator between two roles of a type label (musicindex ADR 0102
 /// R-WORD-7 item 1): a space, the middle dot and a space.
 const ROLE_SEPARATOR: &str = " \u{b7} ";
 
@@ -357,7 +357,7 @@ mod tests {
         );
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7: `known_roles`
+    /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7: `known_roles`
     /// ignores capital letters, drops unknown words and gives the sequence
     /// of R-ROLE-1.
     #[test]
@@ -380,7 +380,7 @@ mod tests {
         assert!(known_roles(None).is_empty());
     }
 
-    /// Musicindex ADR 0037 R-WORD-7 item 1: `type_label` joins the roles
+    /// Musicindex ADR 0102 R-WORD-7 item 1: `type_label` joins the roles
     /// with " \u{b7} " and gives each word a capital first letter.
     #[test]
     fn adr_0085_decision_7_type_label_joins_roles_with_a_dot() {

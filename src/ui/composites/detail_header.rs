@@ -60,7 +60,7 @@ pub struct DetailHeader {
 pub struct DetailHeaderDisplay {
     pub kind: EntityKind,
     /// Draw the type dot as a hollow ring. A role that the app infers, or that
-    /// one side gives, shows this way (musicindex ADR 0033 R-WORD-3 item 2).
+    /// one side gives, shows this way (musicindex ADR 0102 R-WORD-3 item 2).
     pub hollow: bool,
     /// The type word of the dot. `None` shows the word of the kind.
     pub label: Option<SharedString>,

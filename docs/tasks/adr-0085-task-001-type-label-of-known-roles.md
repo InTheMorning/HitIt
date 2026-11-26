@@ -9,11 +9,11 @@ The type label of a feed page lists each known role in the R-ROLE-1 sequence, wi
 ## Authority
 
 - [ADR 0085](../adr/archive/0085-artists-by-confirmation.md) Decision 7 and its amendments of 2026-11-05 and 2026-11-14.
-- musicindex ADR 0037 R-WORD-7, as the orchestrator relayed it on 2026-11-14:
+- musicindex ADR 0102 R-WORD-7, as the orchestrator relayed it on 2026-11-14:
   1. The type label of a publisher feed with roles is the word of each role, in the sequence of ADR 0036 R-ROLE-1. One " · " is between two words, for example "Artist · Label · Producer · Host · Author".
   2. The dot has the color of the first role in that sequence.
   3. A row that adds a count to the label keeps the count after the roles, for example "Artist · Label · 4 albums".
-  4. "Publisher" and "Feed" (ADR 0033 R-WORD-3 items 4 and 5) stay the labels of a feed with no role.
+  4. "Publisher" and "Feed" (ADR 0102 R-WORD-3 items 4 and 5) stay the labels of a feed with no role.
 - musicindex ADR 0066 (commit `df500dc`):
   - R-ROLE-3: the known roles are the eight roles of ADR 0036 R-ROLE-1 item 1. A type label and a dot ignore each other role word. The compare ignores capital letters.
   - R-ROLE-4: a feed with only unknown role words has no role. It gets "Publisher" or "Feed" with a hollow dot.
@@ -57,7 +57,7 @@ The type label of a feed page lists each known role in the R-ROLE-1 sequence, wi
 5. Keep the role row of the release page with its "and" join. Remove only the unknown words from it. R-ROLE-6 item 1 gives this rule.
 6. Inspect sources keeps each role word as RSS text (R-ROLE-5). Do not change it.
 7. Remove `HeaderRole::Publisher` from `header_role_for_word`, or remove the function, if no caller can give it a word that is not known.
-8. Change the tests that assert the earlier label. Each changed test names ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7.
+8. Change the tests that assert the earlier label. Each changed test names ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7.
 
 ## Do Not Change
 

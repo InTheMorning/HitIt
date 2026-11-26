@@ -207,8 +207,8 @@ status. A surface that cannot act is absent, not disabled. ADR 0116 Decision 18.
 **One page for each item.** A list is a page, and an item opens over it (musicindex ADR 0080, ADR 0116 Decision 6). Each release, track, artist and playlist has one
 page, whatever its origin. The Library is a state that each page and list shows, not a place. ADR 0116 Decision 6.
 
-**Artists, not publishers.** A feed shows its role word, not the RSS word. The word rules are musicindex ADR 0033
-R-WORD-3 and R-WORD-4, and ADR 0116 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, confirmed or unverified.
+**The words of a feed role.** A feed shows the word of its role, not the RSS word. The word rules are a convention
+with no word guard: musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7, and ADR 0116 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, confirmed or unverified.
 Each artist list shows the stated artists, then the inferred artists, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0116 Decision 11.8).
 
 **Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0101 Decision 11 own the interface rules that

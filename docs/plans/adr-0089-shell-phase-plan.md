@@ -101,4 +101,4 @@ Each packet is one commit. `git revert` of a packet and the packets after it res
 - 2026-11-06: an open window group page keeps the rows of its key, so a fresh load of the Releases list does not empty it (`WindowGroupSource::Releases` in `src/view_models/window_groups.rs`). No packet owns this.
 - 2026-11-06: 37 comments and strings in `src/` still say "New releases". Packet 006 changes each string that a person sees.
 - 2026-11-06: the other `open::that` sites of `src/` pass a URL with no scheme check. RSS and MusicIndex responses are untrusted input. Only `live_link_url` checks the scheme. No packet owns the other sites.
-- 2026-11-06: `role_words` in `src/view_models/role_words.rs` gives the roles in alphabetical sequence. musicindex ADR 0037 asks for the sequence of ADR 0036 R-ROLE-1. No packet owns this.
+- 2026-11-06: `role_words` in `src/view_models/role_words.rs` gives the roles in alphabetical sequence. musicindex ADR 0102 R-WORD-7 asks for the sequence of ADR 0036 R-ROLE-1. No packet owns this.

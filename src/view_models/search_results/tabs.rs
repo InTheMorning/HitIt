@@ -24,7 +24,7 @@ pub(crate) enum SearchResultsTab {
     /// [`Self::Labels`]).
     Artists,
     /// Feed rows whose agreed roles hold a role other than artist (ADR 0089
-    /// Decision 4, musicindex ADR 0033 R-WORD-3).
+    /// Decision 4, musicindex ADR 0102 R-WORD-3).
     Labels,
 }
 

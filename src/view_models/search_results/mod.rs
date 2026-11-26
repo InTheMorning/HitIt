@@ -714,7 +714,7 @@ impl SearchResultsInspectorPageVm {
 
     /// The rows of one group of the run that the tab `tab` shows. The
     /// rows of the Artists tab and the Labels tab are one list, divided by
-    /// the role of each feed (musicindex ADR 0033 R-WORD-3).
+    /// the role of each feed (musicindex ADR 0102 R-WORD-3).
     fn artist_rows_of(&self, tab: SearchResultsTab) -> Vec<ArtistResultDisplay> {
         self.sorted_artist_rows(|row| !row.playlist_feed && rows::artist_tab(row) == tab)
     }

@@ -44,7 +44,7 @@ pub enum EntityKind {
     Curator,
     Label,
     /// The shared `publisher` entity color. The label is "feed" here. A
-    /// screen that shows this kind reads musicindex ADR 0033 R-WORD-3 item 3
+    /// screen that shows this kind reads musicindex ADR 0102 R-WORD-3 item 3
     /// first, which gives the word "Publisher" to a feed with no role.
     Publisher,
     Producer,
@@ -56,7 +56,7 @@ pub enum EntityKind {
 }
 
 impl EntityKind {
-    /// The entity kind of a header role (musicindex ADR 0033 R-WORD-3). The
+    /// The entity kind of a header role (musicindex ADR 0102 R-WORD-3). The
     /// view model decides the role. This map gives the entity palette, which
     /// the view model cannot name. The feed page header and the role badge of
     /// a search row share this map.
@@ -117,7 +117,7 @@ impl EntityKind {
             Self::Author => "Author",
             Self::Curator => "Curator",
             Self::Label => "Label",
-            // ADR 0033 R-WORD-3 item 3: the word of a feed that is definitely
+            // ADR 0102 R-WORD-3 item 3: the word of a feed that is definitely
             // not an artist. It is the frame title constant of ADR 0085 Decision 7.
             Self::Publisher => PublisherPageVm::FRAME_TITLE_PUBLISHER,
             Self::Producer => "Producer",

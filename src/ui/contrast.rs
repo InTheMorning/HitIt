@@ -526,25 +526,25 @@ pub const REQUIRED_PAIRS: &[ContrastPair] = &[
         fg: SemanticColor::EntityPublisher,
         bg: SemanticColor::SystemBackground,
         level: ContrastLevel::LargeOrGraphic,
-        note: "publisher entity dot on canvas", // ADR 0033 R-WORD-4: not interface text
+        note: "publisher entity dot on canvas",
     },
     ContrastPair {
         fg: SemanticColor::EntityPublisher,
         bg: SemanticColor::GroupBackground,
         level: ContrastLevel::LargeOrGraphic,
-        note: "publisher entity dot on group level", // ADR 0033 R-WORD-4: not interface text
+        note: "publisher entity dot on group level",
     },
     ContrastPair {
         fg: SemanticColor::EntityPublisher,
         bg: SemanticColor::HoverBackground,
         level: ContrastLevel::LargeOrGraphic,
-        note: "publisher entity dot on hover fill", // ADR 0033 R-WORD-4: not interface text
+        note: "publisher entity dot on hover fill",
     },
     ContrastPair {
         fg: SemanticColor::EntityPublisher,
         bg: SemanticColor::SidebarBackground,
         level: ContrastLevel::LargeOrGraphic,
-        note: "publisher entity dot on sidebar surface", // ADR 0033 R-WORD-4: not interface text
+        note: "publisher entity dot on sidebar surface",
     },
     ContrastPair {
         fg: SemanticColor::EntityProducer,

@@ -2000,7 +2000,7 @@ pub(crate) struct DestinationListRowVm {
     /// it (ADR 0089 Decision 6). `None` keeps the time column empty.
     pub(crate) duration_label: Option<String>,
     /// The confirmed roles of a feed row, each with a capital first letter
-    /// (ADR 0085 Decision 7, musicindex ADR 0037 R-WORD-7). Empty for a name
+    /// (ADR 0085 Decision 7, musicindex ADR 0102 R-WORD-7). Empty for a name
     /// row and for a feed with no confirmed role.
     pub(crate) feed_roles: Vec<KnownRole>,
 }
@@ -2705,7 +2705,7 @@ pub(crate) fn tree_name_feed_matches(tree: &LibraryTree) -> NameFeedMatches {
 /// from the feed GUID, so a feed row and a name row with the same label
 /// stay two rows.
 /// The confirmed roles of one feed in the Artists list (ADR 0085 Decision 7,
-/// musicindex ADR 0037 R-WORD-7). A role counts when both sides agree on it.
+/// musicindex ADR 0102 R-WORD-7). A role counts when both sides agree on it.
 /// The list has the known roles only, each one time, in the sequence of
 /// musicindex ADR 0097 R-ROLE-1.
 fn confirmed_feed_roles(members: &[&AlbumNode], feed_guid: &str) -> Vec<KnownRole> {
@@ -11169,7 +11169,7 @@ mod tests {
         album
     }
 
-    /// ADR 0085 Decision 7 and musicindex ADR 0037 R-WORD-7: a feed row of the
+    /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7: a feed row of the
     /// Artists list lists the roles that both sides confirm. A role that one
     /// side states is not listed, and a feed with no confirmed role gives none.
     #[test]
