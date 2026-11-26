@@ -84,4 +84,11 @@ Visual, for the operator, in Dark and Light:
 - V2: a click opens the support page in the browser.
 - V3: a track page shows the item link with the track links and the channel link with the feed links.
 
-The agent did not do the walk on 2026-11-26. No feed of 200 recent Index feeds has a funding link, and a Library release needs scanned audio files. V1 to V3 are open.
+Agent walk on Xvfb, Dark, 2026-11-26, with the Index feed Pixel Palace (`d1dca4bb-1966-59d7-9aff-c1eda9f31fb7`). The orchestrator gave this feed. It has one channel funding link with the label "Support the Show".
+
+- V1, the sequence: passed. The release page header shows Website, "Support the Show", RSS and "Open on musicindex.org".
+- V1, the tooltip: open. On this Xvfb display, no button shows a hover color or a tooltip, and the musicindex.org tooltip also does not show.
+- V2: open. The sandbox cannot open a browser.
+- V3, the feed links: passed. The track page "Jorfest 2026" shows the group "Pixel Palace" with "Pixel Palace website" and "Support the Show".
+- V3, the item links: open. The orchestrator found no music feed with an item funding link.
+- Light: open.
