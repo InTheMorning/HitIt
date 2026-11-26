@@ -92,3 +92,10 @@ Agent walk on Xvfb, Dark, 2026-11-26, with the Index feed Pixel Palace (`d1dca4b
 - V3, the feed links: passed. The track page "Jorfest 2026" shows the group "Pixel Palace" with "Pixel Palace website" and "Support the Show".
 - V3, the item links: open. The orchestrator found no music feed with an item funding link.
 - Light: open.
+
+Operator check, 2026-11-26, with Pixel Palace:
+
+- V1, the tooltip: passed. The tooltip of "Support the Show" is "Support link: Support the Show - www.paypal.com".
+- V2: passed. A click opens the PayPal page in the browser.
+- Light: passed for V1 and V2.
+- V3, the item links: open. No music feed with an item funding link is known.
