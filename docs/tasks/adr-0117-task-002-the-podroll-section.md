@@ -4,7 +4,7 @@ Status: Implemented - operator visual checks open, 2026-11-26.
 
 ## Goal
 
-A release page and an artist feed page show the podroll of the feed as one section with the title "Podroll". The podroll comes from the Stophammer API. A click on a row opens the release page of the recommended feed. The artist feed page header also shows the funding links of its feed.
+A release page and an artist feed page show the podroll of the feed as one section with the title "Recommended music". The podroll comes from the Stophammer API. A click on a row opens the release page of the recommended feed. The artist feed page header also shows the funding links of its feed.
 
 ## Authority
 
@@ -54,8 +54,8 @@ A ChatGPT search found these facts at HitIt `986c5b9` on 2026-11-26. The main se
    - The image is `remote_feed_image_url`.
    - The open target is the feed GUID only when `remote_feed_title` is present. A row of a feed that the node does not hold has no open target and no click.
    - Each `medium` shows. The row does not show the medium.
-4. **The release page.** `ReleasePageFacts` gets the podroll rows from the `api::Feed` of the page: the Index read, or the Library read by feed GUID. The page view model gives a section with the title "Podroll" after each other section, at the end of the page. With no rows, the page has no section.
-5. **The artist feed page.** `PublisherPageFacts` gets the podroll rows and the funding links of the feed (`funding_links_from_facts` on the `source_links` of the feed). The page shows the section "Podroll" at the end of the page, as in item 4. The header shows the funding links as link outs before the musicindex.org link, with the text, the tooltip and the accessibility label of task 001.
+4. **The release page.** `ReleasePageFacts` gets the podroll rows from the `api::Feed` of the page: the Index read, or the Library read by feed GUID. The page view model gives a section with the title "Recommended music" after each other section, at the end of the page. With no rows, the page has no section.
+5. **The artist feed page.** `PublisherPageFacts` gets the podroll rows and the funding links of the feed (`funding_links_from_facts` on the `source_links` of the feed). The page shows the section "Recommended music" at the end of the page, as in item 4. The header shows the funding links as link outs before the musicindex.org link, with the text, the tooltip and the accessibility label of task 001.
 6. **The row.** Extend `release_section_list.rs` so that it draws a podroll row with the same row layout. A row with an open target opens the release page with `open_index_feed_detail_from_music` or with the action that leads to it. A row with no open target shows the same text, with no hover and no click.
 
 ## Review
@@ -73,7 +73,7 @@ Two ChatGPT runs made the change. The main session examined the diff on 2026-11-
 - No change of the release list rows of the artist feed page.
 - No new crate dependency. No change of the stophammer-parser pin.
 - No database migration. The Library does not store the podroll.
-- No new shown word. The section title is "Podroll" (musicindex ADR 0087).
+- No new shown word. The section title is "Recommended music" (musicindex ADR 0087 R-WORD-12, musicindex commit `6287492`).
 - No `git commit`, `git add`, `git stash` or `git checkout`. The main session reviews the diff and commits.
 
 ## Acceptance Criteria
@@ -83,12 +83,12 @@ Mechanical. Each criterion needs a test with `adr_0117_task_002` in its name:
 - M1: a test of `src/api.rs` proves that a feed JSON with `podroll` deserializes each field, and that a feed JSON with no `podroll` gives `None`.
 - M2: a test proves that `FEED_FULL` names `podroll`.
 - M3: a test of `podroll_rows` proves the position sequence, the skip of an entry with no GUID and no URL, one row for a repeated GUID, the host name title for an entry with no title, and no open target for an entry with no title.
-- M4: a test proves that the release page view model gives a section "Podroll" with the rows when the feed has a podroll, and no section with an empty podroll.
-- M5: a test proves that the artist feed page view model gives the section "Podroll" and the funding header actions, in the sequence funding links, then musicindex.org.
+- M4: a test proves that the release page view model gives a section "Recommended music" with the rows when the feed has a podroll, and no section with an empty podroll.
+- M5: a test proves that the artist feed page view model gives the section "Recommended music" and the funding header actions, in the sequence funding links, then musicindex.org.
 - M6: `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib` and `cargo test --test architecture_tests` pass.
 
 Visual, for the operator, in Dark and Light. These wait for Stophammer 0.23.0 in production:
 
-- V1: a release page with a podroll shows the section "Podroll" at the end of the page, with one row for each recommended feed.
+- V1: a release page with a podroll shows the section "Recommended music" at the end of the page, with one row for each recommended feed.
 - V2: a click on a row opens the release page of that feed. A row of a feed that the Index does not hold has no click.
-- V3: an artist feed page with a podroll shows the same section, and its header shows its funding links.
+- V3: an artist feed page with a podroll shows the section "Recommended music" at the end of the page, and its header shows its funding links.

@@ -5,7 +5,7 @@
 Accepted - 2026-11-26. The operator asked on 2026-11-26 that HitIt supports and shows `podcast:funding` and `podcast:podroll`. The orchestrator gave the design of this record to the HitIt session.
 
 - Bar: crosses repositories. The podroll comes from a Stophammer API field, and the funding label comes from the `source_links` of the Stophammer API.
-- Uses: ADR 0080 Decision 10 with no change. Stophammer ADR 0082 for the funding rows of `source_links`. Musicindex ADR 0087 for the shown words "Support link", "Support links" and "Podroll" of the musicindex glossary. Musicindex ADR 0026 R-TOOLTIP-1 for the tooltip. Musicindex ADR 0100 R-FUND-1 (commit `10b3b8d`) for the host name of a link with no label. The orchestrator gave these owners on 2026-11-26.
+- Uses: ADR 0080 Decision 10 with no change. Stophammer ADR 0082 for the funding rows of `source_links`. Musicindex ADR 0087 for the shown words "Support link", "Support links" and "Recommended music" of the musicindex glossary. Musicindex ADR 0026 R-TOOLTIP-1 for the tooltip. Musicindex ADR 0100 R-FUND-1 (commit `10b3b8d`) for the host name of a link with no label. The orchestrator gave these owners on 2026-11-26.
 - Revised: 2026-11-26. Decision 6 closes the open points of the artist feed page and of the medium, after the orchestrator sent the Stophammer API field.
 - Source: musicindex-research commit `002b6d0`, `research_notes/music-feeds/funding-and-podroll.md`, the HitIt rows and "Gaps" item 4.
 
@@ -54,10 +54,11 @@ The rows "Funding" and "RSS feed funding" stay text. They show the value of the 
 
 - HitIt gets the podroll of a feed from the Stophammer API, as it gets `source_links`. HitIt does not read the podroll from RSS.
 - `fetch_feed_podroll` and `PodrollEntry` are deleted now. No entry point reaches them.
-- When the API field exists, a release page and an artist feed page show the podroll as one section with the title "Podroll" (musicindex ADR 0087). Each row names one recommended feed and opens its page. A subsequent task of this record gives the section, when the orchestrator sends the API field.
+- When the API field exists, a release page and an artist feed page show the podroll as one section. Decision 6 gives its title. Each row names one recommended feed and opens its page. A subsequent task of this record gives the section, when the orchestrator sends the API field.
 
 ### 6. The Podroll Rows
 
+- The title of the section is "Recommended music". It is the shown word of `podcast:podroll` in the musicindex glossary since musicindex commit `6287492` (musicindex ADR 0087 R-WORD-12). Studio ADR 0268 item 13 owns the word, and the website uses the same word (musicindex ADR 0100 R-FUND-2).
 - Stophammer ADR 0107 owns the API field: `include=podroll` on `/v1/feeds/{guid}` gives `podroll`. HitIt adds `podroll` to the feed include of the release page and of the artist feed page.
 - The rows keep the position sequence. A feed GUID shows one time.
 - A row shows the title of the recommended feed, its release artist and its image. With no title, the row shows the host name of the feed URL.
@@ -93,7 +94,7 @@ Mechanical:
 - A track page gives the item links in the track links and the channel links in the feed links.
 - A URL that is not `http` or `https` gives no link out. A repeated URL gives one link out.
 - A label of more than 32 characters gives the cut text. No label gives the host name.
-- No code in `src` names `fetch_feed_podroll` or `PodrollEntry`.
+- No code in `src` names `fetch_feed_podroll`.
 
 Visual, for the operator, in Dark and Light:
 

@@ -27,7 +27,7 @@ use crate::view_models::name_level_page::{
 };
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
-use crate::view_models::release_page::{PodrollRowVm, PodrollSectionVm};
+use crate::view_models::release_page::{PodrollRowVm, PodrollSectionVm, PODROLL_HEADING};
 use crate::view_models::release_row_actions::ReleaseRowMenuVm;
 use crate::view_models::release_section_order::ReleaseSectionControlsVm;
 use crate::view_models::role_words::{
@@ -674,7 +674,7 @@ impl PublisherPageVm {
     #[must_use]
     pub(crate) fn podroll(&self) -> Option<PodrollSectionVm> {
         (!self.facts.podroll_rows.is_empty()).then(|| PodrollSectionVm {
-            heading: "Podroll",
+            heading: PODROLL_HEADING,
             rows: self.facts.podroll_rows.clone(),
         })
     }
@@ -1582,7 +1582,7 @@ mod tests {
 
         assert_eq!(
             vm.podroll().as_ref().map(|section| section.heading),
-            Some("Podroll")
+            Some("Recommended music")
         );
         assert_eq!(vm.podroll().map(|section| section.rows.len()), Some(1));
         assert!(matches!(

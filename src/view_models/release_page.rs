@@ -120,6 +120,11 @@ pub(crate) struct ReleasePageFacts {
     index_works: Vec<TrackRowWork>,
 }
 
+/// The title of the podroll section: the shown word of `podcast:podroll`
+/// in the musicindex glossary (musicindex ADR 0087 R-WORD-12, ADR 0117
+/// Decision 6).
+pub(crate) const PODROLL_HEADING: &str = "Recommended music";
+
 /// A feed recommended by a podroll, ready to display.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PodrollRowVm {
@@ -223,7 +228,7 @@ mod adr_0117_task_002_tests {
         });
         let populated = ReleasePageFacts::from_index_feed(feed, None);
         let section = release_page_vm(&populated).podroll.unwrap();
-        assert_eq!(section.heading, "Podroll");
+        assert_eq!(section.heading, "Recommended music");
         assert_eq!(section.rows[0].title, "Recommended");
 
         let empty = ReleasePageFacts::from_index_feed(FeedView::default(), None);
@@ -1292,7 +1297,7 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
         podroll: {
             let rows = podroll_rows(&input.feed.podroll);
             (!rows.is_empty()).then_some(PodrollSectionVm {
-                heading: "Podroll",
+                heading: PODROLL_HEADING,
                 rows,
             })
         },
