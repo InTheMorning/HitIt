@@ -73,6 +73,7 @@ pub(crate) fn render_library_feed_detail(
         hero_image,
         header_glow,
         row_thumbnails,
+        podroll_thumbnails: BTreeMap::new(),
         row_reveal: row_reveal.clone(),
         contributor_thumbnails: Some(album_thumbs),
         scroll_handle: scroll.clone(),
@@ -80,7 +81,23 @@ pub(crate) fn render_library_feed_detail(
         list_bar,
         pinned_list_bar,
     };
-    render_release_page(&vm, images, &library_release_page_dispatch(cx), cx)
+    let entity = cx.entity();
+    let on_open_podroll = move |guid: &str, _window: &mut Window, cx: &mut gpui::App| {
+        let feed_guid = guid.to_owned();
+        entity.update(cx, |_, cx| {
+            cx.emit(LibraryAppEvent::OpenIndexFeedDetail {
+                label: feed_guid.clone(),
+                feed_guid,
+            });
+        });
+    };
+    render_release_page(
+        &vm,
+        images,
+        &library_release_page_dispatch(cx),
+        on_open_podroll,
+        cx,
+    )
 }
 
 /// The dispatch function of a Library release page and of a singles group

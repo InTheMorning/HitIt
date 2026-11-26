@@ -406,6 +406,9 @@ impl TopApp {
                         .flat_map(|section| section.rows.iter())
                         .filter_map(|row| row.image_url.clone()),
                 );
+                if let Some(podroll) = vm.podroll() {
+                    urls.extend(podroll.rows.into_iter().filter_map(|row| row.image_url));
+                }
                 urls.sort_unstable();
                 urls.dedup();
                 for url in urls {
@@ -429,6 +432,13 @@ impl TopApp {
                         this.open_publisher_page(guid, PublisherPageContext::Index, cx);
                     });
                 };
+                let entity = cx.entity();
+                let on_open_podroll = move |guid: &str, _window: &mut Window, cx: &mut App| {
+                    let guid = guid.to_owned();
+                    entity.update(cx, |this, cx| {
+                        this.open_index_feed_detail_from_music(&guid, guid.clone(), cx);
+                    });
+                };
                 // Required Change 7: a release row opens the one release
                 // route, in the current frame, the same as a release row
                 // of a list does. ADR 0084 packet 018: in selection mode,
@@ -441,6 +451,7 @@ impl TopApp {
                     header_art,
                     header_glow,
                     on_open_publisher,
+                    on_open_podroll,
                     rows,
                     cx,
                 )

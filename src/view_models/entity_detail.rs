@@ -746,7 +746,7 @@ impl<'a> IdentityLinksVm<'a> {
 }
 
 /// The host name of a URL, with no user information and no port.
-fn funding_link_host(url: &str) -> String {
+pub(crate) fn funding_link_host(url: &str) -> String {
     let Some((_, authority_and_path)) = url.split_once("://") else {
         return String::new();
     };

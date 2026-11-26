@@ -120,6 +120,117 @@ pub(crate) struct ReleasePageFacts {
     index_works: Vec<TrackRowWork>,
 }
 
+/// A feed recommended by a podroll, ready to display.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PodrollRowVm {
+    pub(crate) title: String,
+    pub(crate) artist: Option<String>,
+    pub(crate) image_url: Option<String>,
+    pub(crate) open_feed_guid: Option<String>,
+}
+
+/// Builds podroll rows in API position order, omitting entries without identity.
+pub(crate) fn podroll_rows(entries: &[crate::api::PodrollEntry]) -> Vec<PodrollRowVm> {
+    let mut positioned: Vec<(usize, &crate::api::PodrollEntry)> =
+        entries.iter().enumerate().collect();
+    positioned.sort_by_key(|(index, entry)| (entry.position.unwrap_or(i64::MAX), *index));
+    let mut seen = std::collections::BTreeSet::new();
+    positioned
+        .into_iter()
+        .filter_map(|(_, entry)| {
+            if entry.remote_feed_guid.is_none() && entry.remote_feed_url.is_none() {
+                return None;
+            }
+            if let Some(guid) = entry.remote_feed_guid.as_deref() {
+                if !seen.insert(guid.to_owned()) {
+                    return None;
+                }
+            }
+            let title = entry
+                .remote_feed_title
+                .clone()
+                .or_else(|| {
+                    entry
+                        .remote_feed_url
+                        .as_deref()
+                        .map(crate::view_models::entity_detail::funding_link_host)
+                })
+                .or_else(|| entry.remote_feed_guid.clone())
+                .unwrap_or_default();
+            let open_feed_guid = entry
+                .remote_feed_title
+                .as_ref()
+                .and(entry.remote_feed_guid.clone());
+            Some(PodrollRowVm {
+                title,
+                artist: entry.remote_release_artist.clone(),
+                image_url: entry.remote_feed_image_url.clone(),
+                open_feed_guid,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod adr_0117_task_002_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0117_task_002_m3_builds_ordered_deduplicated_rows() {
+        let entries = vec![
+            crate::api::PodrollEntry {
+                position: Some(3),
+                remote_feed_guid: Some("same".into()),
+                remote_feed_title: Some("Held".into()),
+                ..Default::default()
+            },
+            crate::api::PodrollEntry {
+                position: Some(1),
+                remote_feed_url: Some("https://pod.example/feed".into()),
+                remote_release_artist: Some("Artist".into()),
+                ..Default::default()
+            },
+            crate::api::PodrollEntry {
+                position: Some(2),
+                ..Default::default()
+            },
+            crate::api::PodrollEntry {
+                position: Some(4),
+                remote_feed_guid: Some("same".into()),
+                remote_feed_title: Some("Duplicate".into()),
+                ..Default::default()
+            },
+        ];
+        let rows = podroll_rows(&entries);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].title, "pod.example");
+        assert_eq!(rows[0].artist.as_deref(), Some("Artist"));
+        assert_eq!(rows[0].open_feed_guid, None);
+        assert_eq!(rows[1].title, "Held");
+        assert_eq!(rows[1].open_feed_guid.as_deref(), Some("same"));
+    }
+
+    #[test]
+    fn adr_0117_task_002_m4_release_vm_has_podroll_section_only_with_rows() {
+        let mut feed = FeedView {
+            feed_guid: Some("release".into()),
+            ..Default::default()
+        };
+        feed.podroll.push(crate::api::PodrollEntry {
+            remote_feed_guid: Some("recommended".into()),
+            remote_feed_title: Some("Recommended".into()),
+            ..Default::default()
+        });
+        let populated = ReleasePageFacts::from_index_feed(feed, None);
+        let section = release_page_vm(&populated).podroll.unwrap();
+        assert_eq!(section.heading, "Podroll");
+        assert_eq!(section.rows[0].title, "Recommended");
+
+        let empty = ReleasePageFacts::from_index_feed(FeedView::default(), None);
+        assert!(release_page_vm(&empty).podroll.is_none());
+    }
+}
+
 impl ReleasePageFacts {
     /// The facts of a Library album. The query layer already read each
     /// stored value and each named feed. This function sends no request.
@@ -1119,6 +1230,13 @@ pub(crate) struct ReleasePageVm<'a> {
     pub(crate) contributors_panel: bool,
     pub(crate) rows: Vec<ReleaseTrackRowVm>,
     pub(crate) playlists: Vec<PlaylistOptionDisplayVm>,
+    pub(crate) podroll: Option<PodrollSectionVm>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PodrollSectionVm {
+    pub(crate) heading: &'static str,
+    pub(crate) rows: Vec<PodrollRowVm>,
 }
 
 /// Builds the release page of `input`.
@@ -1171,6 +1289,13 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
         contributors_panel: matches!(input.origin, ReleasePageOrigin::Library { .. }),
         rows,
         playlists: input.playlists.clone(),
+        podroll: {
+            let rows = podroll_rows(&input.feed.podroll);
+            (!rows.is_empty()).then_some(PodrollSectionVm {
+                heading: "Podroll",
+                rows,
+            })
+        },
     }
 }
 

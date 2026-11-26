@@ -19,6 +19,7 @@ use gpui::{
 
 use crate::media::header_glow::GlowImage;
 use crate::ui::composites::music_column_scroll::ScrollReveal;
+use crate::ui::composites::release_section_list::{render_podroll_section, OpenPodrollCallback};
 use crate::ui::composites::{
     identity_action_button, ActionRow, ActionRowDisplay, AddToPlaylistDisplay,
     AddToPlaylistPopover, DisclosureTextPanel, DisclosureTextPanelDisplay,
@@ -57,6 +58,8 @@ pub(crate) struct ReleasePageImages<'a> {
     pub(crate) header_glow: Option<Arc<GlowImage>>,
     /// The thumbnail of each row, resolved only for the windowed rows.
     pub(crate) row_thumbnails: Vec<Option<Arc<Image>>>,
+    /// Images of the recommended feeds in the podroll.
+    pub(crate) podroll_thumbnails: BTreeMap<String, Option<Arc<Image>>>,
     /// The indexed reveal state of the detail column.
     pub(crate) row_reveal: ScrollReveal,
     /// The contributor thumbnails by image URL. `None` when the page shows
@@ -81,12 +84,14 @@ pub(crate) fn render_release_page(
     vm: &ReleasePageVm<'_>,
     images: ReleasePageImages<'_>,
     dispatch: &ReleasePageDispatch,
+    on_open_podroll: impl Fn(&str, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> AnyElement {
     let ReleasePageImages {
         hero_image,
         header_glow,
         row_thumbnails,
+        podroll_thumbnails,
         row_reveal,
         contributor_thumbnails,
         scroll_handle,
@@ -106,6 +111,7 @@ pub(crate) fn render_release_page(
     };
     let name_links = render_album_name_links(vm.name_links.clone(), open_name_link.clone(), cx);
     let named_feed_rows = render_named_feed_rows(vm.named_feed_rows.clone(), open_name_link, cx);
+    let on_open_podroll: OpenPodrollCallback = Rc::new(on_open_podroll);
     let track_rows = crate::ui::shells::entity::ReleaseTrackRows {
         count: vm.rows.len(),
         row_space: crate::ui::tokens::Spacing::XXS.scaled(cx),
@@ -153,6 +159,16 @@ pub(crate) fn render_release_page(
         slots.description_panel = Some(ReleaseSurfaceElement::from_element(
             render_release_page_description(description, dispatch),
         ));
+    }
+    if let Some(section) = &vm.podroll {
+        slots
+            .after_section
+            .push(ReleaseSurfaceElement::from_element(render_podroll_section(
+                section,
+                &podroll_thumbnails,
+                &on_open_podroll,
+                cx,
+            )));
     }
     render_release_detail_shell(&vm.page, slots)
 }

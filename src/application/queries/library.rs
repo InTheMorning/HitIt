@@ -892,6 +892,8 @@ pub(crate) fn fetch_library_publisher_page(
     let mut unconfirmed_release_artists = Vec::new();
     let mut co_credited_feeds = Vec::new();
     let mut playlists = Vec::new();
+    let mut funding_links = Vec::new();
+    let mut podroll_rows = Vec::new();
     match crate::application::queries::feed::fetch_index_publisher_page_albums(
         &client,
         &provider_identity,
@@ -908,6 +910,8 @@ pub(crate) fn fetch_library_publisher_page(
             unconfirmed_release_artist_count = remote.unconfirmed_release_artist_count;
             unconfirmed_release_artists = remote.unconfirmed_release_artists;
             co_credited_feeds = remote.co_credited_feeds;
+            funding_links = remote.funding_links;
+            podroll_rows = remote.podroll_rows;
             // musicindex ADR 0081 R-CURATOR-3: the playlists come from the
             // same request. The Library holds no public playlist.
             playlists = remote.playlists;
@@ -931,6 +935,8 @@ pub(crate) fn fetch_library_publisher_page(
         publisher_feed_guid: publisher_feed_guid.to_owned(),
         feed_title,
         feed_image_url,
+        funding_links,
+        podroll_rows,
         confirmed_release_artist_count,
         confirmed_release_artists,
         unconfirmed_release_artist_count,
@@ -1632,7 +1638,7 @@ mod observation_tests {
         assert_eq!(requests.len(), 1, "one Library album hydration request");
         assert!(
             requests[0].starts_with("/v1/feeds/f1?include=")
-                && requests[0].ends_with("%2Cpublisher"),
+                && requests[0].ends_with("%2Cpublisher%2Cpodroll"),
             "the request must ask for publisher. Got: {requests:?}"
         );
     }
@@ -2141,7 +2147,7 @@ mod observation_tests {
             let expected: Vec<_> = paths.iter().map(|path| if *path == "/feed.xml" { (*path).into() } else if path.contains("/tracks/") {
                 format!("{path}?include=payment_routes%2Cvalue_time_splits%2Csource_links%2Csource_ids%2Csource_contributors%2Csource_release_claims%2Csource_enclosures%2Csource_transcripts%2Cremote_items%2Cpublisher")
             } else {
-                format!("{path}?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher")
+                format!("{path}?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher%2Cpodroll")
             }).collect();
             assert_eq!(*fixture.requests.lock().unwrap(), expected);
             let mut local_track = fixture.tracks[0].clone();
@@ -2252,7 +2258,7 @@ mod observation_tests {
         // Only the first pass reached the network; the second reused its
         // retained response (R18B-01). The include list is the full feed
         // list (ADR 0075, amendment of 2026-10-07).
-        assert_eq!(*fixture.requests.lock().unwrap(), vec!["/v1/feeds/f1?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher"; 1]);
+        assert_eq!(*fixture.requests.lock().unwrap(), vec!["/v1/feeds/f1?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher%2Cpodroll"; 1]);
         fixture.set_mode(1);
         // This call means a genuinely new attempt, so it must reach the
         // fixture's now-failing response rather than reuse the retained

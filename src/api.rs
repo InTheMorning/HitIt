@@ -342,6 +342,9 @@ pub struct Feed {
     pub remote_items: Option<Vec<RemoteItem>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<Vec<PublisherRelationship>>,
+    /// Recommended feeds from `include=podroll` (Stophammer ADR 0107).
+    #[serde(default)]
+    pub podroll: Option<Vec<PodrollEntry>>,
     /// Each other publisher feed that shares a confirmed album with this
     /// feed (ADR 0082 Decision 5). Present only on a read of a publisher
     /// feed with `include=publisher`.
@@ -386,6 +389,19 @@ pub struct Feed {
     pub unconfirmed_release_artists: Option<Vec<String>>,
     pub payment_routes: Option<Vec<PaymentRoute>>,
     pub updated_at: Option<i64>,
+}
+
+/// One recommended feed in a podroll (Stophammer ADR 0107).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct PodrollEntry {
+    pub position: Option<i64>,
+    pub medium: Option<String>,
+    pub remote_feed_guid: Option<String>,
+    pub remote_feed_url: Option<String>,
+    pub remote_feed_title: Option<String>,
+    pub remote_feed_image_url: Option<String>,
+    pub remote_release_artist: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1819,6 +1835,27 @@ impl std::error::Error for HttpStatusError {}
 
 #[cfg(test)]
 pub(crate) mod tests {
+
+    #[test]
+    fn adr_0117_task_002_m1_decodes_podroll_fields_and_absence() {
+        let feed: Feed = serde_json::from_str(r#"{"podroll":[{"position":2,"medium":"music","remote_feed_guid":"guid","remote_feed_url":"https://example.test/feed.xml","remote_feed_title":"Title","remote_feed_image_url":"https://example.test/image.jpg","remote_release_artist":"Artist"}]}"#).unwrap();
+        let entry = &feed.podroll.as_ref().unwrap()[0];
+        assert_eq!(entry.position, Some(2));
+        assert_eq!(entry.medium.as_deref(), Some("music"));
+        assert_eq!(entry.remote_feed_guid.as_deref(), Some("guid"));
+        assert_eq!(
+            entry.remote_feed_url.as_deref(),
+            Some("https://example.test/feed.xml")
+        );
+        assert_eq!(entry.remote_feed_title.as_deref(), Some("Title"));
+        assert_eq!(
+            entry.remote_feed_image_url.as_deref(),
+            Some("https://example.test/image.jpg")
+        );
+        assert_eq!(entry.remote_release_artist.as_deref(), Some("Artist"));
+        let old: Feed = serde_json::from_str(r#"{"feed_guid":"old"}"#).unwrap();
+        assert!(old.podroll.is_none());
+    }
 
     /// Musicindex ADR 0081 R-CURATOR-6: a `musicL` row gives
     /// `confirmed_publisher` or `unconfirmed_publisher` (Stophammer ADR 0102

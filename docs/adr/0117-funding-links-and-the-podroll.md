@@ -6,6 +6,7 @@ Accepted - 2026-11-26. The operator asked on 2026-11-26 that HitIt supports and 
 
 - Bar: crosses repositories. The podroll comes from a Stophammer API field, and the funding label comes from the `source_links` of the Stophammer API.
 - Uses: ADR 0080 Decision 10 with no change. Stophammer ADR 0082 for the funding rows of `source_links`. Musicindex ADR 0087 for the shown words "Support link", "Support links" and "Podroll" of the musicindex glossary. Musicindex ADR 0026 R-TOOLTIP-1 for the tooltip. Musicindex ADR 0100 R-FUND-1 (commit `10b3b8d`) for the host name of a link with no label. The orchestrator gave these owners on 2026-11-26.
+- Revised: 2026-11-26. Decision 6 closes the open points of the artist feed page and of the medium, after the orchestrator sent the Stophammer API field.
 - Source: musicindex-research commit `002b6d0`, `research_notes/music-feeds/funding-and-podroll.md`, the HitIt rows and "Gaps" item 4.
 
 Terms:
@@ -55,11 +56,21 @@ The rows "Funding" and "RSS feed funding" stay text. They show the value of the 
 - `fetch_feed_podroll` and `PodrollEntry` are deleted now. No entry point reaches them.
 - When the API field exists, a release page and an artist feed page show the podroll as one section with the title "Podroll" (musicindex ADR 0087). Each row names one recommended feed and opens its page. A subsequent task of this record gives the section, when the orchestrator sends the API field.
 
+### 6. The Podroll Rows
+
+- Stophammer ADR 0107 owns the API field: `include=podroll` on `/v1/feeds/{guid}` gives `podroll`. HitIt adds `podroll` to the feed include of the release page and of the artist feed page.
+- The rows keep the position sequence. A feed GUID shows one time.
+- A row shows the title of the recommended feed, its release artist and its image. With no title, the row shows the host name of the feed URL.
+- A click on a row opens the release page of that feed. The click exists only when the node holds the feed, because only then the API gives its title.
+- HitIt shows an entry of each `medium`, and the row does not show the medium. Operator choice, made by the HitIt session on 2026-11-26: the publisher of the feed selected each entry, and a medium marker needs a shared word first.
+- The artist feed page header shows the channel funding links of Decision 3, before the musicindex.org link.
+- Operator choice, made by the HitIt session on 2026-11-26: a Library release page shows no podroll. Its page facts come from the Library database, and the Library does not keep the podroll. The Index release page of the same feed shows the podroll.
+
 ## Open Points
 
-1. No musicindex ADR owns the look of a funding link or of a podroll in an app. A shared ADR for the three apps is open. Until it exists, Decisions 3 and 5 are HitIt choices. A new shown word needs a glossary row in musicindex first (musicindex ADR 0087 R-WORD-13).
-2. The artist feed page header gets the channel funding links in the podroll task. Its page facts do not have `source_links` today (`src/application/queries/feed.rs:312`), and that task changes the same request.
-3. A podroll entry with a `medium` that is not `music`. The API field decides what HitIt receives.
+1. No musicindex ADR owns the look of a funding link or of a podroll in an app. A shared ADR for the three apps is open. Until it exists, Decisions 3, 5 and 6 are HitIt choices. A new shown word needs a glossary row in musicindex first (musicindex ADR 0087 R-WORD-13).
+2. The podroll on a Library release page. It needs a stored podroll or an Index read on each page view.
+3. The stored API contract of `tests/architecture_tests.rs` is from Stophammer 0.21.0. The field `podroll` and the type `PodrollEntry` are exceptions in that test until the contract of 0.23.0 replaces it.
 
 ## Non-Goals
 

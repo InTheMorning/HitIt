@@ -1117,7 +1117,7 @@ mod observation_tests {
 
     /// ADR 0075, amendment of 2026-10-07: a feed request and a track
     /// request each ask for every collection of their endpoint.
-    const FEED_INCLUDE: &str = "?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher";
+    const FEED_INCLUDE: &str = "?include=tracks%2Csource_enclosures%2Csource_links%2Csource_ids%2Csource_release_claims%2Csource_contributors%2Csource_platforms%2Cpayment_routes%2Cremote_items%2Cpublisher%2Cpodroll";
     const TRACK_INCLUDE: &str = "?include=payment_routes%2Cvalue_time_splits%2Csource_links%2Csource_ids%2Csource_contributors%2Csource_release_claims%2Csource_enclosures%2Csource_transcripts%2Cremote_items%2Cpublisher";
 
     /// Scripted MusicIndex and RSS responses for one disposable database.

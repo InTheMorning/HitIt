@@ -35,6 +35,7 @@ use crate::view_models::name_level_page::ReleaseListStatus;
 use crate::view_models::publisher_page::{
     PublisherPageAlbumVm, PublisherPageSectionVm, TitleDisplay,
 };
+use crate::view_models::release_page::PodrollSectionVm;
 use crate::view_models::release_section_order::{ReleaseSectionCommand, ReleaseSectionId};
 use crate::view_models::workspace::ReleaseKey;
 
@@ -52,6 +53,9 @@ pub(crate) type ToggleReleaseCallback = Rc<dyn Fn(&ReleaseKey, &mut Window, &mut
 /// R-CURATOR-3). The argument is the feed GUID of the playlist. The app
 /// layer opens the playlist page.
 pub(crate) type OpenPlaylistCallback = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+/// A click on a podroll row opens the recommended release page.
+pub(crate) type OpenPodrollCallback = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
 /// A command of a section heading, with the id of its section (musicindex
 /// ADR 0053 R-LIST-9). The app layer sets the state of the section and
@@ -139,6 +143,62 @@ pub(crate) fn render_release_section(
             .into_any_element()
     };
     body.child(entries).into_any_element()
+}
+
+/// Renders the podroll with the same image and text layout as a release row.
+pub(crate) fn render_podroll_section(
+    section: &PodrollSectionVm,
+    thumbnails: &BTreeMap<String, Option<Arc<Image>>>,
+    on_open: &OpenPodrollCallback,
+    cx: &App,
+) -> AnyElement {
+    let rows = section.rows.iter().map(|row| {
+        let image = row
+            .image_url
+            .as_deref()
+            .and_then(|url| thumbnails.get(url))
+            .and_then(Clone::clone);
+        let mut text = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .overflow_hidden()
+            .gap(Spacing::XXS.scaled(cx))
+            .child(Label::new(row.title.clone()).variant(LabelVariant::Headline));
+        if let Some(artist) = &row.artist {
+            text = text.child(Label::new(artist.clone()).variant(LabelVariant::Caption));
+        }
+        let row_id = row.open_feed_guid.as_deref().map_or_else(
+            || format!("podroll:inert:{}", row.title),
+            |guid| format!("podroll:{guid}"),
+        );
+        let mut list_row = ListRow::new(SharedString::from(row_id))
+            .child(Thumbnail::new(EntityKind::Release, ThumbnailSize::Sm).image(image))
+            .child(div().flex_1().min_w_0().child(text));
+        if let Some(guid) = row.open_feed_guid.as_deref() {
+            let on_open = Rc::clone(on_open);
+            let guid = guid.to_owned();
+            list_row = list_row
+                .a11y_label(ListRowA11yLabel {
+                    label: SharedString::from(format!("Open release page of {}", row.title)),
+                })
+                .on_click(move |_event, window, cx| on_open(&guid, window, cx));
+        }
+        list_row.into_any_element()
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(Spacing::XS.scaled(cx))
+        .child(SectionHeader::new(section.heading))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(Spacing::XXS.scaled(cx))
+                .children(rows),
+        )
+        .into_any_element()
 }
 
 /// The status of the `MusicIndex` part of a release list. A failure shows

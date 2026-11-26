@@ -27,6 +27,7 @@ use crate::view_models::name_level_page::{
 };
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
+use crate::view_models::release_page::{PodrollRowVm, PodrollSectionVm};
 use crate::view_models::release_row_actions::ReleaseRowMenuVm;
 use crate::view_models::release_section_order::ReleaseSectionControlsVm;
 use crate::view_models::role_words::{
@@ -34,6 +35,7 @@ use crate::view_models::role_words::{
     KnownRole,
 };
 use crate::view_models::workspace::ReleaseKey;
+use crate::views::FundingLink;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The route that opened a feed page (ADR 0077 packet 004). This value
@@ -123,6 +125,10 @@ pub(crate) struct PublisherPageFacts {
     /// path reads the stored image of the feed when the Library holds the
     /// feed, else this value.
     pub(crate) feed_image_url: Option<String>,
+    /// Funding links stated by this feed's Index facts.
+    pub(crate) funding_links: Vec<FundingLink>,
+    /// Recommended feeds from the Index response.
+    pub(crate) podroll_rows: Vec<PodrollRowVm>,
     /// `confirmed_release_artist_count` of this feed: the distinct artists
     /// of the albums that name this feed and that this feed also lists
     /// (Stophammer ADR 0061, ADR 0077 Task 007). `MusicIndex` derives it.
@@ -602,6 +608,19 @@ pub(crate) struct PublisherPageVm {
     matched_by_name: Option<MatchedByNameFacts>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum PublisherPageHeaderAction {
+    Funding {
+        url: String,
+        label: String,
+        tooltip: String,
+        a11y_label: String,
+    },
+    /// The musicindex.org link. `None` shows the text for a feed that is
+    /// not in the Index.
+    MusicIndex(Option<String>),
+}
+
 /// The facts of the feed page section "Matched by name" (ADR 0084 Decision
 /// 7, amendment of 2026-10-20). Only a feed page in the Library context
 /// has them (packet 017 decision D14).
@@ -627,6 +646,36 @@ impl PublisherPageVm {
             crate::view_models::musicindex_link::page_url(
                 crate::view_models::musicindex_link::MusicIndexTarget::Feed(guid),
             )
+        })
+    }
+
+    /// The funding links precede the musicindex.org link in the header.
+    #[must_use]
+    pub(crate) fn header_actions(&self) -> Vec<PublisherPageHeaderAction> {
+        let mut actions = self
+            .facts
+            .funding_links
+            .iter()
+            .map(|link| {
+                let display = crate::view_models::entity_detail::funding_link_display(link);
+                PublisherPageHeaderAction::Funding {
+                    url: link.url.clone(),
+                    label: display.label,
+                    tooltip: display.tooltip,
+                    a11y_label: display.a11y_label,
+                }
+            })
+            .collect::<Vec<_>>();
+        actions.push(PublisherPageHeaderAction::MusicIndex(self.musicindex_url()));
+        actions
+    }
+
+    /// The podroll section, when the API gives at least one display row.
+    #[must_use]
+    pub(crate) fn podroll(&self) -> Option<PodrollSectionVm> {
+        (!self.facts.podroll_rows.is_empty()).then(|| PodrollSectionVm {
+            heading: "Podroll",
+            rows: self.facts.podroll_rows.clone(),
         })
     }
 
@@ -1513,6 +1562,40 @@ mod tests {
             vm.musicindex_url().as_deref(),
             Some("https://musicindex.org/#feed=publisher-guid")
         );
+    }
+
+    #[test]
+    fn adr_0117_task_002_m5_publisher_vm_shows_podroll_and_funding_actions_in_order() {
+        let vm = PublisherPageVm::new(PublisherPageFacts {
+            funding_links: vec![FundingLink {
+                url: "https://support.example/page".into(),
+                label: Some("Support".into()),
+            }],
+            podroll_rows: vec![PodrollRowVm {
+                title: "Recommended feed".into(),
+                artist: Some("Artist".into()),
+                image_url: None,
+                open_feed_guid: Some("recommended-guid".into()),
+            }],
+            ..facts(vec![])
+        });
+
+        assert_eq!(
+            vm.podroll().as_ref().map(|section| section.heading),
+            Some("Podroll")
+        );
+        assert_eq!(vm.podroll().map(|section| section.rows.len()), Some(1));
+        assert!(matches!(
+            vm.header_actions().as_slice(),
+            [
+                PublisherPageHeaderAction::Funding { url, label, tooltip, a11y_label },
+                PublisherPageHeaderAction::MusicIndex(Some(index_url))
+            ] if url == "https://support.example/page"
+                && label == "Support"
+                && tooltip == "Support link: Support - support.example"
+                && a11y_label == "Open support link: Support - support.example"
+                && index_url == "https://musicindex.org/#feed=publisher-guid"
+        ));
     }
 
     /// Every album row in `sections`, flattened across every section, in

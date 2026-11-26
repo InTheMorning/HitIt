@@ -149,6 +149,7 @@ pub struct FeedView {
     pub publisher_text: Option<String>,
     pub description: Option<String>,
     pub payment_routes: Vec<api::PaymentRoute>,
+    pub podroll: Vec<api::PodrollEntry>,
     pub contributors: Vec<ContributorView>,
     pub tracks: Vec<TrackView>,
     /// The feeds that this album names, in their RSS sequence (ADR 0085
@@ -485,6 +486,7 @@ impl FeedView {
             publisher_text: nonempty_owned(f.publisher_text),
             description: source_description.or_else(|| nonempty_owned(f.description)),
             payment_routes: f.payment_routes.unwrap_or_default(),
+            podroll: f.podroll.unwrap_or_default(),
             contributors: f
                 .source_contributors
                 .unwrap_or_default()
@@ -563,6 +565,7 @@ impl FeedView {
             publisher_text: nonempty_owned(values.owner_name.value),
             description: values.description.value,
             payment_routes: Vec::new(),
+            podroll: Vec::new(),
             contributors: values.credits,
             tracks,
             // A local read has no request in hand. The caller sets this

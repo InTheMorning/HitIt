@@ -1,5 +1,6 @@
 //! Search dispatch, Index async wiring, and drill-down helpers.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -1495,11 +1496,23 @@ impl TopApp {
                 .as_deref()
                 .and_then(|url| self.index_remote_detail_hero_image(url, cx));
         }
+        let mut podroll_thumbnails = BTreeMap::new();
+        if let Some(section) = &vm.podroll {
+            for url in section
+                .rows
+                .iter()
+                .filter_map(|row| row.image_url.as_deref())
+            {
+                podroll_thumbnails
+                    .insert(url.to_owned(), self.index_remote_detail_hero_image(url, cx));
+            }
+        }
         let header_glow = header_glow(self, &release_header_glow(feed), cx);
         let images = ReleasePageImages {
             hero_image: self.index_feed_hero_image(feed, cx),
             header_glow,
             row_thumbnails,
+            podroll_thumbnails,
             row_reveal,
             contributor_thumbnails: None,
             scroll_handle,
@@ -1513,7 +1526,14 @@ impl TopApp {
                 this.run_index_release_page_command(command, cx);
             });
         });
-        render_release_page(&vm, images, &dispatch, cx)
+        let entity = cx.entity();
+        let on_open_podroll = move |guid: &str, _window: &mut Window, cx: &mut App| {
+            let guid = guid.to_owned();
+            entity.update(cx, |this, cx| {
+                this.open_index_feed_detail_from_music(&guid, guid.clone(), cx);
+            });
+        };
+        render_release_page(&vm, images, &dispatch, on_open_podroll, cx)
     }
 
     /// Runs one command of the open Index release page. The command reads

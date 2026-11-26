@@ -18,6 +18,8 @@ use crate::view_models::publisher_page::{
     CoCreditedFeedFact, PublisherPageAlbumFact, PublisherPageFacts,
 };
 use crate::view_models::recent_feeds::{RecentFeedResultRow, RecentFeedsPageBatch};
+use crate::view_models::release_page::podroll_rows;
+use crate::views::{funding_links_from_facts, IdentityLinkFact};
 
 use super::search::{index_feed_display, index_item_id, non_empty_str, INDEX_FEED_ID_BASE};
 use crate::application::request_profiles::{INDEX_FEED_DETAIL, INDEX_PUBLISHER_PAGE};
@@ -339,6 +341,17 @@ fn publisher_page_facts_from_feed(publisher_feed_guid: &str, feed: &Feed) -> Pub
         publisher_feed_guid: publisher_feed_guid.to_owned(),
         feed_title: feed.title.clone(),
         feed_image_url: feed.image_url.clone(),
+        funding_links: funding_links_from_facts(
+            &feed
+                .source_links
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .cloned()
+                .map(IdentityLinkFact::from)
+                .collect::<Vec<_>>(),
+        ),
+        podroll_rows: podroll_rows(feed.podroll.as_deref().unwrap_or_default()),
         confirmed_release_artist_count: feed.confirmed_release_artist_count,
         confirmed_release_artists: feed.confirmed_release_artists.clone().unwrap_or_default(),
         unconfirmed_release_artist_count: feed.unconfirmed_release_artist_count,

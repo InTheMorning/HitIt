@@ -80,7 +80,7 @@ impl RequestProfile {
 /// Each collection that `/v1/feeds/{guid}` supports, and
 /// `source_enclosures` for the nested tracks. ADR 0075, amendment of
 /// 2026-10-07: each request asks for full data.
-const FEED_FULL: &str = "tracks,source_enclosures,source_links,source_ids,source_release_claims,source_contributors,source_platforms,payment_routes,remote_items,publisher";
+const FEED_FULL: &str = "tracks,source_enclosures,source_links,source_ids,source_release_claims,source_contributors,source_platforms,payment_routes,remote_items,publisher,podroll";
 /// Each collection that the two track endpoints support. ADR 0075,
 /// amendment of 2026-10-07.
 const TRACK_FULL: &str = "payment_routes,value_time_splits,source_links,source_ids,source_contributors,source_release_claims,source_enclosures,source_transcripts,remote_items,publisher";
@@ -201,6 +201,11 @@ pub(crate) const INDEX_FIELD_LIST_ARTIST_NAMES: RequestProfile =
 mod tests {
     use super::*;
 
+    #[test]
+    fn adr_0117_task_002_m2_full_feed_profile_includes_podroll() {
+        assert!(FEED_FULL.split(',').any(|include| include == "podroll"));
+    }
+
     /// All ten registry profiles, in the packet's table order. Kept
     /// test-only: nothing in production code enumerates the registry
     /// today. Packet 018 is the first production consumer of a profile
@@ -274,7 +279,7 @@ mod tests {
     /// stored contract, so the comparison is not circular.
     #[test]
     fn adr_0075_r52_profiles_send_full_include_lists() {
-        const RECORDED_FEED: &str = "tracks,source_enclosures,source_links,source_ids,source_release_claims,source_contributors,source_platforms,payment_routes,remote_items,publisher";
+        const RECORDED_FEED: &str = "tracks,source_enclosures,source_links,source_ids,source_release_claims,source_contributors,source_platforms,payment_routes,remote_items,publisher,podroll";
         const RECORDED_TRACK: &str = "payment_routes,value_time_splits,source_links,source_ids,source_contributors,source_release_claims,source_enclosures,source_transcripts,remote_items,publisher";
 
         for profile in [

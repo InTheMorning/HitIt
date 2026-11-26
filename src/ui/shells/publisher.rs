@@ -25,11 +25,13 @@ use crate::media::header_glow::GlowImage;
 use crate::ui::composites::music_column_scroll::music_column_tracked_scrollbar;
 use crate::ui::composites::page_scroll_content::page_scroll_content;
 use crate::ui::composites::release_section_list::{
-    render_release_section, title_display_text, ReleaseSectionRows,
+    render_podroll_section, render_release_section, title_display_text, OpenPodrollCallback,
+    ReleaseSectionRows,
 };
 use crate::ui::composites::{
-    musicindex_link, CollectionArt, CollectionArtImage, CoverBackdrop, DetailHeader,
-    DetailHeaderDataRow, DetailHeaderDisplay, EntityKind, ListRow, ListRowA11yLabel,
+    identity_action_button, musicindex_link, CollectionArt, CollectionArtImage, CoverBackdrop,
+    DetailHeader, DetailHeaderDataRow, DetailHeaderDisplay, EntityKind,
+    IdentityActionButtonDisplay, IdentityActionKind, ListRow, ListRowA11yLabel,
     MusicIndexLinkDisplay, PageTitleKind, ThumbnailSize,
 };
 use crate::ui::primitives::{Label, LabelVariant, SectionHeader};
@@ -72,10 +74,12 @@ pub(crate) fn render_publisher_page(
     header_art: CollectionArtImage,
     header_glow: Option<Arc<GlowImage>>,
     on_open_publisher: impl Fn(&str, &mut Window, &mut App) + 'static,
+    on_open_podroll: impl Fn(&str, &mut Window, &mut App) + 'static,
     mut rows: ReleaseSectionRows,
     cx: &App,
 ) -> AnyElement {
     let on_open_publisher: OpenPublisherCallback = Rc::new(on_open_publisher);
+    let on_open_podroll: OpenPodrollCallback = Rc::new(on_open_podroll);
     // ADR 0090 task 004: the list bar sits after the header and the notice,
     // and before the first section. Its pinned copy overlays the rows.
     let list_bar = rows.list_bar.take();
@@ -103,6 +107,12 @@ pub(crate) fn render_publisher_page(
                 .when_some(
                     render_shares_albums_with(vm, &on_open_publisher, cx),
                     ParentElement::child,
+                )
+                .when_some(
+                    vm.podroll().map(|section| {
+                        render_podroll_section(&section, album_thumbs, &on_open_podroll, cx)
+                    }),
+                    ParentElement::child,
                 ),
         );
     // ADR 0084 packet 018: the page holds the scroll handle of the detail
@@ -125,6 +135,35 @@ fn render_header(
             max_lines: 3,
         })
         .collect();
+    let header_actions = vm
+        .header_actions()
+        .into_iter()
+        .map(|action| match action {
+            crate::view_models::publisher_page::PublisherPageHeaderAction::Funding {
+                url,
+                label,
+                tooltip,
+                a11y_label,
+            } => identity_action_button(IdentityActionButtonDisplay {
+                id: format!("publisher-funding:{url}").into(),
+                kind: IdentityActionKind::Funding,
+                a11y_label: a11y_label.into(),
+                label: Some(label.into()),
+                tooltip: Some(tooltip.into()),
+            })
+            .on_click(move |_, _, _| {
+                let _ = open::that(&url);
+            })
+            .into_any_element(),
+            crate::view_models::publisher_page::PublisherPageHeaderAction::MusicIndex(url) => {
+                musicindex_link(MusicIndexLinkDisplay {
+                    id: "publisher-open-musicindex".into(),
+                    url: url.map(SharedString::from),
+                    unavailable_text: MUSICINDEX_NOT_IN_INDEX_TEXT,
+                })
+            }
+        })
+        .collect();
     let header = DetailHeader::new(DetailHeaderDisplay {
         kind: EntityKind::from_header_role(badge.role),
         hollow: !badge.confirmed,
@@ -133,11 +172,7 @@ fn render_header(
         subtitle: None,
         data_rows,
     })
-    .name_links(vec![musicindex_link(MusicIndexLinkDisplay {
-        id: "publisher-open-musicindex".into(),
-        url: vm.musicindex_url().map(SharedString::from),
-        unavailable_text: MUSICINDEX_NOT_IN_INDEX_TEXT,
-    })])
+    .name_links(header_actions)
     .art(CollectionArt::new(
         header_art,
         CollectionKind::Artist,

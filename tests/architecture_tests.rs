@@ -19946,6 +19946,13 @@ const CONTRACT_TYPE_MAP: &[ContractTypeMapping] = &[
     },
 ];
 
+/// API fields that a newer Stophammer release adds beyond the stored contract fixture.
+const CONTRACT_FIELDS_WITHOUT_A_SCHEMA: &[(&str, &str, &str)] = &[(
+    "Feed",
+    "podroll",
+    "Stophammer 0.23.0 adds this field. The stored 0.21.0 contract stays until 0.23.0 reaches production (ADR 0117 task 002).",
+)];
+
 /// Decoded MusicIndex types with no per-field schema check, and the recorded
 /// reason (ADR 0075 section 6, Required Changes 2).
 const CONTRACT_TYPES_WITHOUT_A_FIELD_CHECK: &[(&str, &str)] = &[
@@ -19996,6 +20003,10 @@ of the live relay (archived ADR 0018), not the MusicIndex contract.",
         "wraps the already-mapped `Feed` type in Rust code. The app builds it \
 from a decoded `Feed`; it never deserializes `EntityDetail` from a wire \
 response.",
+    ),
+    (
+        "PodrollEntry",
+        "Stophammer 0.23.0 adds this API type. The stored 0.21.0 contract does not contain it, and 0.23.0 is not in production (ADR 0117 task 002).",
     ),
 ];
 
@@ -20281,7 +20292,15 @@ fn adr_0075_task_051_contract_field_guard_passes_on_present_code() {
         for schema_ref in mapping.schemas {
             declared.extend(schema_ref_properties(&contract, schema_ref));
         }
-        for field in undeclared_fields(&decoded, &declared) {
+        let schema_exceptions: BTreeSet<&str> = CONTRACT_FIELDS_WITHOUT_A_SCHEMA
+            .iter()
+            .filter(|(rust_type, _, _)| *rust_type == mapping.rust_type)
+            .map(|(_, field, _)| *field)
+            .collect();
+        for field in undeclared_fields(&decoded, &declared)
+            .into_iter()
+            .filter(|field| !schema_exceptions.contains(field.as_str()))
+        {
             violations.push(contract_field_violation(
                 mapping.rust_type,
                 &field,
