@@ -320,7 +320,10 @@ mod tests {
             let sidebar = vm.playlist_sidebar();
             let shown: Vec<&str> = sidebar.rows.iter().map(|row| row.name.as_str()).collect();
             assert_eq!(shown, ["Apple", "zebra", "mango", "banana"], "{sort:?}");
-            assert!(sidebar.rows.iter().all(|row| row.drag.is_some()), "{sort:?}");
+            assert!(
+                sidebar.rows.iter().all(|row| row.drag.is_some()),
+                "{sort:?}"
+            );
         }
         vm.set_list_view(key, ListView::Tiles);
         assert!(has_no_move(&vm.playlist_sidebar()), "tiles");

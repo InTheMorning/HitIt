@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::io::Cursor;
 use std::sync::atomic::AtomicI64;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -10,11 +9,8 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
 use roxmltree::{Document, Node};
-use rss::{extension::ExtensionMap, Channel};
 
-use super::helpers::{
-    clean_text, find_ext, parse_itunes_duration, pick_track_number, purpose_marks_artwork,
-};
+use super::helpers::{clean_text, parse_itunes_duration, pick_track_number, purpose_marks_artwork};
 use super::{IdentityValidation, NostrIdentity};
 use crate::api::{Feed, SourceEntityId, SourceEntityLink, Track};
 use crate::application::request_reuse::{self, RefreshIntent, RetainedCache, SharedFetchError};
@@ -194,47 +190,6 @@ const PODCAST_NAMESPACES: [&str; 2] = [
 const ITUNES_NAMESPACES: [&str; 1] = ["http://www.itunes.com/dtds/podcast-1.0.dtd"];
 const RSS1_NAMESPACE: &str = "http://purl.org/rss/1.0/";
 const RDF_ROOT_NAMESPACE: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PodrollEntry {
-    pub feed_guid: Option<String>,
-    pub feed_url: Option<String>,
-}
-
-pub fn fetch_feed_podroll(feed_url: &str) -> Result<Vec<PodrollEntry>> {
-    let body = crate::http_client::document()
-        .get(feed_url)
-        .send()
-        .with_context(|| format!("GET {feed_url}"))?
-        .error_for_status()
-        .with_context(|| format!("HTTP error for {feed_url}"))?
-        .bytes()
-        .with_context(|| format!("read body {feed_url}"))?;
-    let channel = Channel::read_from(Cursor::new(body)).context("parse RSS")?;
-    Ok(podroll_entries(channel.extensions()))
-}
-
-fn podroll_entries(exts: &ExtensionMap) -> Vec<PodrollEntry> {
-    let Some(podroll) = find_ext(exts, "podcast", "podroll") else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for (name, list) in &podroll.children {
-        if name != "remoteItem" {
-            continue;
-        }
-        for child in list {
-            let entry = PodrollEntry {
-                feed_guid: child.attrs.get("feedGuid").cloned(),
-                feed_url: child.attrs.get("feedUrl").cloned(),
-            };
-            if entry.feed_guid.is_some() || entry.feed_url.is_some() {
-                out.push(entry);
-            }
-        }
-    }
-    out
-}
 
 /// The RSS channel's own `pubDate`, kept with its original text (ADR 0075
 /// packet 050, Required Change 1). `instant` is `None` when the text does
@@ -1346,7 +1301,8 @@ fn append_feed_source_id(
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
+    use rss::Channel;
+    use std::io::{Cursor, Read, Write};
 
     use std::thread;
     use std::time::{Duration, Instant};

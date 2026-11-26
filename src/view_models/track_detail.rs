@@ -407,6 +407,20 @@ impl<'a> TrackDetailVm<'a> {
                 .with_payload(npub),
             );
         }
+        for funding in &self.track.identity.funding {
+            let display = super::entity_detail::funding_link_display(funding);
+            actions.push(
+                EntityActionVm::new(
+                    EntityActionKind::OpenFunding,
+                    target.clone(),
+                    display.label,
+                    EntityActionTone::Quiet,
+                )
+                .with_payload(&funding.url)
+                .with_identity_a11y_label(display.a11y_label)
+                .with_identity_tooltip(display.tooltip),
+            );
+        }
         let musicindex_action = match (
             self.track.track_guid.as_deref().and_then(nonempty),
             self.track.feed_guid.as_deref().and_then(nonempty),
@@ -539,7 +553,8 @@ impl<'a> TrackDetailVm<'a> {
             .nostr_npub
             .clone()
             .filter(|npub| nonempty(npub).is_some());
-        if website.is_none() && nostr.is_none() {
+        let funding = &feed.funding;
+        if website.is_none() && nostr.is_none() && funding.is_empty() {
             return None;
         }
         let target = feed
@@ -572,7 +587,7 @@ impl<'a> TrackDetailVm<'a> {
             actions.push(
                 EntityActionVm::new(
                     EntityActionKind::CopyNostr,
-                    target,
+                    target.clone(),
                     format!("{owner_label} Nostr key"),
                     EntityActionTone::Quiet,
                 )
@@ -580,9 +595,21 @@ impl<'a> TrackDetailVm<'a> {
                 .with_identity_a11y_label(format!("Copy {owner_label} Nostr key")),
             );
         }
-        // `website` or `nostr` holds a value here (the guard above returns
-        // early when both are `None`), so `actions` always holds at least
-        // one entry.
+        for funding in funding {
+            let display = super::entity_detail::funding_link_display(funding);
+            actions.push(
+                EntityActionVm::new(
+                    EntityActionKind::OpenFunding,
+                    target.clone(),
+                    display.label,
+                    EntityActionTone::Quiet,
+                )
+                .with_payload(&funding.url)
+                .with_identity_a11y_label(display.a11y_label)
+                .with_identity_tooltip(display.tooltip),
+            );
+        }
+        // `website`, `nostr` or `funding` holds a value here.
         Some(FeedIdentitySectionVm {
             owner_label,
             actions,
@@ -1060,7 +1087,9 @@ mod tests {
     use super::*;
     use crate::api::{Feed, SourceEntityId, SourceEntityLink, SourceReleaseClaim};
     use crate::views::ContributorView;
-    use crate::views::{EntityIdentityLinks, IdentityIdFact, IdentityLinkFact, TrackRef};
+    use crate::views::{
+        EntityIdentityLinks, FundingLink, IdentityIdFact, IdentityLinkFact, TrackRef,
+    };
 
     fn track() -> TrackView {
         TrackView {
@@ -1096,6 +1125,49 @@ mod tests {
             ),
             ..track()
         }
+    }
+
+    #[test]
+    fn adr_0117_track_and_feed_headers_show_their_own_funding_links() {
+        let mut track = track_with_identity();
+        track.identity.funding = vec![FundingLink {
+            url: "https://fountain.fm/track".into(),
+            label: Some("Track support".into()),
+        }];
+        let feed = Feed {
+            feed_guid: Some("feed-guid".into()),
+            title: Some("MoeFactz".into()),
+            source_links: Some(vec![SourceEntityLink {
+                link_type: Some("funding".into()),
+                url: Some("https://fountain.fm/feed".into()),
+                label: Some("Feed support".into()),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+        let feed_facts = TrackFeedFacts::from_api_feed(&feed);
+        let vm = TrackDetailVm::new(&track, TrackDetailSurfaceContext::Discover)
+            .with_feed_identity(Some(&feed_facts));
+
+        let track_funding = vm
+            .identity_actions()
+            .into_iter()
+            .find(|action| action.kind == EntityActionKind::OpenFunding)
+            .expect("the track header includes its funding link");
+        let feed_section = vm
+            .feed_identity_section()
+            .expect("a feed with a funding link exposes an identity section");
+
+        assert_eq!(
+            track_funding.payload.as_deref(),
+            Some("https://fountain.fm/track")
+        );
+        assert_eq!(feed_section.actions.len(), 1);
+        assert_eq!(feed_section.actions[0].kind, EntityActionKind::OpenFunding);
+        assert_eq!(
+            feed_section.actions[0].payload.as_deref(),
+            Some("https://fountain.fm/feed")
+        );
     }
 
     #[test]

@@ -31,6 +31,7 @@ pub struct IdentityLinkFact {
     pub position: Option<i64>,
     pub link_type: Option<String>,
     pub url: Option<String>,
+    pub label: Option<String>,
     pub source: Option<String>,
     pub extraction_path: Option<String>,
     pub observed_at: Option<i64>,
@@ -72,7 +73,14 @@ pub struct EntityIdentityLinks {
     pub website_url: Option<String>,
     pub image_url: Option<String>,
     pub source_links: Vec<IdentityLinkFact>,
+    pub funding: Vec<FundingLink>,
     pub source_ids: Vec<IdentityIdFact>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundingLink {
+    pub url: String,
+    pub label: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -228,6 +236,7 @@ impl From<api::SourceEntityLink> for IdentityLinkFact {
             position: link.position,
             link_type: link.link_type,
             url: link.url,
+            label: trimmed_label(link.label.as_deref()),
             source: link.source,
             extraction_path: link.extraction_path,
             observed_at: link.observed_at,
@@ -258,6 +267,7 @@ impl From<db::LocalIdentityLinkRow> for IdentityLinkFact {
             position: link.position,
             link_type: link.link_type,
             url: link.url,
+            label: link_label_from_raw_json(link.raw_json.as_deref()),
             source: Some(link.source),
             extraction_path: link.extraction_path,
             observed_at: link.observed_at,
@@ -339,11 +349,13 @@ impl EntityIdentityLinks {
         source_links: Vec<IdentityLinkFact>,
         source_ids: Vec<IdentityIdFact>,
     ) -> Self {
+        let funding = funding_links_from_facts(&source_links);
         Self {
             nostr_npub: nostr_npub_from_ids(&source_ids),
             website_url: website_url_from_links(&source_links),
             image_url,
             source_links,
+            funding,
             source_ids,
         }
     }
@@ -355,6 +367,45 @@ impl EntityIdentityLinks {
             ..Self::default()
         }
     }
+}
+
+/// The label of a stored link row. ADR 0080 Decision 10 keeps the label of
+/// a funding row in `raw_json`. The text comes from RSS or from MusicIndex,
+/// so it is untrusted input (ADR 0117 Decision 1).
+pub(crate) fn link_label_from_raw_json(raw_json: Option<&str>) -> Option<String> {
+    let json = serde_json::from_str::<serde_json::Value>(raw_json?).ok()?;
+    trimmed_label(json.get("label")?.as_str())
+}
+
+/// A trimmed label, or `None` for a blank label.
+fn trimmed_label(label: Option<&str>) -> Option<String> {
+    label
+        .map(str::trim)
+        .filter(|label| !label.is_empty())
+        .map(str::to_owned)
+}
+
+/// The funding links of the facts, in their sequence (ADR 0117 Decision 2).
+/// A link shows only with an `http` or `https` URL, and a URL shows one
+/// time.
+pub(crate) fn funding_links_from_facts(source_links: &[IdentityLinkFact]) -> Vec<FundingLink> {
+    let mut funding = Vec::new();
+    for link in source_links
+        .iter()
+        .filter(|link| link.link_type.as_deref() == Some("funding"))
+    {
+        let Some(url) = link.url.as_deref().and_then(crate::metadata::web_url_value) else {
+            continue;
+        };
+        if funding.iter().any(|entry: &FundingLink| entry.url == url) {
+            continue;
+        }
+        funding.push(FundingLink {
+            url,
+            label: link.label.clone(),
+        });
+    }
+    funding
 }
 
 #[must_use]
@@ -722,6 +773,71 @@ impl TrackView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0117_api_link_label_is_trimmed_and_blank_label_is_none() {
+        let labeled = IdentityLinkFact::from(api::SourceEntityLink {
+            label: Some("  Tip jar  ".into()),
+            ..Default::default()
+        });
+        let blank = IdentityLinkFact::from(api::SourceEntityLink {
+            label: Some("  ".into()),
+            ..Default::default()
+        });
+
+        assert_eq!(labeled.label.as_deref(), Some("Tip jar"));
+        assert_eq!(blank.label, None);
+    }
+
+    #[test]
+    fn adr_0117_funding_links_keep_valid_unique_urls_in_fact_order() {
+        let facts = vec![
+            IdentityLinkFact {
+                link_type: Some("funding".into()),
+                url: Some("https://first.example/tip".into()),
+                label: Some("First".into()),
+                ..Default::default()
+            },
+            IdentityLinkFact {
+                link_type: Some("website".into()),
+                url: Some("https://site.example".into()),
+                ..Default::default()
+            },
+            IdentityLinkFact {
+                link_type: Some("funding".into()),
+                url: Some("ftp://invalid.example/tip".into()),
+                ..Default::default()
+            },
+            IdentityLinkFact {
+                link_type: Some("funding".into()),
+                url: Some("https://second.example/tip".into()),
+                label: Some("Second".into()),
+                ..Default::default()
+            },
+            IdentityLinkFact {
+                link_type: Some("funding".into()),
+                url: Some("https://first.example/tip".into()),
+                label: Some("Duplicate".into()),
+                ..Default::default()
+            },
+        ];
+
+        let identity = EntityIdentityLinks::from_source_facts(None, facts, Vec::new());
+
+        assert_eq!(
+            identity.funding,
+            vec![
+                FundingLink {
+                    url: "https://first.example/tip".into(),
+                    label: Some("First".into()),
+                },
+                FundingLink {
+                    url: "https://second.example/tip".into(),
+                    label: Some("Second".into()),
+                },
+            ]
+        );
+    }
 
     /// R52-04 (ADR 0075 packet 052): a full track response gives the
     /// payment routes, the website, the credits and the publisher feed GUID

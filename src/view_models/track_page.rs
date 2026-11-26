@@ -58,6 +58,8 @@ pub(crate) struct TrackFeedFacts {
     pub(crate) website: Option<String>,
     /// The Nostr key of the feed.
     pub(crate) nostr_npub: Option<String>,
+    /// The funding links of the feed (ADR 0117 Decision 2).
+    pub(crate) funding: Vec<crate::views::FundingLink>,
     /// The publication date of the feed, already formatted, with its
     /// provider: `"RSS"` or `"MusicIndex"`.
     pub(crate) publication_date: Option<(String, &'static str)>,
@@ -73,6 +75,15 @@ impl TrackFeedFacts {
             feed_url: source_text(feed.feed_url.as_deref()),
             website: feed_website(feed),
             nostr_npub: feed_nostr(feed),
+            funding: crate::views::funding_links_from_facts(
+                &feed
+                    .source_links
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(crate::views::IdentityLinkFact::from)
+                    .collect::<Vec<_>>(),
+            ),
             publication_date: feed_publication_pubdate(feed),
         }
     }
@@ -88,6 +99,7 @@ impl TrackFeedFacts {
             feed_url: feed.feed_url.clone(),
             website: website_from_identity_links(&feed.identity.source_links),
             nostr_npub: feed.identity.nostr_npub.clone(),
+            funding: feed.identity.funding.clone(),
             publication_date: feed.published.clone().zip(feed.published_source),
         }
     }

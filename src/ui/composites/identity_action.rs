@@ -22,6 +22,7 @@ use crate::ui::tokens::SemanticColor;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdentityActionKind {
     Website,
+    Funding,
     Nostr,
     Rss,
     MusicIndex,
@@ -31,15 +32,15 @@ impl IdentityActionKind {
     const fn label(self) -> &'static str {
         match self {
             Self::Website => "Website",
+            Self::Funding | Self::MusicIndex => "",
             Self::Nostr => "Nostr",
             Self::Rss => "RSS",
-            Self::MusicIndex => "",
         }
     }
 
     const fn leading_icon(self) -> Option<IconName> {
         match self {
-            Self::Website => None,
+            Self::Website | Self::Funding => None,
             Self::Nostr => Some(IconName::Nostr),
             Self::Rss => Some(IconName::Rss),
             Self::MusicIndex => Some(IconName::ExternalLink),
@@ -53,6 +54,7 @@ impl IdentityActionKind {
     pub const fn default_a11y_label(self) -> &'static str {
         match self {
             Self::Website => "Open website",
+            Self::Funding => "Open support link",
             Self::Nostr => "Copy Nostr identifier",
             Self::Rss => "Open RSS feed",
             Self::MusicIndex => "Open on musicindex.org",
@@ -65,6 +67,8 @@ pub struct IdentityActionButtonDisplay {
     pub id: SharedString,
     pub kind: IdentityActionKind,
     pub a11y_label: SharedString,
+    pub label: Option<SharedString>,
+    pub tooltip: Option<SharedString>,
 }
 
 pub fn identity_action_button(display: IdentityActionButtonDisplay) -> Button {
@@ -72,17 +76,24 @@ pub fn identity_action_button(display: IdentityActionButtonDisplay) -> Button {
         id,
         kind,
         a11y_label,
+        label,
+        tooltip,
     } = display;
     // A link pill is in a page header, not in a row, so it keeps its tab stop
     // (ADR 0090 invariant "keyboard reach").
     let mut button = Button::styled(id, ControlStyle::RowAction)
         .keep_in_tab_sequence()
-        .label(kind.label())
+        .label(label.unwrap_or_else(|| kind.label().into()))
         .a11y_label(a11y_label);
     if kind == IdentityActionKind::MusicIndex {
         button = button
             .tooltip("Open on musicindex.org")
             .tooltip_show_delay(Duration::ZERO);
+    }
+    if kind == IdentityActionKind::Funding {
+        if let Some(tooltip) = tooltip {
+            button = button.tooltip(tooltip).tooltip_show_delay(Duration::ZERO);
+        }
     }
     if let Some(icon) = kind.leading_icon() {
         button = button.leading_icon(icon);
@@ -117,6 +128,8 @@ pub fn musicindex_link(display: MusicIndexLinkDisplay) -> AnyElement {
             id,
             kind: IdentityActionKind::MusicIndex,
             a11y_label: IdentityActionKind::MusicIndex.default_a11y_label().into(),
+            label: None,
+            tooltip: None,
         })
         .on_click(move |_, _, _| {
             let _ = open::that(url.as_ref());

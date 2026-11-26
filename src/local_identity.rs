@@ -27,6 +27,7 @@ pub(crate) fn facts_for_owner(
             position: row.position,
             link_type: row.link_type,
             url: row.url,
+            label: crate::views::link_label_from_raw_json(row.raw_json.as_deref()),
             source: Some(row.source),
             extraction_path: row.extraction_path,
             observed_at: row.observed_at,
@@ -53,4 +54,39 @@ pub(crate) fn facts_for_owner(
 
 pub(crate) fn feed_facts(conn: &Connection, feed_id: i64) -> Result<LocalIdentityFacts> {
     facts_for_owner(conn, LocalIdentityOwner::Feed(feed_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adr_0117_facts_for_owner_reads_label_from_stored_raw_json() -> anyhow::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        db::init_schema(&conn)?;
+        db::migrate_schema(&conn)?;
+        conn.execute(
+            "INSERT INTO feeds (feed_url, feed_guid, title) VALUES (?1, ?2, ?3)",
+            rusqlite::params!["https://example.test/feed.xml", "feed-guid", "Feed"],
+        )?;
+        let feed_id = conn.last_insert_rowid();
+        let mut conn = conn;
+        db::replace_local_identity_links(
+            &mut conn,
+            LocalIdentityOwner::Feed(feed_id),
+            "rss",
+            &[db::LocalIdentityLinkInput {
+                link_type: Some("funding".into()),
+                url: Some("https://example.test/tip".into()),
+                raw_json: Some(r#"{"label":"Tip jar"}"#.into()),
+                ..Default::default()
+            }],
+        )?;
+
+        let facts = facts_for_owner(&conn, LocalIdentityOwner::Feed(feed_id))?;
+
+        assert_eq!(facts.source_links.len(), 1);
+        assert_eq!(facts.source_links[0].label.as_deref(), Some("Tip jar"));
+        Ok(())
+    }
 }

@@ -118,6 +118,12 @@ The app name is HitIt, with the machine name `hitit`
   It waits for the HitIt station ADR and the push of stophammer-parser
   d105468 ([task file](docs/tasks/musicindex-adr-0086-task-001-tag-crate-and-retag.md)).
 
+- [ADR 0117](docs/adr/0117-funding-links-and-the-podroll.md): each funding
+  link is a link out in the header of a release page and a track page.
+  [Task 001](docs/tasks/adr-0117-task-001-funding-links-in-the-header.md) is
+  implemented, and its checks are open. The podroll section waits for the
+  Stophammer API field.
+
 ### Show And Broadcast
 
 - [ADR 0113](docs/adr/0113-broadcast-control-surface.md) is the current record

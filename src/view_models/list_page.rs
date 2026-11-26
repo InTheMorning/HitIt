@@ -1029,7 +1029,7 @@ impl ListPageHeadVm {
             // My playlists has no sort A to Z, so it has no letter bar
             // (ADR 0116 Decision 5).
             letters: (state.effective_sort(key, scope) == Some(ListSort::AToZ))
-            .then(|| ordered_letters(LetterBarVm::new(key, state.letter), reversed)),
+                .then(|| ordered_letters(LetterBarVm::new(key, state.letter), reversed)),
             view: (key.views().len() > 1).then(|| view_control(key, state.view)),
             select,
             actions: Vec::new(),
@@ -2448,8 +2448,8 @@ mod tests {
             ..ListPageState::default_for(ListPageKey::Releases)
         };
         let menu = ListBarControlsVm::new(ListPageKey::Releases, state)
-        .sort
-        .expect("a sort menu");
+            .sort
+            .expect("a sort menu");
         let entry = |label: &str| {
             let option = menu
                 .options

@@ -8,9 +8,8 @@ mod subscribe;
 pub(crate) mod value_routes;
 
 pub use enrich::{
-    enrich_track_from_feed_rss, enrich_track_from_feed_rss_observed, fetch_feed_podroll,
-    fetch_track_enrichment_from_feed, PodrollEntry, RssFetchResult, RssObservation,
-    RssTrackEnrichment,
+    enrich_track_from_feed_rss, enrich_track_from_feed_rss_observed,
+    fetch_track_enrichment_from_feed, RssFetchResult, RssObservation, RssTrackEnrichment,
 };
 // Packet 018 P18-7: `feed_service::apply_feed_updates` clears the retained
 // RSS document of an explicitly refreshed feed.

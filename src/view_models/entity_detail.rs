@@ -18,8 +18,8 @@ use crate::view_models::role_words::{
 };
 use crate::view_models::{ActionStatusMessageDisplay, ActionStatusMessageWidth};
 use crate::views::{
-    ArtistRef, ArtworkRef, ContributorView, EntityIdentityLinks, FeedRef, FeedView, TrackRef,
-    TrackView,
+    ArtistRef, ArtworkRef, ContributorView, EntityIdentityLinks, FeedRef, FeedView, FundingLink,
+    TrackRef, TrackView,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,6 +46,7 @@ pub enum EntityActionKind {
     CompareMetadata,
     OpenMusicBrainz,
     OpenWebsite,
+    OpenFunding,
     CopyNostr,
     OpenRss,
     OpenMusicIndex,
@@ -71,6 +72,7 @@ pub enum EntityActionTone {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum IdentityActionDisplayKind {
     Website,
+    Funding,
     Nostr,
     Rss,
     MusicIndex,
@@ -82,6 +84,7 @@ impl IdentityActionDisplayKind {
     pub const fn slug(self) -> &'static str {
         match self {
             Self::Website => "website",
+            Self::Funding => "funding",
             Self::Nostr => "nostr",
             Self::Rss => "rss",
             Self::MusicIndex => "musicindex",
@@ -96,6 +99,8 @@ pub struct IdentityActionDisplay {
     pub kind: IdentityActionDisplayKind,
     pub payload: String,
     pub a11y_label: String,
+    pub label: String,
+    pub tooltip: Option<String>,
 }
 
 impl IdentityActionDisplayKind {
@@ -106,6 +111,7 @@ impl IdentityActionDisplayKind {
     pub const fn default_a11y_label(self) -> &'static str {
         match self {
             Self::Website => "Open website",
+            Self::Funding => "Open support link",
             Self::Nostr => "Copy Nostr identifier",
             Self::Rss => "Open RSS feed",
             Self::MusicIndex | Self::MusicIndexUnavailable => "Open on musicindex.org",
@@ -468,6 +474,7 @@ pub struct EntityActionVm {
     /// Decision B, packet 022). `None` keeps
     /// `IdentityActionDisplayKind::default_a11y_label`.
     identity_a11y_label: Option<String>,
+    identity_tooltip: Option<String>,
 }
 
 impl EntityActionVm {
@@ -486,6 +493,7 @@ impl EntityActionVm {
             tone,
             payload: None,
             identity_a11y_label: None,
+            identity_tooltip: None,
         }
     }
 
@@ -510,6 +518,12 @@ impl EntityActionVm {
         self
     }
 
+    #[must_use]
+    pub fn with_identity_tooltip(mut self, tooltip: impl Into<String>) -> Self {
+        self.identity_tooltip = Some(tooltip.into());
+        self
+    }
+
     /// Accessibility label for screen readers.
     ///
     /// Defaults to the visible label augmented with the action's target so an
@@ -526,6 +540,7 @@ impl EntityActionVm {
         let payload = self.payload.as_ref()?;
         let kind = match self.kind {
             EntityActionKind::OpenWebsite => IdentityActionDisplayKind::Website,
+            EntityActionKind::OpenFunding => IdentityActionDisplayKind::Funding,
             EntityActionKind::CopyNostr => IdentityActionDisplayKind::Nostr,
             EntityActionKind::OpenRss => IdentityActionDisplayKind::Rss,
             EntityActionKind::OpenMusicIndex => IdentityActionDisplayKind::MusicIndex,
@@ -547,6 +562,8 @@ impl EntityActionVm {
             kind,
             payload: payload.clone(),
             a11y_label,
+            label: self.label.clone(),
+            tooltip: self.identity_tooltip.clone(),
         })
     }
 }
@@ -686,7 +703,7 @@ impl<'a> IdentityLinksVm<'a> {
     }
 
     #[must_use]
-    pub fn actions(&self, target: EntityActionTarget) -> Vec<EntityActionVm> {
+    pub fn actions(&self, target: &EntityActionTarget) -> Vec<EntityActionVm> {
         let mut actions = Vec::new();
         if let Some(url) = self.website_url() {
             actions.push(
@@ -703,14 +720,88 @@ impl<'a> IdentityLinksVm<'a> {
             actions.push(
                 EntityActionVm::new(
                     EntityActionKind::CopyNostr,
-                    target,
+                    target.clone(),
                     "Copy Nostr",
                     EntityActionTone::Quiet,
                 )
                 .with_payload(npub),
             );
         }
+        for funding in &self.identity.funding {
+            let display = funding_link_display(funding);
+            actions.push(
+                EntityActionVm::new(
+                    EntityActionKind::OpenFunding,
+                    target.clone(),
+                    display.label,
+                    EntityActionTone::Quiet,
+                )
+                .with_payload(&funding.url)
+                .with_identity_a11y_label(display.a11y_label)
+                .with_identity_tooltip(display.tooltip),
+            );
+        }
         actions
+    }
+}
+
+/// The host name of a URL, with no user information and no port.
+fn funding_link_host(url: &str) -> String {
+    let Some((_, authority_and_path)) = url.split_once("://") else {
+        return String::new();
+    };
+    let authority = authority_and_path
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let host_port = authority.rsplit('@').next().unwrap_or_default();
+    if host_port.starts_with('[') {
+        return host_port
+            .split_once(']')
+            .map_or_else(String::new, |(host, _)| format!("{host}]"));
+    }
+    host_port.split(':').next().unwrap_or_default().to_owned()
+}
+
+/// The display text of one funding link (ADR 0117 Decision 3).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundingLinkDisplay {
+    pub label: String,
+    pub tooltip: String,
+    pub a11y_label: String,
+}
+
+/// The most characters of the text of a funding button (ADR 0117
+/// Decision 3).
+const FUNDING_LABEL_MAX_CHARS: usize = 32;
+
+/// The text, the tooltip and the accessibility label of a funding link
+/// (ADR 0117 Decision 3). A link with no label shows the host name of its
+/// URL (musicindex ADR 0100 R-FUND-1). "Support link" is the shared word
+/// of musicindex ADR 0087.
+#[must_use]
+pub fn funding_link_display(link: &FundingLink) -> FundingLinkDisplay {
+    let host = funding_link_host(&link.url);
+    let full_label = link
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|label| !label.is_empty());
+    let text = full_label.unwrap_or(&host);
+    let label = if text.chars().count() > FUNDING_LABEL_MAX_CHARS {
+        let cut: String = text.chars().take(FUNDING_LABEL_MAX_CHARS - 1).collect();
+        format!("{cut}…")
+    } else {
+        text.to_owned()
+    };
+    let detail = match full_label {
+        Some(full_label) => format!("{full_label} - {host}"),
+        None => host.clone(),
+    };
+    FundingLinkDisplay {
+        label,
+        tooltip: format!("Support link: {detail}"),
+        a11y_label: format!("Open support link: {detail}"),
     }
 }
 
@@ -894,7 +985,7 @@ impl<'a> ReleaseDetailVm<'a> {
             FeedRef::LocalFeedId(_) => None,
         });
         let target = EntityActionTarget::Feed(id);
-        let mut actions = IdentityLinksVm::new(&self.view.identity).actions(target.clone());
+        let mut actions = IdentityLinksVm::new(&self.view.identity).actions(&target);
         if let Some(feed_url) = nonempty(self.view.feed_url.as_deref()) {
             actions.push(
                 EntityActionVm::new(
@@ -1435,7 +1526,7 @@ fn is_long_machine_identifier(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::views::{EntityIdentityLinks, IdentityIdFact, IdentityLinkFact};
+    use crate::views::{EntityIdentityLinks, FundingLink, IdentityIdFact, IdentityLinkFact};
 
     fn feed_view() -> FeedView {
         FeedView {
@@ -1499,6 +1590,71 @@ mod tests {
             ],
             ..FeedView::default()
         }
+    }
+
+    #[test]
+    fn adr_0117_funding_link_display_uses_label_host_and_support_link_copy() {
+        let short = funding_link_display(&FundingLink {
+            url: "https://fountain.fm:8080/support/page".into(),
+            label: Some("Tip jar".into()),
+        });
+        let long = funding_link_display(&FundingLink {
+            url: "https://fountain.fm:8080/support/page".into(),
+            label: Some("0123456789012345678901234567890123456789".into()),
+        });
+        let unlabeled = funding_link_display(&FundingLink {
+            url: "https://fountain.fm:8080/support/page".into(),
+            label: None,
+        });
+
+        assert_eq!(short.label, "Tip jar");
+        assert_eq!(short.tooltip, "Support link: Tip jar - fountain.fm");
+        assert_eq!(short.a11y_label, "Open support link: Tip jar - fountain.fm");
+        assert_eq!(long.label, "0123456789012345678901234567890…");
+        assert_eq!(unlabeled.label, "fountain.fm");
+        assert_eq!(unlabeled.tooltip, "Support link: fountain.fm");
+        assert_eq!(unlabeled.a11y_label, "Open support link: fountain.fm");
+    }
+
+    #[test]
+    fn adr_0117_release_header_places_funding_links_before_rss() {
+        let mut feed = feed_view();
+        feed.identity.funding = vec![
+            FundingLink {
+                url: "https://fountain.fm/artist".into(),
+                label: Some("Artist support".into()),
+            },
+            FundingLink {
+                url: "https://ko-fi.com/artist".into(),
+                label: None,
+            },
+        ];
+
+        let actions =
+            ReleaseDetailVm::new(&feed, EntitySurfaceContext::Discover).identity_actions();
+
+        assert_eq!(
+            actions
+                .iter()
+                .map(|action| action.kind.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                EntityActionKind::OpenWebsite,
+                EntityActionKind::CopyNostr,
+                EntityActionKind::OpenFunding,
+                EntityActionKind::OpenFunding,
+                EntityActionKind::OpenRss,
+                EntityActionKind::OpenMusicIndex,
+            ]
+        );
+        assert_eq!(
+            actions[2].payload.as_deref(),
+            Some("https://fountain.fm/artist")
+        );
+        assert_eq!(
+            actions[3].payload.as_deref(),
+            Some("https://ko-fi.com/artist")
+        );
     }
 
     #[test]
@@ -1844,6 +2000,8 @@ mod tests {
                     a11y_label: IdentityActionDisplayKind::Website
                         .default_a11y_label()
                         .to_string(),
+                    label: "Website".to_string(),
+                    tooltip: None,
                 },
                 IdentityActionDisplay {
                     id: "library-feed-nostr:npub1artist".to_string(),
@@ -1852,6 +2010,8 @@ mod tests {
                     a11y_label: IdentityActionDisplayKind::Nostr
                         .default_a11y_label()
                         .to_string(),
+                    label: "Copy Nostr".to_string(),
+                    tooltip: None,
                 },
                 IdentityActionDisplay {
                     id: "library-feed-rss:https://feeds.example.test/rss.xml".to_string(),
@@ -1860,6 +2020,8 @@ mod tests {
                     a11y_label: IdentityActionDisplayKind::Rss
                         .default_a11y_label()
                         .to_string(),
+                    label: "RSS".to_string(),
+                    tooltip: None,
                 },
                 IdentityActionDisplay {
                     id: "library-feed-musicindex:https://musicindex.org/#feed=feed-guid"
@@ -1867,6 +2029,8 @@ mod tests {
                     kind: IdentityActionDisplayKind::MusicIndex,
                     payload: "https://musicindex.org/#feed=feed-guid".to_string(),
                     a11y_label: "Open on musicindex.org".to_string(),
+                    label: "Open on musicindex.org".to_string(),
+                    tooltip: None,
                 },
             ]
         );
@@ -2181,7 +2345,7 @@ mod tests {
             MetadataPanelState::Loaded,
             true,
         )
-        .actions(target);
+        .actions(target.clone());
 
         assert_eq!(compare.kind, EntityActionKind::CompareMetadata);
         assert_eq!(compare.label, "Compare ID3");
@@ -2344,7 +2508,7 @@ mod tests {
 
         assert!(!vm.has_any());
         assert!(vm
-            .actions(EntityActionTarget::Contributor("Alice".into()))
+            .actions(&EntityActionTarget::Contributor("Alice".into()))
             .is_empty());
     }
 

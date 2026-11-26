@@ -361,6 +361,8 @@ fn contributor_identity_actions(contributor: &ContributorRowVm<'_>) -> Vec<Relea
                         id: SharedString::from(id),
                         kind: IdentityActionKind::Website,
                         a11y_label,
+                        label: None,
+                        tooltip: None,
                     })
                     .tab_index(1)
                     .on_click(move |_, _, _| {
@@ -373,6 +375,8 @@ fn contributor_identity_actions(contributor: &ContributorRowVm<'_>) -> Vec<Relea
                         id: SharedString::from(id),
                         kind: IdentityActionKind::Nostr,
                         a11y_label,
+                        label: None,
+                        tooltip: None,
                     })
                     .tab_index(1)
                     .on_click(move |_, _, cx| {

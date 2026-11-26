@@ -130,9 +130,12 @@ fn render_track_identity_actions(
                 kind,
                 payload,
                 a11y_label,
+                label,
+                tooltip,
             } = display;
             let kind = match kind {
                 IdentityActionDisplayKind::Website => IdentityActionKind::Website,
+                IdentityActionDisplayKind::Funding => IdentityActionKind::Funding,
                 IdentityActionDisplayKind::Nostr => IdentityActionKind::Nostr,
                 IdentityActionDisplayKind::Rss => IdentityActionKind::Rss,
                 IdentityActionDisplayKind::MusicIndex => IdentityActionKind::MusicIndex,
@@ -147,9 +150,12 @@ fn render_track_identity_actions(
                 id: SharedString::from(id),
                 kind,
                 a11y_label: SharedString::from(a11y_label),
+                label: Some(SharedString::from(label)),
+                tooltip: tooltip.map(SharedString::from),
             })
             .on_click(move |_, _, cx| match kind {
                 IdentityActionKind::Website
+                | IdentityActionKind::Funding
                 | IdentityActionKind::Rss
                 | IdentityActionKind::MusicIndex => {
                     let _ = open::that(&payload_for_click);
