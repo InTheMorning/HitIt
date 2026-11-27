@@ -134,6 +134,40 @@ could not join its track. The publisher repository corrected this on
 
    Change them to cite publisher ADR 0017.
 
+## Input: Split Overlaps In Homegrown Hits
+
+The publisher session sent this input on 2026-11-27, with operator approval.
+The source is `musicindex-research` commit `1f7e6d5`,
+`reports/2026-11-26-homegrown-hits-split-overlaps.md`. Publisher ADR 0045
+(`musicindex-live-publisher` commit `d231cbd`) corrects overlaps on the
+station side. This section is advisory. The export ADR makes the decision.
+
+Findings:
+
+- The Split Kit and chapter-time make the value time splits of Homegrown Hits
+  today. HitIt will replace them.
+- `startTime` is correct. The producer sets markers by hand in Audition, and
+  chapter-time copies them (`chapterTime.py:227`).
+- `duration` is the length of the full song file, with its fade-out and its
+  silent tail. The Split Kit reads it from the audio metadata (`addFeed.js:57`,
+  `getMediaDuration.js`). Example: Death of a Harmony has 230.9 s and is
+  silent from 226 s. The next split starts at 226 s, so the two splits overlap.
+- No tool compares `startTime + duration` with the next `startTime`.
+  `curiohoster/sk/getvts.js` copies the values without a change.
+- Episode 158 has six overlaps of this type. In Rainbrook, a listener who
+  joined after an overlap end saw "Relay track: none" for approximately five
+  minutes.
+
+Recommended rules for the export ADR:
+
+- A split ends at the next start in the show log, or at the end of the song,
+  at the earlier of the two. The length of the song file is not the duration.
+- Before the export, a check refuses or reports two splits that overlap. The
+  check reads only the time fields, as publisher ADR 0045 §The Segment Rule
+  does.
+- The chapters and the splits come from the same show log timeline, so their
+  starts and their ends are equal.
+
 ## Limits That HitIt Must Know
 
 - **Embedded art needs the file.** If the file or its history row is gone

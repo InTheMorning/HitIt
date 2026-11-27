@@ -239,6 +239,9 @@ today. Support what works there first.
 ## Prior Art To Read
 
 - `curiohoster/sk/getvts.js`. A working value time split generator. Read first.
+  - Do not use its `duration` rule. That rule writes the length of the song
+    file, and the splits then overlap. See `docs/plans/episode-export-request.md` §Input:
+    Split Overlaps In Homegrown Hits.
 - `~/build/curio-pub`, described as a Podcasting 2.0 compliant RSS publishing
   tool. Cloned on 2026-09-06.
 - `~/build/podping-gossipwatcher`. Podping transport and ed25519 signing, on
