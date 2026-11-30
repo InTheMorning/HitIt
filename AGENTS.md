@@ -56,7 +56,7 @@ The app name is HitIt, with the machine name `hitit`
   [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) waits for
   ADR 0097 task 005.
 - The destructive button of musicindex ADR 0064 is implemented. ADR 0101
-  Decision 5 and the ADR 0093 amendment of 2026-11-12 own its open items. Its
+  Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.
 - [ADR 0097](docs/adr/0097-the-fit-check-at-two-widths.md) owns the fit check.
   Phases 1 and 2 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
@@ -96,7 +96,9 @@ The app name is HitIt, with the machine name `hitit`
   and [002](docs/tasks/adr-0094-task-002-singles-group-row-keys.md),
   [ADR 0088 task 001](docs/tasks/adr-0088-task-001-rss-check-follows-a-move.md)
   and [ADR 0064 task 002](docs/tasks/adr-0064-task-002-repair-report-surface.md).
-  ADR 0069 task 002 gives the Save bar of ADR 0093. The operator decides the
+  ADR 0069 task 002 gives the Save bar of
+  [ADR 0118](docs/adr/0118-settings-has-a-tab-row-and-one-save-bar.md),
+  with the teal mark of musicindex ADR 0105. The operator decides the
   priority.
 
 ### Library And Tags

@@ -4,7 +4,7 @@
 
 Implemented - 2026-09-18.
 
-- Changed by: [ADR 0093](0093-settings-has-a-tab-row-and-one-save-bar.md), 2026-11-10. ADR 0093 replaces the Settings group menu.
+- Changed by: [ADR 0093](archive/0093-settings-has-a-tab-row-and-one-save-bar.md), 2026-11-10. [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md) restates this change. ADR 0093 replaces the Settings group menu.
 
 The operator requested pages, smaller consistent text, predictable scrolling and
 separate action controls during ADR 0066 task 013 acceptance. This correction
@@ -55,12 +55,12 @@ instruction text inherits the toolkit's default font size.
 ## Decision
 
 Settings keeps General, Library and Diagnostics. Diagnostics selects one page:
-Database, Configuration, Background tools or App session. [ADR 0093](0093-settings-has-a-tab-row-and-one-save-bar.md)
+Database, Configuration, Background tools or App session. [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md)
 Decision 7 puts the cached files in Library. Recovery
 selects Startup, Configuration or Database. Page selection runs no command and
 retains inputs, reports, selection and reading positions.
 
-[ADR 0093](0093-settings-has-a-tab-row-and-one-save-bar.md) supersedes the Settings group menu and the
+[ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md) supersedes the Settings group menu and the
 shared Settings header. A segmented control below the page bar selects the
 Settings group. Keep the current Diagnostics page selector below that control.
 Use menus for Diagnostics pages and recovery pages.

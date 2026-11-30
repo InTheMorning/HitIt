@@ -118,8 +118,8 @@ Current governance:
   accepted Settings groups, metadata resource selection, separate audio settings
   and selective preset snapshots. Task 001 is complete. Phase 002 prerequisites
   are met. Its task 002 packet is Ready. Later configuration formats remain gated.
-- [ADR 0093: Settings has a tab row and one Save bar](adr/0093-settings-has-a-tab-row-and-one-save-bar.md):
-  applies musicindex ADR 0059 to Settings. A segmented control selects the group,
+- [ADR 0118: Settings has a tab row and one Save bar](adr/0118-settings-has-a-tab-row-and-one-save-bar.md):
+  applies musicindex ADR 0059 and ADR 0105 to Settings. It restates ADR 0093. A segmented control selects the group,
   each setting is one row, and one Save bar holds Save and Discard for all groups.
 - [ADR 0094: One fold header](adr/0094-one-fold-header.md):
   applies musicindex ADR 0060. Each fold header has the look of a list row and starts with its chevron.
@@ -241,7 +241,7 @@ Current implementation packets:
   preservation inspection and fixture cleanup
 - [ADR 0069 task 002: Shared guarded Settings editor](tasks/adr-0069-task-002-shared-guarded-editor.md):
   Ready on 2026-09-18. Existing fields get draft, Save, Discard, conflict preservation
-  and saved/running distinctions. ADR 0093 adds the Save bar, the marks and the
+  and saved/running distinctions. ADR 0118 adds the Save bar, the marks and the
   leave question. Implementation has not started.
 - [ADR 0093 task 001: Settings tab row and rows](tasks/adr-0093-task-001-settings-tab-row-and-rows.md):
   Ready on 2026-11-10. A segmented control selects the group, and each setting is one row.

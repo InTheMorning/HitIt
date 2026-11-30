@@ -4,7 +4,7 @@
 
 Implemented - 2026-11-16. The operator visual checks are open.
 
-This task implements Decisions 1 to 8 of [ADR 0093](../adr/0093-settings-has-a-tab-row-and-one-save-bar.md). It does not need the draft of [ADR 0069 task 002](adr-0069-task-002-shared-guarded-editor.md). Task 002 adds the Save bar, the marks and the leave question.
+This task implements Decisions 1 to 8 of [ADR 0118](../adr/0118-settings-has-a-tab-row-and-one-save-bar.md). It does not need the draft of [ADR 0069 task 002](adr-0069-task-002-shared-guarded-editor.md). Task 002 adds the Save bar, the marks and the leave question.
 
 ## Goal
 

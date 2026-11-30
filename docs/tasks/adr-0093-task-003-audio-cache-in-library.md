@@ -14,7 +14,7 @@ Light was not examined.
 Operator choice, 2026-11-18: the cached files are settings of the Library, not a Diagnostics tool. Library gets the
 section "Audio cache" after "Files". Its row is "Cached files (N)" with a hint and "Delete All Cached". The file list
 is below that row, with "Delete" on each file. Diagnostics loses its "Cached files" page.
-[ADR 0093](../adr/0093-settings-has-a-tab-row-and-one-save-bar.md) Decisions 4 and 7 record it.
+[ADR 0118](../adr/0118-settings-has-a-tab-row-and-one-save-bar.md) Decisions 4 and 7 record it.
 
 ## Base components
 

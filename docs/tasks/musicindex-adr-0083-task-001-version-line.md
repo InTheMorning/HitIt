@@ -15,7 +15,7 @@ clipboard. Light was not examined for this row.
 Operator choice, 2026-11-18: the version line is the first row of Diagnostics, so that Live Metadata and Audio of
 HitIt ADR 0069 fit in the limit of 5 groups of musicindex ADR 0059 R-SET-1 item 2. This choice replaces the "About"
 tab choice of the same day and the first main session choice "one line at the end of each page".
-[ADR 0093](../adr/0093-settings-has-a-tab-row-and-one-save-bar.md) Decisions 2 and 4 record it.
+[ADR 0118](../adr/0118-settings-has-a-tab-row-and-one-save-bar.md) Decisions 2 and 4 record it.
 
 ## Goal
 

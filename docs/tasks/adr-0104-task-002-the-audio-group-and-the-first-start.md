@@ -10,7 +10,7 @@ Settings has the group "Audio" with the Show player, the state of mpv and the te
 
 ## Authority
 
-[ADR 0104](../adr/0104-the-show-player-and-the-sound-setup.md) Decisions 3, 4 and 5. [ADR 0093](../adr/0093-settings-has-a-tab-row-and-one-save-bar.md) Decision 2 gives the position of the group.
+[ADR 0104](../adr/0104-the-show-player-and-the-sound-setup.md) Decisions 3, 4 and 5. [ADR 0118](../adr/0118-settings-has-a-tab-row-and-one-save-bar.md) Decision 2 gives the position of the group.
 
 ## Change
 
