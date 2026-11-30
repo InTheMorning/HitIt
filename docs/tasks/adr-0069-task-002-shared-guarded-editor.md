@@ -11,6 +11,21 @@ the Save bar in the page bar, the not-saved marks and the leave question.
 A leave of Settings, End session and the close of the window with a pending
 change ask the leave question. They do not keep or discard the draft silently.
 
+Amended 2026-11-29 by [musicindex ADR 0105](../../../musicindex/docs/adr/0105-a-changed-value-has-a-teal-mark.md)
+through ADR 0093 Decision 12: the pencil "Not saved" of a row and of a tab
+uses `color.<theme>.changed`, not the accent color. A changed field gets
+`changed-tint` and `changed-edge`. `src/assets/tokens.json` has these keys
+since the copy of musicindex-assets `1fd7245`. This task adds them to
+`SemanticColor` in `src/ui/tokens.rs` and to `button_tints_match_the_shared_tokens`.
+
+Operator choice: the main agent put the ADR 0105 rules in this task, because
+HitIt has no pencil, no Discard and no draft before this task. The
+orchestrator session sent the ADR 0105 request on 2026-11-29.
+
+Operator choice: ADR 0093 names musicindex ADR 0105 on its "Applies" line
+and gets no fourth "Changed by" line. ADR 0105 changes the shared rule that
+Decision 12 restates.
+
 ## Goal
 
 Give existing Settings fields a retained draft, guarded Save and explicit Discard.
@@ -206,6 +221,7 @@ The names below identify required proof, not tests that already exist.
 | M8 | Situational guard `adr_0069_shared_guarded_settings_editor` | Settings and recovery reach one transaction/persistence owner. Screens contain no persistence or validation policy. Existing maintenance worker, shared controls and named tokens remain in use. |
 | M9 | Fixture tests | Disposable setup, expected changes, preservation inspection, conflict injection and cleanup reject the wrong directory and unintended mutations. |
 | M10 | Settings VM and app tests | ADR 0093 Decisions 9 to 16: the page bar state texts, Save and Discard availability on each group, the paused Save with its cause, the mark of each changed row and tab, and the leave question before a sidebar move, End session and a window close. |
+| M11 | Settings VM and token tests | musicindex ADR 0105 R-CHANGED-1 and R-CHANGED-2: a changed setting has the tint `changed-tint`, the edge `changed-edge` and the pencil "Not saved" in the color `changed`. Discard and Save remove the tint, the edge and the pencil. The saved value of the field also removes them. The three tokens match `src/assets/tokens.json` in each theme. |
 
 V1–V4 below require the operator. Mechanical checks cannot prove visual acceptance.
 Preservation inspection and cleanup are additional acceptance requirements.
@@ -315,6 +331,11 @@ No audio hardware, real publisher or public endpoint is required.
    Select Music in the sidebar. The leave question must open. Select "Keep Editing".
 
    Close/Reopen of the repair editor must retain edits. Discard must restore the baseline and appearance.
+
+   In the light and the dark theme, a changed field must show a teal tint and
+   a teal edge, and its pencil must be teal. The accent color must show only
+   on selected and active elements. Discard must remove the tint, the edge and
+   the pencil (musicindex ADR 0105).
 
    Defaults must remain unsaved until Save. Include the converter override in the review.
    Unexpected writes, hidden reset scope or lost text fail this check.

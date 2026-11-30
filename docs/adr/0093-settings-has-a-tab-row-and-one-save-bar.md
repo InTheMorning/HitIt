@@ -11,7 +11,7 @@ R-ACT-12 makes "Use Defaults" destructive. Today it saves immediately, so it has
 - Changed by: operator decision, 2026-11-18, in [musicindex ADR 0083 task 001](../tasks/musicindex-adr-0083-task-001-version-line.md). The version line of musicindex ADR 0083 R-VERSION-4 is the first row of Diagnostics. These are Decisions 2 and 4.
 - Changed by: operator decision, 2026-11-18, in [ADR 0093 task 003](../tasks/adr-0093-task-003-audio-cache-in-library.md). The audio cache list of [ADR 0100](0100-a-removal-moves-the-audio-file-to-the-audio-cache.md) Decision 6 is the section "Audio cache" of Library. It is not a Diagnostics page. These are Decisions 4 and 7.
 
-Applies: musicindex ADR 0059 R-SET-1 to R-SET-5. Uses: musicindex ADR 0051 R-SEG-1 for the tab row, and musicindex ADR 0032 R-DOT-1 for the type dot.
+Applies: musicindex ADR 0059 R-SET-1 to R-SET-5, and [musicindex ADR 0105](../../../musicindex/docs/adr/0105-a-changed-value-has-a-teal-mark.md) R-CHANGED-1 and R-CHANGED-2, which change R-SET-3 item 4 (Decision 12). The operator accepted ADR 0105 for HitIt on 2026-11-29. Uses: musicindex ADR 0051 R-SEG-1 for the tab row, and musicindex ADR 0032 R-DOT-1 for the type dot.
 
 - Changes: [ADR 0074](0074-repair-and-diagnostics-pages.md), the Settings group menu and the shared Settings header.
 - Changes: [ADR 0069](0069-grouped-settings-and-selective-presets.md), the group navigation, "leaving Settings retains the working draft" and Cancel.
@@ -72,7 +72,9 @@ On 2026-11-10 Settings has these actions: Converter setup, Test converters and C
 11. When v4vmm cannot save the draft, Save is off and the page bar gives the cause (R-SET-3 item 6). These are the causes in v4vmm:
     - ADR 0066 pauses ordinary saves while a saved optional value is not correct.
     - Configuration repair has edits that are not saved (ADR 0069 task 002 step 2).
-12. A changed row shows a pencil in the accent color after its name, with the accessible name "Not saved". A tab with a pending change shows the same pencil after its label. This is the shared mark of musicindex ADR 0059 R-SET-3 item 4. It is not the type dot.
+12. A changed row shows a pencil in the color `changed` after its name, with the accessible name "Not saved". A tab with a pending change shows the same pencil after its label. This is the shared mark of musicindex ADR 0059 R-SET-3 item 4, with the color of musicindex ADR 0105 R-CHANGED-1. It is not the type dot. The accent color does not mark a changed value.
+
+    A changed field has the fill `changed-tint` and the edge `changed-edge` (musicindex ADR 0105 R-CHANGED-2). The tint and the edge go away when the field gets its saved value again, and on Discard and Save. The focus ring stays on top of the edge. The pencil is the necessary mark.
 13. The leave question opens before each of these with a pending change: a move to a different destination of the sidebar, End session, and the close of the window. The question is "Leave without saving?". It names the number of changes. The buttons are "Discard Changes" (destructive) on the left, with a larger space after it, and "Keep Editing" on the right (musicindex ADR 0064 R-ACT-8). A change of the group or of the Diagnostics page does not ask.
 
     "Keep Editing" has the first focus, and Enter does not start "Discard Changes" (musicindex ADR 0064 R-ACT-9).
