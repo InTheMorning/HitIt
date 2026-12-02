@@ -46,6 +46,7 @@ Accepted - 2026-12-01. The operator chose the status bar and the Inbox on 2026-1
 - The sidebar holds no tag update report.
 - Each finished tag write gives one event in the app event list.
 - "Dismiss" writes no file and changes no stored data.
+- The status bar event does not go away on a timer. A newer event replaces it (musicindex ADR 0026 R-NOTICE-1 item 3).
 
 ## Alternatives
 
@@ -55,7 +56,7 @@ Accepted - 2026-12-01. The operator chose the status bar and the Inbox on 2026-1
 
 ## Open Points
 
-- musicindex ADR 0026 R-NOTICE-1 item 1 says that the result of an action shows where the action was. This ADR reads it so: the place of the tag write is the confirm dialog, and the dialog closes when the write starts. Thus the result has no place of its own, and item 2 applies. The orchestrator session confirms or rejects this reading. If it rejects it, this ADR needs a musicindex record or a new decision.
+- musicindex ADR 0026 R-NOTICE-1 item 1 says that the result of an action shows where the action was. This ADR reads it so: the place of the tag write is the confirm dialog, and the dialog closes when the write starts. Thus the result has no place of its own, and item 2 applies. Resolved 2026-12-01: the orchestrator accepts the reading.
 
 ## Tasks
 
