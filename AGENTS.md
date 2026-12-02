@@ -175,6 +175,14 @@ The app name is HitIt, with the machine name `hitit`
   [ADR 0092 task 001](docs/tasks/adr-0092-task-001-artists-list-focus.md)
   implements the fix. Its checks are open in section 17.
 
+- After a tag write, the sidebar shows the full report with no control to
+  dismiss it.
+  [ADR 0119](docs/adr/0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md)
+  moves the report to the status bar and the Inbox.
+  [Task 001](docs/tasks/adr-0119-task-001-tag-write-report-in-status-bar-and-inbox.md)
+  is Ready. The orchestrator session confirms the reading of musicindex ADR
+  0026 R-NOTICE-1 item 1 (ADR 0119 Open Points).
+
 A defect stays in this list until the operator passes its checks.
 
 ### Stored Facts That Agents Need

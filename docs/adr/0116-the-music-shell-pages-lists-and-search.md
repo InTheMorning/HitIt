@@ -11,6 +11,7 @@ Accepted - 2026-11-25.
 - Revised: 2026-11-26. musicindex ADR 0102 (musicindex commit `0bcdda9`) supersedes musicindex ADR 0033, 0035 and 0037. Its word rules are a convention, with no word guard. Decision 11.1 and the verification list cite ADR 0102, and the guard of the word "publisher" is deleted. The orchestrator sent this change on 2026-11-26.
 - Restates: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`) in Decision 5.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
+- Changed by: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md), 2026-12-01, Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it. The operator chose this on 2026-12-01.
 
 ## Context
 
