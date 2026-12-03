@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use crate::ui::primitives::CheckboxState;
 use gpui::{AppContext as _, Context, Entity};
-use gpui_component::input::InputState;
+use gpui_component::input::{InputEvent, InputState};
 
 use crate::application::{ApplicationCommand, CommandContext, CommandError, CommandOutcome};
 use crate::broadcast::setup_helper::{
@@ -22,6 +22,7 @@ use crate::ui::composites::{
     ConfirmationDialogDisplay, ConfirmationDialogField, ConfirmationDialogForm,
     ConfirmationDialogHandlers, ConfirmationDialogItem,
 };
+use crate::view_models::form_field::RequiredFieldState;
 use crate::view_models::show::{EventKind, ShowPlayer};
 
 use super::TopApp;
@@ -89,6 +90,8 @@ struct MakeDialogState {
     choices: Vec<ReservedChoice>,
     selected: Option<usize>,
     outcome: MakeOutcome,
+    instance_required: RequiredFieldState,
+    target_required: RequiredFieldState,
 }
 
 /// The dialog "Make show instance". The screen owns the inputs.
@@ -96,6 +99,7 @@ pub(super) struct MakeInstanceDialog {
     instance: Entity<InputState>,
     target: Entity<InputState>,
     state: Entity<MakeDialogState>,
+    _subscriptions: Vec<gpui::Subscription>,
 }
 
 /// The text of the second dialog. It names the instance and the event.
@@ -122,6 +126,9 @@ fn make_display(
     cx: &gpui::App,
 ) -> ConfirmationDialogDisplay {
     let state = state.read(cx);
+    let instance_value = instance.read(cx).value().to_string();
+    let target_value = target.read(cx).value().to_string();
+    let [instance_label, target_label] = crate::view_models::show::show_instance_fields();
     let items = state
         .choices
         .iter()
@@ -172,18 +179,25 @@ fn make_display(
         confirm_label: "Make".into(),
         confirm_a11y_label: "Make the show instance with the setup helper".into(),
         destructive: false,
-        confirm_enabled: !finished && state.selected.is_some(),
+        confirm_enabled: !finished
+            && state.selected.is_some()
+            && crate::view_models::form_field::form_can_submit(
+                &[instance_label.clone(), target_label.clone()],
+                &[instance_value.clone(), target_value.clone()],
+            ),
         items,
         section: None,
         form: Some(ConfirmationDialogForm {
             fields: vec![
                 ConfirmationDialogField {
-                    label: "Instance name".into(),
+                    label: instance_label,
                     input: instance.clone(),
+                    missing: state.instance_required.is_missing(&instance_value),
                 },
                 ConfirmationDialogField {
-                    label: "Target name".into(),
+                    label: target_label,
                     input: target.clone(),
+                    missing: state.target_required.is_missing(&target_value),
                 },
             ],
             copy_text: None,
@@ -321,15 +335,24 @@ impl TopApp {
         });
         target.update(cx, |input, cx| input.set_value("default", window, cx));
         let selected = (choices.len() == 1).then_some(0);
+        // A new dialog has new states, so no field is touched (ADR 0120
+        // Decision 6 item 2).
         let state = cx.new(|_| MakeDialogState {
             choices,
             selected,
             outcome: MakeOutcome::Idle,
+            instance_required: RequiredFieldState::default(),
+            target_required: RequiredFieldState::default(),
         });
+        let subscriptions = vec![
+            cx.subscribe_in(&instance, window, Self::on_make_field_event),
+            cx.subscribe_in(&target, window, Self::on_make_field_event),
+        ];
         self.make_instance_dialog = Some(MakeInstanceDialog {
             instance: instance.clone(),
             target: target.clone(),
             state: state.clone(),
+            _subscriptions: subscriptions,
         });
         let display_state = state.clone();
         let check_state = state;
@@ -367,6 +390,41 @@ impl TopApp {
                 cx.refresh_windows();
             }),
         );
+    }
+
+    fn on_make_field_event(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = &self.make_instance_dialog else {
+            return;
+        };
+        if !matches!(event, InputEvent::Blur | InputEvent::Change) {
+            return;
+        }
+        let value = input.read(cx).value().to_string();
+        dialog.state.update(cx, |state, _| {
+            let required = if input == &dialog.instance {
+                &mut state.instance_required
+            } else {
+                &mut state.target_required
+            };
+            match event {
+                InputEvent::Blur => required.on_blur(&value),
+                InputEvent::Change => required.on_change(&value),
+                _ => {}
+            }
+            if matches!(
+                state.outcome,
+                MakeOutcome::Failed(_) | MakeOutcome::Exists(_)
+            ) {
+                state.outcome = MakeOutcome::Idle;
+            }
+        });
+        cx.refresh_windows();
     }
 
     /// The button "Make". It asks for `--force` first when the instance exists.

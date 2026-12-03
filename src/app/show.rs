@@ -40,6 +40,7 @@ use crate::ui::composites::{
     ConfirmationDialogHandlers,
 };
 use crate::ui::shells::show::{render_show, ShowShell, ShowSlots};
+use crate::view_models::form_field::RequiredFieldState;
 use crate::view_models::queue_now_playing::QueueNowPlayingPageVm;
 use crate::view_models::show::{
     EventCheckResponse, EventCommandFeedback, EventCommandState, EventControlIntent, EventKind,
@@ -4584,6 +4585,8 @@ struct ReservedDialogState {
     /// The path that `HitIt` last put in the token file field.
     suggested: String,
     outcome: ReservedAddOutcome,
+    event_id_required: RequiredFieldState,
+    token_path_required: RequiredFieldState,
 }
 
 /// The display of the dialog at each render. It reads only the dialog entities.
@@ -4613,9 +4616,21 @@ fn add_reserved_display(
                 .to_owned()
         }
     });
-    let field = |label: &str, input: &Entity<InputState>| ConfirmationDialogField {
-        label: label.to_owned().into(),
+    let event_id_value = event_id.read(cx).value().to_string();
+    let token_path_value = token_path.read(cx).value().to_string();
+    let labels = crate::view_models::show::reserved_event_fields();
+    let can_submit = crate::view_models::form_field::form_can_submit(
+        &labels,
+        &inputs
+            .iter()
+            .map(|input| input.read(cx).value().to_string())
+            .collect::<Vec<_>>(),
+    );
+    let [show_name_label, event_id_label, token_path_label, label_label] = labels;
+    let field = |label, input: &Entity<InputState>, missing: bool| ConfirmationDialogField {
+        label,
         input: input.clone(),
+        missing,
     };
     let finished = matches!(
         state.outcome,
@@ -4631,15 +4646,25 @@ fn add_reserved_display(
         confirm_label: "Add".into(),
         confirm_a11y_label: "Add the reserved event to the event list".into(),
         destructive: false,
-        confirm_enabled: !finished,
+        // ADR 0120 Decision 6 item 1: Add is off while a required field is
+        // empty.
+        confirm_enabled: !finished && can_submit,
         items: Vec::new(),
         section: None,
         form: Some(ConfirmationDialogForm {
             fields: vec![
-                field("Show name", show_name),
-                field("Event ID", event_id),
-                field("Token file path", token_path),
-                field("Label (optional)", label),
+                field(show_name_label, show_name, false),
+                field(
+                    event_id_label,
+                    event_id,
+                    state.event_id_required.is_missing(&event_id_value),
+                ),
+                field(
+                    token_path_label,
+                    token_path,
+                    state.token_path_required.is_missing(&token_path_value),
+                ),
+                field(label_label, label, false),
             ],
             copy_text: Some(ConfirmationDialogCopyText {
                 label: "Relay command".into(),
@@ -4684,10 +4709,14 @@ impl TopApp {
         let event_id = new_input("Event ID", window, cx);
         let token_path = new_input("Absolute path of the token file", window, cx);
         let label = new_input("Label", window, cx);
+        // A new dialog has new states, so no field is touched (ADR 0120
+        // Decision 6 item 2).
         let state = cx.new(|_| ReservedDialogState {
             token_folder: crate::broadcast::tokens::default_token_directory().ok(),
             suggested: String::new(),
             outcome: ReservedAddOutcome::Idle,
+            event_id_required: RequiredFieldState::default(),
+            token_path_required: RequiredFieldState::default(),
         });
         let subscriptions = vec![
             cx.subscribe_in(&show_name, window, Self::on_reserved_show_name_event),
@@ -4766,11 +4795,40 @@ impl TopApp {
     /// A change in another field clears an old result and redraws the dialog.
     fn on_reserved_field_event(
         &mut self,
-        _input: &Entity<InputState>,
+        input: &Entity<InputState>,
         event: &InputEvent,
         _window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
+        // ADR 0120 Decision 6 item 2: Blur and Change set the touched flag
+        // of a required field.
+        if let Some(dialog) = &self.add_reserved_dialog {
+            let required_input = if input == &dialog.event_id {
+                Some(true)
+            } else if input == &dialog.token_path {
+                Some(false)
+            } else {
+                None
+            };
+            if let Some(is_event_id) = required_input {
+                let value = input.read(cx).value().to_string();
+                dialog.state.update(cx, |state, _| {
+                    let required = if is_event_id {
+                        &mut state.event_id_required
+                    } else {
+                        &mut state.token_path_required
+                    };
+                    match event {
+                        InputEvent::Blur => required.on_blur(&value),
+                        InputEvent::Change => required.on_change(&value),
+                        _ => {}
+                    }
+                });
+                if matches!(event, InputEvent::Blur) {
+                    cx.refresh_windows();
+                }
+            }
+        }
         if !matches!(event, InputEvent::Change) {
             return;
         }

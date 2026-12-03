@@ -1801,6 +1801,14 @@ pub fn log_font_family(cx: &App) -> gpui::SharedString {
     cx.theme().mono_font_family.clone()
 }
 
+/// The corner radius of a text input of gpui-component. A shape inside the
+/// input uses it, so that its corners follow the input (ADR 0120 Decision 6
+/// item 3).
+#[must_use]
+pub fn text_input_radius(cx: &App) -> Pixels {
+    cx.theme().radius
+}
+
 // -----------------------------------------------------------------------------
 // Tests.
 // -----------------------------------------------------------------------------

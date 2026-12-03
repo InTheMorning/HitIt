@@ -5,6 +5,7 @@
 use crate::config::UiScale;
 use crate::theme_profile::ThemeProfile;
 
+use super::form_field::{form_can_submit, FormFieldLabel, RequiredFieldState};
 use super::maintenance::{MaintenanceView, PageChoice};
 use super::startup::StartupAvailability;
 
@@ -52,6 +53,18 @@ impl SettingsGroup {
 
     /// The sections and rows of the group (ADR 0093 Decision 7). Diagnostics
     /// holds tools, not settings, so it has no section.
+    /// True when a row of this group is a required field. The legend is
+    /// then above the first row of the group (ADR 0120 Decision 2 item 4).
+    #[must_use]
+    pub(crate) fn has_required_field(self) -> bool {
+        self.sections().iter().any(|section| {
+            section
+                .rows
+                .iter()
+                .any(|row| row.form_field_label().required)
+        })
+    }
+
     pub(crate) const fn sections(self) -> &'static [SettingsSection] {
         use SettingsContent::{
             CachedFiles, Defaults, Endpoint, FlacPath, MusicDirectory, Scale, Theme,
@@ -178,6 +191,24 @@ impl SettingsRowControl {
 }
 
 impl SettingsContent {
+    pub(crate) fn form_field_label(self) -> FormFieldLabel {
+        if self == Self::Endpoint {
+            FormFieldLabel::required(self.label(), "Add the Music Index endpoint.")
+        } else {
+            FormFieldLabel::optional(self.label())
+        }
+    }
+
+    /// The fields of the Settings draft, which one Save writes.
+    pub(crate) const DRAFT_FIELDS: [Self; 3] = [Self::Scale, Self::Theme, Self::Endpoint];
+
+    /// True when the Settings draft shows the required marks (ADR 0120
+    /// Decision 2).
+    #[must_use]
+    pub(crate) fn draft_shows_marks() -> bool {
+        FormFieldLabel::shows_marks(&Self::DRAFT_FIELDS.map(Self::form_field_label))
+    }
+
     /// The control type of a setting row, or `None` for a Diagnostics item.
     pub(crate) const fn control(self) -> Option<SettingsRowControl> {
         match self {
@@ -340,6 +371,9 @@ pub(crate) struct SettingsVm {
     selected: SettingsGroup,
     diagnostic: DiagnosticPage,
     views: [MaintenanceView; 4],
+    /// The touched flag of the Music Index endpoint (ADR 0120 Decision 6
+    /// item 2).
+    endpoint_required: RequiredFieldState,
 }
 
 impl SettingsVm {
@@ -423,6 +457,9 @@ impl SettingsVm {
                 SettingsEffect::Navigate
             }
             SettingsAction::SelectGroup(group) => {
+                if group != self.selected {
+                    self.endpoint_required.reset();
+                }
                 self.selected = group;
                 SettingsEffect::Navigate
             }
@@ -526,19 +563,54 @@ impl SettingsVm {
     }
 
     /// The Save action. It stays at the end of the form until ADR 0069 task
-    /// 002 moves it to the page bar.
-    pub(crate) fn edit_actions(&self, correction_idle: bool) -> Vec<SettingsActionDisplay> {
+    /// 002 moves it to the page bar. Save is off while the endpoint is empty
+    /// (ADR 0120 Decision 7).
+    pub(crate) fn edit_actions(
+        &self,
+        correction_idle: bool,
+        endpoint: &str,
+    ) -> Vec<SettingsActionDisplay> {
         if !self.editable() {
             return Vec::new();
         }
+        let availability = if Self::save_off_cause(endpoint).is_some() {
+            StartupAvailability::Unavailable
+        } else {
+            Self::form_availability(correction_idle)
+        };
         vec![SettingsActionDisplay {
             action: SettingsAction::Save,
             id: "settings-save".into(),
             label: "Save".into(),
             a11y_label: "Save General and Library settings".into(),
-            availability: Self::form_availability(correction_idle),
+            availability,
             selected: false,
         }]
+    }
+
+    /// The cause for Save to be off that ADR 0120 adds to ADR 0118 Decision
+    /// 11: the error line of the empty endpoint.
+    #[must_use]
+    pub(crate) fn save_off_cause(endpoint: &str) -> Option<&'static str> {
+        let label = SettingsContent::Endpoint.form_field_label();
+        (!form_can_submit(std::slice::from_ref(&label), &[endpoint.to_owned()]))
+            .then_some(label.error_line)
+    }
+
+    /// The focus left the endpoint field (ADR 0120 Decision 6 item 2).
+    pub(crate) fn endpoint_blur(&mut self, endpoint: &str) {
+        self.endpoint_required.on_blur(endpoint);
+    }
+
+    /// The endpoint value changed (ADR 0120 Decision 6 item 2).
+    pub(crate) fn endpoint_change(&mut self, endpoint: &str) {
+        self.endpoint_required.on_change(endpoint);
+    }
+
+    /// True when the endpoint row shows red (ADR 0120 Decision 6 item 3).
+    #[must_use]
+    pub(crate) fn endpoint_missing(&self, endpoint: &str) -> bool {
+        SettingsContent::draft_shows_marks() && self.endpoint_required.is_missing(endpoint)
     }
 
     pub(crate) fn scale_choices(current: UiScale) -> Vec<SettingsActionDisplay> {
@@ -616,6 +688,42 @@ impl SettingsVm {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn adr_0120_save_is_off_while_the_endpoint_is_empty() {
+        let mut vm = SettingsVm::default();
+        vm.dispatch(SettingsAction::SelectGroup(SettingsGroup::Library));
+        for endpoint in ["", "   "] {
+            assert_eq!(
+                vm.edit_actions(true, endpoint)[0].availability,
+                StartupAvailability::Unavailable
+            );
+            assert_eq!(
+                SettingsVm::save_off_cause(endpoint),
+                Some("Add the Music Index endpoint.")
+            );
+        }
+        assert_eq!(
+            SettingsVm::save_off_cause("https://api.musicindex.org"),
+            None
+        );
+        assert!(!vm.endpoint_missing(""));
+        vm.endpoint_change("");
+        assert!(vm.endpoint_missing(""));
+        vm.endpoint_change("h");
+        assert!(!vm.endpoint_missing("h"));
+        vm.dispatch(SettingsAction::SelectGroup(SettingsGroup::General));
+        assert!(!vm.endpoint_missing(""));
+    }
+
+    #[test]
+    fn adr_0120_settings_marks_the_endpoint_in_the_library_group() {
+        assert!(SettingsContent::draft_shows_marks());
+        assert!(SettingsContent::Endpoint.form_field_label().required);
+        assert!(!SettingsContent::Scale.form_field_label().required);
+        assert!(SettingsGroup::Library.has_required_field());
+        assert!(!SettingsGroup::General.has_required_field());
+    }
     use super::*;
 
     #[test]
@@ -666,7 +774,9 @@ mod tests {
                 vm.dispatch(SettingsAction::SelectView(MaintenanceView::Report)),
                 SettingsEffect::Navigate
             );
-            assert!(vm.edit_actions(true).is_empty());
+            assert!(vm
+                .edit_actions(true, "https://api.musicindex.org")
+                .is_empty());
         }
         for page in DiagnosticPage::ALL {
             vm.dispatch(SettingsAction::SelectDiagnostic(page));
@@ -840,10 +950,10 @@ mod tests {
         let mut vm = SettingsVm::default();
         for group in [SettingsGroup::General, SettingsGroup::Library] {
             vm.dispatch(SettingsAction::SelectGroup(group));
-            let actions = vm.edit_actions(true);
+            let actions = vm.edit_actions(true, "https://api.musicindex.org");
             let defaults = vm.defaults_action(true);
             assert!(vm
-                .edit_actions(false)
+                .edit_actions(false, "https://api.musicindex.org")
                 .iter()
                 .chain(vm.defaults_action(false).iter())
                 .all(|action| action.availability == StartupAvailability::Working));
@@ -861,7 +971,9 @@ mod tests {
             assert_eq!(vm.selected(), group);
         }
         vm.dispatch(SettingsAction::OpenReport);
-        assert!(vm.edit_actions(true).is_empty());
+        assert!(vm
+            .edit_actions(true, "https://api.musicindex.org")
+            .is_empty());
         assert!(vm.defaults_action(true).is_empty());
         for (choices, expected) in [
             (

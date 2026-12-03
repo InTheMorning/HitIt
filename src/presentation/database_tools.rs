@@ -13,7 +13,7 @@ use crate::ui::composites::log_frame::LogFrames;
 use crate::ui::composites::maintenance_forms::{database_tools, DatabaseCallback};
 use crate::ui::composites::maintenance_page::{PageCallback, PageNavigation};
 use crate::view_models::maintenance::MaintenanceView;
-use crate::view_models::startup::database::{DatabaseAction, DatabaseVm};
+use crate::view_models::startup::database::{DatabaseAction, DatabaseField, DatabaseVm};
 use crate::view_models::startup::StartupAvailability;
 
 use super::maintenance_executor::MaintenanceClient;
@@ -56,22 +56,13 @@ impl DatabaseTools {
         let restore_source = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = vec![
             cx.subscribe(&source, |this, input, event, cx| {
-                if matches!(event, InputEvent::Change) && this.vm.input_enabled() {
-                    this.vm.source = input.read(cx).value().to_string();
-                    cx.notify();
-                }
+                this.field_event(DatabaseField::Source, &input, event, cx);
             }),
             cx.subscribe(&destination, |this, input, event, cx| {
-                if matches!(event, InputEvent::Change) && this.vm.input_enabled() {
-                    this.vm.destination = input.read(cx).value().to_string();
-                    cx.notify();
-                }
+                this.field_event(DatabaseField::Destination, &input, event, cx);
             }),
             cx.subscribe(&restore_source, |this, input, event, cx| {
-                if matches!(event, InputEvent::Change) && this.vm.input_enabled() {
-                    this.vm.restore_source = input.read(cx).value().to_string();
-                    cx.notify();
-                }
+                this.field_event(DatabaseField::RestoreSource, &input, event, cx);
             }),
         ];
         Self {
@@ -86,6 +77,34 @@ impl DatabaseTools {
             _subscriptions: subscriptions,
         }
     }
+    /// A change copies the value into the view model. Blur and Change set the
+    /// touched flag of the field (ADR 0120 Decision 6 item 2).
+    fn field_event(
+        &mut self,
+        field: DatabaseField,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.vm.input_enabled() {
+            return;
+        }
+        match event {
+            InputEvent::Change => {
+                let value = input.read(cx).value().to_string();
+                match field {
+                    DatabaseField::Source => self.vm.source = value,
+                    DatabaseField::Destination => self.vm.destination = value,
+                    DatabaseField::RestoreSource => self.vm.restore_source = value,
+                }
+                self.vm.field_change(field);
+            }
+            InputEvent::Blur => self.vm.field_blur(field),
+            _ => return,
+        }
+        cx.notify();
+    }
+
     fn action(&mut self, action: DatabaseAction, window: &mut Window, cx: &mut Context<Self>) {
         if self.vm.action(action).availability != StartupAvailability::Available {
             return;

@@ -324,6 +324,9 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
             cx,
         ));
     }
+    if SettingsContent::draft_shows_marks() && app.settings.selected().has_required_field() {
+        content.push(crate::ui::primitives::field_label::required_legend(cx).into_any_element());
+    }
     for section in app.settings.sections() {
         content.push(settings_section_heading(section.heading, cx));
         for &field in section.rows {
@@ -355,7 +358,8 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
     if app.settings.editable() {
         content.push(settings_message(SettingsVm::SAVE_SCOPE, cx));
         content.push(settings_actions(
-            app.settings.edit_actions(correction_idle),
+            app.settings
+                .edit_actions(correction_idle, &app.endpoint_input.read(cx).value()),
             &callback,
             cx,
         ));
@@ -396,7 +400,23 @@ fn settings_content_row(
         SettingsContent::Defaults => {
             settings_actions(app.settings.defaults_action(correction_idle), &callback, cx)
         }
-        SettingsContent::Endpoint => settings_text_input(&app.endpoint_input, cx),
+        SettingsContent::Endpoint => {
+            let label = field.form_field_label();
+            let missing = app
+                .settings
+                .endpoint_missing(&app.endpoint_input.read(cx).value());
+            let input = settings_text_input(
+                &app.endpoint_input,
+                Some(
+                    label
+                        .accessibility_label(SettingsContent::draft_shows_marks(), missing)
+                        .into(),
+                ),
+                cx,
+            );
+            crate::ui::primitives::field_label::missing_field(input, missing, label.error_line, cx)
+                .into_any_element()
+        }
         SettingsContent::MusicDirectory => settings_value_and_action(
             settings_message(app.music_dir.display().to_string(), cx),
             settings_actions(SettingsVm::repair_entry(), &callback, cx),
@@ -420,9 +440,12 @@ fn settings_content_row(
         | SettingsContent::SessionMaintenance
         | SettingsContent::DatabaseTools => return Empty.into_any_element(),
     };
+    let field_label = field.form_field_label();
+    let (name, mark) = field_label.marked_label(SettingsContent::draft_shows_marks());
     settings_row(
         SettingsRowDisplay {
-            name: field.label().into(),
+            name: name.into(),
+            mark,
             hint: field.help().into(),
             control_below: field
                 .control()
@@ -603,6 +626,7 @@ fn render_cached_files(app: &TopApp, cx: &mut Context<TopApp>) -> Vec<AnyElement
     let mut content = vec![settings_row(
         SettingsRowDisplay {
             name: app.cached_files.title().into(),
+            mark: None,
             hint: SettingsContent::CachedFiles.help().into(),
             control_below: false,
         },

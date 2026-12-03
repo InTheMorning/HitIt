@@ -21,7 +21,10 @@ use crate::ui::composites::{DisclosureGroup, DisclosureGroupDisplay};
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::focus_ring::focus_ring_shows;
 use crate::ui::layouts as layout;
-use crate::ui::primitives::{Button, ButtonSize, Checkbox, CheckboxState, Label, LabelVariant};
+use crate::ui::primitives::{
+    field_label::{caption_field_label, required_legend},
+    Button, ButtonSize, Checkbox, CheckboxState, Label, LabelVariant,
+};
 use crate::ui::tokens::{color, Radius, SemanticColor, Size, Spacing};
 
 type DialogActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -71,8 +74,12 @@ pub struct ConfirmationDialogForm {
 /// A text field with its label.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfirmationDialogField {
-    pub label: SharedString,
+    /// The label, the required flag and the error words (ADR 0120).
+    pub(crate) label: crate::view_models::form_field::FormFieldLabel,
     pub input: Entity<InputState>,
+    /// True when the field is required, touched and empty (ADR 0120
+    /// Decision 6 item 3).
+    pub missing: bool,
 }
 
 /// A text with a Copy button that puts the text on the clipboard.
@@ -405,77 +412,100 @@ fn confirmation_form(form: ConfirmationDialogForm, cx: &App) -> impl IntoElement
         result,
         keeps_open: _,
     } = form;
-    div()
+    let field_labels = fields
+        .iter()
+        .map(|field| field.label.clone())
+        .collect::<Vec<_>>();
+    let marks = crate::view_models::form_field::FormFieldLabel::shows_marks(&field_labels);
+    let mut body = div()
         .flex()
         .flex_col()
         .gap(Spacing::SM.scaled(cx))
-        .min_w_0()
-        .children(fields.into_iter().map(|field| {
+        .min_w_0();
+    if marks {
+        body = body.child(required_legend(cx));
+    }
+    body = body.children(
+        fields
+            .into_iter()
+            .map(|field| confirmation_form_field(&field, marks, cx)),
+    );
+    body.when_some(copy_text, |el, copy| {
+        let text = copy.text.clone();
+        el.child(
             div()
                 .flex()
                 .flex_col()
                 .gap(Spacing::XXS.scaled(cx))
                 .min_w_0()
                 .child(
-                    Label::new(field.label)
+                    Label::new(copy.label)
                         .variant(LabelVariant::Caption)
                         .color(SemanticColor::SecondaryLabel),
                 )
-                .child(settings_text_input(&field.input, cx))
-        }))
-        .when_some(copy_text, |el, copy| {
-            let text = copy.text.clone();
-            el.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(Spacing::XXS.scaled(cx))
-                    .min_w_0()
-                    .child(
-                        Label::new(copy.label)
-                            .variant(LabelVariant::Caption)
-                            .color(SemanticColor::SecondaryLabel),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap(Spacing::SM.scaled(cx))
-                            .min_w_0()
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    Label::new(copy.text)
-                                        .variant(LabelVariant::Caption)
-                                        .color(SemanticColor::Label),
-                                ),
-                            )
-                            .child(
-                                Button::styled(copy.button_id, ControlStyle::Neutral)
-                                    .size(ButtonSize::Md)
-                                    .label(copy.button_label)
-                                    .a11y_label(copy.button_a11y_label)
-                                    .disabled(!copy.enabled)
-                                    .on_click(move |_, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            text.to_string(),
-                                        ));
-                                    }),
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(Spacing::SM.scaled(cx))
+                        .min_w_0()
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                Label::new(copy.text)
+                                    .variant(LabelVariant::Caption)
+                                    .color(SemanticColor::Label),
                             ),
-                    ),
-            )
-        })
-        .when_some(result, |el, (text, failure)| {
-            el.child(
-                Label::new(text)
-                    .variant(LabelVariant::Caption)
-                    .color(if failure {
-                        SemanticColor::DangerLabel
-                    } else {
-                        SemanticColor::SuccessLabel
-                    }),
-            )
-        })
+                        )
+                        .child(
+                            Button::styled(copy.button_id, ControlStyle::Neutral)
+                                .size(ButtonSize::Md)
+                                .label(copy.button_label)
+                                .a11y_label(copy.button_a11y_label)
+                                .disabled(!copy.enabled)
+                                .on_click(move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                        text.to_string(),
+                                    ));
+                                }),
+                        ),
+                ),
+        )
+    })
+    .when_some(result, |el, (text, failure)| {
+        el.child(
+            Label::new(text)
+                .variant(LabelVariant::Caption)
+                .color(if failure {
+                    SemanticColor::DangerLabel
+                } else {
+                    SemanticColor::SuccessLabel
+                }),
+        )
+    })
+}
+
+fn confirmation_form_field(
+    field: &ConfirmationDialogField,
+    marks: bool,
+    cx: &App,
+) -> impl IntoElement {
+    let label = &field.label;
+    let missing = field.missing;
+    let accessibility_label: SharedString = label.accessibility_label(marks, missing).into();
+    let control = settings_text_input(&field.input, Some(accessibility_label), cx);
+    div()
+        .flex()
+        .flex_col()
+        .gap(Spacing::XXS.scaled(cx))
+        .min_w_0()
+        .child(caption_field_label(label, marks, cx))
+        .child(crate::ui::primitives::field_label::missing_field(
+            control,
+            missing,
+            label.error_line,
+            cx,
+        ))
 }
 
 /// The space after the destructive button of a button row. With the gap of

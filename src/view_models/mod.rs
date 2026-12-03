@@ -81,6 +81,7 @@ pub(crate) mod detail_selection;
 pub(crate) mod download_progress;
 pub mod entity_detail;
 pub mod feed;
+pub(crate) mod form_field;
 pub mod format;
 pub(crate) mod inbox;
 pub(crate) mod index_feed_singles;

@@ -285,6 +285,36 @@ fn session_button(display: SessionActionDisplay, callback: SessionCallback) -> B
 pub(crate) type DatabaseCallback =
     Rc<dyn Fn(crate::view_models::startup::database::DatabaseAction, &mut Window, &mut App)>;
 
+/// The input of one Database tools field, with the red of a missing field
+/// (ADR 0120 Decision 6).
+fn database_field_input(
+    input: &gpui::Entity<gpui_component::input::InputState>,
+    label: &crate::view_models::form_field::FormFieldLabel,
+    marks: bool,
+    missing: bool,
+    enabled: bool,
+    cx: &App,
+) -> impl IntoElement {
+    crate::ui::primitives::field_label::missing_field(
+        div().w_full().min_w_0().flex().flex_row().child(
+            gpui_component::input::Input::new(input)
+                .aria_label(label.accessibility_label(marks, missing))
+                .scaled(gpui_component::Size::Small, cx)
+                .flex_1()
+                .min_w_0()
+                .disabled(!enabled)
+                .input_text_size(crate::ui::sizable_bridge::scaled(
+                    gpui_component::Size::Small,
+                    cx,
+                ))
+                .with_primary_selection(input),
+        ),
+        missing,
+        label.error_line,
+        cx,
+    )
+}
+
 /// Database tools use the same geometry and log owner in Settings and core recovery.
 pub(crate) fn database_tools(
     vm: &crate::view_models::startup::database::DatabaseVm,
@@ -295,7 +325,8 @@ pub(crate) fn database_tools(
     task_callback: &PageCallback<crate::view_models::startup::database::DatabaseTask>,
     cx: &App,
 ) -> AnyElement {
-    use crate::view_models::startup::database::{DatabaseAction, DatabaseField, DatabaseVm};
+    use crate::view_models::form_field::FormFieldLabel;
+    use crate::view_models::startup::database::{DatabaseAction, DatabaseVm};
     let mut body = instructions(cx)
         .child(div().whitespace_normal().child(vm.task.help()))
         .child(
@@ -304,29 +335,24 @@ pub(crate) fn database_tools(
                 .text_size(FontSize::Caption.scaled(cx))
                 .child(DatabaseVm::SCOPE),
         );
-    for &field in vm.task.fields() {
-        let label = match field {
-            DatabaseField::Source => DatabaseVm::SOURCE,
-            DatabaseField::Destination => vm.task.destination_label(),
-            DatabaseField::RestoreSource => DatabaseVm::RESTORE_SOURCE,
-        };
-        let input = inputs[field as usize];
+    let field_labels = vm.task.field_labels();
+    let marks = FormFieldLabel::shows_marks(&field_labels);
+    if marks {
+        body = body.child(crate::ui::primitives::field_label::required_legend(cx));
+    }
+    for (&field, label) in vm.task.fields().iter().zip(&field_labels) {
         body = body
-            .child(div().text_size(FontSize::Caption.scaled(cx)).child(label))
-            .child(
-                div().w_full().min_w_0().flex().flex_row().child(
-                    gpui_component::input::Input::new(input)
-                        .scaled(gpui_component::Size::Small, cx)
-                        .flex_1()
-                        .min_w_0()
-                        .disabled(!vm.input_enabled())
-                        .input_text_size(crate::ui::sizable_bridge::scaled(
-                            gpui_component::Size::Small,
-                            cx,
-                        ))
-                        .with_primary_selection(input),
-                ),
-            );
+            .child(crate::ui::primitives::field_label::caption_field_label(
+                label, marks, cx,
+            ))
+            .child(database_field_input(
+                inputs[field as usize],
+                label,
+                marks,
+                vm.field_missing(field),
+                vm.input_enabled(),
+                cx,
+            ));
     }
     body = body.child(
         div()

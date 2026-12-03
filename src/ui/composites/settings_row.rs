@@ -9,13 +9,17 @@
 
 #![warn(clippy::pedantic)]
 
+use std::ops::Range;
+
 use gpui::{div, prelude::*, AnyElement, App, SharedString};
 
+use crate::ui::primitives::field_label::field_label;
 use crate::ui::tokens::{color, FontSize, SemanticColor, Size, Spacing};
 
 /// The display fields of one row.
 pub(crate) struct SettingsRowDisplay {
     pub(crate) name: SharedString,
+    pub(crate) mark: Option<Range<usize>>,
     pub(crate) hint: SharedString,
     /// True for a control that is always below the name.
     pub(crate) control_below: bool,
@@ -37,7 +41,8 @@ pub(crate) fn settings_row(
             div()
                 .text_size(FontSize::Body.scaled(cx))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .child(display.name),
+                .text_color(color(cx, SemanticColor::Label))
+                .child(field_label(display.name, display.mark, cx)),
         )
         .child(
             div()

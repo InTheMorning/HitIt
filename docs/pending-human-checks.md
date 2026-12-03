@@ -1222,3 +1222,35 @@ Operator steps. Use a Library with one or more files that have tags different fr
 5. Close HitIt. No cleanup is necessary.
 
 - Incorrect: the sidebar shows a report, the status bar time is not the time of the write, a file line is missing, or Dismiss changes a file.
+
+## 53. ADR 0120 Tasks 001 And 002 A Required Field Has A Red Mark - 2026-12-03
+
+Tasks: [ADR 0120 task 001](tasks/adr-0120-task-001-required-field-mark.md) and [task 002](tasks/adr-0120-task-002-missing-field-error.md). The operator check is open.
+
+Agent walk on Xvfb, 2026-12-03, with a scratch config and a scratch music folder:
+
+- V1: "Add reserved event" shows "* Required" above "Show name". "Event ID" and "Token file path" have a red asterisk after a space. "Show name" and "Label (optional)" have no asterisk. Correct.
+- V2: "Make show instance" shows the legend and an asterisk on both name fields. Correct.
+- V3: Database tools, task Backup, shows the legend and two marks. Task Check shows no mark, and its empty field shows no red after Tab. Correct.
+- V4: Settings, group Library, shows the legend above the first section and the mark on "Music Index endpoint". Correct.
+- V5: the asterisk is red in Dark, Light and High Contrast Light. In High Contrast Light the red is dark. The contrast test gives 4.5:1 or more. Correct.
+- V6: a new "Add reserved event" shows no red, and Add is off. Correct.
+- V7: Tab out of an empty Event ID gives a red edge and "Add the event ID." below it. Correct.
+- V8: one character removes the red at once. Backspace shows it again. Correct.
+- V9: the blue focus ring is outside the red edge, and both show. Correct.
+- V10: Settings, group Library: a cleared endpoint shows red and "Add the Music Index endpoint.", and Save is off. Correct.
+
+Open points:
+
+1. A screen reader check is open. The accessibility label of a required input ends with ", required", and a missing field adds its error line (ADR 0120 Decision 4 and Decision 6 item 7). GPUI has no required state and no invalid state.
+
+Operator steps:
+
+1. In a desktop session, run `cargo build --bin hitit`, then `target/debug/hitit &`.
+2. Open Show, click the Live Metadata card, then click "Add reserved event". Make sure that "* Required" is above "Show name", that "Event ID" and "Token file path" have a red asterisk, that no field is red, and that Add is off.
+3. Click in "Event ID", then press Tab. Make sure that the field gets a red edge and that "Add the event ID." shows below it. Press Shift+Tab and type one character. Make sure that the red goes away at once and that the focus ring shows. Press Backspace. Make sure that the red shows again. Click Close.
+4. Open Settings, click Library. Make sure that "* Required" is above the first section and that "Music Index endpoint" has a red asterisk. Clear the endpoint and press Tab. Make sure that the row shows red and that Save is off. Type the endpoint again. Do not click Save if you changed nothing else.
+5. Open Settings, Diagnostics, Database. Select the task Backup. Make sure that both path fields have a red asterisk. Select the task Check. Make sure that it shows no asterisk.
+6. Close HitIt. No cleanup is necessary.
+
+- Incorrect: an asterisk is not red or has no space before it, an optional field has a mark, a new form shows red, the red stays after a value, the focus ring is not visible on a red field, or Save or Add is on while a required field is empty.

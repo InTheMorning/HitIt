@@ -315,7 +315,11 @@ pub(crate) fn settings_value_and_action(
         .into_any_element()
 }
 
-pub(crate) fn settings_text_input(input: &Entity<InputState>, cx: &App) -> AnyElement {
+pub(crate) fn settings_text_input(
+    input: &Entity<InputState>,
+    accessibility_label: Option<SharedString>,
+    cx: &App,
+) -> AnyElement {
     div()
         .w_full()
         .min_w_0()
@@ -323,6 +327,10 @@ pub(crate) fn settings_text_input(input: &Entity<InputState>, cx: &App) -> AnyEl
         .flex_row()
         .child(
             Input::new(input)
+                .when_some(
+                    accessibility_label,
+                    gpui_component::input::Input::aria_label,
+                )
                 .cleanable(true)
                 .scaled(Size::Small, cx)
                 .flex_1()

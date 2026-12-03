@@ -24,6 +24,7 @@ pub mod button;
 pub(crate) mod checkbox;
 pub mod context_menu;
 pub mod divider;
+pub(crate) mod field_label;
 #[cfg(test)]
 pub(crate) mod fit_probe;
 pub mod image;

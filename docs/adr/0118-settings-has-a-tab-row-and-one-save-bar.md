@@ -8,6 +8,7 @@ Accepted - 2026-11-29.
 - Supersedes: [ADR 0093](archive/0093-settings-has-a-tab-row-and-one-save-bar.md), Settings has a tab row and one Save bar.
 - Bar: crosses repositories. The rules apply musicindex ADR 0059 and ADR 0105, which bind Studio and HitIt.
 - Applies: [musicindex ADR 0059](../../../musicindex/docs/adr/0059-settings-has-a-tab-row-and-one-save-bar.md) R-SET-1 to R-SET-5, and [musicindex ADR 0105](../../../musicindex/docs/adr/0105-a-changed-value-has-a-teal-mark.md) R-CHANGED-1 and R-CHANGED-2. ADR 0105 changes R-SET-3 item 4 (Decision 12).
+- Changed by: [ADR 0120](0120-a-required-field-has-a-red-mark.md), 2026-12-03, Decision 11. An empty Music Index endpoint is one more cause for Save to be off (musicindex ADR 0111 R-REQUIRED-6).
 - Uses: musicindex ADR 0051 R-SEG-1 for the tab row, and musicindex ADR 0032 R-DOT-1 for the type dot.
 - Restates: [musicindex ADR 0064](../../../musicindex/docs/adr/0064-a-destructive-button-is-never-the-rightmost-button.md) R-ACT-8, R-ACT-9 and R-ACT-12 in Decisions 9, 10 and 13. The operator decided this on 2026-11-12.
 - Restates: the operator decision of 2026-11-18 in [musicindex ADR 0083 task 001](../tasks/musicindex-adr-0083-task-001-version-line.md). The version line of musicindex ADR 0083 R-VERSION-4 is the first row of Diagnostics (Decisions 2 and 4).
@@ -64,6 +65,7 @@ On 2026-11-29, [ADR 0093 task 001](../tasks/adr-0093-task-001-settings-tab-row-a
 11. When HitIt cannot save the draft, Save is off and the page bar gives the cause (R-SET-3 item 6). These are the causes in HitIt:
     - ADR 0066 pauses ordinary saves while a saved optional value is not correct.
     - Configuration repair has edits that are not saved (ADR 0069 task 002 step 2).
+    - The Music Index endpoint is empty. The page bar gives the error line of ADR 0120 Decision 6 (ADR 0120).
 12. A changed row shows a pencil in the color `changed` after its name, with the accessible name "Not saved". A tab with a pending change shows the same pencil after its label. This is the shared mark of musicindex ADR 0059 R-SET-3 item 4, with the color of musicindex ADR 0105 R-CHANGED-1. It is not the type dot. The accent color does not mark a changed value.
 
     A changed field has the fill `changed-tint` and the edge `changed-edge` (musicindex ADR 0105 R-CHANGED-2). The tint and the edge go away when the field gets its saved value again, and on Discard and Save. The focus ring stays on top of the edge. The pencil is the necessary mark.

@@ -5962,7 +5962,7 @@ fn settings_form_inputs_fill_scaled_frame_width() {
             "shared Settings form contract missing {required}"
         );
     }
-    assert!(screen.contains("settings_text_input(&app.endpoint_input, cx)"));
+    assert!(screen.contains("settings_text_input(") && screen.contains("&app.endpoint_input,"));
     // ADR 0066 tasks 006/008 route core/converter paths through the shared
     // maintenance editor. Preserve width/scale proof at that active owner.
     assert!(screen.contains("settings_actions(SettingsVm::converter_setup(), &callback, cx)"));
@@ -16892,7 +16892,7 @@ fn adr_0066_shared_guarded_config_repair() {
     assert!(existing_save.contains("read_config_for_save(cfg_path)?"));
     assert!(existing_save.contains("if existing != music_dir"));
     assert!(backend.contains("super::ConfigWriteLease::acquire(&self.path)?"));
-    assert!(settings.contains("app.settings.edit_actions(correction_idle)"));
+    assert!(settings.contains(".edit_actions(correction_idle, &app.endpoint_input"));
     let refresh = source_between(
         &settings,
         "pub(super) fn refresh_corrected_settings(",

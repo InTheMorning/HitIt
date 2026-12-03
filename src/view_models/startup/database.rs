@@ -18,6 +18,7 @@ use crate::db::{
 };
 
 use super::StartupAvailability;
+use crate::view_models::form_field::{FormFieldLabel, RequiredFieldState};
 use crate::view_models::maintenance::{MaintenanceView, PageChoice};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +136,35 @@ impl DatabaseTask {
         }
     }
 
+    /// The label of each field of the task, in the order of [`Self::fields`].
+    pub(crate) fn field_labels(self) -> Vec<FormFieldLabel> {
+        self.fields()
+            .iter()
+            .map(|&field| self.field_label(field))
+            .collect()
+    }
+
+    /// Each field of a task is required. The error words are in ADR 0120
+    /// Decision 6 item 6.
+    pub(crate) fn field_label(self, field: DatabaseField) -> FormFieldLabel {
+        match field {
+            DatabaseField::Source => {
+                FormFieldLabel::required(DatabaseVm::SOURCE, "Add the database path.")
+            }
+            DatabaseField::Destination => FormFieldLabel::required(
+                self.destination_label(),
+                if matches!(self, Self::Backup) {
+                    "Add the backup file path."
+                } else {
+                    "Add the directory path."
+                },
+            ),
+            DatabaseField::RestoreSource => {
+                FormFieldLabel::required(DatabaseVm::RESTORE_SOURCE, "Add the backup path.")
+            }
+        }
+    }
+
     pub(crate) const fn destination_label(self) -> &'static str {
         if matches!(self, Self::Backup) {
             "New backup file"
@@ -167,6 +197,9 @@ pub(crate) struct DatabaseVm {
     repair_source: Option<PathBuf>,
     running: Option<Arc<AtomicBool>>,
     generation: u64,
+    /// The touched flag of each field, in the order of [`DatabaseField`]
+    /// (ADR 0120 Decision 6 item 2).
+    required: [RequiredFieldState; 3],
 }
 
 impl DatabaseVm {
@@ -193,11 +226,44 @@ impl DatabaseVm {
             repair_source: None,
             running: None,
             generation: 0,
+            required: [RequiredFieldState::default(); 3],
         }
     }
+    /// A new task shows no red (ADR 0120 Decision 6 item 2).
     pub(crate) fn select_task(&mut self, task: DatabaseTask) {
         self.task = task;
         self.view = MaintenanceView::Instructions;
+        for state in &mut self.required {
+            state.reset();
+        }
+    }
+
+    fn field_value(&self, field: DatabaseField) -> &str {
+        match field {
+            DatabaseField::Source => &self.source,
+            DatabaseField::Destination => &self.destination,
+            DatabaseField::RestoreSource => &self.restore_source,
+        }
+    }
+
+    /// The focus left a field (ADR 0120 Decision 6 item 2).
+    pub(crate) fn field_blur(&mut self, field: DatabaseField) {
+        let value = self.field_value(field).to_owned();
+        self.required[field as usize].on_blur(&value);
+    }
+
+    /// The value of a field changed (ADR 0120 Decision 6 item 2).
+    pub(crate) fn field_change(&mut self, field: DatabaseField) {
+        let value = self.field_value(field).to_owned();
+        self.required[field as usize].on_change(&value);
+    }
+
+    /// True when the field shows red: the task shows marks, and the field is
+    /// touched and empty (ADR 0120 Decision 6 item 3). Check has one field,
+    /// so it shows no red.
+    pub(crate) fn field_missing(&self, field: DatabaseField) -> bool {
+        FormFieldLabel::shows_marks(&self.task.field_labels())
+            && self.required[field as usize].is_missing(self.field_value(field))
     }
 
     pub(crate) fn is_working(&self) -> bool {
@@ -779,6 +845,45 @@ mod tests {
         assert!(!DatabaseTask::Restore
             .fields()
             .contains(&DatabaseField::Source));
+    }
+
+    #[test]
+    fn adr_0120_database_field_shows_red_after_blur_and_resets_with_the_task() {
+        let mut vm = DatabaseVm::new(true);
+        vm.select_task(DatabaseTask::Backup);
+        assert!(!vm.field_missing(DatabaseField::Source));
+        vm.field_blur(DatabaseField::Source);
+        assert!(vm.field_missing(DatabaseField::Source));
+        assert_eq!(
+            DatabaseTask::Backup
+                .field_label(DatabaseField::Source)
+                .error_line,
+            "Add the database path."
+        );
+        vm.source = "/a".to_owned();
+        vm.field_change(DatabaseField::Source);
+        assert!(!vm.field_missing(DatabaseField::Source));
+        vm.source.clear();
+        vm.field_change(DatabaseField::Source);
+        assert!(vm.field_missing(DatabaseField::Source));
+        vm.select_task(DatabaseTask::Restore);
+        assert!(!vm.field_missing(DatabaseField::Source));
+        vm.select_task(DatabaseTask::Check);
+        vm.field_blur(DatabaseField::Source);
+        assert!(!vm.field_missing(DatabaseField::Source));
+    }
+
+    #[test]
+    fn adr_0120_database_fields_mark_only_multi_field_tasks() {
+        for task in DatabaseTask::ALL {
+            let labels = task.field_labels();
+            let marks = FormFieldLabel::shows_marks(&labels);
+            assert_eq!(marks, task != DatabaseTask::Check);
+            assert!(labels.iter().all(|label| label.required));
+            assert!(labels
+                .iter()
+                .all(|label| label.marked_label(marks).1.is_some() == marks));
+        }
     }
 
     #[test]

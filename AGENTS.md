@@ -58,6 +58,10 @@ The app name is HitIt, with the machine name `hitit`
 - The destructive button of musicindex ADR 0064 is implemented. ADR 0101
   Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.
+- [ADR 0120](docs/adr/0120-a-required-field-has-a-red-mark.md) applies
+  musicindex ADR 0111: the red mark of a required field, and the red edge and
+  error line of a missing field. Tasks 001 and 002 are implemented. Their
+  checks are open in section 53.
 - [ADR 0097](docs/adr/0097-the-fit-check-at-two-widths.md) owns the fit check.
   Phases 1 and 2 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
   are complete. [Tasks 003 to 006](docs/tasks/adr-0097-task-003-item-pages-fit.md)

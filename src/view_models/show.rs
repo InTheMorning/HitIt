@@ -22,6 +22,7 @@ use crate::broadcast::{
 };
 use crate::config::ProducerKind;
 use crate::runtime::{broadcast_service_watch, BroadcastReadinessSnapshot};
+use crate::view_models::form_field::FormFieldLabel;
 use crate::view_models::format::fmt_duration;
 use crate::view_models::queue_now_playing::{
     QueueNowPlayingPageVm, QueueRowDisplay, TransportState,
@@ -4222,6 +4223,29 @@ const fn transport_state_label(state: TransportState) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn adr_0120_add_reserved_event_needs_the_event_id_and_the_token_path() {
+        use crate::view_models::form_field::form_can_submit;
+        let fields = super::reserved_event_fields();
+        let values =
+            |id: &str, path: &str| [String::new(), id.to_owned(), path.to_owned(), String::new()];
+        assert!(!form_can_submit(&fields, &values("", "/t")));
+        assert!(!form_can_submit(&fields, &values("e", "  ")));
+        assert!(form_can_submit(&fields, &values("e", "/t")));
+        assert_eq!(fields[1].error_line, "Add the event ID.");
+        assert_eq!(fields[2].error_line, "Add the token file path.");
+        assert!(!fields[0].required && !fields[3].required);
+    }
+
+    #[test]
+    fn adr_0120_make_show_instance_needs_both_names() {
+        use crate::view_models::form_field::form_can_submit;
+        let fields = super::show_instance_fields();
+        assert!(!form_can_submit(&fields, &["a".to_owned(), String::new()]));
+        assert!(!form_can_submit(&fields, &[String::new(), "b".to_owned()]));
+        assert!(form_can_submit(&fields, &["a".to_owned(), "b".to_owned()]));
+    }
 
     #[test]
     fn show_play_with_the_null_driver_gives_the_no_sound_reason() {
@@ -8717,6 +8741,29 @@ pub(crate) fn attach_confirmation(input: &EventSectionInput) -> Option<AttachCon
             target_event_id: target.event_id.clone(),
             selected_event_id: selected.event_id.clone(),
         })
+}
+
+/// The fields of the dialog "Add reserved event": Show name, Event ID,
+/// Token file path and Label (ADR 0110 Decision 2). ADR 0120 Decision 2 makes
+/// the event ID and the token file path required.
+#[must_use]
+pub(crate) fn reserved_event_fields() -> [FormFieldLabel; 4] {
+    [
+        FormFieldLabel::optional("Show name"),
+        FormFieldLabel::required("Event ID", "Add the event ID."),
+        FormFieldLabel::required("Token file path", "Add the token file path."),
+        FormFieldLabel::optional("Label (optional)"),
+    ]
+}
+
+/// The fields of the dialog "Make show instance": Instance name and Target
+/// name (ADR 0111). ADR 0120 Decision 2 makes both required.
+#[must_use]
+pub(crate) fn show_instance_fields() -> [FormFieldLabel; 2] {
+    [
+        FormFieldLabel::required("Instance name", "Add an instance name."),
+        FormFieldLabel::required("Target name", "Add a target name."),
+    ]
 }
 
 /// The relay command that reserves an event (ADR 0110 Decision 3).

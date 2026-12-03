@@ -103,6 +103,19 @@ pub struct ContrastPair {
 /// Every text-on-surface or graphic-on-surface combination that the app uses.
 /// Add a new entry whenever a primitive renders a new token pairing.
 pub const REQUIRED_PAIRS: &[ContrastPair] = &[
+    // HitIt ADR 0120 Decision 5: required-field asterisks use Danger.
+    ContrastPair {
+        fg: SemanticColor::Danger,
+        bg: SemanticColor::SystemBackground,
+        level: ContrastLevel::NormalText,
+        note: "ADR 0120 required-field asterisk on canvas, Settings and dialog",
+    },
+    ContrastPair {
+        fg: SemanticColor::Danger,
+        bg: SemanticColor::GroupBackground,
+        level: ContrastLevel::NormalText,
+        note: "ADR 0120 required-field asterisk on group surface",
+    },
     // musicindex ADR 0063 R-CHECK-1 item 3: the border of a clear check
     // box on each surface where a clear box can be. A row or a tile is on
     // the canvas, and its hover fill is the group level. A selected row

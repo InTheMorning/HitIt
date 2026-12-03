@@ -281,6 +281,8 @@ pub struct TopApp {
     first_start_audio: bool,
     settings_scroll: crate::ui::composites::settings::SettingsScrollHandles,
     _global_search_sub: gpui::Subscription,
+    /// Blur and Change of the Music Index endpoint (ADR 0120 Decision 6).
+    _endpoint_sub: gpui::Subscription,
     _library_sub: gpui::Subscription,
     _field_value_sub: gpui::Subscription,
     _appearance_sub: gpui::Subscription,
@@ -573,6 +575,7 @@ impl TopApp {
                 .placeholder("https://api.musicindex.org")
                 .default_value(endpoint_default)
         });
+        let endpoint_sub = cx.subscribe_in(&endpoint_input, window, Self::on_endpoint_event);
         let music_dir_default = music_dir.display().to_string();
         let music_dir_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
@@ -679,6 +682,7 @@ impl TopApp {
             first_start_audio: false,
             settings_scroll: crate::ui::composites::settings::SettingsScrollHandles::default(),
             _global_search_sub: global_search_sub,
+            _endpoint_sub: endpoint_sub,
             _library_sub: library_sub,
             _field_value_sub: field_value_sub,
             _appearance_sub: appearance_sub,
@@ -789,6 +793,24 @@ impl TopApp {
             }
             InputEvent::Focus | InputEvent::Blur => {}
         }
+    }
+
+    /// Blur and Change of the Music Index endpoint set its touched flag, so
+    /// the row shows red while it is empty (ADR 0120 Decision 6 item 2).
+    fn on_endpoint_event(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let value = input.read(cx).value().to_string();
+        match event {
+            InputEvent::Blur => self.settings.endpoint_blur(&value),
+            InputEvent::Change => self.settings.endpoint_change(&value),
+            InputEvent::Focus | InputEvent::PressEnter { .. } => return,
+        }
+        cx.notify();
     }
 
     /// Gives the keyboard focus to the sidebar row of Show or Settings (ADR
