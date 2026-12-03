@@ -11,7 +11,7 @@ gives the item that waits.
 ## Goal
 
 HitIt uses the crate `musicindex-tags` and writes only the frame names of
-musicindex ADR 0093 R-TAG-2. The operator can rewrite the library files with
+musicindex ADR 0101 R-TAG-2. The operator can rewrite the library files with
 the new names.
 
 ## Authority

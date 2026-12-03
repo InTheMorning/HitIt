@@ -184,9 +184,15 @@ impl TrackMetadataGridVm {
         Self::id3_frame_label(frame_id).to_string()
     }
 
+    /// The shown label of a grid row. The row key stays the internal name.
+    /// The row "Value Routes" shows "Payments" (musicindex ADR 0085 R-WORD-2
+    /// item 1, musicindex commit `49895b9`, operator choice of 2026-12-03).
     #[must_use]
     pub fn field_label(field: &str) -> String {
-        field.to_string()
+        match field {
+            crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD => "Payments".to_string(),
+            _ => field.to_string(),
+        }
     }
 
     #[must_use]
@@ -732,6 +738,11 @@ mod tests {
     fn field_label_preserves_raw_metadata_field_display() {
         assert_eq!(TrackMetadataGridVm::field_label("Title"), "Title");
         assert_eq!(TrackMetadataGridVm::field_label(""), "");
+    }
+
+    #[test]
+    fn value_routes_row_shows_payments() {
+        assert_eq!(TrackMetadataGridVm::field_label("Value Routes"), "Payments");
     }
 
     #[test]
