@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, AnyElement, App, ClickEvent, Context, SharedString, Window};
+use gpui::{prelude::*, AnyElement, App, ClickEvent, Context, SharedString, Window};
 
 use crate::ui::composites::{
     open_confirmation_dialog_from, ConfirmationDialogCheck, ConfirmationDialogCheckedLine,
@@ -18,12 +18,11 @@ use crate::ui::composites::{
     ConfirmationDialogSection,
 };
 use crate::ui::control_styles::ControlStyle;
-use crate::ui::primitives::{Button, CheckboxState, Label};
-use crate::ui::tokens::{FontSize, SemanticColor, Spacing};
+use crate::ui::primitives::{Button, CheckboxState};
+use crate::ui::tokens::SemanticColor;
 use crate::view_models::tag_update::{
     TagUpdateButtonDisplay, TagUpdateCheck, TagUpdateCheckDisplay, TagUpdateCheckState,
-    TagUpdateFileDisplay, TagUpdateMarkRole, TagUpdatePopupDisplay, TagUpdateReportDisplay,
-    TagUpdateReportRole,
+    TagUpdateFileDisplay, TagUpdateMarkRole, TagUpdatePopupDisplay,
 };
 
 /// Renders the "Update n file(s)" button from its typed display.
@@ -36,35 +35,6 @@ pub(crate) fn render_tag_update_button(
         .a11y_label(display.a11y_label)
         .disabled(!display.enabled)
         .on_click(on_click)
-        .into_any_element()
-}
-
-/// Renders the report of the latest confirm. Stacked text uses
-/// `overflow_hidden()` and no truncation (ADR 0063).
-pub(crate) fn render_tag_update_report(report: TagUpdateReportDisplay, cx: &App) -> AnyElement {
-    div()
-        .id("tag-update-result")
-        .flex()
-        .flex_col()
-        .gap(Spacing::XXS.scaled(cx))
-        .w_full()
-        .min_w_0()
-        .overflow_hidden()
-        .px(Spacing::MD.scaled(cx))
-        .py(Spacing::XS.scaled(cx))
-        .child(
-            Label::new(report.summary)
-                .size(FontSize::Micro)
-                .color(SemanticColor::SecondaryLabel),
-        )
-        .children(report.lines.into_iter().map(|line| {
-            let color = match line.role {
-                TagUpdateReportRole::Written => SemanticColor::SecondaryLabel,
-                TagUpdateReportRole::NotWritten => SemanticColor::WarningLabel,
-                TagUpdateReportRole::Failed => SemanticColor::DangerLabel,
-            };
-            Label::new(line.text).size(FontSize::Micro).color(color)
-        }))
         .into_any_element()
 }
 

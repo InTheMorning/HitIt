@@ -10,8 +10,9 @@
 #![warn(clippy::pedantic)]
 
 use crate::application::queries::broadcast::BroadcastReadinessTrack;
+use crate::runtime::TagUpdateSnapshot;
 use crate::view_models::startup::capabilities::CapabilityActionDisplay;
-use crate::view_models::tag_update::files_text;
+use crate::view_models::tag_update::{self, files_text, TagUpdateReportLine};
 
 /// One section of the Inbox (ADR 0089 Decision 3). The order of the
 /// variants is the order of the sections.
@@ -51,6 +52,8 @@ pub(crate) enum InboxUpdateKind {
     /// Files whose tags differ from the stored metadata. The item opens the
     /// "Update n file(s)" popup (ADR 0076 Decision 8).
     TagUpdates,
+    /// The full report of the last tag write.
+    TagWriteReport,
 }
 
 impl InboxUpdateKind {
@@ -79,6 +82,40 @@ pub(crate) struct InboxUpdateItem {
     /// `true` while the source of the item runs its own action, so the
     /// button renders unavailable (ADR 0089 Decision 3).
     pub(crate) disabled: bool,
+    pub(crate) report: Option<InboxTagWriteReport>,
+}
+
+/// The full report of the last tag write in the Inbox (ADR 0119 Decision 3).
+/// The summary gives the recorded finish time.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct InboxTagWriteReport {
+    pub(crate) summary: String,
+    pub(crate) lines: Vec<TagUpdateReportLine>,
+    /// The `writes_ended` count of the write. Dismiss keeps it.
+    pub(crate) write_count: u64,
+}
+
+/// The report of the last tag write, or `None` when no write ended or the
+/// operator dismissed the report of that write (ADR 0119 Decision 3). A
+/// scan error gives no report.
+#[must_use]
+pub(crate) fn tag_write_report(
+    snapshot: Option<&TagUpdateSnapshot>,
+    dismissed_write_count: Option<u64>,
+) -> Option<InboxTagWriteReport> {
+    let snapshot = snapshot?;
+    if snapshot.writes_ended == 0
+        || dismissed_write_count == Some(snapshot.writes_ended)
+        || (snapshot.last_write.is_none() && snapshot.write_error.is_none())
+    {
+        return None;
+    }
+    let display = tag_update::report(Some(snapshot), false)?;
+    Some(InboxTagWriteReport {
+        summary: display.summary,
+        lines: display.lines,
+        write_count: snapshot.writes_ended,
+    })
 }
 
 /// One item of the Setup section: a capability issue that a show needs. Its
@@ -134,7 +171,7 @@ impl InboxPageVm {
     }
 
     /// The number of items that need a decision. Each track is one item, each
-    /// setup issue is one item, and each update item counts its feeds or files.
+    /// setup issue is one item. Tag reports count as one update item.
     /// The sidebar count is this number (ADR 0089 Decision 3).
     #[must_use]
     pub(crate) fn item_count(&self) -> usize {
@@ -167,6 +204,7 @@ pub(crate) fn update_items(
     feed_busy: bool,
     tag_file_count: usize,
     tag_writing: bool,
+    tag_report: Option<InboxTagWriteReport>,
 ) -> Vec<InboxUpdateItem> {
     let mut items = Vec::new();
     if stale_feed_count > 0 {
@@ -182,6 +220,7 @@ pub(crate) fn update_items(
             button_label: "Apply updates".to_owned(),
             a11y_label: format!("Apply updates to {feeds} changes"),
             disabled: feed_busy,
+            report: None,
         });
     }
     if tag_file_count > 0 {
@@ -196,6 +235,18 @@ pub(crate) fn update_items(
             button_label: format!("Update {files}"),
             a11y_label: format!("Show the {files} whose tags differ from the stored metadata"),
             disabled: tag_writing,
+            report: None,
+        });
+    }
+    if let Some(report) = tag_report {
+        items.push(InboxUpdateItem {
+            kind: InboxUpdateKind::TagWriteReport,
+            text: report.summary.clone(),
+            count: 1,
+            button_label: "Dismiss".to_owned(),
+            a11y_label: "Dismiss the tag update report".to_owned(),
+            disabled: false,
+            report: Some(report),
         });
     }
     items
@@ -300,7 +351,7 @@ mod tests {
     /// and Setup, and the count is the sum of the items.
     #[test]
     fn adr_0089_inbox_sections_keep_sequence_and_sum_the_items() {
-        let updates = update_items(2, false, 3, false);
+        let updates = update_items(2, false, 3, false, None);
         let page = InboxPageVm::new(1, updates, Vec::new());
         let sections: Vec<_> = page.sections().iter().map(|s| s.section).collect();
         assert_eq!(sections, [InboxSection::Tracks, InboxSection::Updates]);
@@ -309,14 +360,80 @@ mod tests {
 
     #[test]
     fn adr_0089_inbox_update_items_name_the_existing_actions() {
-        let items = update_items(1, false, 1, false);
+        let items = update_items(1, false, 1, false, None);
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].kind, InboxUpdateKind::FeedUpdates);
         assert_eq!(items[0].button_label, "Apply updates");
         assert_eq!(items[0].count, 1);
         assert_eq!(items[1].kind, InboxUpdateKind::TagUpdates);
         assert_eq!(items[1].button_label, "Update 1 file");
-        assert!(update_items(0, false, 0, false).is_empty());
-        assert!(update_items(1, true, 0, false)[0].disabled);
+        assert!(update_items(0, false, 0, false, None).is_empty());
+        assert!(update_items(1, true, 0, false, None)[0].disabled);
+    }
+
+    /// ADR 0119 Decision 3: the tag report is one dismissible Inbox item.
+    #[test]
+    fn adr_0119_inbox_counts_and_projects_the_tag_report() {
+        let report = InboxTagWriteReport {
+            summary: "Tag update finished.".to_owned(),
+            lines: vec![TagUpdateReportLine {
+                text: "Wrote 1 frame to Song.".to_owned(),
+                role: crate::view_models::tag_update::TagUpdateReportRole::Written,
+            }],
+            write_count: 1,
+        };
+        let items = update_items(0, false, 0, false, Some(report));
+
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].kind, InboxUpdateKind::TagWriteReport);
+        assert_eq!(items[0].count, 1);
+        assert_eq!(items[0].button_label, "Dismiss");
+        assert_eq!(items[0].a11y_label, "Dismiss the tag update report");
+        assert!(!items[0].kind.changes_stored_data());
+        assert_eq!(items[0].report.as_ref().unwrap().lines.len(), 1);
+        let page = InboxPageVm::new(0, items, Vec::new());
+        assert_eq!(page.item_count(), 1);
+    }
+
+    fn ended_write(writes_ended: u64) -> TagUpdateSnapshot {
+        use crate::application::commands::tag_update::{
+            TagUpdateWriteReport, TagUpdateWriteResult, TagUpdateWriteStatus,
+        };
+        TagUpdateSnapshot {
+            last_write: Some(TagUpdateWriteReport {
+                results: vec![TagUpdateWriteResult {
+                    track_id: 1,
+                    title: "Song".to_owned(),
+                    status: TagUpdateWriteStatus::Written {
+                        frames: 1,
+                        skipped: Vec::new(),
+                    },
+                }],
+                finished_at_us: 1_000_000_000,
+            }),
+            writes_ended,
+            ..TagUpdateSnapshot::default()
+        }
+    }
+
+    /// ADR 0119 Decision 3: Dismiss removes the report of that write, and a
+    /// new write gives a new report. A scan error gives no report.
+    #[test]
+    fn adr_0119_dismiss_hides_the_report_until_a_new_write() {
+        let first = ended_write(1);
+        let report = tag_write_report(Some(&first), None).expect("a report");
+        assert_eq!(report.write_count, 1);
+        assert_eq!(report.lines.len(), 1);
+        assert!(report.summary.contains("the app wrote 1 file"));
+
+        assert_eq!(tag_write_report(Some(&first), Some(1)), None);
+        assert!(tag_write_report(Some(&ended_write(2)), Some(1)).is_some());
+
+        let scan_only = TagUpdateSnapshot {
+            scan_error: Some("The folder is missing.".to_owned()),
+            ..TagUpdateSnapshot::default()
+        };
+        assert_eq!(tag_write_report(Some(&scan_only), None), None);
+        assert_eq!(tag_write_report(None, None), None);
     }
 }

@@ -287,6 +287,9 @@ pub struct LibraryApp {
     tag_update_snapshot: Option<crate::runtime::TagUpdateSnapshot>,
     /// `true` when the actor did not accept the latest confirm.
     tag_update_request_failed: bool,
+    /// The `writes_ended` count of the tag write report that the operator
+    /// dismissed (ADR 0119 Decision 3).
+    dismissed_tag_write_count: Option<u64>,
     /// The choice of the host in the open tag update popup (ADR 0108).
     /// `None` while the popup is closed.
     tag_update_selection: Option<crate::view_models::tag_update::TagUpdateSelection>,

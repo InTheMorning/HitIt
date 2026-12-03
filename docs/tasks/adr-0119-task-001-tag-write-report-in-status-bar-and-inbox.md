@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-01.
+Implemented - 2026-12-02. The mechanical checks pass. The agent walked V1 to V5 on Xvfb. The operator check is open in section 52 of `docs/pending-human-checks.md`.
 
 ## Goal
 
@@ -77,3 +77,19 @@ These go in section 52 of [pending human checks](../pending-human-checks.md).
 - V3: the Inbox, section Updates, shows the report with one line for each file. Light and Dark.
 - V4: "Dismiss" removes the report. The Inbox count falls by one. No file changes.
 - V5: Tab reaches "Dismiss", and Space or Enter activates it.
+
+## Report - 2026-12-02
+
+ChatGPT made the first change. The main session examined the diff and corrected these defects:
+
+- The scan error event named an Inbox report that is not there. `scan_error_words` gives the scan error with no Inbox words.
+- `event_words` read `scan_error` before `last_write`. ChatGPT also changed `src/runtime/tag_update.rs` to hide this. The main session removed the runtime change. `event_words` reads `write_error`, then `last_write`.
+- `app_impl.rs` formatted the time and made the report. This is against renderer portability. `inbox::tag_write_report` makes the report in the view model.
+- The report showed the time two times. The summary gives the finish time, thus the item has no second time line. This is different from change step 4.
+- Criterion 7 had no test. `adr_0119_dismiss_hides_the_report_until_a_new_write` tests it.
+
+Checks by the main session: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` are Green.
+
+The main session walked V1 to V5 on Xvfb. Section 52 of `docs/pending-human-checks.md` gives the results and two open points. Space does not operate a focused button on the Inbox page. This fault is not from this task, because the older "Update 1 file" button has the same fault.
+
+The operator check is open in section 52.

@@ -53,7 +53,9 @@ use crate::view_models::entity_detail::{
     TrackMembershipState,
 };
 use crate::view_models::format::{fmt_date, fmt_duration, fmt_total_time, plural};
-use crate::view_models::inbox::{order_problem_tracks, update_items, InboxPageVm, InboxSetupItem};
+use crate::view_models::inbox::{
+    order_problem_tracks, update_items, InboxPageVm, InboxSetupItem, InboxTagWriteReport,
+};
 use crate::view_models::index_feed_singles::IndexFeedSingles;
 use crate::view_models::index_name_list::{
     name_sort_key, recent_releases_status_row, IndexListStatusRowVm, IndexNameList,
@@ -3514,7 +3516,11 @@ impl LibraryViewModel {
     /// snapshot that the Library holds (ADR 0076 Decision 8): its files are
     /// the Updates items of the tags.
     #[must_use]
-    pub(crate) fn inbox_page(&self, tag_update: Option<&TagUpdateSnapshot>) -> InboxPageVm {
+    pub(crate) fn inbox_page(
+        &self,
+        tag_update: Option<&TagUpdateSnapshot>,
+        tag_report: Option<InboxTagWriteReport>,
+    ) -> InboxPageVm {
         InboxPageVm::new(
             self.inbox_track_count,
             update_items(
@@ -3522,6 +3528,7 @@ impl LibraryViewModel {
                 self.snapshot.feed_update_state.phase != FeedUpdatePhase::Idle,
                 crate::view_models::tag_update::file_count(tag_update),
                 tag_update.is_some_and(|snapshot| snapshot.writing),
+                tag_report,
             ),
             self.inbox_setup.clone(),
         )
@@ -5324,10 +5331,11 @@ impl LibraryViewModel {
         &self,
         selected: Option<SidebarDestination>,
         tag_update: Option<&TagUpdateSnapshot>,
+        has_tag_report: bool,
     ) -> SidebarVm {
         SidebarVm::new(
             SidebarCounts {
-                inbox: self.inbox_page(tag_update).item_count(),
+                inbox: self.inbox_page(tag_update, None).item_count() + usize::from(has_tag_report),
                 playlists: self.snapshot.playlists.len(),
             },
             selected,
@@ -9340,11 +9348,11 @@ mod tests {
     fn adr_0089_inbox_sidebar_count_sums_tracks_updates_and_setup() {
         let mut vm = LibraryViewModel::new();
         vm.show_inbox_report(&inbox_report(&[(1, "Rhubarb"), (2, "Cliffs")]), &[]);
-        assert_eq!(vm.inbox_page(None).item_count(), 2);
-        assert_eq!(inbox_count(&vm.sidebar(None, None)), 2);
+        assert_eq!(vm.inbox_page(None, None).item_count(), 2);
+        assert_eq!(inbox_count(&vm.sidebar(None, None, false)), 2);
 
         vm.set_inbox_setup(Vec::new());
-        assert_eq!(vm.inbox_page(None).sections().len(), 1);
+        assert_eq!(vm.inbox_page(None, None).sections().len(), 1);
     }
 
     /// ADR 0089 Decision 9, R-NAV-2 item 2: the Inbox row that opens the page

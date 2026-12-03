@@ -102,8 +102,7 @@ use crate::ui::shells::library_removal_confirmation::{
 };
 use crate::ui::shells::playlist_delete_confirmation::open_playlist_delete_dialog;
 use crate::ui::shells::tag_update_confirmation::{
-    open_tag_update_confirmation_dialog, render_tag_update_button, render_tag_update_report,
-    TagUpdateDialogHandlers,
+    open_tag_update_confirmation_dialog, render_tag_update_button, TagUpdateDialogHandlers,
 };
 use crate::ui::style::color;
 use crate::ui::style::spacing;
@@ -1206,6 +1205,7 @@ impl LibraryApp {
             tag_update: None,
             tag_update_snapshot: None,
             tag_update_request_failed: false,
+            dismissed_tag_write_count: None,
             tag_update_selection: None,
             recent_music_page: RecentFeedsPageVm::loading(),
             index_sorts_requested: false,
@@ -1445,14 +1445,27 @@ impl LibraryApp {
                     .tag_update_snapshot
                     .as_ref()
                     .is_some_and(|previous| previous.last_write != snapshot.last_write);
-                // ADR 0101 Decision 7: a failed tag write goes to the event list.
+                // ADR 0119 Decision 2: each ended tag write goes to the event list.
                 // The count finds a write that ended between two snapshots.
                 let write_ended = this
                     .tag_update_snapshot
                     .as_ref()
                     .is_some_and(|previous| previous.writes_ended != snapshot.writes_ended);
+                let scan_error_changed = this
+                    .tag_update_snapshot
+                    .as_ref()
+                    .is_some_and(|previous| previous.scan_error != snapshot.scan_error);
                 if write_ended {
-                    for words in crate::view_models::tag_update::failure_words(&snapshot) {
+                    if let Some(words) = crate::view_models::tag_update::event_words(&snapshot) {
+                        let at = crate::view_models::tag_update::event_time(&snapshot)
+                            .unwrap_or_else(chrono::Utc::now);
+                        let event = AppEvent::at(AppEventOwner::TagWrite, words, at);
+                        cx.emit(super::LibraryAppEvent::AppEvent(event));
+                    }
+                }
+                if scan_error_changed {
+                    if let Some(words) = crate::view_models::tag_update::scan_error_words(&snapshot)
+                    {
                         this.emit_app_event(AppEventOwner::TagWrite, words, cx);
                     }
                 }
@@ -1563,6 +1576,11 @@ impl LibraryApp {
     /// The latest tag update snapshot, for the status bar.
     pub(crate) fn tag_update_snapshot(&self) -> Option<&crate::runtime::TagUpdateSnapshot> {
         self.tag_update_snapshot.as_ref()
+    }
+
+    pub(crate) fn dismiss_tag_write_report(&mut self, write_count: u64, cx: &mut Context<Self>) {
+        self.dismissed_tag_write_count = Some(write_count);
+        cx.notify();
     }
 
     /// The latest playlist feed check snapshot, for the status bar.
@@ -5858,8 +5876,19 @@ impl LibraryApp {
     /// The sidebar rows for the current selection (ADR 0089 Decision 1). The
     /// narrow tab bar reads the same rows.
     pub(crate) fn sidebar_vm(&self) -> crate::view_models::sidebar::SidebarVm {
-        self.vm
-            .sidebar(self.sidebar_selected, self.tag_update_snapshot.as_ref())
+        let has_tag_report = self.tag_write_report().is_some();
+        self.vm.sidebar(
+            self.sidebar_selected,
+            self.tag_update_snapshot.as_ref(),
+            has_tag_report,
+        )
+    }
+
+    fn tag_write_report(&self) -> Option<crate::view_models::inbox::InboxTagWriteReport> {
+        crate::view_models::inbox::tag_write_report(
+            self.tag_update_snapshot.as_ref(),
+            self.dismissed_tag_write_count,
+        )
     }
 
     /// The feed-update action as the menu items of the narrow tab bar (ADR
@@ -5908,9 +5937,7 @@ impl LibraryApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let sidebar = self
-            .vm
-            .sidebar(self.sidebar_selected, self.tag_update_snapshot.as_ref());
+        let sidebar = self.sidebar_vm();
         let mut items: Vec<AnyElement> = Vec::new();
         for entry in sidebar.entries() {
             match entry {
@@ -5938,11 +5965,6 @@ impl LibraryApp {
                 }),
             )
         });
-        let tag_update_report = crate::view_models::tag_update::report(
-            self.tag_update_snapshot.as_ref(),
-            self.tag_update_request_failed,
-        )
-        .map(|report| render_tag_update_report(report, cx));
         let status = self.vm.status_snapshot();
         let status_color = if status.is_error {
             StatusRole::Danger.color(cx)
@@ -6049,7 +6071,6 @@ impl LibraryApp {
                                     }),
                             ),
                     )
-                    .children(tag_update_report)
                     .when_some(feed_status, |el, msg| {
                         el.child(
                             div()
@@ -6161,7 +6182,10 @@ impl LibraryApp {
                 // ADR 0089 Decision 3: the Tracks section comes first, then
                 // Updates and Setup. A section with no item is absent, and
                 // an Inbox with no item shows the empty state of the rows.
-                let inbox = self.vm.inbox_page(self.tag_update_snapshot.as_ref());
+                let report = self.tag_write_report();
+                let inbox = self
+                    .vm
+                    .inbox_page(self.tag_update_snapshot.as_ref(), report);
                 let shows_track_pane = inbox
                     .sections()
                     .first()

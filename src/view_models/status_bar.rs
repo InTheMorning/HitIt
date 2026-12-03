@@ -327,11 +327,11 @@ mod tests {
     /// the time in UTC. 2027-01-15 08:01:01 UTC is 03:01:01 at UTC-5.
     #[test]
     fn adr_0101_task_008_event_time_is_local_in_the_language_format() {
-        let event = AppEvent {
-            owner: AppEventOwner::Download,
-            words: "The app could not download Song: no space".to_owned(),
-            at: at(61),
-        };
+        let event = AppEvent::at(
+            AppEventOwner::TagWrite,
+            "The app wrote tags to 1 file. The Inbox has the report.",
+            at(61),
+        );
         let us: Locale = "en-US".parse().expect("a locale");
         let de: Locale = "de-DE".parse().expect("a locale");
         let east_coast = StatusEventDisplay::from_event_in(&event, &us, -5 * 3600);

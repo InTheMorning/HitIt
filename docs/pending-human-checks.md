@@ -1195,3 +1195,30 @@ Agent walk, 2026-11-21, on Xvfb with a scratch configuration, `XDG_RUNTIME_DIR` 
 - Step 11: the red text "Start, Stop and Reset act on a show instance. Make or select a show instance." shows. With no bus, the agent cannot see the unit buttons when they are available.
 
 These items are open for the operator: steps 1 (the mark), 3, 5, 8 and 10. The `systemctl` output of ADR 0111 task 002 on a system with a user bus is also open.
+
+## 52. ADR 0119 Task 001 Tag Write Report In The Status Bar And Inbox - 2026-12-02
+
+Task: [ADR 0119 task 001](tasks/adr-0119-task-001-tag-write-report-in-status-bar-and-inbox.md). The operator check is open.
+
+Agent walk on Xvfb, 2026-12-02, with a scratch Library of one file:
+
+- V1: after the write, the sidebar shows no report below "Check all feeds". Correct.
+- V2: the status bar shows "7:41:03 PM The app wrote tags to 1 file. The Inbox has the report.". The time is the finish time of the write. Correct.
+- V3: Inbox, Updates, shows the summary with the finish time, the line "Wrote 2 frames to Noise." and "Dismiss", in Dark and in Light. The Inbox count is 1. Correct.
+- V4: "Dismiss" removes the report and the Inbox count. The checksum of the file does not change. A second write gives a new report. Correct.
+- V5: Tab moves the focus to "Dismiss", and Enter operates it. Correct. Space does not operate it. Space also does not operate the older "Update 1 file" button of the Inbox, so the Space fault is not from this task. Open point 1.
+
+Open points:
+
+1. Space does not operate a focused button on the Inbox page. Enter does. No task owns the fix yet.
+2. The Inbox summary gives the time in UTC, and the status bar gives the local time. The summary words come from the existing `write_report`.
+
+Operator steps. Use a Library with one or more files that have tags different from the stored metadata, so that "Update n files" shows.
+
+1. In a desktop session, run `cargo build --bin hitit`, then `target/debug/hitit &`.
+2. Select "Update n files" and click "Write Tags". Make sure that the sidebar shows no report below "Check all feeds", and that the status bar shows the summary with the time of the write.
+3. Open Inbox. Make sure that Updates shows the report with one line for each file.
+4. Click "Dismiss". Make sure that the report goes and that the Inbox count falls by one.
+5. Close HitIt. No cleanup is necessary.
+
+- Incorrect: the sidebar shows a report, the status bar time is not the time of the write, a file line is missing, or Dismiss changes a file.

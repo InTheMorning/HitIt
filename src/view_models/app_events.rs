@@ -45,10 +45,16 @@ impl AppEvent {
     /// An event that the owner records now.
     #[must_use]
     pub(crate) fn now(owner: AppEventOwner, words: impl Into<String>) -> Self {
+        Self::at(owner, words, Utc::now())
+    }
+
+    /// An event that the owner records at a given time.
+    #[must_use]
+    pub(crate) fn at(owner: AppEventOwner, words: impl Into<String>, at: DateTime<Utc>) -> Self {
         Self {
             owner,
             words: words.into(),
-            at: Utc::now(),
+            at,
         }
     }
 }
@@ -223,5 +229,12 @@ mod tests {
             latest.words,
             "App saved event the selected event as your selected event."
         );
+    }
+
+    /// ADR 0119 Decision 2: a tag write event keeps its finish time.
+    #[test]
+    fn adr_0119_tag_write_event_keeps_the_given_time() {
+        let event = AppEvent::at(AppEventOwner::TagWrite, "The Inbox has the report.", at(12));
+        assert_eq!(event.at, at(12));
     }
 }

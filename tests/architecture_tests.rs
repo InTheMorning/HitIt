@@ -25102,3 +25102,18 @@ Build the name with `UnitRef::producer(instance)` in src/broadcast/control.rs. V
         violations.join("\n")
     );
 }
+
+/// ADR 0119 Decision 1: the sidebar does not render the tag write report.
+#[test]
+fn adr_0119_sidebar_has_no_tag_update_report() {
+    let source = read_source(&manifest_path("src/library/app_impl.rs"));
+    let sidebar = source
+        .split("let tag_update_button =")
+        .nth(1)
+        .and_then(|tail| tail.split("let status =").next())
+        .expect("the sidebar tag update button and status bounds exist");
+    assert!(
+        !sidebar.contains("tag_update::report") && !sidebar.contains("render_tag_update_report"),
+        "ADR 0119 Decision 1: remove the tag update report from the sidebar in src/library/app_impl.rs"
+    );
+}

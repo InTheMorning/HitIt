@@ -21,6 +21,7 @@ use crate::view_models::inbox::{
     InboxPageVm, InboxSection, InboxSetupItem, InboxUpdateItem, InboxUpdateKind,
 };
 use crate::view_models::startup::StartupAvailability;
+use crate::view_models::tag_update::TagUpdateReportRole;
 
 /// Renders the Updates and Setup sections of `page`, or `None` when neither
 /// holds an item. The Tracks section is not part of this element.
@@ -73,9 +74,11 @@ fn render_updates_section(
         .child(SectionHeader::new(title))
         .children(items.iter().map(|item| {
             let kind = item.kind;
+            let report = item.report.clone();
             let button_id = match kind {
                 InboxUpdateKind::FeedUpdates => "inbox-apply-feed-updates",
                 InboxUpdateKind::TagUpdates => "inbox-tag-update",
+                InboxUpdateKind::TagWriteReport => "inbox-dismiss-tag-write-report",
             };
             div()
                 .flex()
@@ -87,6 +90,18 @@ fn render_updates_section(
                         .size(FontSize::Caption)
                         .weight(FontWeight::MEDIUM),
                 )
+                .when_some(report.as_ref(), |element, report| {
+                    element.children(report.lines.iter().map(|line| {
+                        let color = match line.role {
+                            TagUpdateReportRole::Written => SemanticColor::SecondaryLabel,
+                            TagUpdateReportRole::NotWritten => SemanticColor::WarningLabel,
+                            TagUpdateReportRole::Failed => SemanticColor::DangerLabel,
+                        };
+                        Label::new(line.text.clone())
+                            .size(FontSize::Caption)
+                            .color(color)
+                    }))
+                })
                 .child(
                     UiButton::styled(
                         button_id,
@@ -100,6 +115,11 @@ fn render_updates_section(
                             InboxUpdateKind::FeedUpdates => this.apply_all_feed_updates(cx),
                             InboxUpdateKind::TagUpdates => {
                                 this.open_tag_update_popup(window, cx);
+                            }
+                            InboxUpdateKind::TagWriteReport => {
+                                if let Some(report) = &report {
+                                    this.dismiss_tag_write_report(report.write_count, cx);
+                                }
                             }
                         },
                     )),

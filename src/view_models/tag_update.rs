@@ -733,22 +733,47 @@ pub(crate) fn report(
         })
 }
 
-/// The words of each tag write that failed in the latest confirm: the error
-/// of a confirm that wrote no file, and each file with a write error. The
-/// status bar event list records them (ADR 0101 Decision 7). The words are
-/// the report words of [`report`] and the report lines of the file.
+/// The status bar words of the tag write that ended last, with no file line
+/// (ADR 0119 Decision 2). A write error comes first, because the runtime
+/// keeps the earlier `last_write` when a write fails.
 #[must_use]
-pub(crate) fn failure_words(snapshot: &TagUpdateSnapshot) -> Vec<String> {
+pub(crate) fn event_words(snapshot: &TagUpdateSnapshot) -> Option<String> {
     if let Some(error) = &snapshot.write_error {
-        return vec![format!("The tag update wrote no file. {error}")];
+        return Some(format!(
+            "The tag update wrote no file. {error} The Inbox has the report."
+        ));
     }
-    snapshot
-        .last_write
-        .iter()
-        .flat_map(|write| write_report(write).lines)
-        .filter(|line| line.role == TagUpdateReportRole::Failed)
-        .map(|line| line.text)
-        .collect()
+    if let Some(write) = &snapshot.last_write {
+        let written = write.written_count();
+        let not_written = write.results.len() - written;
+        let mut words = format!("The app wrote tags to {}.", files_text(written));
+        if not_written > 0 {
+            let _ = write!(words, " It did not write {}.", files_text(not_written));
+        }
+        let _ = write!(words, " The Inbox has the report.");
+        return Some(words);
+    }
+    None
+}
+
+/// The recorded finish time of the write that ended last, or `None` for a
+/// write error, which has no recorded time (ADR 0119 Decision 2).
+#[must_use]
+pub(crate) fn event_time(snapshot: &TagUpdateSnapshot) -> Option<chrono::DateTime<chrono::Utc>> {
+    if snapshot.write_error.is_some() {
+        return None;
+    }
+    let write = snapshot.last_write.as_ref()?;
+    chrono::DateTime::from_timestamp_micros(write.finished_at_us)
+}
+
+/// The status bar words of a scan error (ADR 0119 Decision 2 item 4). The
+/// Inbox holds no report of a scan, so the words do not name the Inbox.
+#[must_use]
+pub(crate) fn scan_error_words(snapshot: &TagUpdateSnapshot) -> Option<String> {
+    snapshot.scan_error.as_ref().map(|error| {
+        format!("The app could not compare the file tags with the stored metadata. {error}")
+    })
 }
 
 /// The words of a confirm that the runtime did not accept.
@@ -1223,5 +1248,124 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// ADR 0119 Decision 2: the status event names the report without file lines.
+    #[test]
+    fn adr_0119_tag_write_event_words_summarize_the_write() {
+        let write = TagUpdateWriteReport {
+            results: (0..72)
+                .map(|track_id| TagUpdateWriteResult {
+                    track_id,
+                    title: format!("Song {track_id}"),
+                    status: TagUpdateWriteStatus::Written {
+                        frames: 1,
+                        skipped: Vec::new(),
+                    },
+                })
+                .collect(),
+            finished_at_us: 1_000_000_000,
+        };
+        let snapshot = TagUpdateSnapshot {
+            last_write: Some(write),
+            ..TagUpdateSnapshot::default()
+        };
+
+        assert_eq!(
+            event_words(&snapshot).as_deref(),
+            Some("The app wrote tags to 72 files. The Inbox has the report.")
+        );
+    }
+
+    /// ADR 0119 Decision 2: the event names the number of files not written.
+    #[test]
+    fn adr_0119_tag_write_event_words_count_files_not_written() {
+        let snapshot = TagUpdateSnapshot {
+            last_write: Some(TagUpdateWriteReport {
+                results: vec![
+                    TagUpdateWriteResult {
+                        track_id: 1,
+                        title: "Song One".to_owned(),
+                        status: TagUpdateWriteStatus::Written {
+                            frames: 1,
+                            skipped: Vec::new(),
+                        },
+                    },
+                    TagUpdateWriteResult {
+                        track_id: 2,
+                        title: "Song Two".to_owned(),
+                        status: TagUpdateWriteStatus::Written {
+                            frames: 1,
+                            skipped: Vec::new(),
+                        },
+                    },
+                    TagUpdateWriteResult {
+                        track_id: 3,
+                        title: "Song Three".to_owned(),
+                        status: TagUpdateWriteStatus::InUse,
+                    },
+                ],
+                finished_at_us: 1_000_000_000,
+            }),
+            ..TagUpdateSnapshot::default()
+        };
+
+        assert_eq!(
+            event_words(&snapshot).as_deref(),
+            Some(
+                "The app wrote tags to 2 files. It did not write 1 file. The Inbox has the report."
+            )
+        );
+    }
+
+    /// ADR 0119 Decision 2: write errors use the report summary.
+    #[test]
+    fn adr_0119_tag_write_event_words_include_write_error() {
+        let snapshot = TagUpdateSnapshot {
+            write_error: Some("The disk is full.".to_owned()),
+            ..TagUpdateSnapshot::default()
+        };
+
+        assert_eq!(
+            event_words(&snapshot).as_deref(),
+            Some("The tag update wrote no file. The disk is full. The Inbox has the report.")
+        );
+    }
+
+    /// ADR 0119 Decision 2: a scan error gives its own words, which do not
+    /// name the Inbox. A scan error does not replace the words of a write.
+    #[test]
+    fn adr_0119_tag_scan_event_words_include_scan_error() {
+        let snapshot = TagUpdateSnapshot {
+            scan_error: Some("The file could not be read.".to_owned()),
+            ..TagUpdateSnapshot::default()
+        };
+
+        assert_eq!(
+            scan_error_words(&snapshot).as_deref(),
+            Some(
+                "The app could not compare the file tags with the stored metadata. The file could not be read."
+            )
+        );
+        assert_eq!(event_words(&snapshot), None);
+    }
+
+    /// ADR 0119 Decision 2: the event time is the recorded finish time of
+    /// the write. A write error has no recorded time.
+    #[test]
+    fn adr_0119_tag_write_event_time_is_the_finish_time() {
+        let mut snapshot = TagUpdateSnapshot {
+            last_write: Some(TagUpdateWriteReport {
+                results: Vec::new(),
+                finished_at_us: 1_000_000_000,
+            }),
+            ..TagUpdateSnapshot::default()
+        };
+        assert_eq!(
+            event_time(&snapshot),
+            chrono::DateTime::from_timestamp_micros(1_000_000_000)
+        );
+        snapshot.write_error = Some("The disk is full.".to_owned());
+        assert_eq!(event_time(&snapshot), None);
     }
 }
