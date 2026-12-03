@@ -1,4 +1,4 @@
-//! The HitIt side of the `musicindex-tags` crate (musicindex ADR 0093
+//! The HitIt side of the `musicindex-tags` crate (musicindex ADR 0101
 //! R-TAG-1).
 //!
 //! The crate owns the frame code: the read, the write, the frame names of

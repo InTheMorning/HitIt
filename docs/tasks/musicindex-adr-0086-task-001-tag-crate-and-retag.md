@@ -90,7 +90,7 @@ Visual (manual, by the operator):
 
 ## Open
 
-1. The episode part of musicindex ADR 0093 R-TAG-6. HitIt has no path that
+1. The episode part of musicindex ADR 0101 R-TAG-6. HitIt has no path that
    writes episode tags. The HitIt ADR for the station selects the action that
    writes them. Do not start it before that ADR. It also needs the push of
    stophammer-parser d105468.

@@ -507,7 +507,7 @@ fn export_musicl(settings: &CliConfig, playlist_id: i64, path: &str) -> Result<(
     Ok(())
 }
 
-/// musicindex ADR 0093 R-TAG-2: no option gives the dry run. `--write
+/// musicindex ADR 0101 R-TAG-2: no option gives the dry run. `--write
 /// --backup-dir DIR` copies each file into `DIR` and then writes it.
 fn retag_podcast_frames(settings: &CliConfig, options: &[String]) -> Result<()> {
     use crate::application::commands::podcast_frames;

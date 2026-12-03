@@ -37,7 +37,7 @@ the skip.
 | --- | --- | --- | --- |
 | Writable frame check | extend | src/metadata.rs | `id3v24_drag_copy_frame_is_writable` controls the edit builder and the drag of the compare grid. |
 | Stale skip delete | reuse | src/db/tag_update_skips.rs | The runtime deletes a stale skip after each scan. |
-| Tag write | reuse | ~/build/musicindex-lib/tags/src/audio.rs | The crate owns `TLEN` (musicindex ADR 0093 R-TAG-11). |
+| Tag write | reuse | ~/build/musicindex-lib/tags/src/audio.rs | The crate owns `TLEN` (musicindex ADR 0101 R-TAG-11). |
 
 ## Acceptance Criteria
 
