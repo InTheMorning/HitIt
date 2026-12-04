@@ -42,7 +42,8 @@ Do the parts in sequence. Run the fit tests after each part.
 3. Part C, the shells: search `src/ui/shells` for a text that does not go through `Label`, `Button` or a probed composite. Do the same for each one.
 4. Keep the look of each text. When a text moves to `Label`, keep its size, weight, color and wrap. If `Label` cannot give the same look, add a probe and do not move the text.
 5. Give each new probe a name that identifies its element in a failure message.
-6. In the same change, set the phase 6 row of the phase plan to Done with the date. Remove the two Risks that phase 6 closes: the text with no probe and the controls with no control probe.
+6. The playlist page text and the `DetailHeader` title record no probe now. `known_faults()` in `src/app/fit_check/item_pages.rs` accepts the missing playlist probe. Remove the two entries that cite this task. Then the item page test requires the fixture text on the playlist page.
+7. In the same change, set the phase 6 row of the phase plan to Done with the date. Remove the two Risks that phase 6 closes: the text with no probe and the controls with no control probe.
 
 ## Do Not Change
 

@@ -39,6 +39,13 @@ pub(super) struct NameLevelPageState {
     index: NameLevelIndexState,
 }
 
+#[cfg(test)]
+impl NameLevelPageState {
+    pub(super) fn fit_fixture(key: ArtistNameKey, index: NameLevelIndexState) -> Self {
+        Self { key, index }
+    }
+}
+
 impl TopApp {
     /// Opens the page of an artist name (ADR 0084 Decision 7). A name that
     /// matches exactly one Library artist feed opens that feed page with

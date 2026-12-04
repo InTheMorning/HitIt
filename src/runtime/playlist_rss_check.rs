@@ -309,6 +309,22 @@ pub struct PlaylistRssCheckSnapshot {
 }
 
 impl PlaylistRssCheckSnapshot {
+    /// A snapshot with one "removed from feed" mark, for the fit check.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_fit_removed_mark(
+        mut self,
+        playlist_id: i64,
+        track_id: i64,
+        at: i64,
+    ) -> Self {
+        self.removed_marks
+            .entry(playlist_id)
+            .or_default()
+            .insert(track_id, at);
+        self
+    }
+
     /// The latest run of the playlist.
     #[must_use]
     pub fn run(&self, playlist_id: i64) -> Option<&PlaylistRssRun> {

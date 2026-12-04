@@ -1,6 +1,6 @@
 # ADR 0097 Task 005: The Sheets, Dialogs And Menus Fit At The Two Widths
 
-Status: Ready - 2026-11-14. It waits for [task 002](adr-0097-task-002-list-pages-fit.md) and [task 003](adr-0097-task-003-item-pages-fit.md), because each overlay opens on their pages. This is phase 5 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
+Status: Ready - 2026-11-14. It waits for [task 002](adr-0097-task-002-list-pages-fit.md) and [task 003](archive/adr-0097-task-003-item-pages-fit.md), because each overlay opens on their pages. This is phase 5 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
 
 ## Goal
 

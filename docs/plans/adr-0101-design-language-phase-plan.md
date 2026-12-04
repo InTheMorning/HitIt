@@ -51,7 +51,7 @@ Each packet changes many views. Thus one coding agent works at a time on this ph
 
 ADR 0101 Decision 12 item 3 puts these packets after the token packet. This plan gives their place:
 
-1. [ADR 0097 tasks 003 to 005](../tasks/adr-0097-task-003-item-pages-fit.md), the fit tests of the item pages, the Settings and the sheets, come right after packet 001. They find the faults of the new type sizes, for example a clipped page title, before the surface packets change the same views.
+1. [ADR 0097 tasks 003 to 005](../tasks/archive/adr-0097-task-003-item-pages-fit.md), the fit tests of the item pages, the Settings and the sheets, come right after packet 001. They find the faults of the new type sizes, for example a clipped page title, before the surface packets change the same views.
 2. Packet 013 comes after ADR 0097 task 005. Task 005 adds the sheet check of musicindex ADR 0077 R-SHEET-2 and marks the width faults that it finds. Packet 013 corrects them.
 3. [ADR 0097 task 006](../tasks/adr-0097-task-006-each-text-and-control-records-a-probe.md) comes after packet 013.
 4. [ADR 0093 task 001](../tasks/adr-0093-task-001-settings-tab-row-and-rows.md), the Settings tab row, comes after packet 010, because the tab row uses the selected look.

@@ -1,6 +1,6 @@
 # ADR 0097 Task 003: The Item Pages Fit At The Two Widths
 
-Status: Ready - 2026-11-14. It waits for [task 002](adr-0097-task-002-list-pages-fit.md), which makes the fixture adapter. This is phase 3 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
+Status: Implemented - 2026-12-04. The test draws 15 page states at 390 px and 940 px. It found faults at 390 px. Operator choice, 2026-12-04: the test lists them in `known_faults()`, and [task 009](../adr-0097-task-009-item-page-headings-and-buttons-fit.md) fixes them. The playlist page records no probe with the fixture text. [Task 006](../adr-0097-task-006-each-text-and-control-records-a-probe.md) owns that gap. This task has no visual check.
 
 ## Goal
 
@@ -8,9 +8,9 @@ A GPUI layout test draws each item page with long fixture data at 390 px and at 
 
 ## Authority
 
-- [ADR 0097](../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6.
+- [ADR 0097](../../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6.
 - musicindex ADR 0065 R-FIT-2 item 4 and R-FIT-3.
-- [ADR 0084](../adr/archive/0084-music-column-browser.md) Decision 4: one release page and one track page for the Library and the Index.
+- [ADR 0084](../../adr/archive/0084-music-column-browser.md) Decision 4: one release page and one track page for the Library and the Index.
 
 ## Recorded Facts
 
