@@ -1,6 +1,10 @@
 # ADR 0097 Task 004: Settings, Show And The Recovery Pages Fit At The Two Widths
 
-Status: Ready - 2026-11-14. It waits for [task 002](adr-0097-task-002-list-pages-fit.md), which moves the harness. This is phase 4 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
+Status: Complete - 2026-12-05. The test accepts six known Show faults. [Task 010](../adr-0097-task-010-show-page-name-and-transport-fit.md) owns their fixes. See the [run report](../../reviews/adr-0097-task-004-fit-check.md).
+
+Operator choice - 2026-12-05: apply the task 003 selection of 2026-12-04. Record the fit faults as known faults. Task 010 fixes them.
+
+Main session answer - 2026-12-05: use `tempfile` for the loaded configuration editor and restore confirmation. Keep all files in a temporary folder, separate from the repository and home folder.
 
 ## Goal
 
@@ -10,7 +14,7 @@ The fault finder ignores a text in a horizontal scroll area. The area shows only
 
 ## Authority
 
-- [ADR 0097](../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6.
+- [ADR 0097](../../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6.
 - musicindex ADR 0065 R-FIT-2 item 4 and R-FIT-3.
 - The phase plan, Risks: the fault finder must ignore a horizontal scroll area before its page gets a check.
 
@@ -27,13 +31,13 @@ These facts come from a ChatGPT code search of 2026-11-14. The implementer exami
 - `StartupScreen::new(None, opened)` gives a blocked worker outcome (`src/app/startup.rs:56`). The recovery pages are Startup, Configuration and Database.
 - A session that drains with no maintenance draws `session_drain` (`src/app/startup.rs:642`).
 - `LogFrame` is the only horizontal scroll area in `src/ui`. It uses `.overflow_scroll()` on two axes (`src/ui/composites/log_frame.rs:217`, examined). The maintenance reports, the startup report and the Show log hold it.
-- [ADR 0093 task 001](adr-0093-task-001-settings-tab-row-and-rows.md) replaces the Settings group menu with a tab row. If it lands first, this test draws the tab row.
+- [ADR 0093 task 001](../adr-0093-task-001-settings-tab-row-and-rows.md) replaces the Settings group menu with a tab row. If it lands first, this test draws the tab row.
 
 ## Base components
 
 | Component | Status | Location | Reason |
 |---|---|---|---|
-| Shell fit harness | reuse | src/app/fit_check.rs | Task 002 moves it to `src/app/fit_check/mod.rs`. Use its `init`, `top_app` and `draw_and_read`. |
+| Shell fit harness | reuse | src/app/fit_check/mod.rs | Use its `init`, `top_app` and `draw_and_read`. |
 | Fit probe and fault finder | extend | src/ui/primitives/fit_probe.rs | Add the horizontal scroll area, so that a probe in it gets no horizontal edge cut or overflow. |
 | Log frame | extend | src/ui/composites/log_frame.rs | Mark its scroll area for the fault finder in a test binary. |
 | Startup screen | reuse | src/app/startup.rs | `StartupScreen::new` gives the startup report and the recovery pages. |

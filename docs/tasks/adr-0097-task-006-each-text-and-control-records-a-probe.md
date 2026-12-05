@@ -22,6 +22,7 @@ These facts come from a ChatGPT code search of 2026-11-14. The implementer exami
 - Controls with no control probe: `Checkbox` (`src/ui/primitives/checkbox.rs:108`), the component `Input` of Settings and of the playlist popover (`src/ui/composites/settings.rs:228`, `src/ui/composites/playlist_popover.rs:444`), the rows and the examples of the search field list (`src/ui/composites/search_field_list.rs:242`, `:275`) and the header of `DisclosureGroup` (`src/ui/composites/disclosure_group.rs:249`).
 - Tabs, segmented controls and the menu items use `Button`, so they have its probe.
 - `selectable_text` draws a `StyledText` (`src/ui/composites/selectable_text.rs:190`). Its text layout can go to `fit_probe::probe`.
+- The agent walk of ADR 0097 task 009 on 2026-12-05 found a fault that no probe finds. On the name level page, the metadata value "About this page" goes past the right edge at 390 px and at 940 px. The metadata rows of `detail_header` draw that value. When the probe of this task finds the fault, it gets its own task.
 
 ## Base components
 

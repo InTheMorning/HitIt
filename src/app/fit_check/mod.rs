@@ -8,6 +8,7 @@
 
 mod item_pages;
 mod list_pages;
+mod settings_and_recovery;
 
 use std::{
     cell::RefCell,
@@ -410,4 +411,39 @@ fn adr_0097_the_list_bar_fits_at_the_two_widths() {
             );
         }
     }
+}
+
+/// A fault that the test found and that an open task owns.
+struct KnownFault {
+    /// The page case and the width, as the failure message gives them.
+    context: String,
+    /// A part of the failure message that identifies the fault.
+    fragment: String,
+    /// The task that removes the fault.
+    owner: &'static str,
+}
+
+/// Requires each fault to match one entry, and each entry to occur once.
+fn assert_known_faults(found: Vec<String>, known: &[KnownFault]) {
+    let mut seen = vec![false; known.len()];
+    let mut failures = Vec::new();
+    for failure in found {
+        let entry = known.iter().position(|fault| {
+            failure.starts_with(&format!("{}:", fault.context)) && failure.contains(&fault.fragment)
+        });
+        match entry {
+            Some(index) if !seen[index] => seen[index] = true,
+            _ => failures.push(failure),
+        }
+    }
+    for (fault, seen) in known.iter().zip(seen) {
+        if !seen {
+            failures.push(format!(
+                "The known fault \"{}\" of \"{}\" no longer occurs. \
+                 Remove its known_faults() entry, and update {}.",
+                fault.fragment, fault.context, fault.owner
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

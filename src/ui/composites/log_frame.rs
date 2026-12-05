@@ -226,8 +226,8 @@ impl Render for LogFrameState {
                             .text_size(LOG_TEXT_SIZE.scaled(cx))
                             .font_family(log_font_family(cx))
                             .line_height(gpui::relative(LOG_LINE_HEIGHT))
-                            .child(
-                                div()
+                            .child({
+                                let content = div()
                                     .flex()
                                     .flex_col()
                                     .items_start()
@@ -243,8 +243,14 @@ impl Render for LogFrameState {
                                     .child(SelectableText::new(
                                         "log-text",
                                         self.vm.text().to_owned(),
-                                    )),
-                            ),
+                                    ));
+                                #[cfg(test)]
+                                let content =
+                                    crate::ui::primitives::fit_probe::horizontal_scroll_area(
+                                        content,
+                                    );
+                                content
+                            }),
                     )
                     .child(
                         // Scrollbar supplies its size but no inset. Anchor its

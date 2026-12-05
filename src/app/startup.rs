@@ -78,6 +78,63 @@ impl StartupScreen {
             resume_after_restore: false,
         }
     }
+    /// Makes recovery display states without a worker or disk access (ADR 0097 task 004).
+    #[cfg(test)]
+    pub(super) fn fit_fixture(
+        page: RecoveryPage,
+        view: crate::view_models::maintenance::MaintenanceView,
+        drain: bool,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut screen = Self::new(None, Arc::new(AtomicBool::new(false)));
+        screen.vm.page = page;
+        screen.vm.view = view;
+        screen.vm.outcome = CoreCheckOutcome::blocked(StartupIssue::new(
+            StartupStage::Worker,
+            Some(std::path::Path::new(text)),
+            text,
+            "Read the startup report.",
+        ));
+        screen.vm.session_report = text.to_owned();
+        screen.begin(window, cx);
+        screen
+            .editor
+            .as_ref()
+            .expect("begin makes the editor")
+            .update(cx, |editor, cx| {
+                editor.vm.view = view;
+                editor.vm.report = text.to_owned();
+                cx.notify();
+            });
+        screen
+            .database_tools
+            .as_ref()
+            .expect("begin makes database tools")
+            .update(cx, |tools, cx| {
+                tools.vm.view = view;
+                tools.vm.report = text.to_owned();
+                tools.set_fit_inputs(text, window, cx);
+                cx.notify();
+            });
+        if drain {
+            screen.draining = Some(Arc::new(Mutex::new(SessionTransition {
+                drain: SessionDrain::core_recovery(),
+                runtime: None,
+                conversions: None,
+                #[cfg(debug_assertions)]
+                config_path: std::path::PathBuf::from("/unused-fit-check/config.toml"),
+            })));
+            screen.session_vm = Some(SessionReportVm {
+                generation: 1,
+                working: true,
+                report: text.to_owned(),
+            });
+        }
+        screen
+    }
+
     pub(super) fn begin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let parent = cx.weak_entity();
         let callback: CorrectionEventCallback = Rc::new(move |event, window, cx| {

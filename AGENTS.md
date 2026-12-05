@@ -63,10 +63,14 @@ The app name is HitIt, with the machine name `hitit`
   error line of a missing field. Tasks 001 and 002 are implemented. Their
   checks are open in section 53.
 - [ADR 0097](docs/adr/0097-the-fit-check-at-two-widths.md) owns the fit check.
-  Phases 1 to 3 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
-  are complete. [Tasks 004 to 006](docs/tasks/adr-0097-task-004-settings-show-and-recovery-fit.md)
+  Phases 1 to 4 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
+  are complete. [Tasks 005](docs/tasks/adr-0097-task-005-sheets-dialogs-and-menus-fit.md)
+  and [006](docs/tasks/adr-0097-task-006-each-text-and-control-records-a-probe.md)
   are Ready. [Task 009](docs/tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md)
-  fixes the faults of phase 3. Its open point 1 waits for the operator.
+  fixed the faults of phase 3. Its checks are open in section 54.
+  [Task 010](docs/tasks/adr-0097-task-010-show-page-name-and-transport-fit.md)
+  fixes the six Show faults of phase 4. Its open point 1 waits for the
+  operator.
 
 ### Music Shell
 

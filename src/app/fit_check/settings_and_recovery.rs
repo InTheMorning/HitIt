@@ -1,0 +1,418 @@
+//! ADR 0097 task 004: fit checks for Settings, Show and recovery.
+
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{size, AppContext, Entity, Pixels};
+
+use super::{
+    assert_known_faults, draw_and_read, init, top_app, KnownFault, TopApp, LONG_TITLE, WIDTHS,
+};
+use crate::app::startup::StartupScreen;
+use crate::presentation::{
+    configuration_editor::ConfigurationEditor, database_tools::DatabaseTools,
+};
+use crate::ui::{layouts::WINDOW_HEIGHT, primitives::fit_probe};
+use crate::view_models::{
+    maintenance::{MaintenanceView, RecoveryPage},
+    settings::{DiagnosticPage, SettingsAction, SettingsGroup},
+    sidebar::SidebarDestination,
+    startup::{
+        correction::CorrectionAction,
+        database::{DatabaseAction, DatabaseTask},
+    },
+};
+
+#[derive(Clone, Copy, Debug)]
+enum Surface {
+    Group(SettingsGroup),
+    Diagnostic(DiagnosticPage, MaintenanceView),
+    Database(DatabaseTask, MaintenanceView),
+    LoadedConfiguration(MaintenanceView),
+    RestoreConfirmation(MaintenanceView),
+    Show,
+    Recovery(RecoveryPage, MaintenanceView),
+    Drain,
+}
+
+fn long_text() -> String {
+    format!("/fit-check/{}", "long-directory/".repeat(9))
+}
+
+fn put_data(
+    app: &mut TopApp,
+    surface: Surface,
+    files: Option<&FileFixtures>,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<TopApp>,
+) {
+    let text = long_text();
+    app.music_dir = text.clone().into();
+    app.settings_status = format!("App could not read {text}");
+    app.previous_session_report = text.clone();
+    app.session_callback = Some(Rc::new(|_, _, _| {}));
+    app.capability_vm =
+        crate::view_models::startup::capabilities::CapabilityReportVm::setup_failures_fixture();
+    app.capability_vm.check_message = Some(text.clone());
+    app.endpoint_input.update(cx, |input, cx| {
+        input.set_value(format!("https://example.invalid/{text}"), window, cx);
+    });
+    app.flac_path_input
+        .update(cx, |input, cx| input.set_value(text.clone(), window, cx));
+    app.configuration_editor = Some(cx.new(|cx| {
+        let mut editor = ConfigurationEditor::new(
+            None,
+            Rc::new(|_, _, _| {}),
+            app.log_frames.clone(),
+            window,
+            cx,
+        );
+        if let Surface::LoadedConfiguration(view) = surface {
+            let files = files.expect("the loaded editor has temporary files");
+            files.load_editor(&mut editor, window, cx);
+            editor.vm.view = view;
+        }
+        editor.vm.report = text.clone();
+        if let Surface::Diagnostic(_, view) = surface {
+            editor.vm.view = view;
+        }
+        editor
+    }));
+    app.database_tools = Some(cx.new(|cx| {
+        let mut tools = DatabaseTools::new(
+            None,
+            app.log_frames.clone(),
+            Rc::new(|_, _, _| {}),
+            window,
+            cx,
+        );
+        tools.set_fit_inputs(&text, window, cx);
+        if let Surface::RestoreConfirmation(view) = surface {
+            let files = files.expect("restore review has temporary files");
+            files.review_restore(&mut tools, window, cx);
+            tools.vm.view = view;
+        }
+        tools.vm.report = text.clone();
+        match surface {
+            Surface::Database(task, view) => {
+                tools.vm.select_task(task);
+                tools.vm.view = view;
+            }
+            Surface::Diagnostic(_, view) => tools.vm.view = view,
+            _ => {}
+        }
+        tools
+    }));
+    match surface {
+        Surface::Group(group) => {
+            app.settings_action(SettingsAction::SelectGroup(group), window, cx);
+        }
+        Surface::Diagnostic(page, view) => {
+            app.settings_action(
+                SettingsAction::SelectGroup(SettingsGroup::Diagnostics),
+                window,
+                cx,
+            );
+            app.settings_action(SettingsAction::SelectDiagnostic(page), window, cx);
+            app.settings_action(SettingsAction::SelectView(view), window, cx);
+        }
+        Surface::Database(_, _) | Surface::RestoreConfirmation(_) => {
+            app.settings_action(
+                SettingsAction::SelectGroup(SettingsGroup::Diagnostics),
+                window,
+                cx,
+            );
+            app.settings_action(
+                SettingsAction::SelectDiagnostic(DiagnosticPage::Database),
+                window,
+                cx,
+            );
+        }
+        Surface::LoadedConfiguration(_) => {
+            app.settings_action(
+                SettingsAction::SelectGroup(SettingsGroup::Diagnostics),
+                window,
+                cx,
+            );
+            app.settings_action(
+                SettingsAction::SelectDiagnostic(DiagnosticPage::Configuration),
+                window,
+                cx,
+            );
+        }
+        Surface::Show => put_show_data(app, text),
+        Surface::Recovery(_, _) | Surface::Drain => unreachable!("StartupScreen owns this surface"),
+    }
+    cx.notify();
+}
+
+fn put_show_data(app: &mut TopApp, text: String) {
+    use crate::view_models::show::{
+        ShowCardKind, ShowInstanceOption, ShowPlayer, ShowPlayerDisplay, SourceReachabilityDisplay,
+        SourceReachabilityState, SourceSectionDisplay,
+    };
+    app.show_page.source = Some(SourceSectionDisplay {
+        title: "Source",
+        summary: LONG_TITLE.into(),
+        host_name: LONG_TITLE.into(),
+        reachability: SourceReachabilityDisplay {
+            state: SourceReachabilityState::Unknown,
+            label: "Unknown",
+            detail: "No host was checked.",
+        },
+        readiness: None,
+        player: Some(ShowPlayerDisplay {
+            player: ShowPlayer::Mixxx,
+            options: vec![ShowInstanceOption {
+                name: LONG_TITLE.into(),
+                private: false,
+                selected: true,
+            }],
+            instance_text: format!("Selected show instance: {LONG_TITLE}"),
+            mixxx_note: None,
+            refusal: None,
+        }),
+    });
+    app.show_page = app.show_page.clone().show_card_detail(ShowCardKind::Source);
+    app.show_page.title = LONG_TITLE;
+    app.show_page.status_message = Some(text.clone());
+    app.show_page.log_pane.open = true;
+    app.show_page.log_pane.unit_name = LONG_TITLE.to_owned();
+    app.show_page.log_pane.text = text;
+    app.show_page.log_pane.line_count = 1;
+    app.show_page.log_pane.line_count_label = "1 line".into();
+}
+
+/// Temporary files stay alive until the surface has been drawn.
+struct FileFixtures {
+    _temp: tempfile::TempDir,
+    config: std::path::PathBuf,
+    source: std::path::PathBuf,
+    backup: std::path::PathBuf,
+    preservation: std::path::PathBuf,
+}
+
+impl FileFixtures {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path().join(LONG_TITLE.repeat(3));
+        std::fs::create_dir(&directory).unwrap();
+        let source = directory.join("configured.sqlite");
+        let backup = directory.join("chosen.sqlite");
+        let config = directory.join("config.toml");
+        let preservation = directory.join("preserved");
+        drop(crate::db::open_db(&source).unwrap());
+        drop(crate::db::open_db(&backup).unwrap());
+        std::fs::write(&config, format!(
+            "music_dir = '{}'\ndb_path = '{}'\nmusicindex_endpoint = 'https://example.invalid/{}'\n",
+            directory.display(), source.display(), LONG_TITLE.repeat(3)
+        )).unwrap();
+        Self {
+            _temp: temp,
+            config,
+            source,
+            backup,
+            preservation,
+        }
+    }
+
+    fn load_editor(
+        &self,
+        editor: &mut ConfigurationEditor,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<ConfigurationEditor>,
+    ) {
+        editor.vm.worker_available = true;
+        let (generation, command) = editor
+            .vm
+            .begin(CorrectionAction::Load, self.config.clone())
+            .expect("the editor can load the temporary configuration");
+        editor.vm.complete(generation, command.execute());
+        assert!(editor.vm.source.is_some(), "the configuration was loaded");
+        editor.open_for(
+            crate::config::correction::CorrectionField("musicindex_endpoint"),
+            window,
+            cx,
+        );
+        assert!(editor.vm.editor_open());
+    }
+
+    fn review_restore(
+        &self,
+        tools: &mut DatabaseTools,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<DatabaseTools>,
+    ) {
+        tools.vm.worker_available = true;
+        tools.vm.session_generation = 42;
+        tools.set_fit_inputs(self.source.to_str().unwrap(), window, cx);
+        tools.vm.restore_source = self.backup.display().to_string();
+        tools.vm.destination = self.preservation.display().to_string();
+        tools.vm.select_task(DatabaseTask::Restore);
+        let (generation, command) = tools
+            .vm
+            .begin(DatabaseAction::ReviewRestore, self.config.clone())
+            .expect("the temporary backup can be reviewed");
+        tools.vm.complete(generation, command.execute());
+        assert!(tools.vm.restore_confirmation().is_some());
+        assert!(!self.preservation.exists());
+    }
+}
+
+fn app_faults(width: Pixels, surface: Surface) -> (usize, Vec<String>) {
+    let files = matches!(
+        surface,
+        Surface::LoadedConfiguration(_) | Surface::RestoreConfirmation(_)
+    )
+    .then(FileFixtures::new);
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(init);
+    let slot: Rc<RefCell<Option<Entity<TopApp>>>> = Rc::default();
+    let output = Rc::clone(&slot);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let entity = cx.new(|cx| top_app(window, cx));
+        *output.borrow_mut() = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    window.simulate_resize(size(width, WINDOW_HEIGHT));
+    window.run_until_parked();
+    let entity = slot.borrow().clone().expect("the window made TopApp");
+    window.update(|window, cx| {
+        entity.update(cx, |app, cx| {
+            app.open_sidebar_row(
+                if matches!(surface, Surface::Show) {
+                    SidebarDestination::Show
+                } else {
+                    SidebarDestination::Settings
+                },
+                window,
+                cx,
+            );
+        });
+    });
+    window.run_until_parked();
+    window.update(|window, cx| {
+        entity.update(cx, |app, cx| {
+            put_data(app, surface, files.as_ref(), window, cx);
+        });
+    });
+    let result = draw_and_read(window);
+    cx.quit();
+    result
+}
+
+fn recovery_faults(width: Pixels, surface: Surface) -> (usize, Vec<String>) {
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(init);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let entity = cx.new(|cx| {
+            let (page, view) = match surface {
+                Surface::Recovery(page, view) => (page, view),
+                Surface::Drain => (RecoveryPage::Startup, MaintenanceView::Report),
+                _ => unreachable!("TopApp owns this surface"),
+            };
+            StartupScreen::fit_fixture(
+                page,
+                view,
+                matches!(surface, Surface::Drain),
+                &long_text(),
+                window,
+                cx,
+            )
+        });
+        gpui_component::Root::new(entity, window, cx)
+    });
+    window.simulate_resize(size(width, WINDOW_HEIGHT));
+    window.run_until_parked();
+    let result = draw_and_read(window);
+    cx.quit();
+    result
+}
+
+/// ADR 0097 Decision 2: check each independent surface at both widths.
+#[test]
+fn adr_0097_settings_show_and_recovery_fit_at_the_two_widths() {
+    let mut surfaces: Vec<_> = SettingsGroup::ALL.into_iter().map(Surface::Group).collect();
+    for view in [MaintenanceView::Instructions, MaintenanceView::Report] {
+        surfaces.extend([
+            Surface::LoadedConfiguration(view),
+            Surface::RestoreConfirmation(view),
+        ]);
+        surfaces.extend(
+            DiagnosticPage::ALL
+                .into_iter()
+                .map(|page| Surface::Diagnostic(page, view)),
+        );
+        surfaces.extend(
+            [
+                DatabaseTask::Check,
+                DatabaseTask::Backup,
+                DatabaseTask::Preserve,
+                DatabaseTask::Restore,
+                DatabaseTask::Repair,
+            ]
+            .into_iter()
+            .map(|task| Surface::Database(task, view)),
+        );
+        surfaces.extend(
+            [
+                RecoveryPage::Startup,
+                RecoveryPage::Configuration,
+                RecoveryPage::Database,
+            ]
+            .into_iter()
+            .map(|page| Surface::Recovery(page, view)),
+        );
+    }
+    surfaces.extend([Surface::Show, Surface::Drain]);
+    let mut failures = Vec::new();
+    for width in WIDTHS {
+        for &surface in &surfaces {
+            let (count, faults) = if matches!(surface, Surface::Recovery(_, _) | Surface::Drain) {
+                recovery_faults(width, surface)
+            } else {
+                app_faults(width, surface)
+            };
+            let context = format!("{surface:?}, {} px", f32::from(width));
+            if count == 0 {
+                failures.push(format!("{context}: no fit probe was recorded"));
+            }
+            failures.extend(
+                faults
+                    .into_iter()
+                    .map(|fault| format!("{context}:\n{fault}")),
+            );
+        }
+    }
+    assert_known_faults(failures, &known_faults());
+}
+
+/// Task 010 owns these Show faults. New faults and removed faults fail the test.
+fn known_faults() -> Vec<KnownFault> {
+    const OWNER: &str = "docs/tasks/adr-0097-task-010-show-page-name-and-transport-fit.md";
+    let mut faults = Vec::new();
+    for width in [390, 940] {
+        faults.push(KnownFault {
+            context: format!("Show, {width} px"),
+            fragment: format!("\"Show instance: {LONG_TITLE}\" overflows its area"),
+            owner: OWNER,
+        });
+    }
+    for (control, fault) in [
+        ("previous", "overflows its area"),
+        ("stop", "overflows its area"),
+        ("next", "edge cuts"),
+        ("playpause", "edge cuts"),
+    ] {
+        let name = format!("\"queue-transport-{control}\"");
+        faults.push(KnownFault {
+            context: "Show, 390 px".to_owned(),
+            fragment: if fault == "edge cuts" {
+                format!("{fault} {name}")
+            } else {
+                format!("{name} {fault}")
+            },
+            owner: OWNER,
+        });
+    }
+    faults
+}

@@ -1,6 +1,6 @@
 //! ADR 0097 task 003: fit checks for the item pages.
 
-use super::{draw_and_read, init, top_app, LONG_TITLE, WIDTHS};
+use super::{assert_known_faults, draw_and_read, init, top_app, KnownFault, LONG_TITLE, WIDTHS};
 use crate::app::{
     name_level_dispatch::NameLevelPageState,
     publisher_dispatch::PublisherPageState,
@@ -267,7 +267,6 @@ fn adr_0097_the_item_pages_fit_at_the_two_widths() {
         PageCase::WindowGroup,
     ];
     let known = known_faults();
-    let mut seen = vec![false; known.len()];
     let mut failures = Vec::new();
     for width in WIDTHS {
         for page in pages {
@@ -288,42 +287,14 @@ fn adr_0097_the_item_pages_fit_at_the_two_widths() {
                     .into_iter()
                     .map(|fault| format!("{context}:\n{fault}")),
             );
-            for failure in found {
-                let entry = known.iter().position(|fault| {
-                    failure.starts_with(&format!("{}:", fault.context))
-                        && failure.contains(&fault.fragment)
-                });
-                match entry {
-                    Some(index) => seen[index] = true,
-                    None => failures.push(failure),
-                }
-            }
+            failures.extend(found);
         }
     }
-    for (fault, seen) in known.iter().zip(seen) {
-        if !seen {
-            failures.push(format!(
-                "The known fault \"{}\" of \"{}\" no longer occurs. \
-                 Remove it from known_faults() in this file, and update {}.",
-                fault.fragment, fault.context, fault.owner
-            ));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    assert_known_faults(failures, &known);
 }
 
 /// The start of the message when no probe holds the fixture text.
 const NO_LONG_TITLE_PROBE: &str = "no probe recorded fixture text";
-
-/// A fault that the test found and that an open task owns.
-struct KnownFault {
-    /// The page case and the width, as the failure message gives them.
-    context: String,
-    /// A part of the failure message that identifies the fault.
-    fragment: String,
-    /// The task that removes the fault.
-    owner: &'static str,
-}
 
 /// The faults that the test found on 2026-12-04 (ADR 0097 task 003).
 /// The test accepts each fault in this list. The test fails when a

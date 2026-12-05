@@ -77,6 +77,22 @@ impl DatabaseTools {
             _subscriptions: subscriptions,
         }
     }
+    /// Sets inert input text for ADR 0097 task 004. No operation runs.
+    #[cfg(test)]
+    pub(crate) fn set_fit_inputs(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for input in [&self.source, &self.destination, &self.restore_source] {
+            input.update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
+        }
+        self.vm.source = text.to_owned();
+        self.vm.destination = text.to_owned();
+        self.vm.restore_source = text.to_owned();
+    }
+
     /// A change copies the value into the view model. Blur and Change set the
     /// touched flag of the field (ADR 0120 Decision 6 item 2).
     fn field_event(

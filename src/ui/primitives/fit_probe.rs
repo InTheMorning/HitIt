@@ -23,6 +23,7 @@ pub(crate) struct FitProbe {
     text: Option<TextLayout>,
     break_anywhere: bool,
     kind: ProbeKind,
+    horizontal_scroll: bool,
 }
 
 /// What a probe examines.
@@ -39,7 +40,75 @@ enum ProbeKind {
 }
 
 thread_local! {
+    static HORIZONTAL_SCROLL_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static PROBES: RefCell<Vec<FitProbe>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Marks only the descendants of a horizontal scroll area (ADR 0097 task 004).
+pub(crate) fn horizontal_scroll_area(child: impl IntoElement) -> impl IntoElement {
+    HorizontalScrollArea(child.into_element())
+}
+
+struct HorizontalScrollArea<E: gpui::Element>(E);
+
+impl<E: gpui::Element> IntoElement for HorizontalScrollArea<E> {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl<E: gpui::Element> gpui::Element for HorizontalScrollArea<E> {
+    type RequestLayoutState = E::RequestLayoutState;
+    type PrepaintState = E::PrepaintState;
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        self.0.id()
+    }
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        self.0.source_location()
+    }
+    fn request_layout(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector: Option<&gpui::InspectorElementId>,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> (gpui::LayoutId, Self::RequestLayoutState) {
+        self.0.request_layout(id, inspector, window, cx)
+    }
+    fn prepaint(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut Self::RequestLayoutState,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) -> Self::PrepaintState {
+        struct DepthGuard;
+        impl Drop for DepthGuard {
+            fn drop(&mut self) {
+                HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() - 1));
+            }
+        }
+        HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() + 1));
+        let _guard = DepthGuard;
+        self.0.prepaint(id, inspector, bounds, state, window, cx)
+    }
+    fn paint(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut gpui::Window,
+        cx: &mut gpui::App,
+    ) {
+        self.0
+            .paint(id, inspector, bounds, state, prepaint, window, cx);
+    }
 }
 
 /// The probe child of a text primitive. `name` identifies the element in a
@@ -83,6 +152,7 @@ fn record(
                 text,
                 break_anywhere,
                 kind,
+                horizontal_scroll: HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.get() > 0),
             };
             PROBES.with(|probes| probes.borrow_mut().push(probe));
         },
@@ -170,7 +240,7 @@ impl FitProbe {
             // A collapsed area hides its content on purpose.
             return None;
         }
-        if let Some(text_width) = self.text_width() {
+        if let Some(text_width) = self.text_width().filter(|_| !self.horizontal_scroll) {
             let box_width = f32::from(self.bounds.size.width);
             if text_width > box_width + EPSILON {
                 return Some(format!(
@@ -188,7 +258,7 @@ impl FitProbe {
         let (mask_left, mask_right) = (f32::from(self.mask.left()), f32::from(self.mask.right()));
         let fully_out = right <= mask_left + EPSILON || left >= mask_right - EPSILON;
         let wider = f32::from(self.bounds.size.width) > f32::from(self.mask.size.width) + EPSILON;
-        if wider || fully_out {
+        if !self.horizontal_scroll && (wider || fully_out) {
             return Some(format!(
                 "musicindex ADR 0065 R-FIT-3: at {width} px \"{}\" overflows its area: {} px wide from x = {left}, \
                  and the window, panel or scroll area shows x = {mask_left} to {mask_right}.\n\
@@ -205,7 +275,8 @@ impl FitProbe {
         let shows_vertically = bottom > mask_top + EPSILON && top < mask_bottom - EPSILON;
         let crosses =
             |low: f32, high: f32, edge: f32| low < edge - EPSILON && high > edge + EPSILON;
-        let horizontal_cut = shows_vertically
+        let horizontal_cut = !self.horizontal_scroll
+            && shows_vertically
             && (crosses(left, right, mask_left) || crosses(left, right, mask_right));
         let window_height = f32::from(self.viewport.height);
         // An element that its scroll area hides is not on the screen, so
@@ -226,7 +297,7 @@ impl FitProbe {
 
     /// The overflow of a control text out of the box of its control.
     fn outside_of(&self, control: &FitProbe) -> Option<String> {
-        if empty(&control.bounds) || empty(&control.mask) {
+        if self.horizontal_scroll || empty(&control.bounds) || empty(&control.mask) {
             return None;
         }
         let text_left = f32::from(self.bounds.left());
@@ -381,7 +452,10 @@ mod tests {
     //! ADR 0097 §How This Decision Is Checked: each fault has a case that the
     //! finder must report, and a case that it must not report.
 
-    use gpui::{div, px, size, Context, ParentElement, Render, Styled, Window};
+    use gpui::{
+        div, px, size, Context, InteractiveElement, ParentElement, Render,
+        StatefulInteractiveElement, Styled, Window,
+    };
 
     use super::{clear, faults, figtree_test_context};
     use crate::ui::primitives::{
@@ -391,6 +465,11 @@ mod tests {
 
     #[derive(Clone, Copy, PartialEq)]
     enum Case {
+        HorizontalLongText,
+        HorizontalOverlap,
+        HorizontalVerticalCut,
+        HorizontalWordBreak,
+        HorizontalSibling,
         LongWord,
         LongWordBreakAnywhere,
         Words,
@@ -409,74 +488,105 @@ mod tests {
 
     impl Render for FitCase {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
-            let root = div()
-                .size_full()
-                .font_family(crate::ui::fonts::FIGTREE_FAMILY);
-            match self.0 {
-                Case::LongWord => root.child(div().w(px(60.)).child(Label::new("Recordkeeping"))),
-                Case::LongWordBreakAnywhere => root.child(
-                    div()
-                        .w(px(60.))
-                        .child(Label::new("Recordkeeping").break_anywhere()),
-                ),
-                Case::Words => root.child(div().w(px(60.)).child(Label::new("One two three"))),
-                Case::NoWrapLabel => root.child(
+            case_element(self.0)
+        }
+    }
+
+    fn case_element(case: Case) -> gpui::Div {
+        let root = div()
+            .size_full()
+            .font_family(crate::ui::fonts::FIGTREE_FAMILY);
+        match case {
+            Case::HorizontalLongText => root.child(super::horizontal_scroll_area(
+                div()
+                    .id("horizontal-long-text")
+                    .w(px(60.))
+                    .h(px(80.))
+                    .overflow_scroll()
+                    .child(
+                        div()
+                            .w(px(500.))
+                            .whitespace_nowrap()
+                            .child(Label::new("Recordkeeping")),
+                    )
+                    .child(div().absolute().left(px(100.)).child(Label::new("Outside"))),
+            )),
+            Case::HorizontalOverlap => root.child(super::horizontal_scroll_area(case_element(
+                Case::ButtonsOverlap,
+            ))),
+            Case::HorizontalVerticalCut => root.child(super::horizontal_scroll_area(case_element(
+                Case::ButtonAcrossWindowBottom,
+            ))),
+            Case::HorizontalWordBreak => {
+                root.child(super::horizontal_scroll_area(case_element(Case::LongWord)))
+            }
+            Case::HorizontalSibling => root
+                .child(super::horizontal_scroll_area(
+                    div().child(Label::new("Inside")),
+                ))
+                .child(
                     div()
                         .w(px(30.))
                         .whitespace_nowrap()
                         .child(Label::new("Recordkeeping")),
                 ),
-                Case::NarrowButton => root.child(div().flex().w(px(30.)).child(
-                    Button::new("fit-case-narrow", ButtonVariant::Neutral).label("Recordkeeping"),
-                )),
-                Case::ButtonsOverlap | Case::ButtonsApart => {
-                    let second = if self.0 == Case::ButtonsOverlap {
-                        px(40.)
-                    } else {
-                        px(200.)
-                    };
-                    root.child(
-                        div()
-                            .relative()
-                            .w(px(380.))
-                            .h(px(80.))
-                            .child(
-                                div().absolute().left(px(10.)).child(
-                                    Button::new("fit-case-first", ButtonVariant::Neutral)
-                                        .label("First"),
-                                ),
-                            )
-                            .child(
-                                div().absolute().left(second).child(
-                                    Button::new("fit-case-second", ButtonVariant::Neutral)
-                                        .label("Second"),
-                                ),
-                            ),
-                    )
-                }
-                Case::ButtonAcrossEdge
-                | Case::ButtonOutside
-                | Case::ButtonInside
-                | Case::ButtonAcrossWindowBottom
-                | Case::HiddenButtonAcrossWindowBottom => {
-                    let offset = match self.0 {
-                        Case::ButtonAcrossEdge => px(150.),
-                        Case::ButtonOutside => px(260.),
-                        _ => px(10.),
-                    };
-                    // The window is 300 px high. A top of 285 px puts the
-                    // button across the window bottom.
-                    let (area_height, top) = match self.0 {
-                        Case::ButtonAcrossWindowBottom => (px(300.), px(285.)),
-                        Case::HiddenButtonAcrossWindowBottom => (px(80.), px(285.)),
-                        _ => (px(80.), px(10.)),
-                    };
-                    root.child(div().w(px(200.)).h(area_height).overflow_hidden().child(
-                        div().absolute().left(offset).top(top).child(
-                            Button::new("fit-case-button", ButtonVariant::Neutral).label("Save"),
-                        ),
-                    ))
-                }
+            Case::LongWord => root.child(div().w(px(60.)).child(Label::new("Recordkeeping"))),
+            Case::LongWordBreakAnywhere => root.child(
+                div()
+                    .w(px(60.))
+                    .child(Label::new("Recordkeeping").break_anywhere()),
+            ),
+            Case::Words => root.child(div().w(px(60.)).child(Label::new("One two three"))),
+            Case::NoWrapLabel => root.child(
+                div()
+                    .w(px(30.))
+                    .whitespace_nowrap()
+                    .child(Label::new("Recordkeeping")),
+            ),
+            Case::NarrowButton => root.child(div().flex().w(px(30.)).child(
+                Button::new("fit-case-narrow", ButtonVariant::Neutral).label("Recordkeeping"),
+            )),
+            Case::ButtonsOverlap | Case::ButtonsApart => {
+                let second = if case == Case::ButtonsOverlap {
+                    px(40.)
+                } else {
+                    px(200.)
+                };
+                root.child(
+                    div()
+                        .relative()
+                        .w(px(380.))
+                        .h(px(80.))
+                        .child(div().absolute().left(px(10.)).child(
+                            Button::new("fit-case-first", ButtonVariant::Neutral).label("First"),
+                        ))
+                        .child(div().absolute().left(second).child(
+                            Button::new("fit-case-second", ButtonVariant::Neutral).label("Second"),
+                        )),
+                )
+            }
+            Case::ButtonAcrossEdge
+            | Case::ButtonOutside
+            | Case::ButtonInside
+            | Case::ButtonAcrossWindowBottom
+            | Case::HiddenButtonAcrossWindowBottom => {
+                let offset = match case {
+                    Case::ButtonAcrossEdge => px(150.),
+                    Case::ButtonOutside => px(260.),
+                    _ => px(10.),
+                };
+                // The window is 300 px high. A top of 285 px puts the
+                // button across the window bottom.
+                let (area_height, top) = match case {
+                    Case::ButtonAcrossWindowBottom => (px(300.), px(285.)),
+                    Case::HiddenButtonAcrossWindowBottom => (px(80.), px(285.)),
+                    _ => (px(80.), px(10.)),
+                };
+                root.child(div().w(px(200.)).h(area_height).overflow_hidden().child(
+                    div().absolute().left(offset).top(top).child(
+                        Button::new("fit-case-button", ButtonVariant::Neutral).label("Save"),
+                    ),
+                ))
             }
         }
     }
@@ -494,6 +604,28 @@ mod tests {
         let found = faults();
         cx.quit();
         found
+    }
+
+    #[test]
+    fn adr_0097_horizontal_scroll_allows_horizontal_cuts_and_overflow() {
+        let found = faults_of(Case::HorizontalLongText);
+        assert!(found.is_empty(), "{found:#?}");
+        assert!(!faults_of(Case::HorizontalSibling).is_empty());
+    }
+
+    #[test]
+    fn adr_0097_horizontal_scroll_keeps_overlap_and_other_faults() {
+        let found = faults_of(Case::HorizontalOverlap);
+        assert!(
+            found.iter().any(|fault| fault.contains("overlap")),
+            "{found:#?}"
+        );
+        assert!(faults_of(Case::HorizontalVerticalCut)
+            .iter()
+            .any(|fault| fault.contains("an edge cuts")));
+        assert!(faults_of(Case::HorizontalWordBreak)
+            .iter()
+            .any(|fault| fault.contains("breaks inside")));
     }
 
     #[test]
