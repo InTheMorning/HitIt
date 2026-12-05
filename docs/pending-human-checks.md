@@ -1309,4 +1309,3 @@ Operator checks V1 and V2 remain open.
 The [review](reviews/musicindex-adr-0119-task-001-one-row-for-each-curator.md#operator-visual-check) gives the commands, required node, expected result and cleanup.
 Musicindex ADR 0119 R-CURATOR-7 and ADR 0116 Decision 26 replace the former curator groups.
 The playlist page Curator row keeps musicindex ADR 0081 R-CURATOR-4.
-On 2026-12-05 the node gave empty `agreed_roles` for each curator feed, so each curator row showed "Feed" with a ring. The orchestrator decides if a curator row gets the word "Curator".

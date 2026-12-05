@@ -204,7 +204,7 @@ pub(crate) fn public_playlist_list_items(
             .collect(),
         Some(curators) => {
             let mut items: Vec<_> = curators
-                .rows(order)
+                .rows(order, feeds)
                 .into_iter()
                 .map(|mut curator| {
                     curator.row = curator.row.with_marked(marked);

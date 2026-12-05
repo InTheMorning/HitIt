@@ -96,7 +96,16 @@ impl PlaylistCurators {
     }
 
     /// Builds curator rows in the selected sequence (musicindex ADR 0119).
-    pub(crate) fn rows(&self, order: PlaylistCuratorOrder) -> Vec<PublicPlaylistCuratorVm> {
+    ///
+    /// The role of a row joins two sources (musicindex ADR 0081 R-CURATOR-3
+    /// items 2 and 5, ADR 0119 R-CURATOR-8 item 2): the `agreed_roles` of the
+    /// route row, and the role of each loaded playlist in `feeds` whose
+    /// `confirmed_publisher` names the feed with `role_agreement` `both`.
+    pub(crate) fn rows(
+        &self,
+        order: PlaylistCuratorOrder,
+        feeds: &[Feed],
+    ) -> Vec<PublicPlaylistCuratorVm> {
         let mut publishers: Vec<_> = self.publishers.iter().collect();
         match order {
             PlaylistCuratorOrder::Newest { reversed } => {
@@ -125,7 +134,11 @@ impl PlaylistCurators {
                 use crate::view_models::format::fmt_date;
                 use crate::view_models::library::{DestinationListRowTarget, DestinationListRowVm};
                 use crate::view_models::list_selection::RowSelectionVm;
-                let badge = CuratorBadgeVm::of(publisher.agreed_roles.clone());
+                let mut roles = publisher.agreed_roles.clone();
+                roles.extend(link_roles(feeds, &publisher.feed_guid));
+                roles.sort();
+                roles.dedup();
+                let badge = CuratorBadgeVm::of(roles.clone());
                 let count = publisher
                     .count
                     .map(|n| format!("{n} {}", if n == 1 { "playlist" } else { "playlists" }));
@@ -160,7 +173,7 @@ impl PlaylistCurators {
                         selection: RowSelectionVm::none(),
                         release_kind: None,
                         duration_label: None,
-                        feed_roles: publisher.agreed_roles.clone(),
+                        feed_roles: roles,
                         menu: None,
                         download_state: None,
                         marked: false,
@@ -169,6 +182,20 @@ impl PlaylistCurators {
             })
             .collect()
     }
+}
+
+/// The roles that the confirmed links of `feeds` give to the feed
+/// `feed_guid`, when both sides agree (Stophammer ADR 0102 §5).
+fn link_roles(feeds: &[Feed], feed_guid: &str) -> Vec<KnownRole> {
+    feeds
+        .iter()
+        .filter_map(|feed| feed.confirmed_publisher.as_ref())
+        .filter(|publisher| {
+            publisher.feed_guid.trim() == feed_guid
+                && publisher.role_agreement.as_deref() == Some("both")
+        })
+        .flat_map(|publisher| known_roles(publisher.role.as_deref()))
+        .collect()
 }
 
 /// A destination row and its curator role badge (musicindex ADR 0119).
@@ -462,5 +489,26 @@ mod tests {
         };
         assert_eq!(badge.word, "Label · Curator");
         assert_eq!(badge.role, HeaderRole::Label);
+    }
+
+    /// Musicindex ADR 0119 R-CURATOR-8 item 2: a curator row joins the
+    /// route roles and the roles of the confirmed playlist links that both
+    /// sides state. A one-side role adds nothing.
+    #[test]
+    fn musicindex_adr_0119_curator_row_joins_link_roles() {
+        let feeds: Vec<Feed> = serde_json::from_value(serde_json::json!([
+            {"feed_guid": "p1", "confirmed_publisher":
+                {"feed_guid": "chadf", "role": "curator", "role_agreement": "both"}},
+            {"feed_guid": "p2", "confirmed_publisher":
+                {"feed_guid": "sir-libre", "role": "curator", "role_agreement": "feed"}}
+        ]))
+        .unwrap();
+        let rows = curators().rows(PlaylistCuratorOrder::Title { reversed: false }, &feeds);
+        let words: Vec<_> = rows.iter().map(|row| row.badge.word.as_str()).collect();
+        assert_eq!(words, ["Curator", "Label"]);
+        assert!(!rows[0].badge.hollow);
+        let none = curators().rows(PlaylistCuratorOrder::Title { reversed: false }, &[]);
+        assert_eq!(none[0].badge.word, "Feed");
+        assert!(none[0].badge.hollow);
     }
 }

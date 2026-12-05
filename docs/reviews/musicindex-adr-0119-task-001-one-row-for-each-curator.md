@@ -70,9 +70,16 @@ The rows and tiles showed four curator feeds before the full-width heading "Othe
 The row showed the playlist count and date one time, without a duplicate role word.
 A row and a tile each opened the publisher page and its Playlists section.
 
-The live node returned empty `agreed_roles`, so those list rows used the Feed badge.
-The view model tests supply Curator and Label roles separately.
-No role was inferred from the playlist count.
+The live node returned empty `agreed_roles` for these feeds.
+The role of a curator row joins two sources.
+The first source is the `agreed_roles` of the route row.
+The second source is the `confirmed_publisher.role` tokens of each loaded playlist with `role_agreement` "both" for that feed.
+
+The test `musicindex_adr_0119_curator_row_joins_link_roles` checks this join.
+No role is inferred from the playlist count. A row with no role shows "Feed" with a hollow dot.
+After the join, the primary agent inspected Public playlists again on Xvfb `:78` against the same node.
+All four curator rows showed "Curator" with a filled dot: ChadF's musicL playlist, ChadF's playlists, Pyrohawk's playlists and Watusi's playlists.
+The tiles showed the filled dot. "Other playlists" came after the curator rows.
 
 The screenshots have these recorded file times:
 
