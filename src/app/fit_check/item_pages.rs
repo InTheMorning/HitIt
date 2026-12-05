@@ -330,47 +330,13 @@ struct KnownFault {
 /// different fault occurs. The test also fails when a fault in this list
 /// does not occur, so that the list cannot keep a fault that is fixed.
 fn known_faults() -> Vec<KnownFault> {
-    const TASK_009: &str = "docs/tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md";
     const TASK_006: &str = "docs/tasks/adr-0097-task-006-each-text-and-control-records-a-probe.md";
     let fault = |context: &str, fragment: String, owner: &'static str| KnownFault {
         context: context.to_owned(),
         fragment,
         owner,
     };
-    let breaks = |text: &str| format!("the label \"{text}\" breaks inside the word");
-    let feed_title = format!("{LONG_TITLE} ({LONG_TITLE})");
     let mut faults = Vec::new();
-    for context in [
-        "feed page, Library context, 390 px",
-        "feed page, Library context, other albums failed, 390 px",
-        "feed page, Index context, 390 px",
-    ] {
-        faults.push(fault(context, breaks(&feed_title), TASK_009));
-        faults.push(fault(context, breaks(LONG_TITLE), TASK_009));
-    }
-    for context in [
-        "name level page, Index data, 390 px",
-        "name level page, failed Index request, 390 px",
-    ] {
-        faults.push(fault(context, breaks(LONG_TITLE), TASK_009));
-    }
-    faults.push(fault(
-        "singles group page, 390 px",
-        breaks(&format!("Singles by {LONG_TITLE}")),
-        TASK_009,
-    ));
-    faults.push(fault(
-        "window group page, 390 px",
-        breaks(&format!("{LONG_TITLE} · 4 singles")),
-        TASK_009,
-    ));
-    for control in ["Check RSS", "Load into Show Cue"] {
-        faults.push(fault(
-            "playlist page, 390 px",
-            format!("the text of the control \"{control}\" overflows"),
-            TASK_009,
-        ));
-    }
     for context in ["playlist page, 390 px", "playlist page, 940 px"] {
         faults.push(fault(context, NO_LONG_TITLE_PROBE.to_owned(), TASK_006));
     }

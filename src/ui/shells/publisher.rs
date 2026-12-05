@@ -259,7 +259,15 @@ fn render_shares_albums_with(
                 .min_w_0()
                 .overflow_hidden()
                 .gap(Spacing::XXS.scaled(cx))
-                .child(Label::new(title).variant(LabelVariant::Headline));
+                .child(
+                    div().flex().min_w_0().child(
+                        div().flex_1().min_w_0().child(
+                            Label::new(title)
+                                .variant(LabelVariant::Headline)
+                                .truncated(),
+                        ),
+                    ),
+                );
             if let Some(missing_note) = missing_note {
                 text_block = text_block.child(
                     Label::new(missing_note)

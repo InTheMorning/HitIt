@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use crate::ui::layouts as layout;
-use crate::ui::primitives::{HStack, MultilineText, VStack};
+use crate::ui::primitives::{MultilineText, VStack};
 use crate::ui::tokens::{resolve_color, Appearance, FontSize, SemanticColor, Spacing};
 
 use super::tag_badge::{EntityKind, TagBadge, TagBadgeDisplay};
@@ -161,11 +161,16 @@ impl RenderOnce for DetailHeader {
                     .child(badge),
             )
             .child(
-                div()
-                    .text_size(self.title_size.scaled(cx))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(title_color)
-                    .child(self.display.title),
+                div().w_full().flex().min_w_0().child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(self.title_size.scaled(cx))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(title_color)
+                        .child(self.display.title),
+                ),
             );
 
         if let Some(sub) = self.display.subtitle {
@@ -204,15 +209,23 @@ impl RenderOnce for DetailHeader {
             text_block = text_block.child(metadata);
         }
 
-        HStack::new()
-            .spacing(Spacing::LG)
-            .top()
+        div()
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_start()
+            .gap(Spacing::LG.scaled(cx))
             .child(self.art.unwrap_or_else(|| {
                 Thumbnail::new(self.display.kind, self.cover_size)
                     .image(self.image)
                     .into_any_element()
             }))
-            .child(div().flex_1().min_w_0().child(text_block))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(layout::INSPECTOR_MIN_WIDTH)
+                    .child(text_block),
+            )
     }
 }
 

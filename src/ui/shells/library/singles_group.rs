@@ -97,6 +97,7 @@ pub(crate) fn render_library_singles_group_page(
         div()
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_start()
             .gap(spacing::LG)
             .children(art)
@@ -172,12 +173,17 @@ fn render_heading(
         .flex()
         .flex_col()
         .flex_1()
-        .min_w_0()
+        .min_w(crate::ui::layouts::INSPECTOR_MIN_WIDTH)
         .gap(spacing::SM)
         .child(
-            Label::new(title)
-                .size(FontSize::Title2)
-                .weight(FontWeight::SEMIBOLD),
+            div().flex().min_w_0().w_full().child(
+                div().flex_1().min_w_0().child(
+                    Label::new(title)
+                        .size(FontSize::Title2)
+                        .weight(FontWeight::SEMIBOLD)
+                        .truncated(),
+                ),
+            ),
         );
     if let Some(subtitle) = subtitle {
         heading = heading.child(

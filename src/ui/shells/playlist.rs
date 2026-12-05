@@ -313,7 +313,12 @@ fn render_playlist_actions(
         mut on_show_cue,
         ..
     } = slots;
-    let mut bar = div().flex().flex_row().items_center().gap(spacing::SM);
+    let mut bar = div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(spacing::SM);
     // The view model owns the order (musicindex ADR 0064 R-ACT-8).
     for action in PlaylistDetailActionsDisplay::PAGE_BAR_ORDER {
         bar = match action {

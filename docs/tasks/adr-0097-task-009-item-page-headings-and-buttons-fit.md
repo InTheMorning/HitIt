@@ -1,6 +1,6 @@
 # ADR 0097 Task 009: The Item Page Headings And Buttons Fit At 390 px
 
-Status: Ready - 2026-12-04. Operator choice, 2026-12-04: commit the test of [task 003](archive/adr-0097-task-003-item-pages-fit.md) with its faults as known faults. This task fixes the faults. Open point 1 needs an answer from the operator before the implementation starts.
+Status: Implemented - operator visual check open. Operator choice, 2026-12-04: commit the test of [task 003](archive/adr-0097-task-003-item-pages-fit.md) with its faults as known faults. This task fixes the faults. Operator choice, 2026-12-05: open point 1 is A.
 
 ## Goal
 
@@ -32,6 +32,7 @@ The subagent of task 003 did not trace each feed page and name level label to it
    - A: the heading text goes into a block row item with `flex_1().min_w_0()`, and the `Label` calls `.truncated()`, as in task 007. The heading shows its first letters and an ellipsis.
    - B: a name in a heading can break at any letter, as with `Label::break_anywhere`. Task 008 gave this choice to a search query title only. This changes the operator choice of task 008, and it needs a new operator choice.
    - Recommendation: A. It keeps the heading on one line, and it uses a pattern that the list rows already use.
+   - Operator choice, 2026-12-05: A.
 2. The playlist buttons: the row wraps when the buttons do not fit on one line, as the title row of task 008 does. No operator answer is necessary.
 
 ## Required Changes

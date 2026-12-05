@@ -1254,3 +1254,22 @@ Operator steps:
 6. Close HitIt. No cleanup is necessary.
 
 - Incorrect: an asterisk is not red or has no space before it, an optional field has a mark, a new form shows red, the red stays after a value, the focus ring is not visible on a red field, or Save or Add is on while a required field is empty.
+
+
+## 54. ADR 0097 Task 009 Item Page Fit - 2026-12-05
+
+Task: [ADR 0097 task 009](tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md).
+
+This check needs Library entries with long names and a playlist.
+
+1. Use `cargo build --bin hitit` in a terminal.
+2. Use `target/debug/hitit` in a terminal in a desktop session.
+3. Set the window width to 390 px.
+4. Open a feed page, a name level page, a singles group page and a window group page.
+5. Make sure each long heading shows its first letters with no word on two lines.
+6. Open a playlist page. Make sure "Check RSS" and "Load into Show Cue" show their full text.
+7. Set the window width to 940 px, then 1440 px. Make sure the headings and buttons look as before.
+8. Repeat steps 3 to 7 in Light and Dark.
+9. Close HitIt. Put the window dimensions and theme back if necessary.
+
+Incorrect: a heading shows only an ellipsis, a button text is cut, or a heading is higher at 940 px.

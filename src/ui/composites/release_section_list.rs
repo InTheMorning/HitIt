@@ -261,7 +261,15 @@ fn render_release_row(
         .min_w_0()
         .overflow_hidden()
         .gap(Spacing::XXS.scaled(cx))
-        .child(Label::new(title.clone()).variant(LabelVariant::Headline));
+        .child(
+            div().flex().min_w_0().child(
+                div().flex_1().min_w_0().child(
+                    Label::new(title.clone())
+                        .variant(LabelVariant::Headline)
+                        .truncated(),
+                ),
+            ),
+        );
     if let Some(missing_note) = missing_note {
         text_block = text_block.child(
             Label::new(missing_note)
@@ -270,8 +278,15 @@ fn render_release_row(
         );
     }
     if let Some(artist) = &row.artist {
-        text_block =
-            text_block.child(Label::new(artist.display_text()).variant(LabelVariant::Caption));
+        text_block = text_block.child(
+            div().flex().min_w_0().child(
+                div().flex_1().min_w_0().child(
+                    Label::new(artist.display_text())
+                        .variant(LabelVariant::Caption)
+                        .truncated(),
+                ),
+            ),
+        );
     }
     // ADR 0085 Decision 3: a "Role not confirmed" row names who stated
     // which role. ADR 0084 Decision 7: a "Matched by name" row tells that
