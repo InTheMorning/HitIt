@@ -3393,7 +3393,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.58.0",
 ]
 
 [[package]]
@@ -4516,7 +4516,7 @@ dependencies = [
 [[package]]
 name = "musicindex-search"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c6ef74a429fde455266c72ae39f423443ffa1ec1#c6ef74a429fde455266c72ae39f423443ffa1ec1"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c03b25aa050d5532284a0a7e0cc2f434ccb574e6#c03b25aa050d5532284a0a7e0cc2f434ccb574e6"
 dependencies = [
  "chrono",
  "serde_json",

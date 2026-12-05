@@ -31,11 +31,9 @@ Each fact is from the working tree on 2026-12-05, read by the main session.
 - `DestinationListRowTarget::PublicPlaylist(feed_guid)` in `src/view_models/library.rs` opens the Index playlist page (`FrameNavigationEntry::PublicPlaylist`).
 - On 2026-12-05 the live node `https://api.musicindex.org` lists `search_medium`, `search_role_filter` and `search_exclusion_only`.
 
-## Open Defect
+## Closed Defect
 
-The example `kind:playlist after:2025-01-01` of the crate at `c6ef74a` gives 0 rows on `https://api.musicindex.org`. `GET /v1/search?type=feed&medium=musicL&after=2025-01-01` gives `[]`. The owner is musicindex-lib. The orchestrator session sent the defect to the lib session on 2026-12-05.
-
-HitIt shows the crate list without a change (musicindex ADR 0118 R-QUERY-21 item 4). When the lib commit with the fix is pushed, HitIt moves the pin of `musicindex-search` to it. Do not remove the example in HitIt.
+The example `kind:playlist after:2025-01-01` of the crate at `c6ef74a` gave 0 rows on `https://api.musicindex.org`. The owner, musicindex-lib, replaced it with `kind:playlist songs` in commit `c03b25a`. HitIt pins `musicindex-search` to `c03b25aa050d5532284a0a7e0cc2f434ccb574e6`. On 2026-12-05, `GET /v1/search?q=songs&type=feed&medium=musicL` gave 9 rows.
 
 ## Required Changes
 

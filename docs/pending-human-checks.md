@@ -1331,7 +1331,8 @@ The surviving mark, contrast, blur, change, and accessibility checks of section 
 Task: [Search examples and filters](tasks/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md).
 
 Operator checks V1 and V2 remain open.
-The example `kind:playlist after:2025-01-01` gives no rows. The task records this open defect of musicindex-lib.
+The example `kind:playlist songs` of musicindex-lib `c03b25a` replaces `kind:playlist after:2025-01-01`. V1 checks that a click on it shows playlists.
+V1 of [task 002](tasks/musicindex-adr-0118-task-002-playlist-row-words.md) is open. In the results of `kind:playlist upbeats`, the UpBeats row shows the playlist dot and "Playlist". It shows no artist, no track count and no download icon.
 Step 11 of the review checks the correction of the playlist page with 1,094 items. The page builds only the entries near the view.
 The [review](reviews/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md#operator-visual-check) gives the commands, node requirements, expected results, and cleanup.
 The crate owns the examples and notes under musicindex ADR 0118 R-QUERY-21 to R-QUERY-23.
