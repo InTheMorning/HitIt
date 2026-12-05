@@ -1239,7 +1239,6 @@ impl LibraryApp {
             destinations_scroll: gpui::ScrollHandle::new(),
             public_playlist_list: IndexNameListPage::default(),
             playlist_curators: crate::view_models::playlist_curators::PlaylistCurators::default(),
-            playlist_publishers_requested: false,
             public_playlist_pages: PublicPlaylistPages::default(),
             live_list_state: MusicColumnList::new(cx),
             live_list: IndexNameListPage::default(),

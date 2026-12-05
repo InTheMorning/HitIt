@@ -279,8 +279,8 @@ impl LibraryApp {
             move |this, node, cx| {
                 let before = this.artists_node_request();
                 this.vm.set_index_sorts(node);
-                // Musicindex ADR 0081 R-CURATOR-5: an open Public playlists
-                // list or playlist page reads the playlist publishers.
+                // Musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26:
+                // an open playlist surface reads the publisher route.
                 if !this.public_playlist_list.is_not_started()
                     || this.public_playlist_pages.feed_guid().is_some()
                 {

@@ -264,6 +264,7 @@ impl StatusRole {
 #[derive(IntoElement)]
 #[must_use]
 pub struct TagBadge {
+    label_visible: bool,
     kind: EntityKind,
     label: Option<SharedString>,
     appearance: Option<Appearance>,
@@ -282,9 +283,16 @@ impl TagBadge {
         Self {
             kind: display.kind,
             label: display.label,
+            label_visible: true,
             appearance: None,
             hollow: false,
         }
+    }
+
+    /// Shows only the dot when adjacent text identifies the feed (musicindex ADR 0119).
+    pub(crate) fn dot_only(mut self) -> Self {
+        self.label_visible = false;
+        self
     }
 
     pub fn appearance(mut self, appearance: Appearance) -> Self {
@@ -328,13 +336,13 @@ impl RenderOnce for TagBadge {
             .items_center()
             .gap(Spacing::XXS.scaled(cx))
             .child(dot)
-            .child(
+            .children(self.label_visible.then(|| {
                 div()
                     .text_size(FontSize::Micro.scaled(cx))
                     .font_weight(FontWeight::BOLD)
                     .text_color(label_color)
-                    .child(label),
-            )
+                    .child(label)
+            }))
     }
 }
 

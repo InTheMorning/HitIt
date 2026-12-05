@@ -401,13 +401,9 @@ pub struct LibraryApp {
     public_playlist_list: IndexNameListPage<Feed>,
     /// The item page of the open public playlist (ADR 0089 packet 009).
     public_playlist_pages: PublicPlaylistPages,
-    /// The rows of `GET /v1/feeds/playlist-publishers` (musicindex ADR 0081
-    /// R-CURATOR-5). They are used only when the node lists
-    /// `playlist_links`.
+    /// The publisher route rows and load state (musicindex ADR 0119
+    /// R-CURATOR-7, ADR 0116 Decision 26). Requires `playlist_links`.
     playlist_curators: crate::view_models::playlist_curators::PlaylistCurators,
-    /// Whether the app asked for the playlist publishers. The app asks one
-    /// time in each session, until a read answers.
-    playlist_publishers_requested: bool,
     /// The Live list's virtual list state (ADR 0089 packet 011).
     live_list_state: MusicColumnList,
     /// The pages of the Live list (ADR 0089 packet 011). A new read keeps the

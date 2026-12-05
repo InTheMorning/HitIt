@@ -1,7 +1,7 @@
 //! The curator facts of the public playlists (musicindex ADR 0081
-//! R-CURATOR-4 and R-CURATOR-5, Stophammer ADR 0102).
+//! R-CURATOR-4 and musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26).
 //!
-//! This module gives the Curator row of a playlist page and the groups of
+//! This module gives the Curator row of a playlist page and the rows of
 //! the Public playlists list. Each part shows only when the node lists the
 //! capability `playlist_links` (Stophammer ADR 0102 §7). The caller then
 //! gives a [`PlaylistCurators`] value. Without the capability, the caller
@@ -10,9 +10,7 @@
 
 #![warn(clippy::pedantic)]
 
-use std::collections::BTreeMap;
-
-use crate::api::{Feed, PublisherRelationship, RoleAgreement};
+use crate::api::{Feed, PlaylistPublisherRow, PublisherRelationship, RoleAgreement};
 use crate::view_models::artist_identity::UNKNOWN_ARTIST_TEXT;
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::name_order::compare_names;
@@ -27,65 +25,157 @@ const MUSIC_TO_PUBLISHER: &str = "music_to_publisher";
 pub(crate) const CURATOR_ROW_LABEL: &str = "Curator";
 /// The note after the author text of a playlist with a one-way link
 /// (R-CURATOR-4 item 2), and after a row of "Other playlists" with
-/// `unconfirmed_publisher` (R-CURATOR-5).
+/// `unconfirmed_publisher` (musicindex ADR 0119 R-CURATOR-7).
 pub(crate) const UNVERIFIED_LINK_NOTE: &str = "(unverified link)";
 /// The heading of the last group of the Public playlists list
-/// (R-CURATOR-5).
+/// (musicindex ADR 0119 R-CURATOR-7).
 pub(crate) const OTHER_PLAYLISTS_HEADING: &str = "Other playlists";
 /// The word of a feed with no known role.
 const FEED_WORD: &str = "Feed";
 
-/// The facts of the node that the curator parts read: the rows of
-/// `GET /v1/feeds/playlist-publishers`, by feed GUID. The value exists only
-/// when the node lists `playlist_links`. The map is empty while the read
-/// runs, or when the read failed. The parts then use the link facts only.
+/// The route state of playlist publishers (musicindex ADR 0119).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct PlaylistCurators {
-    publishers: BTreeMap<String, PlaylistPublisher>,
+pub(crate) enum PlaylistPublishersState {
+    #[default]
+    NotRequested,
+    Loading,
+    Loaded,
+    Failed {
+        detail: String,
+    },
 }
 
-/// One row of `GET /v1/feeds/playlist-publishers`.
+/// The publisher rows in route sequence (ADR 0116 Decision 26).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PlaylistCurators {
+    pub(crate) state: PlaylistPublishersState,
+    publishers: Vec<PlaylistPublisher>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PlaylistPublisher {
-    title: Option<String>,
+    feed_guid: String,
+    title: String,
+    image_url: Option<String>,
     agreed_roles: Vec<KnownRole>,
+    newest_playlist_at: Option<i64>,
+    count: Option<i64>,
 }
 
 impl PlaylistCurators {
-    /// The facts of the rows of `GET /v1/feeds/playlist-publishers`. A row
-    /// with no feed GUID is ignored.
+    /// Keeps each route row with a feed GUID.
     #[must_use]
-    pub(crate) fn from_publisher_rows(rows: &[Feed]) -> Self {
+    pub(crate) fn from_publisher_rows(rows: &[PlaylistPublisherRow]) -> Self {
         let publishers = rows
             .iter()
             .filter_map(|row| {
-                let guid = non_empty(row.feed_guid.as_deref())?;
-                let roles = row.agreed_roles.as_deref().unwrap_or_default().join(",");
-                Some((
-                    guid.to_owned(),
-                    PlaylistPublisher {
-                        title: non_empty(row.title.as_deref()).map(str::to_owned),
-                        agreed_roles: known_roles(Some(&roles)),
-                    },
-                ))
+                let feed = &row.feed;
+                let guid = non_empty(feed.feed_guid.as_deref())?;
+                let roles = feed.agreed_roles.as_deref().unwrap_or_default().join(",");
+                Some(PlaylistPublisher {
+                    feed_guid: guid.to_owned(),
+                    title: non_empty(feed.title.as_deref()).unwrap_or(guid).to_owned(),
+                    image_url: feed.image_url.clone(),
+                    agreed_roles: known_roles(Some(&roles)),
+                    newest_playlist_at: row.newest_playlist_at,
+                    count: feed.two_way_playlist_link_count,
+                })
             })
             .collect();
-        Self { publishers }
+        Self {
+            state: PlaylistPublishersState::Loaded,
+            publishers,
+        }
     }
 
-    /// The agreed release roles of the feed `feed_guid`, from the route.
     fn release_roles(&self, feed_guid: &str) -> &[KnownRole] {
         self.publishers
-            .get(feed_guid)
-            .map_or(&[], |publisher| publisher.agreed_roles.as_slice())
+            .iter()
+            .find(|row| row.feed_guid == feed_guid)
+            .map_or(&[], |row| row.agreed_roles.as_slice())
     }
 
-    /// The title of the feed `feed_guid`, from the route.
-    fn title(&self, feed_guid: &str) -> Option<&str> {
-        self.publishers
-            .get(feed_guid)
-            .and_then(|publisher| publisher.title.as_deref())
+    /// Builds curator rows in the selected sequence (musicindex ADR 0119).
+    pub(crate) fn rows(&self, order: PlaylistCuratorOrder) -> Vec<PublicPlaylistCuratorVm> {
+        let mut publishers: Vec<_> = self.publishers.iter().collect();
+        match order {
+            PlaylistCuratorOrder::Newest { reversed } => {
+                let (mut dated, undated): (Vec<_>, Vec<_>) = publishers
+                    .into_iter()
+                    .partition(|row| row.newest_playlist_at.is_some());
+                if reversed {
+                    dated.reverse();
+                }
+                dated.extend(undated);
+                publishers = dated;
+            }
+            PlaylistCuratorOrder::Title { reversed } => {
+                publishers.sort_by(|a, b| {
+                    compare_names(&a.title, &b.title).then_with(|| a.feed_guid.cmp(&b.feed_guid))
+                });
+                if reversed {
+                    publishers.reverse();
+                }
+            }
+        }
+        publishers
+            .into_iter()
+            .map(|publisher| {
+                use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
+                use crate::view_models::format::fmt_date;
+                use crate::view_models::library::{DestinationListRowTarget, DestinationListRowVm};
+                use crate::view_models::list_selection::RowSelectionVm;
+                let badge = CuratorBadgeVm::of(publisher.agreed_roles.clone());
+                let count = publisher
+                    .count
+                    .map(|n| format!("{n} {}", if n == 1 { "playlist" } else { "playlists" }));
+                let date = publisher.newest_playlist_at.and_then(fmt_date);
+                let secondary_text = std::iter::once(badge.word.clone())
+                    .chain(count.clone())
+                    .chain(date)
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let description = std::iter::once(publisher.title.clone())
+                    .chain(Some(badge.word.clone()))
+                    .chain(count)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                PublicPlaylistCuratorVm {
+                    badge,
+                    row: DestinationListRowVm {
+                        element_id: format!(
+                            "music-public-playlist-curator-{}",
+                            publisher.feed_guid
+                        ),
+                        label: publisher.title.clone(),
+                        secondary_text,
+                        a11y_label: format!("{description}. Open the feed page"),
+                        thumbnail_href: None,
+                        art: Some(CollectionArtVm::resolve(
+                            publisher.image_url.as_deref(),
+                            Vec::<&str>::new(),
+                            CollectionKind::Artist,
+                        )),
+                        open: DestinationListRowTarget::IndexPublisher(publisher.feed_guid.clone()),
+                        selection: RowSelectionVm::none(),
+                        release_kind: None,
+                        duration_label: None,
+                        feed_roles: publisher.agreed_roles.clone(),
+                        menu: None,
+                        download_state: None,
+                        marked: false,
+                    },
+                }
+            })
+            .collect()
     }
+}
+
+/// A destination row and its curator role badge (musicindex ADR 0119).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PublicPlaylistCuratorVm {
+    pub(crate) row: crate::view_models::library::DestinationListRowVm,
+    pub(crate) badge: CuratorBadgeVm,
 }
 
 /// The dot and the role words of a curator feed (musicindex ADR 0032
@@ -238,157 +328,18 @@ fn author_text(feed: &Feed) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The heading of one group of the Public playlists list (R-CURATOR-5).
+/// The heading of the other playlists (musicindex ADR 0119 R-CURATOR-7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PlaylistGroupHeadingVm {
-    /// Stable element id.
     pub(crate) element_id: String,
-    /// The group.
-    pub(crate) group: PlaylistGroup,
+    pub(crate) title: &'static str,
 }
 
-/// One group of the Public playlists list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PlaylistGroup {
-    /// The playlists with a confirmed link to one feed. The heading opens
-    /// the feed page.
-    Curator {
-        feed_guid: String,
-        title: String,
-        badge: CuratorBadgeVm,
-        a11y_label: String,
-    },
-    /// Each other playlist. This group is always last.
-    Other,
-}
-
-impl PlaylistGroupHeadingVm {
-    /// The visible title of the heading.
-    #[must_use]
-    pub(crate) fn title(&self) -> &str {
-        match &self.group {
-            PlaylistGroup::Curator { title, .. } => title,
-            PlaylistGroup::Other => OTHER_PLAYLISTS_HEADING,
-        }
-    }
-}
-
-/// The sequence of the groups (main session choice 1 of task 002).
+/// The curator sequence (ADR 0116 Decision 26).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PlaylistGroupOrder {
-    /// The groups follow the sequence of their first row.
-    RowSequence,
-    /// The groups follow the feed titles, A to Z, or Z to A when
-    /// `reversed`.
+pub(crate) enum PlaylistCuratorOrder {
+    Newest { reversed: bool },
     Title { reversed: bool },
-}
-
-/// The rows of `feeds` in their groups. Each item is the index of a feed in
-/// `feeds`, or a heading. A feed with a confirmed publisher goes into the
-/// group of that feed, and each other feed goes into "Other playlists",
-/// which is last. `unverified` of a feed index is true when the feed gives
-/// `unconfirmed_publisher`.
-#[must_use]
-pub(crate) fn playlist_groups(
-    feeds: &[Feed],
-    curators: &PlaylistCurators,
-    order: PlaylistGroupOrder,
-) -> Vec<PlaylistGroupItem> {
-    struct Group {
-        feed_guid: String,
-        title: String,
-        roles: Vec<KnownRole>,
-        rows: Vec<usize>,
-    }
-    let mut groups: Vec<Group> = Vec::new();
-    let mut other: Vec<usize> = Vec::new();
-    for (index, feed) in feeds.iter().enumerate() {
-        let confirmed = feed
-            .confirmed_publisher
-            .as_ref()
-            .filter(|publisher| !publisher.feed_guid.trim().is_empty());
-        let Some(publisher) = confirmed else {
-            other.push(index);
-            continue;
-        };
-        let guid = publisher.feed_guid.trim();
-        let link_roles = if publisher.role_agreement.as_deref() == Some("both") {
-            known_roles(publisher.role.as_deref())
-        } else {
-            Vec::new()
-        };
-        if let Some(group) = groups.iter_mut().find(|group| group.feed_guid == guid) {
-            group.rows.push(index);
-            group.roles.extend(link_roles);
-        } else {
-            let title = non_empty(publisher.title.as_deref())
-                .or_else(|| curators.title(guid))
-                .unwrap_or(guid)
-                .to_owned();
-            let mut roles = curators.release_roles(guid).to_vec();
-            roles.extend(link_roles);
-            groups.push(Group {
-                feed_guid: guid.to_owned(),
-                title,
-                roles,
-                rows: vec![index],
-            });
-        }
-    }
-    if let PlaylistGroupOrder::Title { reversed } = order {
-        // Musicindex ADR 0053 R-LIST-12 item 1: the names compare in the
-        // language of the reader, and a number compares as a number.
-        groups.sort_by(|a, b| {
-            compare_names(&a.title, &b.title).then_with(|| a.feed_guid.cmp(&b.feed_guid))
-        });
-        if reversed {
-            groups.reverse();
-        }
-    }
-    let mut items = Vec::new();
-    for group in groups {
-        let badge = CuratorBadgeVm::of(group.roles);
-        let count = group.rows.len();
-        items.push(PlaylistGroupItem::Heading(PlaylistGroupHeadingVm {
-            element_id: format!("music-public-playlist-group-{}", group.feed_guid),
-            group: PlaylistGroup::Curator {
-                a11y_label: format!(
-                    "{}, {}, {count} {}. Open the feed page",
-                    group.title,
-                    badge.word,
-                    if count == 1 { "playlist" } else { "playlists" }
-                ),
-                feed_guid: group.feed_guid,
-                title: group.title,
-                badge,
-            },
-        }));
-        items.extend(group.rows.into_iter().map(|index| PlaylistGroupItem::Row {
-            index,
-            unverified: false,
-        }));
-    }
-    if !other.is_empty() {
-        items.push(PlaylistGroupItem::Heading(PlaylistGroupHeadingVm {
-            element_id: "music-public-playlist-group-other".to_owned(),
-            group: PlaylistGroup::Other,
-        }));
-        items.extend(other.into_iter().map(|index| PlaylistGroupItem::Row {
-            index,
-            unverified: feeds[index].unconfirmed_publisher.is_some(),
-        }));
-    }
-    items
-}
-
-/// One item of [`playlist_groups`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum PlaylistGroupItem {
-    /// The heading of a group.
-    Heading(PlaylistGroupHeadingVm),
-    /// The feed at `index`. `unverified` is true when the row ends with
-    /// [`UNVERIFIED_LINK_NOTE`].
-    Row { index: usize, unverified: bool },
 }
 
 /// The text of `value` without its surrounding white space, or `None` when
@@ -424,12 +375,14 @@ mod tests {
 
     fn curators() -> PlaylistCurators {
         PlaylistCurators::from_publisher_rows(&[
-            feed(serde_json::json!({"feed_guid": "chadf", "title": "ChadF"})),
-            feed(serde_json::json!({
+            serde_json::from_value(serde_json::json!({"feed_guid": "chadf", "title": "ChadF"}))
+                .unwrap(),
+            serde_json::from_value(serde_json::json!({
                 "feed_guid": "sir-libre",
                 "title": "Sir Libre Records",
                 "agreed_roles": ["label"]
-            })),
+            }))
+            .unwrap(),
         ])
     }
 
@@ -509,116 +462,5 @@ mod tests {
         };
         assert_eq!(badge.word, "Label · Curator");
         assert_eq!(badge.role, HeaderRole::Label);
-    }
-
-    fn listed(guid: &str, publisher: Option<(&str, &str)>, unconfirmed: bool) -> Feed {
-        let mut value = serde_json::json!({"feed_guid": guid, "raw_medium": "musicL"});
-        if let Some((publisher_guid, title)) = publisher {
-            value["confirmed_publisher"] = serde_json::json!({
-                "feed_guid": publisher_guid, "title": title,
-                "role": "curator", "role_agreement": "both"
-            });
-        }
-        if unconfirmed {
-            value["unconfirmed_publisher"] = serde_json::json!({"feed_guid": "z"});
-        }
-        feed(value)
-    }
-
-    fn heading_titles(items: &[PlaylistGroupItem]) -> Vec<&str> {
-        items
-            .iter()
-            .filter_map(|item| match item {
-                PlaylistGroupItem::Heading(heading) => Some(heading.title()),
-                PlaylistGroupItem::Row { .. } => None,
-            })
-            .collect()
-    }
-
-    /// R-CURATOR-5 and main session choice 1 of task 002: the groups follow
-    /// the row sequence or the titles. "Other playlists" is always last, and
-    /// only a row with `unconfirmed_publisher` has the note.
-    #[test]
-    fn musicindex_adr_0081_curator_5_group_order_and_notes() {
-        let feeds = [
-            listed("a", Some(("sir-libre", "Sir Libre Records")), false),
-            listed("b", None, true),
-            listed("c", Some(("chadf", "ChadF")), false),
-            listed("d", None, false),
-            listed("e", Some(("sir-libre", "Sir Libre Records")), false),
-        ];
-        let items = playlist_groups(&feeds, &curators(), PlaylistGroupOrder::RowSequence);
-        assert_eq!(
-            heading_titles(&items),
-            ["Sir Libre Records", "ChadF", OTHER_PLAYLISTS_HEADING]
-        );
-        let rows: Vec<(usize, bool)> = items
-            .iter()
-            .filter_map(|item| match item {
-                PlaylistGroupItem::Row { index, unverified } => Some((*index, *unverified)),
-                PlaylistGroupItem::Heading(_) => None,
-            })
-            .collect();
-        assert_eq!(
-            rows,
-            [(0, false), (4, false), (2, false), (1, true), (3, false)]
-        );
-        let PlaylistGroupItem::Heading(PlaylistGroupHeadingVm {
-            group: PlaylistGroup::Curator {
-                badge, a11y_label, ..
-            },
-            ..
-        }) = &items[0]
-        else {
-            panic!("the first item is a curator heading");
-        };
-        assert_eq!(badge.word, "Label · Curator");
-        assert_eq!(
-            a11y_label,
-            "Sir Libre Records, Label · Curator, 2 playlists. Open the feed page"
-        );
-
-        let a_to_z = playlist_groups(
-            &feeds,
-            &curators(),
-            PlaylistGroupOrder::Title { reversed: false },
-        );
-        assert_eq!(
-            heading_titles(&a_to_z),
-            ["ChadF", "Sir Libre Records", OTHER_PLAYLISTS_HEADING]
-        );
-        let z_to_a = playlist_groups(
-            &feeds,
-            &curators(),
-            PlaylistGroupOrder::Title { reversed: true },
-        );
-        assert_eq!(
-            heading_titles(&z_to_a),
-            ["Sir Libre Records", "ChadF", OTHER_PLAYLISTS_HEADING]
-        );
-    }
-
-    /// Musicindex ADR 0053 R-LIST-12 item 1: with A to Z, a number in a
-    /// feed title compares as a number.
-    #[test]
-    fn musicindex_adr_0081_curator_5_a_to_z_compares_numbers() {
-        let feeds = [
-            listed("a", Some(("g10", "Curator 10")), false),
-            listed("b", Some(("g2", "Curator 2")), false),
-        ];
-        let items = playlist_groups(
-            &feeds,
-            &curators(),
-            PlaylistGroupOrder::Title { reversed: false },
-        );
-        assert_eq!(heading_titles(&items), ["Curator 2", "Curator 10"]);
-    }
-
-    /// With no unconfirmed playlist, the list has no "Other playlists".
-    #[test]
-    fn musicindex_adr_0081_curator_5_no_other_group_when_empty() {
-        let feeds = [listed("c", Some(("chadf", "ChadF")), false)];
-        let items = playlist_groups(&feeds, &curators(), PlaylistGroupOrder::RowSequence);
-        assert_eq!(heading_titles(&items), ["ChadF"]);
     }
 }

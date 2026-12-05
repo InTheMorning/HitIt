@@ -39,7 +39,7 @@ use crate::ui::tokens::{FontSize, SemanticColor, Size};
 use crate::view_models::collection_art::CollectionKind;
 use crate::view_models::library::DestinationListRowVm;
 use crate::view_models::playlist_curators::{
-    CuratorBadgeVm, PlaylistCuratorVm, PlaylistGroup, PlaylistGroupHeadingVm, CURATOR_ROW_LABEL,
+    CuratorBadgeVm, PlaylistCuratorVm, PlaylistGroupHeadingVm, CURATOR_ROW_LABEL,
 };
 use crate::view_models::public_playlists::{
     PublicPlaylistCopyDialogVm, PublicPlaylistItemVm, PublicPlaylistListItemVm,
@@ -146,28 +146,44 @@ pub(crate) fn public_playlist_copy_dialog(
 pub(crate) fn render_public_playlist_tile(
     row: DestinationListRowVm,
     art: Option<CollectionArtImage>,
+    badge: Option<&CuratorBadgeVm>,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
     let artwork_size = crate::ui::tokens::Size::ContentTileArtwork.scaled(cx);
     let artwork = CollectionArt::new(
         art.unwrap_or(CollectionArtImage::EntityColor),
-        CollectionKind::Playlist,
+        if badge.is_some() {
+            CollectionKind::Artist
+        } else {
+            CollectionKind::Playlist
+        },
         ThumbnailSize::Xl,
     )
     .into_any_element();
     let target = row.open.clone();
+    let mut caption = div()
+        .flex()
+        .items_center()
+        .gap(spacing::XXS)
+        .w(artwork_size)
+        .min_w_0();
+    if let Some(badge) = badge {
+        caption = caption.child(curator_dot(badge));
+    }
+    caption = caption.child(
+        div().flex_1().min_w_0().child(
+            Label::new(row.label)
+                .size(FontSize::Caption)
+                .weight(FontWeight::MEDIUM)
+                .truncated(),
+        ),
+    );
     let mut tile = SelectableTile::new(SharedString::from(row.element_id.clone()), artwork)
         .selected(false)
         .focused(false)
         .marked(row.marked)
-        .child(tile_text_line(
-            row.label,
-            FontSize::Caption,
-            FontWeight::MEDIUM,
-            SemanticColor::Label,
-            artwork_size,
-        ));
-    if !row.secondary_text.is_empty() {
+        .child(caption);
+    if badge.is_none() && !row.secondary_text.is_empty() {
         tile = tile.child(tile_text_line(
             row.secondary_text,
             FontSize::Micro,
@@ -397,6 +413,16 @@ pub(crate) fn render_public_playlist_list_item(
                 cx,
             )
         }
+        PublicPlaylistListItemVm::Curator(curator) => render_destination_list_row(
+            curator.row,
+            RowArt::BadgedCollection(
+                collection_art(art, CollectionKind::Artist),
+                curator_dot(&curator.badge),
+            ),
+            LeadingDisclosure::None,
+            DestinationRowMenu::None,
+            cx,
+        ),
         PublicPlaylistListItemVm::Heading(heading) => render_playlist_group_heading(&heading, cx),
         PublicPlaylistListItemVm::Status(row) => render_index_list_status_row(row, actions, cx),
     }
@@ -413,14 +439,22 @@ fn curator_badge(badge: &CuratorBadgeVm) -> TagBadge {
     .hollow(badge.hollow)
 }
 
-/// The heading of one group of the Public playlists list (musicindex ADR
-/// 0081 R-CURATOR-5). The title of a curator group opens the feed page. In
-/// the Tiles view the heading takes a full line of the grid.
+/// The role dot of a curator row or tile (musicindex ADR 0119 R-CURATOR-8).
+fn curator_dot(badge: &CuratorBadgeVm) -> TagBadge {
+    TagBadge::new(TagBadgeDisplay {
+        kind: EntityKind::from_header_role(badge.role),
+        label: None,
+    })
+    .hollow(badge.hollow)
+    .dot_only()
+}
+
+/// The heading fills a grid line (musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26).
 pub(crate) fn render_playlist_group_heading(
     heading: &PlaylistGroupHeadingVm,
-    cx: &mut Context<LibraryApp>,
+    _cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
-    let row = div()
+    div()
         .id(SharedString::from(heading.element_id.clone()))
         .w_full()
         .flex()
@@ -428,43 +462,14 @@ pub(crate) fn render_playlist_group_heading(
         .items_center()
         .gap(spacing::SM)
         .pt(spacing::LG)
-        .pb(spacing::XS);
-    match &heading.group {
-        PlaylistGroup::Curator {
-            feed_guid,
-            title,
-            badge,
-            a11y_label,
-        } => {
-            let feed_guid = feed_guid.clone();
-            row.child(curator_badge(badge))
-                .child(
-                    UiButton::styled(
-                        SharedString::from(format!("{}-open", heading.element_id)),
-                        ControlStyle::Unfilled,
-                    )
-                    .label(title.clone())
-                    .a11y_label(a11y_label.clone())
-                    .on_click(cx.listener(
-                        move |_this, _: &ClickEvent, _window, cx| {
-                            cx.emit(crate::library::LibraryAppEvent::OpenIndexPublisherPage {
-                                publisher_feed_guid: feed_guid.clone(),
-                                start: NavigationPathStart::ListRow,
-                            });
-                        },
-                    )),
-                )
-                .into_any_element()
-        }
-        PlaylistGroup::Other => row
-            .child(
-                Label::new(heading.title().to_owned())
-                    .size(FontSize::Caption)
-                    .weight(FontWeight::MEDIUM)
-                    .color(SemanticColor::SecondaryLabel),
-            )
-            .into_any_element(),
-    }
+        .pb(spacing::XS)
+        .child(
+            Label::new(heading.title.to_owned())
+                .size(FontSize::Caption)
+                .weight(FontWeight::MEDIUM)
+                .color(SemanticColor::SecondaryLabel),
+        )
+        .into_any_element()
 }
 
 /// The Curator row of a playlist page (musicindex ADR 0081 R-CURATOR-4). A

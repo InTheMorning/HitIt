@@ -82,6 +82,9 @@ The app name is HitIt, with the machine name `hitit`
 - My playlists has the Curator Order only, with no sort menu and no Reverse.
   Its Rows view and its Tiles view show that order, and only a row moves
   (ADR 0116 Decision 5).
+- Public playlists gives one row for each curator feed, then "Other playlists"
+  (ADR 0116 Decision 26, musicindex ADR 0119 R-CURATOR-7). Its checks are open
+  in section 57.
 - The packets of the [ADR 0084 phase plan](docs/plans/adr-0084-music-column-browser-phase-plan.md)
   and the [ADR 0089 phase plan](docs/plans/adr-0089-shell-phase-plan.md) are
   implemented, but not ADR 0089 packet 016. Their checks are open in sections

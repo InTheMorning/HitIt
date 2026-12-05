@@ -12,6 +12,7 @@ Accepted - 2026-11-25.
 - Restates: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`) in Decision 5.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
 - Changed by: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md), 2026-12-01, Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it. The operator chose this on 2026-12-01.
+- Changed by: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`), 2026-12-05, Decision 26. Public playlists gives one row for each curator feed, then "Other playlists". This replaces the groups of musicindex ADR 0081 R-CURATOR-5 item 1. The orchestrator session sent this change on 2026-12-05.
 
 ## Context
 
@@ -533,6 +534,19 @@ These rules of sort apply to the results:
 - Each selected sort makes one `GET /v1/node/capabilities`, with no cache.
 - Each sort can change the rows two times. The page first sorts its rows, and the Index rows then replace them.
 
+### 26. Public Playlists Gives Each Curator One Row
+
+musicindex ADR 0119 R-CURATOR-7 gives the layout of the list. HitIt applies R-CURATOR-8 and R-CURATOR-9 of that ADR with the changes in items 5 to 7. Each rule here is situational. It holds while musicindex ADR 0119 is current.
+
+1. **The curator rows come first.** When the node lists `playlist_links`, the list has one curator row for each row of `GET /v1/feeds/playlist-publishers`. A curator row opens the publisher page of its feed. The list does not show a playlist that has a confirmed link.
+2. **"Other playlists" comes after the curator rows.** The heading "Other playlists" comes after the last curator row. Below it are the playlists with no confirmed link. A playlist with a one-way link has the note "(unverified link)". The curator rows have no heading.
+3. **A curator row gives the role, the count and the date.** A row in the Rows view shows the image of the feed, its title and the dot of its first role. Its second line gives the role label, the count of its confirmed playlists and the date of its newest playlist, for example "Curator · 4 playlists · 3 Dec 2026". The count is `two_way_playlist_link_count`, and the date is `newest_playlist_at`. A row with a null date shows no date. A tile shows the image, the title and the dot.
+4. **The sort and the view do not change.** Newest stays the default sort, and A to Z is the other sort. Tiles stay the default view (Decision 4). With Newest, the curator rows keep the sequence of `playlist-publishers`. With A to Z, they follow the titles of the feeds.
+5. **Reverse applies to each part.** The Reverse toggle reverses the curator rows and the rows of "Other playlists". The curator rows stay first. With Newest, a curator row with a null date stays last.
+6. **The list waits for `playlist-publishers`.** The list reads each page of `playlist-publishers` before it shows a playlist row. While the read runs, the list shows its loading row. If the read fails, the list shows the error row, and "Try again" reads `playlist-publishers` again.
+7. **A curator row has no menu.** The publisher page gives the actions of the feed.
+8. **Without `playlist_links`, nothing changes.** When the node does not list `playlist_links`, the list has no curator rows and no heading. It shows each playlist in the sort of the page.
+
 ## Known Differences From The Library
 
 Each difference comes from the Index, not from the parser. The values were read on 2026-11-06 with read-only GET calls.
@@ -617,6 +631,7 @@ Mechanical criteria, each at the layer that owns it:
 - The tab bar view model exposes Decision 1 in a narrow window, and More gives each other destination.
 - No view model exposes "Select an item". A situational guard blocks it.
 - The list page view model of each page gives the defaults of Decision 4.
+- The Public playlists view model gives one curator row for each publisher row, then "Other playlists" with only the playlists that have no confirmed link. Without `playlist_links`, it gives each playlist and no heading (Decision 26).
 - The list page view model of My playlists gives no sort menu, no letter bar and no Reverse toggle, and gives the view icons Rows and Tiles. A stored reversed state does not change the sequence (Decision 5).
 - The My playlists view model gives the rows and the tiles in the Curator Order. A row in the Rows view has the drag, "Move up" and "Move down". A tile has none of them (Decision 5).
 - The scope model puts a downloaded, downloading or failed release in In Library, and a removed release only in All.

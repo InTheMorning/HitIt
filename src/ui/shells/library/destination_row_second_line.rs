@@ -20,7 +20,21 @@ pub(crate) fn destination_row_second_line(
     type_tag: Option<RowTypeTag>,
     secondary_text: String,
 ) -> Option<AnyElement> {
-    if type_tag.is_none() && secondary_text.is_empty() {
+    let badge = type_tag.map(|tag| {
+        TagBadge::new(TagBadgeDisplay {
+            kind: row_type_entity_kind(tag.kind),
+            label: Some(SharedString::from(tag.word)),
+        })
+    });
+    destination_row_second_line_with_badge(badge, secondary_text)
+}
+
+/// Uses a supplied role badge with the shared second line (musicindex ADR 0119).
+pub(crate) fn destination_row_second_line_with_badge(
+    badge: Option<TagBadge>,
+    secondary_text: String,
+) -> Option<AnyElement> {
+    if badge.is_none() && secondary_text.is_empty() {
         return None;
     }
     Some(
@@ -30,12 +44,7 @@ pub(crate) fn destination_row_second_line(
             .items_center()
             .gap(spacing::XXS)
             .min_w_0()
-            .when_some(type_tag, |el, tag| {
-                el.child(TagBadge::new(TagBadgeDisplay {
-                    kind: row_type_entity_kind(tag.kind),
-                    label: Some(SharedString::from(tag.word)),
-                }))
-            })
+            .when_some(badge, ParentElement::child)
             .when(!secondary_text.is_empty(), |el| {
                 el.child(
                     Label::new(secondary_text)

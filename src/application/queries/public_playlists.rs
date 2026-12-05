@@ -11,7 +11,9 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::api::{Client, Feed, FeedMedium};
+use std::collections::BTreeSet;
+
+use crate::api::{Client, Feed, FeedMedium, PlaylistPublisherRow};
 use crate::application::command_bus::{ApplicationCommand, CommandOutcome, CommandResult};
 use crate::application::command_context::CommandContext;
 use crate::application::errors::command::CommandError;
@@ -113,7 +115,7 @@ impl ApplicationCommand for FetchPublicPlaylistPage {
     }
 }
 
-/// Fetches at most five pages of playlist publisher feeds.
+/// Fetches each page of playlist publisher feeds (musicindex ADR 0119).
 #[derive(Clone, Debug)]
 pub(crate) struct FetchPlaylistPublishers {
     endpoint: crate::config::MusicIndexEndpoint,
@@ -130,13 +132,14 @@ impl FetchPlaylistPublishers {
 }
 
 impl ApplicationCommand for FetchPlaylistPublishers {
-    type Output = Vec<Feed>;
+    type Output = Vec<PlaylistPublisherRow>;
 
     fn execute(self, context: &CommandContext) -> CommandResult<Self::Output> {
         let client = Client::new_with_base_url(self.endpoint);
         let mut rows = Vec::new();
         let mut cursor = None;
-        for _ in 0..5 {
+        let mut seen = BTreeSet::new();
+        loop {
             if context.cancellation().is_cancelled() {
                 return Err(CommandError::Cancelled);
             }
@@ -148,7 +151,10 @@ impl ApplicationCommand for FetchPlaylistPublishers {
                 break;
             }
             cursor = response.pagination.cursor;
-            if cursor.is_none() {
+            if !cursor
+                .as_ref()
+                .is_some_and(|value| seen.insert(value.clone()))
+            {
                 break;
             }
         }
@@ -248,60 +254,57 @@ mod tests {
         assert!(matches!(result, Err(CommandError::Query(_))));
     }
 
-    /// Musicindex ADR 0081 R-CURATOR-5 and main session choice 2 of task
-    /// 002: the read of `/v1/feeds/playlist-publishers` follows the cursor,
-    /// with 200 rows on each page, and stops after 5 pages.
+    /// Musicindex ADR 0119: each page is read until the last page.
     #[test]
-    fn musicindex_adr_0081_playlist_publishers_follow_the_cursor_up_to_five_pages() {
-        fn answer(path: &str) -> String {
+    fn musicindex_adr_0119_playlist_publishers_read_each_page() {
+        fn answer(path: &str, count: usize) -> String {
             let page = path
                 .split("cursor=")
                 .nth(1)
                 .and_then(|rest| rest.split('&').next())
                 .map_or(0, |cursor| cursor.parse::<usize>().unwrap());
             serde_json::json!({
-                "data": [{"feed_guid": format!("p{page}"), "agreed_roles": ["label"]}],
-                "pagination": {"cursor": (page + 1).to_string(), "has_more": true}
+                "data": [{"feed_guid": format!("p{page}"), "newest_playlist_at": 42}],
+                "pagination": {"cursor": (page + 1).to_string(), "has_more": page + 1 < count}
             })
             .to_string()
         }
-        let (endpoint, requests, _) = serve_routes(answer, 5);
-
-        let rows = FetchPlaylistPublishers::new(endpoint)
-            .execute(&CommandContext::next())
-            .unwrap()
-            .into_parts()
-            .0;
-
-        assert_eq!(rows.len(), 5);
-        let requests = requests.lock().unwrap().clone();
-        assert_eq!(requests.len(), 5, "at most 5 pages");
-        assert_eq!(requests[0], "/v1/feeds/playlist-publishers?limit=200");
-        assert_eq!(
-            requests[1],
-            "/v1/feeds/playlist-publishers?limit=200&cursor=1"
-        );
+        for (count, responder) in [
+            (3, (|path: &str| answer(path, 3)) as fn(&str) -> String),
+            (7, (|path: &str| answer(path, 7)) as fn(&str) -> String),
+        ] {
+            let (endpoint, requests, _) = serve_routes(responder, count);
+            let rows = FetchPlaylistPublishers::new(endpoint)
+                .execute(&CommandContext::next())
+                .unwrap()
+                .into_parts()
+                .0;
+            assert_eq!(rows.len(), count);
+            assert_eq!(rows[0].newest_playlist_at, Some(42));
+            let requests = requests.lock().unwrap();
+            assert_eq!(requests.len(), count);
+            assert_eq!(requests[0], "/v1/feeds/playlist-publishers?limit=200");
+            assert_eq!(
+                requests[1],
+                "/v1/feeds/playlist-publishers?limit=200&cursor=1"
+            );
+        }
     }
 
-    /// The read stops at the page with `has_more` false.
+    /// Musicindex ADR 0119: a cursor cycle stops the read.
     #[test]
-    fn musicindex_adr_0081_playlist_publishers_stop_at_the_last_page() {
-        fn answer(_path: &str) -> String {
-            serde_json::json!({
-                "data": [{"feed_guid": "chadf"}],
-                "pagination": {"cursor": null, "has_more": false}
-            })
-            .to_string()
-        }
-        let (endpoint, requests, _) = serve_routes(answer, 1);
-
-        let rows = FetchPlaylistPublishers::new(endpoint)
+    fn musicindex_adr_0119_playlist_publishers_stop_at_a_repeated_cursor() {
+        let (endpoint, requests, _) = serve_routes(
+            |path| {
+                let cursor = if path.contains("cursor=a") { "b" } else { "a" };
+                serde_json::json!({"data": [], "pagination": {"cursor": cursor, "has_more": true}})
+                    .to_string()
+            },
+            3,
+        );
+        FetchPlaylistPublishers::new(endpoint)
             .execute(&CommandContext::next())
-            .unwrap()
-            .into_parts()
-            .0;
-
-        assert_eq!(rows.len(), 1);
-        assert_eq!(requests.lock().unwrap().len(), 1);
+            .unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 3);
     }
 }

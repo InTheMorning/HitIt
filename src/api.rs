@@ -133,12 +133,20 @@ pub struct FeedNamesResponse {
     pub pagination: Pagination,
 }
 
-/// One page of `GET /v1/feeds/playlist-publishers` (Stophammer ADR 0102 §4). A
-/// row is a feed row, and the app does not read `newest_playlist_at`.
+/// A publisher feed and its newest playlist date (musicindex ADR 0119)
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PlaylistPublisherRow {
+    #[serde(flatten)]
+    pub feed: Feed,
+    pub newest_playlist_at: Option<i64>,
+}
+
+/// One page of `GET /v1/feeds/playlist-publishers` (Stophammer ADR 0102 §4).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PlaylistPublishersResponse {
-    pub data: Vec<Feed>,
+    pub data: Vec<PlaylistPublisherRow>,
     pub pagination: Pagination,
 }
 
@@ -1901,16 +1909,20 @@ pub(crate) mod tests {
     fn musicindex_adr_0081_curator_6_playlist_publisher_rows_decode() {
         let page: super::PlaylistPublishersResponse = serde_json::from_str(
             r#"{"data":[{"feed_guid":"sir-libre","title":"Sir Libre Records",
-                    "raw_medium":"publisher","two_way_link_count":1,
+                    "raw_medium":"publisher","newest_playlist_at":1796256000,"two_way_link_count":1,
                     "two_way_playlist_link_count":1,"agreed_roles":["label"]}],
                 "pagination":{"cursor":"next","has_more":true}}"#,
         )
         .unwrap();
         let row = &page.data[0];
-        assert_eq!(row.feed_guid.as_deref(), Some("sir-libre"));
-        assert_eq!(row.two_way_link_count, Some(1));
-        assert_eq!(row.two_way_playlist_link_count, Some(1));
-        assert_eq!(row.agreed_roles.as_deref(), Some(&["label".to_owned()][..]));
+        assert_eq!(row.newest_playlist_at, Some(1_796_256_000));
+        assert_eq!(row.feed.feed_guid.as_deref(), Some("sir-libre"));
+        assert_eq!(row.feed.two_way_link_count, Some(1));
+        assert_eq!(row.feed.two_way_playlist_link_count, Some(1));
+        assert_eq!(
+            row.feed.agreed_roles.as_deref(),
+            Some(&["label".to_owned()][..])
+        );
         assert_eq!(page.pagination.cursor.as_deref(), Some("next"));
         assert!(page.pagination.has_more);
     }

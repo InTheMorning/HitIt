@@ -37,7 +37,9 @@ use crate::ui::primitives::primary_selection::PrimarySelectionExt as _;
 use crate::ui::primitives::{Button as UiButton, Checkbox, CheckboxState, Label};
 use crate::ui::shells::library::artist_groups::render_artist_group_heading;
 use crate::ui::shells::library::destination_list_scroll::render_destination_virtual_list;
-use crate::ui::shells::library::destination_row_second_line::destination_row_second_line;
+use crate::ui::shells::library::destination_row_second_line::{
+    destination_row_second_line, destination_row_second_line_with_badge,
+};
 use crate::ui::shells::library::index_list_status::{
     render_index_list_status_row, IndexListActions,
 };
@@ -85,6 +87,8 @@ pub(crate) enum RowArt {
     Cover(Option<Arc<Image>>),
     /// The logo frame of a collection.
     Collection(CollectionArt),
+    /// Collection art and its role dot (musicindex ADR 0119).
+    BadgedCollection(CollectionArt, crate::ui::composites::TagBadge),
 }
 
 /// Renders the Artists destination list (ADR 0084 Decision 2) as a
@@ -346,6 +350,10 @@ pub(crate) fn render_destination_list_row(
         | DestinationListRowTarget::IndexPublisher(_) => EntityKind::Artist,
     };
     let type_tag = row.type_tag();
+    let (art, badge) = match art {
+        RowArt::BadgedCollection(art, badge) => (RowArt::Collection(art), Some(badge)),
+        other => (other, None),
+    };
     let target = row.open.clone();
     let thumbnail_href = row.thumbnail_href.clone();
     let thumb_element_id = format!("{}-thumb", row.element_id);
@@ -416,7 +424,7 @@ pub(crate) fn render_destination_list_row(
                 Thumbnail::new(entity_kind, ThumbnailSize::Sm).image(thumbnail),
                 cx,
             ),
-            RowArt::Collection(art) => art.into_any_element(),
+            RowArt::Collection(art) | RowArt::BadgedCollection(art, _) => art.into_any_element(),
         })
         .child(
             div()
@@ -429,7 +437,12 @@ pub(crate) fn render_destination_list_row(
                         .truncated(),
                 )
                 .when_some(
-                    destination_row_second_line(type_tag, row.secondary_text),
+                    match badge {
+                        Some(badge) => {
+                            destination_row_second_line_with_badge(Some(badge), row.secondary_text)
+                        }
+                        None => destination_row_second_line(type_tag, row.secondary_text),
+                    },
                     ParentElement::child,
                 ),
         )

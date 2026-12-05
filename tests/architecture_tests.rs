@@ -19607,6 +19607,10 @@ struct ContractTypeMapping {
 /// 2026-11-17.
 const CONTRACT_TYPE_MAP: &[ContractTypeMapping] = &[
     ContractTypeMapping {
+        rust_type: "PlaylistPublisherRow",
+        schemas: &[ContractSchemaRef::Named("PlaylistPublisherRow")],
+    },
+    ContractTypeMapping {
         rust_type: "PlaylistPublishersResponse",
         schemas: &[ContractSchemaRef::Named("PlaylistPublisherResponse")],
     },
@@ -19767,6 +19771,10 @@ const CONTRACT_TYPE_MAP: &[ContractTypeMapping] = &[
 
 /// API fields that a newer Stophammer release adds beyond the stored contract fixture.
 const CONTRACT_FIELDS_WITHOUT_A_SCHEMA: &[(&str, &str, &str)] = &[(
+    "PlaylistPublisherRow",
+    "podroll",
+    "The flattened Feed has the same pending podroll contract exception as Feed (ADR 0117 task 002).",
+), (
     "Feed",
     "podroll",
     "Stophammer 0.23.0 adds this field. The stored 0.21.0 contract stays until 0.23.0 reaches production (ADR 0117 task 002).",
@@ -19839,16 +19847,30 @@ fn load_musicindex_contract() -> serde_json::Value {
 
 /// Returns the property names of one named contract schema.
 fn named_schema_properties(contract: &serde_json::Value, schema_name: &str) -> BTreeSet<String> {
-    contract["components"]["schemas"][schema_name]["properties"]
+    let schema = &contract["components"]["schemas"][schema_name];
+    assert!(schema.is_object(), "missing contract schema {schema_name}");
+    schema_properties(contract, schema)
+}
+
+/// Reads direct properties and composed schemas (musicindex ADR 0119).
+fn schema_properties(contract: &serde_json::Value, schema: &serde_json::Value) -> BTreeSet<String> {
+    let mut properties: BTreeSet<String> = schema["properties"]
         .as_object()
-        .unwrap_or_else(|| {
-            panic!(
-                "ADR 0075 task 051: {MUSICINDEX_CONTRACT_FIXTURE} has no schema named `{schema_name}`"
-            )
-        })
-        .keys()
-        .cloned()
-        .collect()
+        .into_iter()
+        .flat_map(|fields| fields.keys().cloned())
+        .collect();
+    if let Some(reference) = schema["$ref"].as_str() {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .expect("a local schema reference");
+        properties.extend(named_schema_properties(contract, name));
+    }
+    if let Some(parts) = schema["allOf"].as_array() {
+        for part in parts {
+            properties.extend(schema_properties(contract, part));
+        }
+    }
+    properties
 }
 
 /// Returns the property names of one inline path response schema.
@@ -19975,17 +19997,16 @@ fn decoded_field_names(source: &str, struct_name: &str) -> Vec<String> {
     let mut names = Vec::new();
     let mut pending_rename: Option<String> = None;
     let mut pending_skip = false;
+    let mut pending_flatten = false;
     for raw_line in body.lines() {
         let line = raw_line.trim();
         if line.is_empty() || line.starts_with("///") || line.starts_with("//") {
             continue;
         }
         if line.starts_with("#[serde(") {
-            assert!(
-                !line.contains("flatten"),
-                "ADR 0075 task 051: `{struct_name}` uses #[serde(flatten)], which \
-decoded_field_names does not yet read. Extend it before mapping this type."
-            );
+            if line.contains("flatten") {
+                pending_flatten = true;
+            }
             if let Some(rename) = attribute_string_value(line, "rename") {
                 pending_rename = Some(rename);
             }
@@ -19999,10 +20020,25 @@ decoded_field_names does not yet read. Extend it before mapping this type."
         }
         if let Some(field_name) = field_declaration_name(line) {
             if !pending_skip {
-                names.push(pending_rename.take().unwrap_or(field_name));
+                if pending_flatten {
+                    let nested = line
+                        .split_once(':')
+                        .expect("a field has a type")
+                        .1
+                        .trim()
+                        .trim_end_matches(',');
+                    assert_ne!(
+                        nested, struct_name,
+                        "a flattened field cannot contain itself"
+                    );
+                    names.extend(decoded_field_names(source, nested));
+                } else {
+                    names.push(pending_rename.take().unwrap_or(field_name));
+                }
             }
             pending_rename = None;
             pending_skip = false;
+            pending_flatten = false;
         }
     }
     names
@@ -25116,4 +25152,15 @@ fn adr_0119_sidebar_has_no_tag_update_report() {
         !sidebar.contains("tag_update::report") && !sidebar.contains("render_tag_update_report"),
         "ADR 0119 Decision 1: remove the tag update report from the sidebar in src/library/app_impl.rs"
     );
+}
+
+/// Musicindex ADR 0119: flattened fields stay subject to the contract guard.
+#[test]
+fn musicindex_adr_0119_contract_guard_checks_flattened_feed_fields() {
+    let source = "pub struct Feed {\n pub title: String,\n pub extra: String,\n}\npub struct Row {\n #[serde(flatten)]\n pub feed: Feed,\n pub newest_playlist_at: Option<i64>,\n}";
+    let decoded = decoded_field_names(source, "Row");
+    assert_eq!(decoded, ["title", "extra", "newest_playlist_at"]);
+    let contract = load_musicindex_contract();
+    let declared = named_schema_properties(&contract, "PlaylistPublisherRow");
+    assert_eq!(undeclared_fields(&decoded, &declared), ["extra"]);
 }

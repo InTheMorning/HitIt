@@ -20,8 +20,8 @@ use crate::view_models::library::{DestinationListRowTarget, DestinationListRowVm
 use crate::view_models::list_page::{in_shown_order, ListPageKey, ListPageState, SectionHeadingVm};
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::playlist_curators::{
-    playlist_groups, PlaylistCuratorFacts, PlaylistCurators, PlaylistGroupHeadingVm,
-    PlaylistGroupItem, PlaylistGroupOrder, UNVERIFIED_LINK_NOTE,
+    PlaylistCuratorFacts, PlaylistCuratorOrder, PlaylistCurators, PlaylistGroupHeadingVm,
+    PlaylistPublishersState, PublicPlaylistCuratorVm, UNVERIFIED_LINK_NOTE,
 };
 use crate::view_models::release_page::{public_playlist_copy_menu_vm, TrackRowMenuVm};
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey, TrackKey};
@@ -49,14 +49,12 @@ const UNTITLED_ITEM: &str = "Untitled item";
 /// opens its playlist page. A status row is the loading row, the error row
 /// or "Load more".
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "the list holds at most one status item; a box for each row adds one allocation for each row"
-)]
 pub(crate) enum PublicPlaylistListItemVm {
     /// A playlist row.
     Row(PublicPlaylistRowVm),
-    /// The heading of a group (musicindex ADR 0081 R-CURATOR-5).
+    /// A curator feed row (musicindex ADR 0119 R-CURATOR-7).
+    Curator(PublicPlaylistCuratorVm),
+    /// The heading of the other playlists (musicindex ADR 0119 R-CURATOR-7).
     Heading(PlaylistGroupHeadingVm),
     /// The loading row, the error row or "Load more".
     Status(IndexListStatusRowVm),
@@ -92,6 +90,7 @@ impl PublicPlaylistListItemVm {
     pub(crate) fn element_id(&self) -> &str {
         match self {
             Self::Row(row) => &row.row.element_id,
+            Self::Curator(curator) => &curator.row.element_id,
             Self::Heading(heading) => &heading.element_id,
             Self::Status(row) => row.element_id(),
         }
@@ -150,18 +149,19 @@ fn public_playlist_row(feed: &Feed) -> Option<DestinationListRowVm> {
 /// `copying` is the playlist whose copy runs. Its row shows the busy text,
 /// and no row has a menu while a copy runs.
 ///
-/// `curators` is `Some` only when the node lists `playlist_links`. The rows
-/// then come in their groups, in the sequence that `order` gives, and a row
-/// of "Other playlists" with `unconfirmed_publisher` ends with "(unverified
-/// link)" (musicindex ADR 0081 R-CURATOR-5).
+/// `curators` is present only with `playlist_links`. The curator rows precede
+/// the other playlists (musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26).
 #[must_use]
 pub(crate) fn public_playlist_list_items(
     page: &IndexNameListPage<Feed>,
     marked: Option<&FrameNavigationEntry>,
     copying: Option<&str>,
     curators: Option<&PlaylistCurators>,
-    order: PlaylistGroupOrder,
+    order: PlaylistCuratorOrder,
 ) -> Vec<PublicPlaylistListItemVm> {
+    if let Some(status) = curators.and_then(|curators| curator_route_status(&curators.state)) {
+        return vec![PublicPlaylistListItemVm::Status(status)];
+    }
     let feeds = page.rows();
     let row_item = |feed: &Feed, unverified: bool| {
         let row = public_playlist_row(feed)?.with_marked(marked);
@@ -203,22 +203,63 @@ pub(crate) fn public_playlist_list_items(
             .filter_map(|feed| row_item(feed, false))
             .collect(),
         Some(curators) => {
-            let groups = playlist_groups(feeds, curators, order);
-            let mut items = Vec::with_capacity(groups.len());
-            for item in groups {
-                match item {
-                    PlaylistGroupItem::Heading(heading) => {
-                        items.push(PublicPlaylistListItemVm::Heading(heading));
-                    }
-                    PlaylistGroupItem::Row { index, unverified } => {
-                        items.extend(row_item(&feeds[index], unverified));
-                    }
-                }
+            let mut items: Vec<_> = curators
+                .rows(order)
+                .into_iter()
+                .map(|mut curator| {
+                    curator.row = curator.row.with_marked(marked);
+                    PublicPlaylistListItemVm::Curator(curator)
+                })
+                .collect();
+            let other: Vec<_> = feeds
+                .iter()
+                .filter(|feed| feed.confirmed_publisher.is_none())
+                .filter_map(|feed| row_item(feed, feed.unconfirmed_publisher.is_some()))
+                .collect();
+            if !other.is_empty() || page.has_more() {
+                items.push(PublicPlaylistListItemVm::Heading(PlaylistGroupHeadingVm {
+                    element_id: "music-public-playlist-group-other".to_owned(),
+                    title: crate::view_models::playlist_curators::OTHER_PLAYLISTS_HEADING,
+                }));
             }
+            items.extend(other);
             items
         }
     };
-    PublicPlaylistListItemVm::of(items, page.status_row(IndexNameList::PublicPlaylists))
+    let status = page.status_row(IndexNameList::PublicPlaylists);
+    if curators.is_some() {
+        items
+            .into_iter()
+            .chain(status.map(PublicPlaylistListItemVm::Status))
+            .collect()
+    } else {
+        PublicPlaylistListItemVm::of(items, status)
+    }
+}
+
+/// The route status blocks playlist rows (musicindex ADR 0119 R-CURATOR-7).
+fn curator_route_status(state: &PlaylistPublishersState) -> Option<IndexListStatusRowVm> {
+    match state {
+        PlaylistPublishersState::NotRequested | PlaylistPublishersState::Loading => {
+            Some(IndexListStatusRowVm::Loading {
+                element_id: "music-public-playlist-curators-loading".to_owned(),
+                label: "Loading playlist curators",
+            })
+        }
+        PlaylistPublishersState::Failed { detail } => Some(IndexListStatusRowVm::Failed {
+            element_id: "music-public-playlist-curators-failed".to_owned(),
+            first_page: true,
+            message: "Music Index did not answer the playlist curator request.".to_owned(),
+            detail: format!("GET /v1/feeds/playlist-publishers: {detail}"),
+            retry: crate::view_models::index_name_list::IndexListActionDisplay {
+                id: "music-public-playlist-curators-retry".to_owned(),
+                label: "Try again",
+                a11y_label: "Read the playlist curators again".to_owned(),
+                available: true,
+            },
+        }),
+        PlaylistPublishersState::Loaded => None,
+    }
 }
 
 /// The "More actions" menu of a public playlist, with its one item "Copy
@@ -783,15 +824,20 @@ mod tests {
             None,
             None,
             None,
-            PlaylistGroupOrder::RowSequence
+            PlaylistCuratorOrder::Newest { reversed: false }
         )
         .is_empty());
 
         let mut failed: IndexNameListPage<Feed> = IndexNameListPage::default();
         let intent = failed.begin_load(false).expect("page 1 starts");
         assert!(failed.fail_load("timeout", intent.generation));
-        let items =
-            public_playlist_list_items(&failed, None, None, None, PlaylistGroupOrder::RowSequence);
+        let items = public_playlist_list_items(
+            &failed,
+            None,
+            None,
+            None,
+            PlaylistCuratorOrder::Newest { reversed: false },
+        );
         assert!(matches!(
             items.as_slice(),
             [PublicPlaylistListItemVm::Status(
@@ -891,54 +937,216 @@ mod tests {
         assert!(public_playlist_copy_menu("playlist-guid", "Late Night", true).is_none());
     }
 
-    /// Musicindex ADR 0081 R-CURATOR-5 and Stophammer ADR 0102 §7: without
-    /// `playlist_links` the list has no group heading. With it, the rows
-    /// come in their groups and an unconfirmed row has the note.
-    #[test]
-    fn musicindex_adr_0081_curator_5_groups_only_with_the_capability() {
-        let feeds: Vec<Feed> = serde_json::from_value(serde_json::json!([
-            {"feed_guid": "one", "title": "First", "unconfirmed_publisher": {"feed_guid": "x"}},
-            {"feed_guid": "two", "title": "Second",
-             "confirmed_publisher": {"feed_guid": "chadf", "title": "ChadF"}}
+    fn curator_fixture() -> (IndexNameListPage<Feed>, PlaylistCurators) {
+        let feeds = serde_json::from_value(serde_json::json!([
+            {"feed_guid":"one", "title":"First", "confirmed_publisher":{"feed_guid":"a"}},
+            {"feed_guid":"two", "title":"Second", "confirmed_publisher":{"feed_guid":"b"}},
+            {"feed_guid":"three", "title":"Third", "unconfirmed_publisher":{"feed_guid":"c"}},
+            {"feed_guid":"four", "title":"Fourth"}
         ]))
         .unwrap();
-        let mut page: IndexNameListPage<Feed> = IndexNameListPage::default();
-        let intent = page.begin_load(false).expect("page 1 starts");
-        assert!(page.finish_load(
+        let rows = serde_json::from_value::<Vec<crate::api::PlaylistPublisherRow>>(serde_json::json!([
+            {"feed_guid":"a", "title":"Curator 10", "agreed_roles":["curator"],
+             "two_way_playlist_link_count":4,"newest_playlist_at":1_796_256_000,"image_url":"https://img.test/a.jpg"},
+            {"feed_guid":"b", "title":"Curator 2", "agreed_roles":["label","curator"],
+             "two_way_playlist_link_count":1,"newest_playlist_at":1_796_169_600},
+            {"feed_guid":"c", "title":"Another curator"},
+            {"title":"No GUID"}
+        ])).unwrap();
+        let mut page = IndexNameListPage::default();
+        let intent = page.begin_load(false).unwrap();
+        page.finish_load(
             IndexNameListBatch {
                 rows: feeds,
                 cursor: None,
                 has_more: false,
             },
             intent.generation,
-        ));
-        let is_heading =
-            |item: &PublicPlaylistListItemVm| matches!(item, PublicPlaylistListItemVm::Heading(_));
+        );
+        (page, PlaylistCurators::from_publisher_rows(&rows))
+    }
 
-        let plain =
-            public_playlist_list_items(&page, None, None, None, PlaylistGroupOrder::RowSequence);
-        assert_eq!(plain.len(), 2);
-        assert!(!plain.iter().any(is_heading));
-
-        let curators = PlaylistCurators::default();
-        let grouped = public_playlist_list_items(
+    /// Musicindex ADR 0119: each curator appears once before the other playlists.
+    #[test]
+    fn musicindex_adr_0119_public_playlist_curators_replace_confirmed_playlists() {
+        let (page, curators) = curator_fixture();
+        let items = public_playlist_list_items(
             &page,
             None,
             None,
             Some(&curators),
-            PlaylistGroupOrder::RowSequence,
+            PlaylistCuratorOrder::Newest { reversed: false },
         );
-        assert_eq!(grouped.len(), 4);
-        assert!(is_heading(&grouped[0]) && is_heading(&grouped[2]));
-        let PublicPlaylistListItemVm::Row(other) = &grouped[3] else {
-            panic!("the last item is a row");
+        assert_eq!(items.len(), 6);
+        let PublicPlaylistListItemVm::Curator(first) = &items[0] else {
+            panic!("curator row");
         };
-        assert_eq!(other.row.label, "First");
-        assert!(other.row.secondary_text.ends_with(UNVERIFIED_LINK_NOTE));
-        let PublicPlaylistListItemVm::Row(confirmed) = &grouped[1] else {
-            panic!("the second item is a row");
+        assert_eq!(
+            first.row.secondary_text,
+            format!(
+                "Curator · 4 playlists · {}",
+                crate::view_models::format::fmt_date(1_796_256_000).unwrap()
+            )
+        );
+        assert_eq!(
+            first.row.a11y_label,
+            "Curator 10, Curator, 4 playlists. Open the feed page"
+        );
+        assert_eq!(first.row.element_id, "music-public-playlist-curator-a");
+        assert_eq!(
+            first.row.open,
+            DestinationListRowTarget::IndexPublisher("a".to_owned())
+        );
+        assert_eq!(first.row.selection, RowSelectionVm::none());
+        assert!(first.row.menu.is_none());
+        assert_eq!(first.badge.word, "Curator");
+        let PublicPlaylistListItemVm::Curator(second) = &items[1] else {
+            panic!("curator row");
         };
-        assert!(!confirmed.row.secondary_text.contains(UNVERIFIED_LINK_NOTE));
+        assert!(second
+            .row
+            .secondary_text
+            .starts_with("Label · Curator · 1 playlist · "));
+        let PublicPlaylistListItemVm::Curator(third) = &items[2] else {
+            panic!("curator row");
+        };
+        assert_eq!(third.row.secondary_text, "Feed");
+        assert!(third.badge.hollow);
+        let PublicPlaylistListItemVm::Heading(heading) = &items[3] else {
+            panic!("heading");
+        };
+        assert_eq!(heading.title, "Other playlists");
+        let PublicPlaylistListItemVm::Row(other) = &items[4] else {
+            panic!("playlist row");
+        };
+        assert_eq!(other.row.label, "Third");
+        assert_eq!(other.row.secondary_text, UNVERIFIED_LINK_NOTE);
+        let PublicPlaylistListItemVm::Row(last) = &items[5] else {
+            panic!("playlist row");
+        };
+        assert_eq!(last.row.label, "Fourth");
+        let plain = public_playlist_list_items(
+            &page,
+            None,
+            None,
+            None,
+            PlaylistCuratorOrder::Newest { reversed: false },
+        );
+        assert_eq!(plain.len(), 4);
+        assert!(plain
+            .iter()
+            .all(|item| matches!(item, PublicPlaylistListItemVm::Row(_))));
+    }
+
+    /// Musicindex ADR 0119: Reverse keeps null dates last, and titles use natural order.
+    #[test]
+    fn musicindex_adr_0119_public_playlist_curator_sort_and_reverse() {
+        let (page, curators) = curator_fixture();
+        for (order, expected) in [
+            (
+                PlaylistCuratorOrder::Newest { reversed: true },
+                ["Curator 2", "Curator 10", "Another curator"],
+            ),
+            (
+                PlaylistCuratorOrder::Title { reversed: false },
+                ["Another curator", "Curator 2", "Curator 10"],
+            ),
+            (
+                PlaylistCuratorOrder::Title { reversed: true },
+                ["Curator 10", "Curator 2", "Another curator"],
+            ),
+        ] {
+            let items = public_playlist_list_items(&page, None, None, Some(&curators), order);
+            let names: Vec<_> = items[..3]
+                .iter()
+                .map(|item| {
+                    let PublicPlaylistListItemVm::Curator(curator) = item else {
+                        panic!("curator first");
+                    };
+                    curator.row.label.as_str()
+                })
+                .collect();
+            assert_eq!(names, expected);
+            assert!(matches!(items[3], PublicPlaylistListItemVm::Heading(_)));
+        }
+    }
+
+    /// Musicindex ADR 0119: incomplete route reads expose only their status.
+    #[test]
+    fn musicindex_adr_0119_public_playlist_curator_route_status() {
+        let (page, mut curators) = curator_fixture();
+        for state in [
+            PlaylistPublishersState::NotRequested,
+            PlaylistPublishersState::Loading,
+            PlaylistPublishersState::Failed {
+                detail: "timeout".to_owned(),
+            },
+        ] {
+            curators.state = state;
+            let items = public_playlist_list_items(
+                &page,
+                None,
+                None,
+                Some(&curators),
+                PlaylistCuratorOrder::Newest { reversed: false },
+            );
+            assert_eq!(items.len(), 1);
+            match (&curators.state, &items[0]) {
+                (
+                    PlaylistPublishersState::Failed { .. },
+                    PublicPlaylistListItemVm::Status(IndexListStatusRowVm::Failed {
+                        detail,
+                        retry,
+                        ..
+                    }),
+                ) => {
+                    assert!(detail.contains("playlist-publishers: timeout"));
+                    assert!(retry.available);
+                    assert_eq!(retry.label, "Try again");
+                }
+                (
+                    PlaylistPublishersState::NotRequested | PlaylistPublishersState::Loading,
+                    PublicPlaylistListItemVm::Status(IndexListStatusRowVm::Loading { .. }),
+                ) => {}
+                _ => panic!("route state must match the status row"),
+            }
+        }
+    }
+
+    /// Musicindex ADR 0119: the other heading exists only for rows or another page.
+    #[test]
+    fn musicindex_adr_0119_public_playlist_other_heading_and_page_status() {
+        let curators = PlaylistCurators::from_publisher_rows(&[]);
+        let mut page = IndexNameListPage::default();
+        for has_more in [true, false] {
+            let intent = page.begin_from(None).unwrap();
+            page.finish_load(
+                IndexNameListBatch {
+                    rows: Vec::<Feed>::new(),
+                    cursor: Some("next".to_owned()),
+                    has_more,
+                },
+                intent.generation,
+            );
+            let items = public_playlist_list_items(
+                &page,
+                None,
+                None,
+                Some(&curators),
+                PlaylistCuratorOrder::Newest { reversed: false },
+            );
+            if has_more {
+                assert!(matches!(
+                    items.as_slice(),
+                    [
+                        PublicPlaylistListItemVm::Heading(_),
+                        PublicPlaylistListItemVm::Status(IndexListStatusRowVm::LoadMore(_))
+                    ]
+                ));
+            } else {
+                assert!(items.is_empty());
+            }
+        }
     }
 
     /// ADR 0089 packet 010: the copying playlist shows the busy text, and
@@ -968,8 +1176,13 @@ mod tests {
             intent.generation,
         ));
 
-        let idle =
-            public_playlist_list_items(&page, None, None, None, PlaylistGroupOrder::RowSequence);
+        let idle = public_playlist_list_items(
+            &page,
+            None,
+            None,
+            None,
+            PlaylistCuratorOrder::Newest { reversed: false },
+        );
         let PublicPlaylistListItemVm::Row(first) = &idle[0] else {
             panic!("the first item is a row");
         };
@@ -981,7 +1194,7 @@ mod tests {
             None,
             Some("one"),
             None,
-            PlaylistGroupOrder::RowSequence,
+            PlaylistCuratorOrder::Newest { reversed: false },
         );
         let PublicPlaylistListItemVm::Row(first) = &busy[0] else {
             panic!("the first item is a row");

@@ -50,7 +50,9 @@ use crate::ui::shells::library::releases_tiles::render_tile_grid;
 use crate::view_models::index_name_list::{IndexListStatusRowVm, IndexNameListLoadIntent};
 use crate::view_models::library::DestinationListRowTarget;
 use crate::view_models::list_page::{ListPageKey, ListSort, ListView};
-use crate::view_models::playlist_curators::{PlaylistCurators, PlaylistGroupOrder};
+use crate::view_models::playlist_curators::{
+    PlaylistCuratorOrder, PlaylistCurators, PlaylistPublishersState,
+};
 use crate::view_models::public_playlists::{
     public_playlist_copy_menu, public_playlist_copy_report, public_playlist_list_items,
     PublicPlaylistCopyDialogVm, PublicPlaylistCopyName, PublicPlaylistCopyReport,
@@ -111,6 +113,15 @@ impl LibraryApp {
     /// "Try again" on the error row of the Public playlists list (ADR 0084
     /// packet 016 decision D8).
     pub(crate) fn retry_public_playlists(&mut self, cx: &mut Context<Self>) {
+        if matches!(
+            self.playlist_curators.state,
+            PlaylistPublishersState::Failed { .. }
+        ) {
+            self.playlist_curators.state = PlaylistPublishersState::NotRequested;
+            self.request_playlist_publishers(cx);
+            cx.notify();
+            return;
+        }
         let intent = self.public_playlist_list.begin_retry();
         self.send_public_playlist_request(intent, cx);
     }
@@ -123,8 +134,8 @@ impl LibraryApp {
         intent: Option<IndexNameListLoadIntent>,
         cx: &mut Context<Self>,
     ) {
-        // Musicindex ADR 0081 R-CURATOR-5: each list request also asks for
-        // the playlist publishers again after a failed read.
+        // Musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26:
+        // the list waits for each publisher page.
         self.request_playlist_publishers(cx);
         let Some(IndexNameListLoadIntent {
             cursor,
@@ -224,31 +235,32 @@ impl LibraryApp {
             .then_some(&self.playlist_curators)
     }
 
-    /// The sequence of the groups of the Public playlists list (main
-    /// session choice 1 of musicindex ADR 0081 task 002). With Newest, the
-    /// groups follow their rows. With A to Z, they follow the feed titles.
-    fn playlist_group_order(&self) -> PlaylistGroupOrder {
+    /// The curator sequence (musicindex ADR 0119, ADR 0116 Decision 26).
+    fn playlist_curator_order(&self) -> PlaylistCuratorOrder {
         match self.public_playlist_sort() {
-            ListSort::AToZ => PlaylistGroupOrder::Title {
+            ListSort::AToZ => PlaylistCuratorOrder::Title {
                 reversed: self.vm.list_index_reversed(ListPageKey::PublicPlaylists),
             },
             ListSort::Newest
             | ListSort::Relevance
             | ListSort::TrackOrder
             | ListSort::PlaylistOrder
-            | ListSort::CuratorOrder => PlaylistGroupOrder::RowSequence,
+            | ListSort::CuratorOrder => PlaylistCuratorOrder::Newest {
+                reversed: self.vm.list_index_reversed(ListPageKey::PublicPlaylists),
+            },
         }
     }
 
-    /// Reads the rows of `GET /v1/feeds/playlist-publishers` one time in
-    /// each session, when the node lists `playlist_links` (musicindex ADR
-    /// 0081 R-CURATOR-5). A failed read lets the next list or page ask
-    /// again. Until the answer, the curator parts use the link facts only.
+    /// Reads each publisher page when the node lists `playlist_links` (musicindex ADR 0119).
     pub(crate) fn request_playlist_publishers(&mut self, cx: &mut Context<Self>) {
-        if self.playlist_publishers_requested || !self.vm.index_lists_playlist_links() {
+        if !matches!(
+            self.playlist_curators.state,
+            PlaylistPublishersState::NotRequested
+        ) || !self.vm.index_lists_playlist_links()
+        {
             return;
         }
-        self.playlist_publishers_requested = true;
+        self.playlist_curators.state = PlaylistPublishersState::Loading;
         present_command(
             &self.command_runner,
             FetchPlaylistPublishers::new(self.musicindex_endpoint.clone()),
@@ -256,10 +268,21 @@ impl LibraryApp {
             cx,
             move |this, rows, cx| {
                 this.playlist_curators = PlaylistCurators::from_publisher_rows(&rows);
+                if matches!(
+                    this.public_playlist_list.status_row(
+                        crate::view_models::index_name_list::IndexNameList::PublicPlaylists
+                    ),
+                    Some(IndexListStatusRowVm::Failed { .. })
+                ) {
+                    this.retry_public_playlists(cx);
+                }
                 cx.notify();
             },
-            move |this, _error, _cx| {
-                this.playlist_publishers_requested = false;
+            move |this, error, cx| {
+                this.playlist_curators.state = PlaylistPublishersState::Failed {
+                    detail: command_error_detail(error),
+                };
+                cx.notify();
             },
         );
     }
@@ -562,7 +585,7 @@ impl LibraryApp {
             self.marked_entry.as_ref(),
             self.copying_public_playlist.as_deref(),
             self.playlist_curators(),
-            self.playlist_group_order(),
+            self.playlist_curator_order(),
         ));
         match self.vm.list_view(ListPageKey::PublicPlaylists) {
             ListView::Rows => {
@@ -603,6 +626,14 @@ impl LibraryApp {
                     .as_ref()
                     .map(|art| collection_art_image(self, art, ThumbnailSize::Sm, cx)),
                 self.public_playlist_row_menu(row, cx),
+            ),
+            PublicPlaylistListItemVm::Curator(curator) => (
+                curator
+                    .row
+                    .art
+                    .as_ref()
+                    .map(|art| collection_art_image(self, art, ThumbnailSize::Sm, cx)),
+                None,
             ),
             PublicPlaylistListItemVm::Heading(_) | PublicPlaylistListItemVm::Status(_) => {
                 (None, None)
@@ -648,10 +679,23 @@ impl LibraryApp {
                         .art
                         .as_ref()
                         .map(|art| collection_art_image(self, art, ThumbnailSize::Xl, cx));
-                    tiles.push(render_public_playlist_tile(row.row.clone(), art, cx));
+                    tiles.push(render_public_playlist_tile(row.row.clone(), art, None, cx));
                 }
-                // Musicindex ADR 0081 R-CURATOR-5: a group heading takes a
-                // full line of the grid, then its tiles follow.
+                PublicPlaylistListItemVm::Curator(curator) => {
+                    seen_row = true;
+                    let art = curator
+                        .row
+                        .art
+                        .as_ref()
+                        .map(|art| collection_art_image(self, art, ThumbnailSize::Xl, cx));
+                    tiles.push(render_public_playlist_tile(
+                        curator.row.clone(),
+                        art,
+                        Some(&curator.badge),
+                        cx,
+                    ));
+                }
+                // Musicindex ADR 0119 R-CURATOR-7: the heading fills a grid line.
                 PublicPlaylistListItemVm::Heading(heading) => {
                     tiles.push(render_playlist_group_heading(heading, cx));
                 }
