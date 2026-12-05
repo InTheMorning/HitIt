@@ -953,38 +953,47 @@ fn index_feed_result_display(hit: &SearchResult) -> FeedResultDisplay {
     let label = non_empty_str(hit.title.as_deref())
         .map(str::to_string)
         .unwrap_or_else(|| feed_guid.to_string());
-    // Packet 010 decision D11: an Index hit resolves its kind from its
-    // track count only, because the summary states no release kind.
-    let track_count = hit
-        .episode_count
-        .and_then(|count| usize::try_from(count).ok())
-        .unwrap_or(0);
-    let row_id = if hit.medium.as_deref() == Some("musicL") {
+    // Musicindex ADR 0118 R-QUERY-22: a `musicL` hit is a playlist. It
+    // shows "Playlist" and the artist, and no placeholder artist.
+    let playlist = hit.medium.as_deref() == Some("musicL");
+    let row_id = if playlist {
         format!("index-playlist:{feed_guid}")
     } else {
         format!("index-feed:{feed_guid}")
     };
-    let mut display = FeedResultDisplay::new(row_id, label, SearchResultOrigin::Index)
-        .with_release_key(
+    let mut display = FeedResultDisplay::new(row_id, label, SearchResultOrigin::Index);
+    if playlist {
+        display = display.playlist_row();
+        if hit.release_artist_source.as_deref() != Some("placeholder") {
+            display = display.with_secondary_parts(present_parts([hit.release_artist.clone()]));
+        }
+    } else {
+        // Packet 010 decision D11: an Index hit resolves its kind from its
+        // track count only, because the summary states no release kind.
+        let track_count = hit
+            .episode_count
+            .and_then(|count| usize::try_from(count).ok())
+            .unwrap_or(0);
+        display = display.with_release_key(
             ReleaseKey::from_index_feed_guid(feed_guid),
             ReleaseKind::resolve(None, track_count),
         );
-
-    // Walk of 2026-10-21: the search list joins the parts after the kind.
-    let secondary = present_parts([
-        hit.release_artist.clone(),
-        hit.episode_count.map(|count| count_label(count, "track")),
-    ]);
-    if !secondary.is_empty() {
-        display = display.with_secondary_parts(secondary);
+        // Walk of 2026-10-21: the search list joins the parts after the kind.
+        let secondary = present_parts([
+            hit.release_artist.clone(),
+            hit.episode_count.map(|count| count_label(count, "track")),
+        ]);
+        if !secondary.is_empty() {
+            display = display.with_secondary_parts(secondary);
+        }
+        // ADR 0086 packet 005: a saved search reads the group key of an
+        // Index single from this text. The hit gives no `newest_item_at`.
+        if let Some(artist) = non_empty_str(hit.release_artist.as_deref()) {
+            display = display.with_artist_text(artist);
+        }
     }
     if let Some(image_url) = non_empty_string(hit.feed_image_url.clone()) {
         display = display.with_thumbnail_href(image_url);
-    }
-    // ADR 0086 packet 005: a saved search reads the group key of an Index
-    // single from this text. The hit gives no `newest_item_at`.
-    if let Some(artist) = non_empty_str(hit.release_artist.as_deref()) {
-        display = display.with_artist_text(artist);
     }
     display
 }
@@ -3561,6 +3570,36 @@ mod adr_0087_library_fields_tests {
         }
         Ok(())
     }
+    #[test]
+    fn musicindex_adr_0118_playlist_search_parts_and_release_control() {
+        let mut hit = SearchResult {
+            entity_id: "guid".into(),
+            title: Some("UpBeats".into()),
+            medium: Some("musicL".into()),
+            release_artist: Some("Unknown Artist".into()),
+            release_artist_source: Some("placeholder".into()),
+            episode_count: Some(0),
+            feed_image_url: Some("https://example.test/art.jpg".into()),
+            ..SearchResult::default()
+        };
+        let row = index_feed_result_display(&hit);
+        assert!(row.playlist && row.key.is_none());
+        assert_eq!(row.a11y_label, "Playlist: UpBeats");
+        assert!(row.secondary_parts.is_empty());
+        assert!(row.artist_text.is_none());
+        assert!(row.thumbnail_href.is_some());
+        hit.release_artist = Some("Artist".into());
+        hit.release_artist_source = Some("itunes_author".into());
+        hit.episode_count = Some(3);
+        let row = index_feed_result_display(&hit);
+        assert_eq!(row.secondary_parts, ["Artist"]);
+        hit.medium = None;
+        let row = index_feed_result_display(&hit);
+        assert!(!row.playlist && row.key.is_some());
+        assert_eq!(row.kind, ReleaseKind::Album);
+        assert_eq!(row.secondary_parts, ["Artist", "3 tracks"]);
+    }
+
     /// Musicindex ADR 0118 R-QUERY-22: a playlist hit opens its playlist page.
     #[test]
     fn adr_0116_search_playlist_hit_opens_the_playlist() {
@@ -3572,10 +3611,7 @@ mod adr_0087_library_fields_tests {
         )
         .unwrap();
         let display = index_feed_result_display(&hit);
-        assert_eq!(
-            recent_release_row(display.key.as_ref().unwrap(), &display, None, false).open,
-            DestinationListRowTarget::PublicPlaylist("playlist-guid".to_owned())
-        );
+        assert!(display.key.is_none());
         assert_eq!(
             SearchResultTarget::from_row_id(SearchResultsTab::Releases, &display.id),
             Some(SearchResultTarget::PublicPlaylist(

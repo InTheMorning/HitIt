@@ -2914,3 +2914,37 @@ fn adr_0116_search_skip_notes_come_from_the_crate() {
         }
     }
 }
+
+#[test]
+fn musicindex_adr_0118_playlist_row_uses_playlist_word_and_no_download() {
+    use super::rows::release_row_vm;
+    use super::ReleaseKindPlacement;
+    use crate::view_models::detail_selection::DetailSelection;
+
+    let display =
+        FeedResultDisplay::new("index-playlist:guid", "UpBeats", SearchResultOrigin::Index)
+            .playlist_row();
+    let lookup = RecordedLibrary::default();
+    let selection = DetailSelection::new();
+    let row = release_row_vm(
+        &display,
+        &lookup,
+        &selection,
+        ReleaseKindPlacement::Subtitle,
+    );
+    assert_eq!(
+        row.type_tag,
+        Some(RowTypeTag {
+            kind: RowTypeKind::Playlist,
+            word: "Playlist".into()
+        })
+    );
+    assert!(row.secondary_text.is_empty());
+    assert!(row.key.is_none() && row.download_state.is_none());
+    let row = release_row_vm(&display, &lookup, &selection, ReleaseKindPlacement::Badge);
+    assert_eq!(row.badge, Some(SearchRowBadge::Playlist));
+    assert_eq!(
+        row.badge.as_ref().map(SearchRowBadge::label),
+        Some("Playlist")
+    );
+}

@@ -107,6 +107,8 @@ pub(crate) struct SearchReleaseWindowFacts {
 /// packet 029 decision D2).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum SearchRowBadge {
+    /// A playlist row.
+    Playlist,
     /// The kind of a release row (ADR 0084 Decision 5).
     Release(ReleaseKind),
     /// A feed row whose feed is an artist feed of the Library, or a confirmed
@@ -131,6 +133,7 @@ impl SearchRowBadge {
     pub(crate) fn label(&self) -> &str {
         match self {
             Self::Release(kind) => kind.label(),
+            Self::Playlist => PLAYLIST_WORD,
             Self::Artist => "Artist",
             Self::Roles { words, .. } => words,
             Self::Feed => "Feed",
@@ -251,6 +254,8 @@ pub(crate) struct SearchRowArtVm {
     pub(crate) art: CollectionArtVm,
 }
 
+const PLAYLIST_WORD: &str = "Playlist";
+
 /// The visible row of a release result.
 /// `placement` puts the kind in the second line or in the badge.
 pub(super) fn release_row_vm(
@@ -265,8 +270,17 @@ pub(super) fn release_row_vm(
     let (type_tag, secondary_text, badge) = match placement {
         ReleaseKindPlacement::Subtitle => (
             Some(RowTypeTag {
-                kind: RowTypeKind::Release,
-                word: kind.label().to_owned(),
+                kind: if row.playlist {
+                    RowTypeKind::Playlist
+                } else {
+                    RowTypeKind::Release
+                },
+                word: if row.playlist {
+                    PLAYLIST_WORD
+                } else {
+                    kind.label()
+                }
+                .to_owned(),
             }),
             list_subtitle(row),
             None,
@@ -274,7 +288,11 @@ pub(super) fn release_row_vm(
         ReleaseKindPlacement::Badge => (
             None,
             row.secondary_text.clone(),
-            Some(SearchRowBadge::Release(kind)),
+            Some(if row.playlist {
+                SearchRowBadge::Playlist
+            } else {
+                SearchRowBadge::Release(kind)
+            }),
         ),
     };
     // ADR 0084 task 033, Flag: a `MusicIndex` row that the Library does
@@ -282,7 +300,7 @@ pub(super) fn release_row_vm(
     // decision of 2026-10-16). "A row shows its state at all times" (ADR
     // 0083 Decision 6) now wins: it shows the quiet `NotDownloaded` icon,
     // the same choice packet 033 made for the Releases list.
-    let download_state = Some(match &library {
+    let download_state = (!row.playlist).then(|| match &library {
         Some(library) => library.download_state.clone(),
         None => ReleaseDownloadStateVm::in_library(false),
     });

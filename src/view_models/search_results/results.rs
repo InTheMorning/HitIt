@@ -153,6 +153,9 @@ pub(crate) struct FeedResultDisplay {
     /// The kind that the row resolved from its own facts (ADR 0084
     /// Decision 5). The Library facts of the release replace it.
     pub(crate) kind: ReleaseKind,
+    /// The row is a `musicL` feed of the Index (musicindex ADR 0118
+    /// R-QUERY-22). It has no release key and no download state.
+    pub(crate) playlist: bool,
     /// The `newest_item_at` of the `MusicIndex` feed, in Unix seconds. New
     /// releases uses it as the release date of an Index single and as
     /// the order date of each row (ADR 0086 Decision 1). `None` when the
@@ -202,6 +205,7 @@ impl FeedResultDisplay {
             remote_feed: None,
             key: None,
             kind: ReleaseKind::Album,
+            playlist: false,
             newest_item_at: None,
             artist_text: None,
         }
@@ -215,6 +219,15 @@ impl FeedResultDisplay {
         self.a11y_label = format!("Release: {}", self.label);
         self.key = Some(key);
         self.kind = kind;
+        self
+    }
+
+    /// Returns this display as a playlist row, with the label "Playlist:"
+    /// for assistive technology.
+    #[must_use]
+    pub(crate) fn playlist_row(mut self) -> Self {
+        self.playlist = true;
+        self.a11y_label = format!("Playlist: {}", self.label);
         self
     }
 

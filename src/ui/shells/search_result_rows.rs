@@ -311,6 +311,7 @@ const fn entity_kind_for_tab(tab: SearchResultsTab) -> EntityKind {
 const fn entity_kind_for_badge(badge: &SearchRowBadge) -> EntityKind {
     match badge {
         SearchRowBadge::Release(_) => EntityKind::Release,
+        SearchRowBadge::Playlist => EntityKind::Playlist,
         SearchRowBadge::Artist => EntityKind::Artist,
         SearchRowBadge::Roles { first, .. } => EntityKind::from_header_role(*first),
         SearchRowBadge::Feed => EntityKind::Feed,
