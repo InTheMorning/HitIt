@@ -4516,7 +4516,7 @@ dependencies = [
 [[package]]
 name = "musicindex-search"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=47611480a59ca72b57d00b02a94ef709e4ee66f5#47611480a59ca72b57d00b02a94ef709e4ee66f5"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c6ef74a429fde455266c72ae39f423443ffa1ec1#c6ef74a429fde455266c72ae39f423443ffa1ec1"
 dependencies = [
  "chrono",
  "serde_json",

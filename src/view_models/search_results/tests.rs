@@ -2886,3 +2886,31 @@ fn musicindex_adr_0081_curator_3_playlist_feed_is_in_the_feeds_group_of_all_only
         "the Artists tab does not show the playlist feed: {artists:?}"
     );
 }
+
+/// Musicindex ADR 0118 R-QUERY-23 and ADR 0116 Decision 25: the crate owns skip notes.
+#[test]
+fn adr_0116_search_skip_notes_come_from_the_crate() {
+    let exclusions = "music ".to_owned()
+        + &(0..11)
+            .map(|index| format!("-title:word{index}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+    for text in ["role:label", exclusions.as_str()] {
+        let run = super::SearchRun::new(text);
+        let mut page = SearchResultsInspectorPageVm::new(text);
+        page.set_index_skipped_with(run.query(), run.index_plan(), run.options());
+        let expected = musicindex_search::note::search_note_with(
+            run.query(),
+            run.index_plan(),
+            musicindex_search::field_list::Library::Present,
+            run.options(),
+        );
+        assert_eq!(page.index_note, expected);
+        if text == exclusions {
+            assert_eq!(
+                page.index_note.as_ref().unwrap().title,
+                "Music Index takes up to 10 exclusions"
+            );
+        }
+    }
+}

@@ -1,32 +1,19 @@
-//! The Search page (ADR 0089 Decision 4).
+//! The Search page (ADR 0116 Decision 3, musicindex ADR 0118 R-QUERY-21).
 //!
-//! The Search destination lists each saved search with its query. With no
-//! saved search, the page gives the four steps of "How to Search" and the
-//! example queries of ADR 0087 Decision 2. The page has no renderer type.
-//! Each row holds the saved search that it opens.
+//! The page lists saved searches and the example queries from the shared crate.
+//! The page has no renderer type.
 
 #![warn(clippy::pedantic)]
 
 use std::collections::BTreeMap;
 
-use crate::view_models::search_query::QUERY_FIELDS;
 use crate::view_models::search_results::{
     new_results_text, new_saved_search_action, saved_search_label, saved_search_menu,
     saved_search_rename_display, NewResultCount, NewResultsText, SavedSearch, SavedSearchId,
     SavedSearchMenuEntry, SavedSearchRenameDisplay, SearchPageActionDisplay,
 };
 use crate::view_models::workspace::FrameNavigationEntry;
-
-/// The four steps of "How to Search" (ADR 0089 Decision 4).
-pub(crate) const HOW_TO_SEARCH_STEPS: [&str; 4] = [
-    "Click the search field in the toolbar.",
-    "Type a word, a phrase or a field, for example artist:jsmovie.",
-    "Wait for the results, or press Enter to run the search.",
-    "Click Save search to keep the search in this list.",
-];
-
-/// The heading of the steps (ADR 0089 Decision 4).
-pub(crate) const HOW_TO_SEARCH_TITLE: &str = "How to Search";
+use musicindex_search::{examples::example_queries, plan::PlanOptions};
 
 /// The heading of the example queries, so they do not look like saved searches.
 pub(crate) const EXAMPLE_SEARCHES_TITLE: &str = "Example searches";
@@ -85,7 +72,7 @@ pub(crate) struct SearchPageRowVm {
     pub(crate) new_results: Option<NewResultsText>,
 }
 
-/// One example query of "How to Search".
+/// One example query (musicindex ADR 0118 R-QUERY-21).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SearchExampleVm {
     /// Stable element id.
@@ -96,14 +83,13 @@ pub(crate) struct SearchExampleVm {
     pub(crate) a11y_label: String,
 }
 
-/// The state of the "How to Search" disclosure over a list with saved
-/// searches (ADR 0089 Decision 4).
+/// The example disclosure state (ADR 0116 Decision 3).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum HowToSearchDisclosure {
-    /// The steps and examples are hidden.
+pub(crate) enum ExampleSearchesDisclosure {
+    /// The examples are hidden.
     #[default]
     Hidden,
-    /// The steps and examples show.
+    /// The examples show.
     Shown,
 }
 
@@ -140,21 +126,27 @@ impl SearchPageVm {
                 new_results: None,
             })
             .collect();
-        // ADR 0087 Decision 2: the examples are the field table, one for each field.
-        let examples = QUERY_FIELDS
-            .iter()
-            .map(|info| SearchExampleVm {
-                element_id: format!("music-search-example-{}", info.example),
-                query: info.example,
-                a11y_label: format!("Run the example search {}", info.example),
-            })
-            .collect();
         Self {
             rows,
-            examples,
+            examples: Vec::new(),
             new_action: new_saved_search_action(),
             message: None,
         }
+        .with_options(PlanOptions::default())
+    }
+
+    /// Uses the example list for the current node capabilities.
+    #[must_use]
+    pub(crate) fn with_options(mut self, options: PlanOptions) -> Self {
+        self.examples = example_queries(options)
+            .into_iter()
+            .map(|query| SearchExampleVm {
+                element_id: format!("music-search-example-{query}"),
+                query,
+                a11y_label: format!("Run the example search {query}"),
+            })
+            .collect();
+        self
     }
 
     /// The same page with a message of the last request, for example a
@@ -217,22 +209,16 @@ impl SearchPageVm {
         &self.rows
     }
 
-    /// The four steps of "How to Search".
-    #[must_use]
-    pub(crate) const fn steps() -> &'static [&'static str; 4] {
-        &HOW_TO_SEARCH_STEPS
-    }
-
-    /// The example queries of "How to Search".
+    /// The example queries of the shared crate.
     #[must_use]
     pub(crate) fn examples(&self) -> &[SearchExampleVm] {
         &self.examples
     }
 
-    /// Tells if the steps show without a disclosure: no saved search is
-    /// listed yet (ADR 0089 Decision 4).
+    /// Tells if the examples show without a disclosure: no saved search is
+    /// listed yet (ADR 0116 Decision 3).
     #[must_use]
-    pub(crate) fn steps_show_first(&self) -> bool {
+    pub(crate) fn examples_show_first(&self) -> bool {
         self.rows.is_empty()
     }
 }
@@ -267,7 +253,7 @@ mod tests {
         let vm = SearchPageVm::new(&[saved(7, "ambient"), saved(3, "bluegrass")], None);
         let labels: Vec<&str> = vm.rows().iter().map(|row| row.label.as_str()).collect();
         assert_eq!(labels, ["bluegrass", "ambient"]);
-        assert!(!vm.steps_show_first());
+        assert!(!vm.examples_show_first());
     }
 
     #[test]
@@ -325,13 +311,12 @@ mod tests {
     }
 
     #[test]
-    fn search_page_with_no_saved_search_gives_the_steps_and_examples() {
+    fn search_page_with_no_saved_search_gives_the_examples() {
         let vm = SearchPageVm::new(&[], None);
         assert!(vm.rows().is_empty());
-        assert!(vm.steps_show_first());
-        assert_eq!(SearchPageVm::steps().len(), 4);
+        assert!(vm.examples_show_first());
         let queries: Vec<&str> = vm.examples().iter().map(|example| example.query).collect();
-        let fields: Vec<&str> = QUERY_FIELDS.iter().map(|info| info.example).collect();
+        let fields = example_queries(PlanOptions::default());
         assert_eq!(queries, fields);
     }
 
@@ -366,5 +351,33 @@ mod tests {
     fn search_page_row_opens_its_saved_search_entry() {
         let vm = SearchPageVm::new(&[saved(9, "jazz")], None);
         assert_eq!(vm.rows()[0].search.id, SavedSearchId(9));
+    }
+    /// Musicindex ADR 0118 R-QUERY-21: the crate owns the examples and their order.
+    #[test]
+    fn adr_0116_search_examples_follow_capabilities() {
+        for search_medium in [false, true] {
+            for search_role_filter in [false, true] {
+                let options = PlanOptions {
+                    search_medium,
+                    search_role_filter,
+                    send_exclusions_only: false,
+                };
+                let page = SearchPageVm::new(&[], None).with_options(options);
+                let queries: Vec<_> = page
+                    .examples()
+                    .iter()
+                    .map(|example| example.query)
+                    .collect();
+                assert_eq!(queries, example_queries(options));
+                assert_eq!(
+                    queries.iter().any(|query| query.contains("role:")),
+                    search_role_filter
+                );
+                assert_eq!(
+                    queries.iter().any(|query| query.contains("kind:playlist")),
+                    search_medium
+                );
+            }
+        }
     }
 }

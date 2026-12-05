@@ -1179,7 +1179,7 @@ impl TopApp {
     ) {
         self.restore_content_list_page(content_list_id, entry, cx);
         if let FrameNavigationEntry::Search(query) = entry {
-            let run = self.next_search_run(SearchPageSlot::ToolbarSearch, query);
+            let run = self.next_search_run(SearchPageSlot::ToolbarSearch, query, cx);
             self.start_index_search_for_run(SearchPageSlot::ToolbarSearch, &run, cx);
         }
     }

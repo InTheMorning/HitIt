@@ -66,7 +66,8 @@ impl SearchRowMergeKey for ArtistResultDisplay {
             }
             SearchResultTarget::Release(_)
             | SearchResultTarget::Track(_)
-            | SearchResultTarget::LibraryTrack(_) => None,
+            | SearchResultTarget::LibraryTrack(_)
+            | SearchResultTarget::PublicPlaylist(_) => None,
         }
     }
 
@@ -395,6 +396,8 @@ pub(crate) enum SearchResultTarget {
     /// [`ReleaseKey::LibraryFeed`], and the app layer opens the release
     /// page by the key of its album.
     Release(ReleaseKey),
+    /// The Index playlist page (musicindex ADR 0118 R-QUERY-22).
+    PublicPlaylist(String),
     /// The track page of an Index track row.
     Track(TrackKey),
     /// The track page of a Library track row, by its Library track id.
@@ -417,6 +420,9 @@ impl SearchResultTarget {
     #[must_use]
     pub(crate) fn opens(&self, entry: &FrameNavigationEntry) -> bool {
         match (self, entry) {
+            (Self::PublicPlaylist(guid), FrameNavigationEntry::PublicPlaylist(open)) => {
+                guid == open
+            }
             (Self::Release(key), FrameNavigationEntry::Release(open)) => key == open,
             (Self::Track(key), FrameNavigationEntry::Track(open)) => key == open,
             (Self::FeedPage(guid), FrameNavigationEntry::PublisherDetail(open)) => guid == open,
@@ -429,6 +435,11 @@ impl SearchResultTarget {
     /// each row of All carries its group tab.
     #[must_use]
     pub(crate) fn from_row_id(tab: SearchResultsTab, id: &str) -> Option<Self> {
+        if tab == SearchResultsTab::Releases {
+            if let Some(guid) = id.strip_prefix("index-playlist:") {
+                return Some(Self::PublicPlaylist(guid.to_owned()));
+            }
+        }
         match tab {
             SearchResultsTab::All => None,
             SearchResultsTab::Releases => id.strip_prefix("index-feed:").map_or_else(
@@ -488,7 +499,9 @@ impl SearchResultTarget {
             Self::NameMatches(name) | Self::ArtistByName(name) => {
                 Some(matches.destination(ArtistNameKey::from_text(name)))
             }
-            Self::Release(_) | Self::Track(_) | Self::LibraryTrack(_) => None,
+            Self::Release(_) | Self::Track(_) | Self::LibraryTrack(_) | Self::PublicPlaylist(_) => {
+                None
+            }
         }
     }
 }

@@ -13,6 +13,7 @@ Accepted - 2026-11-25.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
 - Changed by: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md), 2026-12-01, Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it. The operator chose this on 2026-12-01.
 - Changed by: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`), 2026-12-05, Decision 26. Public playlists gives one row for each curator feed, then "Other playlists". This replaces the groups of musicindex ADR 0081 R-CURATOR-5 item 1. The orchestrator session sent this change on 2026-12-05.
+- Changed by: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`), 2026-12-05, Decisions 3, 22, 23 and 25. A list of example queries replaces "How to Search". `kind:` gets the value `playlist`, and the field `role:` is new. Each follows a capability of the node. The orchestrator session sent this change on 2026-12-05.
 
 ## Context
 
@@ -68,7 +69,7 @@ One search field stays in the toolbar on each page (R-TOOLBAR-1). Search stays a
 - The page lists each saved search, with its name and the count of its new results. The query is the subtitle when it differs from the name. "New Saved Search" makes one.
 - The count of the new results of a saved search needs stored state. Its packet adds a migration through the ADR 0016 registry.
 - The subtitle of a saved search with no name of its own names what its query reads: "Library and Index", "Library" or "Index". A query with a scope conflict reads nothing, so its subtitle is "No results".
-- "How to Search" gives four steps and example queries. The steps show when no search is saved.
+- The page shows the example queries of musicindex ADR 0118 R-QUERY-21, in the order of the crate `musicindex-search`. It shows only the examples whose plan sends a request with the plan options of the node (Decision 25). A click on an example runs it. The page has no "How to Search" and no steps. The list shows open when no search is saved. With a saved search, the disclosure "Example searches" shows it.
 - A saved search opens over the list, with the same results as the results page. "Edit Query", or a click on its query, puts the saved query in the toolbar search field and gives that field the focus (R-TOOLBAR-1 item 2). The results change while the curator types. The title row shows "Editing: " and the name of the saved search, with "Save Query" and "Cancel".
 - "Save Query" or Enter keeps the change. "Cancel" or Escape restores the stored query. Leaving the page, or a new search, ends the edit with no save.
 - The item menu of a saved search has Edit Query, Rename…, Duplicate and Delete Saved Search….
@@ -468,7 +469,8 @@ One parser reads the text. ADR 0091 puts it in the `musicindex-search` crate, wi
 | `artist:` | text | The track artist or the album artist | Stophammer filter (Decision 25) |
 | `title:` | text | The track title or the release title | Stophammer filter |
 | `release:` | text | The release title | Stophammer filter |
-| `kind:` | `album`, `ep`, `single`, with commas for more than one | The release kind of Decision 7 | Stophammer filter. It sends the kind requests of musicindex ADR 0049 R-QUERY-6 (Known Differences 2) |
+| `kind:` | `album`, `ep`, `single`, `playlist`, with commas for more than one | The release kind of Decision 7. `playlist` matches no Library track | Stophammer filter. It sends the kind requests of musicindex ADR 0049 R-QUERY-6 (Known Differences 2), and `medium` for `playlist` (musicindex ADR 0118 R-QUERY-22) |
+| `role:` | `artist`, `label`, `curator` | None | The Stophammer filter `role` on publisher rows only (musicindex ADR 0118 R-QUERY-23). Only with the node capability `search_role_filter` |
 | `in:` | `library`, `index` | Sets the scope | Sets the scope |
 | `after:`, `before:` | a date, `2026-10-01`, or a month, `2026-10` | The release date of Decision 9.1, and the `pub_date` of a track | Stophammer filter. A feed row uses its newest item date (Known Differences 3) |
 | `duration:` | `>5m`, `<3:30`, `3m..5m` | The duration of a track | Stophammer filter for track rows only (Known Differences 4) |
@@ -493,7 +495,8 @@ A click in the empty search field opens the field list under the field. Each row
   - `artist:` shows the matching artist names of the Library and of `GET /v1/artist-names?from=`. The field list sends one such request after each pause.
   - `release:` shows the matching release titles of the Library.
   - `playlist:` shows the matching playlist names.
-  - `kind:`, `in:`, `is:` and `has:` show their fixed values.
+  - `kind:`, `in:`, `is:`, `has:` and `role:` show their fixed values.
+- The list shows the `role:` row only when the node lists the capability `search_role_filter` (musicindex ADR 0118 R-QUERY-7 item 6).
 - The keyboard focus stays in the search field. Up and Down move the selected row. Tab and Enter put the selected row into the text. Escape closes the list. A click on a row puts it into the text.
 - A click that is not on the field or the list closes the list, and the field keeps the keyboard focus. The focus alone does not open the list. A click in the field or a typed key opens it.
 - Enter with no selected row runs the search.
@@ -523,6 +526,10 @@ HitIt sends the words and the phrases in `q`, and each Index field as its own pa
 - `duration:` gives `min_duration` and `max_duration`, in integer seconds. Each limit is included, as `duration:` is.
 - Each entity type takes only some filters. A publisher row has no release, kind, date or duration, so `type=publisher` gets no request when the query has one of them. A feed row has no duration, so `type=feed` gets no request for a duration. Stophammer gives `400` for a filter that a type does not take. HitIt sends no such filter. Each type gets its own request, so the run still sends at most three requests.
 - A query with exclusions and no positive term sends no request. Stophammer gives `400` with the code `missing_positive_term` for that request. The page shows the note "Music Index needs a word or a field to search for. The Library rows show." The note title has no period at its end: "MusicIndex needs a word or a field to search for".
+- The plan options of the crate come from `GET /v1/node/capabilities`. `search_medium` sets `search_medium`, and `search_role_filter` sets `search_role_filter`. `send_exclusions_only` stays off. Until the read answers, each option is off.
+- `kind:playlist` gives the feed request with `medium=musicL` (musicindex ADR 0118 R-QUERY-22). With no `search_medium`, it sends no request and the crate gives the note. With `search_medium`, each other feed request has `medium=music,musicL`.
+- `role:` gives `role`, and `-role:` gives `not_role`, on the publisher request only (musicindex ADR 0118 R-QUERY-23). With no `search_role_filter`, a query with `role:` sends no request, and the crate gives the note.
+- A request with more than 10 exclusions sends nothing. The crate gives the note "Music Index takes up to 10 exclusions".
 - An excluded `kind:`, `after:`, `before:` or `duration:` has no parameter. The Index part shows the note "Music Index cannot exclude kind: yet. The Library rows show." The crate `musicindex-search` gives the first sentence. The contract has no `not_` form for these fields.
 - The note of the Index part is above the rows, outside their scroll container, so a long list does not hide it and each row keeps its index.
 

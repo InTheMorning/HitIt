@@ -214,7 +214,10 @@ pub(crate) fn recent_release_row(
         secondary_text: display.secondary_text.clone(),
         thumbnail_href: display.thumbnail_href.clone(),
         art: None,
-        open: DestinationListRowTarget::Release(key.clone()),
+        open: display.id.strip_prefix("index-playlist:").map_or_else(
+            || DestinationListRowTarget::Release(key.clone()),
+            |guid| DestinationListRowTarget::PublicPlaylist(guid.to_owned()),
+        ),
         selection: RowSelectionVm::none(),
         release_kind: Some(display.kind),
         duration_label: None,

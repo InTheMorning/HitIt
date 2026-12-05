@@ -17,6 +17,7 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_search::plan::PlanOptions;
 pub(crate) use musicindex_search::plan::{IndexEntity, IndexSearchPlan, IndexSearchRequest};
 pub(crate) use musicindex_search::request::{IndexOrder, IndexRun};
 
@@ -70,6 +71,7 @@ pub(crate) struct SearchRun {
     text: String,
     query: SearchQuery,
     index_plan: IndexSearchPlan,
+    options: PlanOptions,
     /// The generation of the run (ADR 0087 Decision 4, packet 003).
     generation: RunGeneration,
     /// What started the run (ADR 0087 Decision 4, packet 009).
@@ -79,14 +81,21 @@ pub(crate) struct SearchRun {
 impl SearchRun {
     /// Trims `text`, parses it one time and computes the Index plan.
     #[must_use]
+    #[cfg(test)]
     pub(crate) fn new(text: &str) -> SearchRun {
+        Self::new_with(text, PlanOptions::default())
+    }
+
+    /// Plans a run with the capabilities recorded at its start.
+    pub(crate) fn new_with(text: &str, options: PlanOptions) -> SearchRun {
         let text = text.trim().to_owned();
         let query = SearchQuery::parse(&text);
-        let index_plan = IndexSearchPlan::for_query(&query);
+        let index_plan = IndexSearchPlan::for_query_with(&query, options);
         SearchRun {
             text,
             query,
             index_plan,
+            options,
             generation: RunGeneration::default(),
             trigger: SearchRunTrigger::Command,
         }
@@ -134,6 +143,11 @@ impl SearchRun {
         &self.query
     }
 
+    /// The options recorded when this run started.
+    pub(crate) fn options(&self) -> PlanOptions {
+        self.options
+    }
+
     /// The plan of the Index part.
     #[must_use]
     pub(crate) fn index_plan(&self) -> &IndexSearchPlan {
@@ -176,15 +190,26 @@ pub(crate) enum LiveRunStep {
 /// `true` when the Music tab is open. The first true row of packet 003
 /// "The live run" gives the step.
 #[must_use]
+#[cfg(test)]
 pub(crate) fn live_run_step(
     text: &str,
     mounted_query: Option<&str>,
     music_tab: bool,
 ) -> LiveRunStep {
+    live_run_step_with(text, mounted_query, music_tab, PlanOptions::default())
+}
+
+/// Selects the live run with the current node capabilities.
+pub(crate) fn live_run_step_with(
+    text: &str,
+    mounted_query: Option<&str>,
+    music_tab: bool,
+    options: PlanOptions,
+) -> LiveRunStep {
     if !music_tab {
         return LiveRunStep::NotMusic;
     }
-    let run = SearchRun::new(text);
+    let run = SearchRun::new_with(text, options);
     if !run.is_runnable() {
         return LiveRunStep::NotRunnable;
     }
@@ -545,7 +570,12 @@ mod tests {
                 ..IndexFilters::default()
             }),
         };
-        assert_eq!(exclusions_only.for_entity(IndexEntity::Track), None);
+        // The plan rejects exclusions-only queries before the entity projection.
+        assert!(exclusions_only.for_entity(IndexEntity::Track).is_some());
+        assert_eq!(
+            *SearchRun::new("-title:x").index_plan(),
+            IndexSearchPlan::Skip(IndexSkip::ExclusionsOnly)
+        );
     }
 
     /// R87-11-09: an excluded `kind:`, `after:`, `before:` or `duration:`
@@ -691,5 +721,40 @@ mod tests {
         assert!(run.is_runnable());
         assert!(run.runs_library());
         Ok(())
+    }
+    /// Musicindex ADR 0118 R-QUERY-22 and R-QUERY-23: runs keep their options.
+    #[test]
+    fn adr_0116_run_uses_the_node_search_options() {
+        use musicindex_search::request::index_filter_pairs;
+        let options = PlanOptions {
+            search_medium: true,
+            search_role_filter: true,
+            send_exclusions_only: false,
+        };
+        let run = SearchRun::new_with("kind:playlist music", options);
+        let IndexSearchPlan::Send(request) = run.index_plan() else {
+            panic!("playlist request");
+        };
+        let feed = request.for_entity(IndexEntity::Feed).unwrap();
+        assert!(index_filter_pairs(&feed.filters).contains(&("medium", "musicL".to_owned())));
+        assert!(request.for_entity(IndexEntity::Track).is_none());
+        assert!(matches!(
+            SearchRun::new_with("kind:playlist music", PlanOptions::default()).index_plan(),
+            IndexSearchPlan::Skip(_)
+        ));
+        let role = SearchRun::new_with("role:label", options);
+        let IndexSearchPlan::Send(request) = role.index_plan() else {
+            panic!("role request");
+        };
+        assert!(request.for_entity(IndexEntity::Feed).is_none());
+        assert!(request.for_entity(IndexEntity::Track).is_none());
+        let publisher = request.for_entity(IndexEntity::Publisher).unwrap();
+        assert!(index_filter_pairs(&publisher.filters).contains(&("role", "label".to_owned())));
+        assert_eq!(role.options(), options);
+        assert_eq!(
+            *SearchRun::new_with("role:label", PlanOptions::default()).index_plan(),
+            IndexSearchPlan::Skip(IndexSkip::RoleUnavailable)
+        );
+        assert_eq!(run.options(), options);
     }
 }

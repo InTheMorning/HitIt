@@ -1,6 +1,5 @@
-//! The Search page list column (ADR 0089 Decision 4). It shows one row for
-//! each saved search, then "How to Search" with its steps and example
-//! queries. The title row holds "New Saved Search".
+//! The Search page (ADR 0116 Decision 3, musicindex ADR 0118 R-QUERY-21).
+//! The list shows saved searches and examples. The title row holds "New Saved Search".
 //!
 //! The view model gives each label, each menu item and each action. This
 //! shell owns the layout and the click wiring. A click on the new-search
@@ -32,8 +31,8 @@ use crate::ui::sizable_bridge::SizableScaled;
 use crate::ui::style::spacing;
 use crate::ui::tokens::{FontSize, SemanticColor};
 use crate::view_models::search_page::{
-    HowToSearchDisclosure, SearchPageAction, SearchPageRowVm, SearchPageVm, EXAMPLE_SEARCHES_TITLE,
-    HOW_TO_SEARCH_TITLE,
+    ExampleSearchesDisclosure, SearchPageAction, SearchPageRowVm, SearchPageVm,
+    EXAMPLE_SEARCHES_TITLE,
 };
 use crate::view_models::search_results::{SavedSearch, SavedSearchId, SavedSearchMenuItem};
 
@@ -50,7 +49,7 @@ pub(crate) struct SearchPageListRename<'a> {
 /// With no saved search the steps always show.
 pub(crate) fn render_search_page_list(
     vm: &SearchPageVm,
-    how_to_search: HowToSearchDisclosure,
+    example_searches: ExampleSearchesDisclosure,
     rename: &SearchPageListRename<'_>,
     scroll: &gpui::ScrollHandle,
     cx: &mut Context<LibraryApp>,
@@ -68,13 +67,13 @@ pub(crate) fn render_search_page_list(
             .iter()
             .map(|row| render_saved_search_row(row, rename, cx)),
     );
-    let shown = how_to_search == HowToSearchDisclosure::Shown;
-    if vm.steps_show_first() {
-        content = content.child(render_how_to_search(vm, cx));
+    let shown = example_searches == ExampleSearchesDisclosure::Shown;
+    if vm.examples_show_first() {
+        content = content.child(render_example_searches(vm, cx));
     } else {
-        content = content.child(how_to_search_disclosure_row(shown, cx));
+        content = content.child(example_searches_disclosure_row(shown, cx));
         if shown {
-            content = content.child(render_how_to_search(vm, cx));
+            content = content.child(render_example_searches(vm, cx));
         }
     }
     let container = div()
@@ -254,17 +253,17 @@ fn render_rename_row(
         .into_any_element()
 }
 
-fn how_to_search_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> AnyElement {
+fn example_searches_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> AnyElement {
     ListRow::new(SharedString::from("music-search-how-to-search"))
         .a11y_label(ListRowA11yLabel {
             label: SharedString::from(if open {
-                "How to Search. Hides the steps."
+                "Example searches. Hides the examples."
             } else {
-                "How to Search. Shows the steps."
+                "Example searches. Shows the examples."
             }),
         })
         .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
-            this.toggle_how_to_search(cx);
+            this.toggle_example_searches(cx);
         }))
         .child(
             div()
@@ -273,7 +272,7 @@ fn how_to_search_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> Any
                 .overflow_hidden()
                 .pl(spacing::MD)
                 .child(
-                    Label::new(HOW_TO_SEARCH_TITLE)
+                    Label::new(EXAMPLE_SEARCHES_TITLE)
                         .color(SemanticColor::Label)
                         .weight(FontWeight::MEDIUM),
                 ),
@@ -281,15 +280,7 @@ fn how_to_search_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> Any
         .into_any_element()
 }
 
-fn render_how_to_search(vm: &SearchPageVm, cx: &mut Context<LibraryApp>) -> AnyElement {
-    let steps = SearchPageVm::steps()
-        .iter()
-        .enumerate()
-        .map(|(index, step)| {
-            Label::new(format!("{}. {step}", index + 1))
-                .size(FontSize::Caption)
-                .color(SemanticColor::SecondaryLabel)
-        });
+fn render_example_searches(vm: &SearchPageVm, cx: &mut Context<LibraryApp>) -> AnyElement {
     let examples = vm.examples().iter().map(|example| {
         let query = example.query;
         ListRow::new(SharedString::from(example.element_id.clone()))
@@ -320,9 +311,9 @@ fn render_how_to_search(vm: &SearchPageVm, cx: &mut Context<LibraryApp>) -> AnyE
         .flex()
         .flex_col()
         .gap(spacing::XS)
-        .child(SectionHeader::new(HOW_TO_SEARCH_TITLE))
-        .children(steps.map(IntoElement::into_any_element))
-        .child(SectionHeader::new(EXAMPLE_SEARCHES_TITLE))
+        .when(vm.examples_show_first(), |body| {
+            body.child(SectionHeader::new(EXAMPLE_SEARCHES_TITLE))
+        })
         .children(examples)
         .into_any_element()
 }

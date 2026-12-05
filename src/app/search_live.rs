@@ -27,7 +27,7 @@ use crate::view_models::list_page::ListScope;
 use crate::view_models::live_run::{LiveRunGate, PauseTicket, RunGeneration};
 use crate::view_models::search_query::with_library_scope;
 use crate::view_models::search_results::{
-    live_run_step, IndexResultStopReason, LiveRunStep, SearchResultsInspectorPageVm, SearchRun,
+    live_run_step_with, IndexResultStopReason, LiveRunStep, SearchResultsInspectorPageVm, SearchRun,
 };
 use crate::view_models::workspace::{FrameNavigationEntry, FrameNavigationState};
 
@@ -144,9 +144,15 @@ impl TopApp {
 
     /// The run of `text` for the search page `slot`, with a new generation
     /// of that slot. Each run of a search page comes from this function.
-    pub(super) fn next_search_run(&mut self, slot: SearchPageSlot, text: &str) -> SearchRun {
+    pub(super) fn next_search_run(
+        &mut self,
+        slot: SearchPageSlot,
+        text: &str,
+        cx: &gpui::App,
+    ) -> SearchRun {
         let generation = self.search_runs_mut(slot).next_run();
-        SearchRun::new(text).with_generation(generation)
+        SearchRun::new_with(text, self.library.read(cx).search_options())
+            .with_generation(generation)
     }
 
     /// Arms the pause after a change of the toolbar field text. Outside the
@@ -199,7 +205,12 @@ impl TopApp {
             .content_list_frame_id()
             .and_then(|content_list_id| self.workspace_layout.frame_nav(content_list_id))
             .and_then(FrameNavigationState::active_search_query);
-        let step = live_run_step(&text, mounted_query, self.tab == AppTab::Music);
+        let step = live_run_step_with(
+            &text,
+            mounted_query,
+            self.tab == AppTab::Music,
+            self.library.read(cx).search_options(),
+        );
         match step {
             LiveRunStep::Run(run) => {
                 let generation = self.toolbar_search_runs.next_run();

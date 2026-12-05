@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use musicindex_search::field_list::{field_list_rows, FieldListRow, Library};
+use musicindex_search::field_list::{field_list_rows_with, FieldListRow, Library};
 
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::search_field_values::{
@@ -385,11 +385,29 @@ impl FieldListVm {
     /// closed, when the search field has no focus, when the selection is not
     /// empty, or when the list has no row and no notice.
     #[must_use]
+    #[cfg(test)]
     pub(crate) fn build(
         text: &str,
         selection: Range<usize>,
         state: &FieldListState,
         values: &FieldValueRows<'_>,
+    ) -> Option<Self> {
+        Self::build_with(
+            text,
+            selection,
+            state,
+            values,
+            musicindex_search::plan::PlanOptions::default(),
+        )
+    }
+
+    /// Builds the field list with the capabilities of the node.
+    pub(crate) fn build_with(
+        text: &str,
+        selection: Range<usize>,
+        state: &FieldListState,
+        values: &FieldValueRows<'_>,
+        options: musicindex_search::plan::PlanOptions,
     ) -> Option<Self> {
         if state.opening == FieldListOpening::Closed || !state.focused {
             return None;
@@ -404,7 +422,7 @@ impl FieldListVm {
         // that an edit replaces, the name request and the field error
         // (musicindex ADR 0052 R-QUERY-7, ADR 0091). This module adds the
         // names, the marks, the availability and the edits.
-        let list = field_list_rows(text, cursor, Library::Present);
+        let list = field_list_rows_with(text, cursor, Library::Present, options);
         let mut rows: Vec<FieldListRowVm> = Vec::new();
         if let Some(range) = list.edit.clone() {
             let add_space = range.end == cursor_term(text, cursor).range.end
@@ -967,7 +985,11 @@ mod tests {
     fn adr_0087_field_list_r87_4_01_empty_text_shows_each_field() {
         let vm = build_end("", FieldListOpening::Open).expect("the list shows");
         assert_eq!(vm.rows.len(), 12);
-        for (row, info) in vm.rows.iter().zip(QUERY_FIELDS.iter()) {
+        for (row, info) in vm.rows.iter().zip(
+            QUERY_FIELDS
+                .iter()
+                .filter(|info| info.name != QueryFieldName::Role),
+        ) {
             assert_eq!(row.kind, FieldListRowKind::Field { field: info.name });
             assert_eq!(row.label, info.token);
             assert_eq!(row.values_text.as_deref(), Some(info.values_text));
@@ -1119,7 +1141,7 @@ mod tests {
     #[test]
     fn adr_0087_field_list_r87_4_03_kind_shows_its_fixed_values() {
         let vm = build_at("kind:", 5, FieldListOpening::Open).expect("the list shows");
-        assert_eq!(labels(&vm), vec!["album", "ep", "single"]);
+        assert_eq!(labels(&vm), vec!["album", "ep", "single", "playlist"]);
         for (row, value) in vm
             .rows
             .iter()
@@ -1137,7 +1159,7 @@ mod tests {
         let vm = build_end("kind:s", FieldListOpening::Open).expect("the list shows");
         assert_eq!(labels(&vm), vec!["single"]);
         let vm = build_at("kind:album,", 11, FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), 3);
+        assert_eq!(vm.rows.len(), 4);
     }
 
     #[test]
@@ -1222,23 +1244,23 @@ mod tests {
     #[test]
     fn adr_0087_field_list_r87_4_08_up_and_down_wrap_and_skip_unavailable_rows() {
         let vm = build_end("kind:", FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), 3);
+        assert_eq!(vm.rows.len(), 4);
         let at = |index| with_selected(vm.clone(), index);
         assert_eq!(
             at(None).key(FieldListKey::Down),
             FieldListKeyOutcome::Select(0)
         );
         assert_eq!(
-            at(Some(2)).key(FieldListKey::Down),
+            at(Some(3)).key(FieldListKey::Down),
             FieldListKeyOutcome::Select(0)
         );
         assert_eq!(
             at(None).key(FieldListKey::Up),
-            FieldListKeyOutcome::Select(2)
+            FieldListKeyOutcome::Select(3)
         );
         assert_eq!(
             at(Some(0)).key(FieldListKey::Up),
-            FieldListKeyOutcome::Select(2)
+            FieldListKeyOutcome::Select(3)
         );
 
         // In `in:index `, the rows 9 to 11 (`is:`, `playlist:`, `has:`)
@@ -1462,8 +1484,12 @@ mod tests {
     /// for each row of `QUERY_FIELDS`, in that order.
     fn assert_each_field(text: &str) -> FieldListVm {
         let vm = build_end(text, FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), QUERY_FIELDS.len(), "{text:?}");
-        for (row, info) in vm.rows.iter().zip(QUERY_FIELDS.iter()) {
+        assert_eq!(vm.rows.len(), QUERY_FIELDS.len() - 1, "{text:?}");
+        for (row, info) in vm.rows.iter().zip(
+            QUERY_FIELDS
+                .iter()
+                .filter(|info| info.name != QueryFieldName::Role),
+        ) {
             assert_eq!(
                 row.kind,
                 FieldListRowKind::Field { field: info.name },
@@ -1906,12 +1932,38 @@ mod tests {
     fn adr_0091_pin_634e4cc_field_error_gives_the_crate_message() {
         let text = "after:yesterday";
         let vm = build_end(text, FieldListOpening::Open).expect("the list shows");
-        let expected = field_list_rows(text, text.len(), Library::Present)
-            .error
-            .expect("the crate gives the error");
+        let expected = field_list_rows_with(
+            text,
+            text.len(),
+            Library::Present,
+            musicindex_search::plan::PlanOptions::default(),
+        )
+        .error
+        .expect("the crate gives the error");
         assert_eq!(vm.notices.len(), 1);
         assert_eq!(vm.notices[0].kind, FieldListNoticeKind::FieldError);
         assert_eq!(vm.notices[0].text, expected);
         assert!(expected.starts_with("after:"), "{expected}");
+    }
+    /// Musicindex ADR 0118 R-QUERY-23: only a capable node offers the role field.
+    #[test]
+    fn adr_0116_search_field_list_follows_role_capability() {
+        let state = FieldListState {
+            opening: FieldListOpening::Open,
+            focused: true,
+            ..FieldListState::default()
+        };
+        for search_role_filter in [false, true] {
+            let options = musicindex_search::plan::PlanOptions {
+                search_role_filter,
+                ..musicindex_search::plan::PlanOptions::default()
+            };
+            let list =
+                FieldListVm::build_with("", 0..0, &state, &FieldValueRows::EMPTY, options).unwrap();
+            assert_eq!(
+                list.rows.iter().any(|row| row.label.contains("role:")),
+                search_role_filter
+            );
+        }
     }
 }

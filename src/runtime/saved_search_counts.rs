@@ -58,6 +58,8 @@ pub(crate) struct SavedSearchCountJob {
 pub(crate) struct SavedSearchCountRequest {
     /// The saved searches, in the order of the Search page.
     pub(crate) jobs: Vec<SavedSearchCountJob>,
+    /// The node capabilities at the start of this count request.
+    pub(crate) options: musicindex_search::plan::PlanOptions,
     /// The Library facts that the Library part of a run reads.
     pub(crate) library: LibrarySearchFacts,
     /// The artist facts that the rows of a run read, with the name matches
@@ -170,7 +172,7 @@ fn count_saved_search(
     index: usize,
 ) -> NewResultCount {
     let job = &request.jobs[index];
-    let run = SearchRun::new(&job.query);
+    let run = SearchRun::new_with(&job.query, request.options);
     if !run.is_runnable() {
         return NewResultCount::Unavailable;
     }
@@ -244,6 +246,7 @@ mod tests {
 
     fn request_for(id: i64, query: &str) -> SavedSearchCountRequest {
         SavedSearchCountRequest {
+            options: musicindex_search::plan::PlanOptions::default(),
             jobs: vec![SavedSearchCountJob {
                 id: SavedSearchId(id),
                 query: query.to_owned(),

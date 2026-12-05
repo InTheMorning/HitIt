@@ -174,7 +174,8 @@ impl LibraryFieldValues {
             QueryFieldName::Artist => &self.artists,
             QueryFieldName::Release => &self.releases,
             QueryFieldName::Playlist => &self.playlists,
-            QueryFieldName::Title
+            QueryFieldName::Role
+            | QueryFieldName::Title
             | QueryFieldName::Kind
             | QueryFieldName::In
             | QueryFieldName::After

@@ -13,7 +13,7 @@ use std::time::Instant;
 use gpui::{Context, Entity, Window};
 use gpui_component::input::{InputEvent, InputState};
 
-use crate::view_models::search_page::HowToSearchDisclosure;
+use crate::view_models::search_page::ExampleSearchesDisclosure;
 
 use super::LibraryApp;
 use crate::db::saved_search_seen;
@@ -288,6 +288,7 @@ impl LibraryApp {
             self.saved_search_counts_handle = Some(handle);
         }
         let request = SavedSearchCountRequest {
+            options: self.vm.search_options(),
             jobs: self
                 .saved_searches
                 .iter()
@@ -334,11 +335,11 @@ impl LibraryApp {
         cx.notify();
     }
 
-    /// Shows or hides the steps of "How to Search" (ADR 0089 Decision 4).
-    pub(crate) fn toggle_how_to_search(&mut self, cx: &mut Context<Self>) {
-        self.how_to_search = match self.how_to_search {
-            HowToSearchDisclosure::Hidden => HowToSearchDisclosure::Shown,
-            HowToSearchDisclosure::Shown => HowToSearchDisclosure::Hidden,
+    /// Shows or hides the examples (ADR 0116 Decision 3, musicindex ADR 0118 R-QUERY-21).
+    pub(crate) fn toggle_example_searches(&mut self, cx: &mut Context<Self>) {
+        self.example_searches = match self.example_searches {
+            ExampleSearchesDisclosure::Hidden => ExampleSearchesDisclosure::Shown,
+            ExampleSearchesDisclosure::Shown => ExampleSearchesDisclosure::Hidden,
         };
         cx.notify();
     }

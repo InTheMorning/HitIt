@@ -337,7 +337,13 @@ impl SearchFieldListView {
             library: &library,
             index: &self.index_values,
         };
-        FieldListVm::build(&text, selection, &self.state, &values)
+        FieldListVm::build_with(
+            &text,
+            selection,
+            &self.state,
+            &values,
+            self.library.read(cx).search_options(),
+        )
     }
 
     fn apply_edit(&mut self, edit: &FieldListEdit, window: &mut Window, cx: &mut Context<Self>) {

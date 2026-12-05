@@ -436,7 +436,7 @@ impl Host {
 
     fn search_list(&self, query: &str) -> AnyElement {
         SearchFieldList::new(
-            FieldListVm::build(
+            FieldListVm::build_with(
                 query,
                 query.len()..query.len(),
                 &FieldListState {
@@ -445,6 +445,7 @@ impl Host {
                     ..FieldListState::default()
                 },
                 &FieldValueRows::EMPTY,
+                musicindex_search::plan::PlanOptions::default(),
             )
             .expect("the field list is open"),
             ScrollHandle::default(),

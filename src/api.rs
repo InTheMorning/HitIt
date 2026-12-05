@@ -56,6 +56,7 @@ pub struct SearchResponse {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct SearchResult {
+    pub medium: Option<String>,
     pub entity_type: String,
     pub entity_id: String,
     pub rank: Option<f64>,

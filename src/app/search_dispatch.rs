@@ -282,7 +282,7 @@ impl TopApp {
         // with no term that can run sends nothing, and its page shows the
         // note of musicindex ADR 0052 R-QUERY-8 (ADR 0091). The live run
         // never reaches this function for such a text.
-        let run = SearchRun::new(query);
+        let run = SearchRun::new_with(query, self.library.read(cx).search_options());
         let query = run.text().to_owned();
         if query.is_empty() {
             return;
@@ -293,7 +293,7 @@ impl TopApp {
         if self.tab != AppTab::Music {
             self.select_tab(AppTab::Music, window, cx);
         }
-        let run = self.next_search_run(SearchPageSlot::ToolbarSearch, &query);
+        let run = self.next_search_run(SearchPageSlot::ToolbarSearch, &query, cx);
         self.show_toolbar_search_run(&run, cx);
     }
 
@@ -328,7 +328,9 @@ impl TopApp {
                     rows.matched_count >= DEFAULT_LOCAL_LIBRARY_SEARCH_LIMIT,
                 );
         match run.index_plan() {
-            IndexSearchPlan::Skip(_) => page.set_index_skipped(run.query(), run.index_plan()),
+            IndexSearchPlan::Skip(_) => {
+                page.set_index_skipped_with(run.query(), run.index_plan(), run.options());
+            }
             IndexSearchPlan::Send(_) => page.set_scope_notes(run.query(), run.index_plan()),
         }
         page
@@ -441,7 +443,7 @@ impl TopApp {
             return;
         }
         let text = page.query().to_owned();
-        let run = self.next_search_run(slot, &text);
+        let run = self.next_search_run(slot, &text, cx);
         self.start_index_search_for_run(slot, &run, cx);
     }
 
@@ -461,7 +463,7 @@ impl TopApp {
         intent: RecoveryIntent,
         cx: &mut Context<Self>,
     ) {
-        let run = self.next_search_run(SearchPageSlot::ToolbarSearch, query);
+        let run = self.next_search_run(SearchPageSlot::ToolbarSearch, query, cx);
         let IndexSearchPlan::Send(request) = run.index_plan() else {
             self.capability_vm.pending.finish(
                 intent.id,
@@ -552,8 +554,11 @@ impl TopApp {
                     return false;
                 }
                 self.search_results_detail = Some(
-                    self.search_results_detail_for_run(&SearchRun::new(query), cx)
-                        .with_run_generation(generation),
+                    self.search_results_detail_for_run(
+                        &SearchRun::new_with(query, self.library.read(cx).search_options()),
+                        cx,
+                    )
+                    .with_run_generation(generation),
                 );
                 true
             }
@@ -738,7 +743,7 @@ impl TopApp {
                 .as_ref()
                 .is_none_or(|detail| detail.query() != query);
             if needs_refresh {
-                let run = self.next_search_run(SearchPageSlot::ToolbarSearch, &query);
+                let run = self.next_search_run(SearchPageSlot::ToolbarSearch, &query, cx);
                 self.search_results_detail = Some(
                     self.search_results_detail_for_run(&run, cx)
                         .with_run_generation(run.generation()),
@@ -781,6 +786,13 @@ impl TopApp {
             SearchResultTarget::Release(key @ ReleaseKey::FeedGuid(_)) => {
                 let label = label.unwrap_or_else(|| "Release".to_owned());
                 self.open_release_in_frame(content_frame_id, &key, label, cx);
+            }
+            SearchResultTarget::PublicPlaylist(feed_guid) => {
+                self.open_music_page(
+                    &FrameNavigationEntry::PublicPlaylist(feed_guid),
+                    NavigationPathStart::CurrentPath,
+                    cx,
+                );
             }
             SearchResultTarget::Track(key) => {
                 let label = label.unwrap_or_else(|| key.item_guid.clone());

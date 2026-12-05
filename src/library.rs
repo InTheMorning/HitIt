@@ -455,9 +455,8 @@ pub struct LibraryApp {
     /// The saved search of the current location, for the open row of the
     /// Search page. The top app sets it at each render.
     open_saved_search: Option<crate::view_models::search_results::SavedSearchId>,
-    /// The state of "How to Search" over a list with saved searches (ADR 0089
-    /// Decision 4). The page changes it on each click.
-    how_to_search: crate::view_models::search_page::HowToSearchDisclosure,
+    /// The example disclosure state (ADR 0116 Decision 3, musicindex ADR 0118 R-QUERY-21).
+    example_searches: crate::view_models::search_page::ExampleSearchesDisclosure,
     /// The inline rename input of a saved search row (ADR 0089 Decision 4).
     saved_search_rename_input: Entity<InputState>,
     _saved_search_rename_sub: gpui::Subscription,

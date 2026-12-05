@@ -83,7 +83,7 @@ impl TopApp {
     /// (packet 002 decision D21).
     pub(super) fn run_saved_search(&mut self, search: &SavedSearch, cx: &mut Context<Self>) {
         // ADR 0087 Decision 4: each run of the slot takes a new generation.
-        let run = self.next_search_run(SearchPageSlot::SavedSearch, &search.query);
+        let run = self.next_search_run(SearchPageSlot::SavedSearch, &search.query, cx);
         let results = self
             .search_results_detail_for_run(&run, cx)
             .with_run_generation(run.generation());

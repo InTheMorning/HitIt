@@ -155,7 +155,7 @@ use crate::view_models::releases_everything::{
 use crate::view_models::row_keys::{content_list_row_keys, releases_row_keys, RowKeysVm};
 use crate::view_models::search_field_values::LibraryFieldValues;
 use crate::view_models::search_page::SearchPageAction;
-use crate::view_models::search_page::{HowToSearchDisclosure, SearchPageVm};
+use crate::view_models::search_page::{ExampleSearchesDisclosure, SearchPageVm};
 use crate::view_models::search_results::ArtistSearchFacts;
 use crate::view_models::search_results::{SearchPageActionDisplay, SearchPageActionStyle};
 use crate::view_models::selection_action_bar::{SelectionActionBarVm, SelectionActionKind};
@@ -813,6 +813,11 @@ impl LibraryApp {
         }
     }
 
+    /// The search options from the current node capabilities.
+    pub(crate) fn search_options(&self) -> musicindex_search::plan::PlanOptions {
+        self.vm.search_options()
+    }
+
     /// The values of `artist:`, `release:` and `playlist:` for the field
     /// list of the toolbar search field (ADR 0087 Decision 3, packet 005).
     #[must_use]
@@ -1265,7 +1270,7 @@ impl LibraryApp {
             detail_scroll_binding: super::detail_selection::DetailScrollBinding::default(),
             saved_searches: Vec::new(),
             open_saved_search: None,
-            how_to_search: HowToSearchDisclosure::Hidden,
+            example_searches: ExampleSearchesDisclosure::Hidden,
             marked_entry: None,
             music_page_open: false,
             album_identity_backfill_started: false,
@@ -6119,6 +6124,7 @@ impl LibraryApp {
         let content_list_pane = match self.vm.active_destination() {
             MusicDestination::Search => {
                 let vm = SearchPageVm::new(&self.saved_searches, self.open_saved_search)
+                    .with_options(self.vm.search_options())
                     .with_marked(self.marked_entry.as_ref())
                     .with_message(self.saved_search_message.clone())
                     .with_new_counts(&self.saved_search_counts);
@@ -6141,7 +6147,7 @@ impl LibraryApp {
                 };
                 render_search_page_list(
                     &vm,
-                    self.how_to_search,
+                    self.example_searches,
                     &rename,
                     &self.search_page_scroll,
                     cx,

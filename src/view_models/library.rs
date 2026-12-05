@@ -3768,6 +3768,14 @@ impl LibraryViewModel {
         self.list_pages.set_index_sorts(node);
     }
 
+    /// The search options from the current node capabilities.
+    pub(crate) fn search_options(&self) -> musicindex_search::plan::PlanOptions {
+        self.list_pages
+            .get(ListPageKey::Releases)
+            .index_sorts
+            .search_options()
+    }
+
     /// Whether the node lists `playlist_links` (Stophammer ADR 0102 §7).
     #[must_use]
     pub(crate) fn index_lists_playlist_links(&self) -> bool {
@@ -10944,6 +10952,8 @@ mod tests {
             sort: true,
             artist_newest: true,
             playlist_links: false,
+            search_medium: false,
+            search_role_filter: false,
         });
         assert_eq!(vm.artist_node_sort(), crate::api::ArtistNameSort::Date);
         assert_eq!(labels(&vm, ListScope::All), ["Autechre", "Aphex Twin"]);
@@ -11965,6 +11975,8 @@ mod tests {
                 sort: true,
                 artist_newest: newest,
                 playlist_links: false,
+                search_medium: false,
+                search_role_filter: false,
             });
             vm.set_list_sort(
                 ListPageKey::Artists,

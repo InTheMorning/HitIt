@@ -105,11 +105,11 @@ impl TopApp {
             return;
         };
         edit.set_typed(text);
-        if !SearchRun::new(text).is_runnable() {
+        if !SearchRun::new_with(text, self.library.read(cx).search_options()).is_runnable() {
             cx.notify();
             return;
         }
-        let run = self.next_search_run(SearchPageSlot::SavedSearch, text);
+        let run = self.next_search_run(SearchPageSlot::SavedSearch, text, cx);
         let results = self
             .search_results_detail_for_run(&run, cx)
             .with_run_generation(run.generation());

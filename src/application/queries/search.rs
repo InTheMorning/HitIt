@@ -454,7 +454,7 @@ fn field_clause(field: &FieldTerm, facts: &LibrarySearchFacts) -> Option<db::Lib
         (QueryFieldName::Kind, FieldValue::Kinds(kinds)) => {
             let kinds: Vec<ReleaseKind> = kinds
                 .iter()
-                .map(|kind| ReleaseKind::from_query_kind(*kind))
+                .filter_map(|kind| ReleaseKind::from_query_kind(*kind))
                 .collect();
             db::LibraryClauseKind::TrackIds(
                 facts
@@ -959,15 +959,16 @@ fn index_feed_result_display(hit: &SearchResult) -> FeedResultDisplay {
         .episode_count
         .and_then(|count| usize::try_from(count).ok())
         .unwrap_or(0);
-    let mut display = FeedResultDisplay::new(
-        format!("index-feed:{feed_guid}"),
-        label,
-        SearchResultOrigin::Index,
-    )
-    .with_release_key(
-        ReleaseKey::from_index_feed_guid(feed_guid),
-        ReleaseKind::resolve(None, track_count),
-    );
+    let row_id = if hit.medium.as_deref() == Some("musicL") {
+        format!("index-playlist:{feed_guid}")
+    } else {
+        format!("index-feed:{feed_guid}")
+    };
+    let mut display = FeedResultDisplay::new(row_id, label, SearchResultOrigin::Index)
+        .with_release_key(
+            ReleaseKey::from_index_feed_guid(feed_guid),
+            ReleaseKind::resolve(None, track_count),
+        );
 
     // Walk of 2026-10-21: the search list joins the parts after the kind.
     let secondary = present_parts([
@@ -3559,5 +3560,33 @@ mod adr_0087_library_fields_tests {
             );
         }
         Ok(())
+    }
+    /// Musicindex ADR 0118 R-QUERY-22: a playlist hit opens its playlist page.
+    #[test]
+    fn adr_0116_search_playlist_hit_opens_the_playlist() {
+        use crate::view_models::library::DestinationListRowTarget;
+        use crate::view_models::releases_everything::recent_release_row;
+        use crate::view_models::search_results::{SearchResultTarget, SearchResultsTab};
+        let mut hit: SearchResult = serde_json::from_str(
+            r#"{"entity_type":"feed","entity_id":"playlist-guid","medium":"musicL"}"#,
+        )
+        .unwrap();
+        let display = index_feed_result_display(&hit);
+        assert_eq!(
+            recent_release_row(display.key.as_ref().unwrap(), &display, None, false).open,
+            DestinationListRowTarget::PublicPlaylist("playlist-guid".to_owned())
+        );
+        assert_eq!(
+            SearchResultTarget::from_row_id(SearchResultsTab::Releases, &display.id),
+            Some(SearchResultTarget::PublicPlaylist(
+                "playlist-guid".to_owned()
+            ))
+        );
+        hit.medium = None;
+        let display = index_feed_result_display(&hit);
+        assert!(matches!(
+            recent_release_row(display.key.as_ref().unwrap(), &display, None, false).open,
+            DestinationListRowTarget::Release(_)
+        ));
     }
 }

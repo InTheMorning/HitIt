@@ -84,8 +84,8 @@ impl LibraryApp {
             MusicDestination::Artists => {
                 self.vm.set_list_scope(ListPageKey::Artists, scope);
             }
-            MusicDestination::Search
-            | MusicDestination::Inbox
+            MusicDestination::Search => self.request_index_sorts(cx),
+            MusicDestination::Inbox
             | MusicDestination::Playlists
             | MusicDestination::PublicPlaylists
             | MusicDestination::Live => return,

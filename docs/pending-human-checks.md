@@ -1324,3 +1324,13 @@ The [review](reviews/adr-0120-task-003-no-legend-and-off-button.md#operator-visu
 ADR 0120 Decision 3 removes the legend check from section 53.
 Decision 8 replaces the disabled-submit expectation of tasks 001 and 002 with the off look and a press.
 The surviving mark, contrast, blur, change, and accessibility checks of section 53 stay open.
+
+
+## 59. Musicindex ADR 0118 Task 001 Search Examples And Filters - 2026-12-05
+
+Task: [Search examples and filters](tasks/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md).
+
+Operator checks V1 and V2 remain open.
+The example `kind:playlist after:2025-01-01` gives no rows. The task records this open defect of musicindex-lib.
+The [review](reviews/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md#operator-visual-check) gives the commands, node requirements, expected results, and cleanup.
+The crate owns the examples and notes under musicindex ADR 0118 R-QUERY-21 to R-QUERY-23.

@@ -17,7 +17,7 @@ use crate::view_models::list_page::{ListPageKey, ListPageState, ListPages, ListS
 use crate::view_models::list_selection::{FocusStep, SelectionRow};
 use crate::view_models::live_run::RunGeneration;
 use musicindex_search::field_list::Library;
-use musicindex_search::note::{scope_note, search_note, SearchNote};
+use musicindex_search::note::{scope_note, search_note_with, SearchNote};
 
 use crate::view_models::search_query::{library_scope_of, SearchQuery};
 use crate::view_models::selection_action_bar::SelectionActionBarVm;
@@ -68,9 +68,12 @@ pub(crate) use saved_search::{
 };
 pub(crate) use saved_search_groups::{saved_search_window_page, SearchResultItemVm};
 pub(crate) use saved_search_query::{SavedSearchQueryEdit, SavedSearchQueryKeep};
+#[cfg(test)]
+pub(crate) use search_run::live_run_step;
 pub(crate) use search_run::{
-    library_part_runs, live_run_step, IndexEntity, IndexOrder, IndexSearchPlan, IndexSearchRequest,
-    LibrarySearchRows, LiveRunStep, SearchRun, SearchRunTrigger, INDEX_SKIP_ROWS_TEXT,
+    library_part_runs, live_run_step_with, IndexEntity, IndexOrder, IndexSearchPlan,
+    IndexSearchRequest, LibrarySearchRows, LiveRunStep, SearchRun, SearchRunTrigger,
+    INDEX_SKIP_ROWS_TEXT,
 };
 pub(crate) use tabs::{SearchResultItemId, SearchResultOrigin, SearchResultsTab, SearchTabCount};
 
@@ -525,10 +528,21 @@ impl SearchResultsInspectorPageVm {
     /// Decision 5, packet 002 decision D17). The crate gives the title and
     /// the text (musicindex ADR 0052 R-QUERY-8, ADR 0091). A skip is not an
     /// Index error, so the page shows no loading rows and no error.
+    #[cfg(test)]
     pub(crate) fn set_index_skipped(&mut self, query: &SearchQuery, plan: &IndexSearchPlan) {
+        self.set_index_skipped_with(query, plan, musicindex_search::plan::PlanOptions::default());
+    }
+
+    /// Records the crate note with the options of the run.
+    pub(crate) fn set_index_skipped_with(
+        &mut self,
+        query: &SearchQuery,
+        plan: &IndexSearchPlan,
+        options: musicindex_search::plan::PlanOptions,
+    ) {
         self.index_loading = false;
         self.index_error = None;
-        self.index_note = search_note(query, plan, Library::Present);
+        self.index_note = search_note_with(query, plan, Library::Present, options);
         self.refresh_empty_state();
     }
 

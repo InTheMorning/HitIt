@@ -498,7 +498,7 @@ mod tests {
             .map(|info| info.token)
             .collect();
         assert_eq!(tokens, vec!["artist:"]);
-        assert_eq!(fields_with_prefix("").len(), 12);
+        assert_eq!(fields_with_prefix("").len(), 13);
     }
 
     #[test]
@@ -602,6 +602,7 @@ mod tests {
                 QueryFieldName::Before,
                 QueryFieldName::Duration,
                 QueryFieldName::Host,
+                QueryFieldName::Role,
                 QueryFieldName::Is,
                 QueryFieldName::Playlist,
                 QueryFieldName::Has,
@@ -636,9 +637,9 @@ mod tests {
     fn adr_0087_query_parser_r87_1_27_fixed_values_parse_as_correct_values() {
         for info in &QUERY_FIELDS {
             let expected = match info.name {
-                QueryFieldName::Kind => 3,
+                QueryFieldName::Kind | QueryFieldName::Is => 4,
+                QueryFieldName::Role => 3,
                 QueryFieldName::In | QueryFieldName::Has => 2,
-                QueryFieldName::Is => 4,
                 _ => 0,
             };
             let values = info.name.fixed_values();

@@ -35,18 +35,22 @@ mod tests {
         assert_eq!(ReleaseKind::resolve(None, 12), ReleaseKind::Album);
     }
 
-    /// R87-2-06: each `kind:` value gives its release kind.
+    /// ADR 0116 Decision 22: playlist has no Library release kind.
     #[test]
-    fn adr_0087_library_fields_r87_2_06_query_kind_gives_the_release_kind() {
+    fn adr_0116_query_kind_gives_an_optional_release_kind() {
         assert_eq!(
             ReleaseKind::from_query_kind(KindValue::Album),
-            ReleaseKind::Album
+            Some(ReleaseKind::Album)
         );
-        assert_eq!(ReleaseKind::from_query_kind(KindValue::Ep), ReleaseKind::Ep);
+        assert_eq!(
+            ReleaseKind::from_query_kind(KindValue::Ep),
+            Some(ReleaseKind::Ep)
+        );
         assert_eq!(
             ReleaseKind::from_query_kind(KindValue::Single),
-            ReleaseKind::Single
+            Some(ReleaseKind::Single)
         );
+        assert_eq!(ReleaseKind::from_query_kind(KindValue::Playlist), None);
     }
 
     /// R7-01: the visible label and the action noun of each kind.

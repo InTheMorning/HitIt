@@ -375,6 +375,10 @@ impl ListScope {
 /// 0089). Until the read answers, a page takes [`NodeSorts::NONE`], so no
 /// reversed entry and no Artists Newest show in the scope All.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each field records an independent node capability."
+)]
 pub(crate) struct NodeSorts {
     /// Each field records one capability that the node lists.
     pub(crate) sort: bool,
@@ -382,6 +386,10 @@ pub(crate) struct NodeSorts {
     pub(crate) artist_newest: bool,
     /// The node lists `playlist_links`.
     pub(crate) playlist_links: bool,
+    /// The node supports playlist search.
+    pub(crate) search_medium: bool,
+    /// The node supports feed role filters.
+    pub(crate) search_role_filter: bool,
 }
 
 impl NodeSorts {
@@ -390,6 +398,8 @@ impl NodeSorts {
         sort: false,
         artist_newest: false,
         playlist_links: false,
+        search_medium: false,
+        search_role_filter: false,
     };
     /// The node lists `sort` only.
     #[cfg(test)]
@@ -397,7 +407,18 @@ impl NodeSorts {
         sort: true,
         artist_newest: false,
         playlist_links: false,
+        search_medium: false,
+        search_role_filter: false,
     };
+
+    /// The search options of the node (ADR 0116 Decision 25).
+    pub(crate) const fn search_options(self) -> musicindex_search::plan::PlanOptions {
+        musicindex_search::plan::PlanOptions {
+            search_medium: self.search_medium,
+            search_role_filter: self.search_role_filter,
+            send_exclusions_only: false,
+        }
+    }
 
     /// The fact of the capability names of the node.
     #[must_use]
@@ -407,6 +428,8 @@ impl NodeSorts {
             sort: lists("sort"),
             artist_newest: lists("artist_newest"),
             playlist_links: lists("playlist_links"),
+            search_medium: lists("search_medium"),
+            search_role_filter: lists("search_role_filter"),
         }
     }
 }
@@ -2115,6 +2138,8 @@ mod tests {
             sort: true,
             artist_newest: true,
             playlist_links: false,
+            search_medium: false,
+            search_role_filter: false,
         };
         assert_eq!(key.sorts_in(ListScope::All, newest_node), both);
         assert_eq!(
@@ -2162,6 +2187,8 @@ mod tests {
             sort: true,
             artist_newest: true,
             playlist_links: false,
+            search_medium: false,
+            search_role_filter: false,
         });
         pages.set_reversed(key, true);
         let state = *pages.get(key);
@@ -2623,5 +2650,26 @@ mod tests {
         let mut pages = ListPages::default();
         pages.set_view(ListPageKey::Artists, ListView::Tiles);
         assert_eq!(pages.get(ListPageKey::Artists).view, ListView::Tiles);
+    }
+    /// ADR 0116 Decision 25: capabilities give the search options.
+    #[test]
+    fn adr_0116_search_options_follow_node_capabilities() {
+        let node = NodeSorts::from_capabilities(&[
+            "search_medium".to_owned(),
+            "search_role_filter".to_owned(),
+            "search_exclusion_only".to_owned(),
+        ]);
+        assert_eq!(
+            node.search_options(),
+            musicindex_search::plan::PlanOptions {
+                search_medium: true,
+                search_role_filter: true,
+                send_exclusions_only: false,
+            }
+        );
+        assert_eq!(
+            NodeSorts::NONE.search_options(),
+            musicindex_search::plan::PlanOptions::default()
+        );
     }
 }
