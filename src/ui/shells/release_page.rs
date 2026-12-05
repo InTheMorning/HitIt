@@ -272,7 +272,7 @@ fn render_release_page_button(
 
 /// The "⋯" menu of a release page. The context menu draws a divider before
 /// the destructive item.
-fn render_release_page_menu(
+pub(crate) fn render_release_page_menu(
     items: &[ReleasePageActionVm],
     menu_id: &str,
     dispatch: &ReleasePageDispatch,

@@ -43,6 +43,11 @@ impl<T: 'static> InspectSourcesSheet<T> {
         let close_source = source;
         window.open_sheet(cx, move |sheet, _window, _cx| {
             let close_source = close_source.clone();
+            #[cfg(test)]
+            let sheet = sheet.child(crate::ui::primitives::fit_probe::panel_probe(
+                "sheet-panel",
+                crate::ui::primitives::fit_probe::PanelBorder::RightSheet,
+            ));
             sheet
                 .title(INSPECT_SOURCES_SHEET_TITLE)
                 .size(INSPECT_SOURCES_SHEET_WIDTH)
@@ -96,7 +101,10 @@ impl<T: 'static> Render for InspectSourcesSheetBody<T> {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body;
         let content = self.source.update(cx, body);
-        div().track_focus(&self.focus).child(content)
+        let body = div().track_focus(&self.focus).child(content);
+        #[cfg(test)]
+        let body = crate::ui::primitives::fit_probe::overlay_layer("scope-sheet-content", body);
+        body
     }
 }
 

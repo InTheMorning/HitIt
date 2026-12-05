@@ -8,6 +8,7 @@
 
 mod item_pages;
 mod list_pages;
+mod overlays;
 mod settings_and_recovery;
 
 use std::{

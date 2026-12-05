@@ -1,6 +1,16 @@
 # ADR 0097 Task 005: The Sheets, Dialogs And Menus Fit At The Two Widths
 
-Status: Ready - 2026-11-14. It waits for [task 002](adr-0097-task-002-list-pages-fit.md) and [task 003](archive/adr-0097-task-003-item-pages-fit.md), because each overlay opens on their pages. This is phase 5 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
+Status: Implemented - 2026-12-05. The mechanical check records 148 known faults in task 011. No visual criterion applies.
+
+## Result
+
+The [run report](../../reviews/adr-0097-task-005-fit-check.md) records the tested surfaces, text probe limits and full fault messages.
+[Task 011](../adr-0097-task-011-overlay-content-and-window-margins-fit.md) owns each known fault.
+
+Operator instruction: record each fault in task 011. Do not change a layout or use Xvfb.
+The test uses the harness in `src/app/fit_check/mod.rs`.
+It calls `App::set_reduce_motion(true)` to measure each panel after its entrance animation.
+
 
 ## Goal
 
@@ -12,7 +22,7 @@ The test also finds a sheet that is wider than the window less the window margin
 
 ## Authority
 
-- [ADR 0097](../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6. Decision 4 item 2 gives the overlap fault.
+- [ADR 0097](../../adr/0097-the-fit-check-at-two-widths.md) Decisions 2, 4, 5 and 6. Decision 4 item 2 gives the overlap fault.
 - musicindex ADR 0065 R-FIT-3. musicindex ADR 0077 R-SHEET-2 replaces R-FIT-2 item 4 (musicindex `d3db352`, orchestrator text of 2026-11-15):
   1. At each width of R-FIT-2, the check opens each page and each sheet of the app.
   2. Each app keeps a list of each sheet in its layout test. Each new sheet goes into that list in the same commit.
@@ -20,7 +30,7 @@ The test also finds a sheet that is wider than the window less the window margin
   4. HitIt makes this check as GPUI layout tests.
   5. The failure message names this record, the sheet, the width and the fix.
 - musicindex ADR 0068 R-SPACE-1 item 2: the window margin is 16 px in a narrow window and 20 px in a wide window. For HitIt, narrow is below 940 px. This is an inference of the orchestrator. Thus a sheet is at most 358 px wide at 390 px, and at most 900 px wide at 940 px.
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
+- [ADR 0101](../../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
 
 ## Recorded Facts
 
@@ -37,7 +47,7 @@ These facts come from a ChatGPT code search of 2026-11-14. The implementer exami
   - Delete a saved search, from a row (`src/app/saved_search_dispatch.rs:135`) and from its page (`:148`).
   - Use Defaults (`src/app/settings.rs:59`).
 
-The [third agent walk of 2026-11-18](../reviews/agent-walk-2026-11-18-third.md) defect 2 is in the scope of this task: at 390 px, in Settings, General, in Light, the Use Defaults dialog is cut at the left edge of the window. The title shows as "se the default settings?". Screenshot: `../reviews/screenshots/agent-walk-2026-11-18-third/use-defaults-dialog-390-cut.png`. The fit check of the dialogs must find this fault before the fix, and must pass after it.
+The [third agent walk of 2026-11-18](../../reviews/agent-walk-2026-11-18-third.md) defect 2 is in the scope of this task: at 390 px, in Settings, General, in Light, the Use Defaults dialog is cut at the left edge of the window. The title shows as "se the default settings?". Screenshot: `../reviews/screenshots/agent-walk-2026-11-18-third/use-defaults-dialog-390-cut.png`. The fit check of the dialogs must find this fault before the fix, and must pass after it.
 - The public playlist copy dialog has its own builder (`src/library/public_playlists.rs:285`).
 - `AddToPlaylist` has a list mode and a create mode (`src/ui/composites/playlist_popover.rs:185`). Its trigger id ends in `-btn`.
 - `ContextMenu` (`src/ui/primitives/context_menu.rs:543`) and `PointerContextMenu` (`:274`) draw the menus. `LibraryApp::open_focused_row_menu` opens a row menu from the keyboard (`src/library/app_impl.rs:4728`).
@@ -66,8 +76,8 @@ Inference: the frame actions menu cannot open now (`src/view_models/workspace/ch
 
 | Component | Status | Location | Reason |
 |---|---|---|---|
-| Shell fit harness | reuse | src/app/fit_check.rs | Task 002 moves it to `src/app/fit_check/mod.rs`. |
-| Fit fixture adapter | reuse | src/library/app_impl.rs | Task 002 adds `src/library/fit_fixtures.rs`. Use it for the pages below the overlays. |
+| Shell fit harness | reuse | src/app/fit_check/mod.rs | It owns `KnownFault` and `assert_known_faults`. |
+| Fit fixture adapter | extend | src/library/fit_fixtures.rs | It supplies the long-name pages and release facts. |
 | Fit probe and fault finder | extend | src/ui/primitives/fit_probe.rs | Add a layer to each probe. Compare the controls of one layer only. |
 | Window layers | extend | src/ui/shells/window_layers.rs | Mark the sheet and dialog layer for the probes in a test binary. |
 | Popover | extend | src/ui/primitives/popover.rs | Mark the popover layer for the probes in a test binary. |
@@ -96,7 +106,7 @@ Inference: the frame actions menu cannot open now (`src/view_models/workspace/ch
 
 ## Do Not Change
 
-- No change to a layout or a token. [ADR 0101 task 013](adr-0101-task-013-sheets-fit-the-window.md) corrects the width faults of R-SHEET-1. Each other fault that the test finds gets its own task.
+- No change to a layout or a token. [ADR 0101 task 013](../adr-0101-task-013-sheets-fit-the-window.md) corrects the width faults of R-SHEET-1. Each other fault that the test finds gets its own task.
 - No change to the overlap fault inside one layer.
 
 ## Acceptance Criteria

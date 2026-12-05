@@ -62,6 +62,11 @@ pub(crate) fn public_playlist_copy_dialog(
     let button_cancel_weak = weak.clone();
     let confirm_weak = weak;
     let body_width = Size::ColumnRegular.scaled(cx);
+    #[cfg(test)]
+    let dialog = dialog.child(crate::ui::primitives::fit_probe::panel_probe(
+        "dialog-panel",
+        crate::ui::primitives::fit_probe::PanelBorder::Dialog,
+    ));
     dialog
         .title(COPY_DIALOG_TITLE)
         .overlay_closable(false)
@@ -70,8 +75,8 @@ pub(crate) fn public_playlist_copy_dialog(
             let _ = cancel_weak.update(cx, LibraryApp::cancel_public_playlist_copy);
             true
         })
-        .child(
-            div()
+        .child({
+            let body = div()
                 .w(body_width)
                 .flex()
                 .flex_col()
@@ -127,8 +132,12 @@ pub(crate) fn public_playlist_copy_dialog(
                                 }
                             }),
                         ),
-                ),
-        )
+                );
+            #[cfg(test)]
+            let body =
+                crate::ui::primitives::fit_probe::overlay_layer("scope-dialog-content", body);
+            body
+        })
 }
 
 /// Renders one playlist tile in the Tiles view (ADR 0089 packet 009). The

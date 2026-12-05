@@ -32,7 +32,7 @@ Status: record of an agent walk. This walk closes no gate. Each visual gate stay
    A probable cause is that the RSS data of the download replaces the MusicIndex name. This is an inference.
 2. **The "Use Defaults" dialog is cut at 390 px.** In Settings, General, in Light, the title ("se the default
    settings?") and the text are cut at the left edge of the window. The main agent confirmed it. Screenshot:
-   `use-defaults-dialog-390-cut.png`. [ADR 0097 task 005](../tasks/adr-0097-task-005-sheets-dialogs-and-menus-fit.md),
+   `use-defaults-dialog-390-cut.png`. [ADR 0097 task 005](../tasks/archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md),
    which is Ready, checks the fit of the dialogs.
 3. **"Load more" takes the Tab focus and shows no ring.** In the Tiles view of Releases, after a click on the Tiles
    button, the first Tab moved the grid to its end. Return then loaded more tiles, and no release opened. "Load more"

@@ -1,6 +1,6 @@
 # ADR 0097 Task 010: The Show Page Instance Name And Transport Buttons Fit
 
-Status: Ready - 2026-12-05. [Task 004](archive/adr-0097-task-004-settings-show-and-recovery-fit.md) recorded these faults as known faults. Open point 1 needs an answer from the operator before the implementation starts.
+Status: Ready - 2026-12-05. [Task 004](archive/adr-0097-task-004-settings-show-and-recovery-fit.md) recorded these faults as known faults. Operator choice, 2026-12-05: open point 1 is A.
 
 ## Goal
 
@@ -29,6 +29,7 @@ The implementer finds the area of 70 px first. The probe gives x = 0 to 70 at 39
    - A: the label truncates and ends with an ellipsis. The menu of the trigger shows each full name.
    - B: the label wraps at spaces, and a word that is wider than the line breaks, as with `Label::break_anywhere`. This is the choice of task 009 for item page headings.
    - Recommendation: A. A trigger is a control on one line, and its menu shows the full name. Task 009 chose B for a heading, which is not a control.
+   - Operator choice, 2026-12-05: A.
 2. The transport buttons: the row wraps, or the area gets the width of its four buttons. The implementer reports which area is 70 px wide before it changes the layout. No operator answer is necessary for a wrap.
 
 ## Required Changes

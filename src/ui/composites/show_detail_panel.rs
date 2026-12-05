@@ -902,7 +902,7 @@ fn event_menu_item(
     })
 }
 
-fn render_event_detail(
+pub(crate) fn render_event_detail(
     section: EventSectionDisplay,
     slots: &ShowDetailPanelSlots,
     cx: &App,

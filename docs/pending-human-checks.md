@@ -1273,3 +1273,13 @@ This check needs Library entries with long names and a playlist.
 9. Close HitIt. Put the window dimensions and theme back if necessary.
 
 Incorrect: a heading ends with an ellipsis, a button text is cut, or a heading is higher at 940 px.
+
+
+## 55. ADR 0097 Task 011 Overlay Fit Faults - 2026-12-05
+
+Task: [ADR 0097 task 011](tasks/adr-0097-task-011-overlay-content-and-window-margins-fit.md).
+The [task 005 report](reviews/adr-0097-task-005-fit-check.md) records 148 known faults.
+
+The layout corrections have not started. The operator check waits for those corrections.
+The task gives the terminal commands, required Library data, visual criteria and cleanup.
+ADR 0101 task 013 shares the panel width correction. The width correction must remove the applicable known faults.

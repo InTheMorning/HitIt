@@ -292,6 +292,10 @@ fn open_dialog_from(
     cancel_focus
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "Test-only probes extend the existing dialog without a layout change."
+)]
 fn confirmation_dialog(
     dialog: Dialog,
     display: ConfirmationDialogDisplay,
@@ -299,6 +303,8 @@ fn confirmation_dialog(
     cancel_focus: &FocusHandle,
     cx: &App,
 ) -> Dialog {
+    #[cfg(test)]
+    let fit_layer = format!("scope-dialog-{}", display.confirm_button_id);
     let ConfirmationDialogHandlers {
         cancel: on_cancel,
         confirm: on_confirm,
@@ -355,6 +361,11 @@ fn confirmation_dialog(
         }
     }
 
+    #[cfg(test)]
+    let dialog = dialog.child(crate::ui::primitives::fit_probe::panel_probe(
+        "dialog-panel",
+        crate::ui::primitives::fit_probe::PanelBorder::Dialog,
+    ));
     dialog
         .title(display.title)
         .overlay_closable(false)
@@ -373,8 +384,8 @@ fn confirmation_dialog(
             enter_cancel(window, cx);
             true
         })
-        .child(
-            div()
+        .child({
+            let body = div()
                 .w(Size::ColumnRegular.scaled(cx))
                 .max_w(Size::ColumnTall.scaled(cx))
                 .flex()
@@ -400,8 +411,11 @@ fn confirmation_dialog(
                 .when_some(display.form, |el, form| {
                     el.child(confirmation_form(form, cx))
                 })
-                .child(buttons),
-        )
+                .child(buttons);
+            #[cfg(test)]
+            let body = crate::ui::primitives::fit_probe::overlay_layer(fit_layer, body);
+            body
+        })
 }
 
 /// The text fields, the copy text and the result line of a form dialog.

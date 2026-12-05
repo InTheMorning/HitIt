@@ -149,23 +149,32 @@ fn title_bar(
     let options = vm.options().to_vec();
     trigger
         .dropdown_menu(move |menu, _window, _cx| {
-            options.iter().enumerate().fold(
-                menu.min_w(layout::MENU_MIN_WIDTH)
-                    .max_w(layout::MENU_MAX_WIDTH)
-                    .scrollable(true),
-                |menu, (idx, option)| {
-                    let on_select = on_select.clone();
-                    menu.item(
-                        PopupMenuItem::new(SharedString::from(option.label.clone()))
-                            .checked(option.selected)
-                            .on_click(move |_, window, cx| {
-                                if let Some(on_select) = &on_select {
-                                    on_select(idx, window, cx);
-                                }
-                            }),
-                    )
-                },
-            )
+            release_picker_menu(menu, &options, on_select.as_ref())
         })
         .into_any_element()
+}
+
+/// Builds the native release picker (ADR 0097 task 005).
+pub(crate) fn release_picker_menu(
+    menu: gpui_component::menu::PopupMenu,
+    options: &[crate::view_models::musicbrainz_panel::MusicBrainzCandidateOptionVm],
+    on_select: Option<&SelectHandler>,
+) -> gpui_component::menu::PopupMenu {
+    options.iter().enumerate().fold(
+        menu.min_w(layout::MENU_MIN_WIDTH)
+            .max_w(layout::MENU_MAX_WIDTH)
+            .scrollable(true),
+        |menu, (idx, option)| {
+            let on_select = on_select.cloned();
+            menu.item(
+                PopupMenuItem::new(SharedString::from(option.label.clone()))
+                    .checked(option.selected)
+                    .on_click(move |_, window, cx| {
+                        if let Some(on_select) = &on_select {
+                            on_select(idx, window, cx);
+                        }
+                    }),
+            )
+        },
+    )
 }

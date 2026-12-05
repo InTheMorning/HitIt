@@ -152,7 +152,10 @@ fn render_saved_search_row(
 
 /// The item menu of a saved search row, in the sequence of ADR 0089
 /// Decision 4. An item acts on the Library app.
-fn saved_search_row_menu(row: &SearchPageRowVm, cx: &mut Context<LibraryApp>) -> AnyElement {
+pub(crate) fn saved_search_row_menu(
+    row: &SearchPageRowVm,
+    cx: &mut Context<LibraryApp>,
+) -> AnyElement {
     let entity = cx.entity();
     let search = row.search.clone();
     // The trigger is the "⋯" icon only, as the track and release rows show it.

@@ -24,11 +24,14 @@ pub(crate) struct FitProbe {
     break_anywhere: bool,
     kind: ProbeKind,
     horizontal_scroll: bool,
+    layer: String,
 }
 
 /// What a probe examines.
 #[derive(Clone, PartialEq)]
 enum ProbeKind {
+    /// The geometry of an overlay panel.
+    Panel,
     /// A text primitive: the wrap, the bounds and the text width.
     Text,
     /// An interactive control with the key `key`: the bounds and the overlap
@@ -41,24 +44,31 @@ enum ProbeKind {
 
 thread_local! {
     static HORIZONTAL_SCROLL_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static PANELS: RefCell<Vec<(String, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
+    static LAYER: RefCell<String> = const { RefCell::new(String::new()) };
     static PROBES: RefCell<Vec<FitProbe>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Marks only the descendants of a horizontal scroll area (ADR 0097 task 004).
 pub(crate) fn horizontal_scroll_area(child: impl IntoElement) -> impl IntoElement {
-    HorizontalScrollArea(child.into_element())
+    ProbeScope(child.into_element(), None)
 }
 
-struct HorizontalScrollArea<E: gpui::Element>(E);
+/// Marks an overlay without adding a layout node (ADR 0097 task 005).
+pub(crate) fn overlay_layer(name: impl Into<String>, child: impl IntoElement) -> impl IntoElement {
+    ProbeScope(child.into_element(), Some(name.into()))
+}
 
-impl<E: gpui::Element> IntoElement for HorizontalScrollArea<E> {
+struct ProbeScope<E: gpui::Element>(E, Option<String>);
+
+impl<E: gpui::Element> IntoElement for ProbeScope<E> {
     type Element = Self;
     fn into_element(self) -> Self {
         self
     }
 }
 
-impl<E: gpui::Element> gpui::Element for HorizontalScrollArea<E> {
+impl<E: gpui::Element> gpui::Element for ProbeScope<E> {
     type RequestLayoutState = E::RequestLayoutState;
     type PrepaintState = E::PrepaintState;
 
@@ -86,14 +96,26 @@ impl<E: gpui::Element> gpui::Element for HorizontalScrollArea<E> {
         window: &mut gpui::Window,
         cx: &mut gpui::App,
     ) -> Self::PrepaintState {
-        struct DepthGuard;
-        impl Drop for DepthGuard {
+        struct ScopeGuard(Option<String>);
+        impl Drop for ScopeGuard {
             fn drop(&mut self) {
-                HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() - 1));
+                if let Some(previous) = self.0.take() {
+                    LAYER.with(|layer| layer.replace(previous));
+                } else {
+                    HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() - 1));
+                }
             }
         }
-        HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() + 1));
-        let _guard = DepthGuard;
+        let previous = if let Some(name) = &self.1 {
+            if !name.starts_with("scope-") {
+                record_overlay_panel(name, bounds, window.viewport_size());
+            }
+            Some(LAYER.with(|layer| layer.replace(name.clone())))
+        } else {
+            HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.set(depth.get() + 1));
+            None
+        };
+        let _guard = ScopeGuard(previous);
         self.0.prepaint(id, inspector, bounds, state, window, cx)
     }
     fn paint(
@@ -153,6 +175,7 @@ fn record(
                 break_anywhere,
                 kind,
                 horizontal_scroll: HORIZONTAL_SCROLL_DEPTH.with(|depth| depth.get() > 0),
+                layer: LAYER.with(|layer| layer.borrow().clone()),
             };
             PROBES.with(|probes| probes.borrow_mut().push(probe));
         },
@@ -167,6 +190,7 @@ fn record(
 /// Removes each recorded probe. Call it before the draw that a test examines.
 pub(crate) fn clear() {
     PROBES.with(|probes| probes.borrow_mut().clear());
+    PANELS.with(|panels| panels.borrow_mut().clear());
 }
 
 /// The fault messages of each probe recorded since the last `clear`.
@@ -181,7 +205,10 @@ pub(crate) fn faults() -> Vec<String> {
         if let ProbeKind::ControlText { owner } = &text.kind {
             let fault = controls
                 .iter()
-                .filter(|control| control.kind == ProbeKind::Control { key: owner.clone() })
+                .filter(|control| {
+                    control.layer == text.layer
+                        && control.kind == ProbeKind::Control { key: owner.clone() }
+                })
                 .find_map(|control| text.outside_of(control));
             messages.extend(fault);
         }
@@ -214,16 +241,138 @@ pub(crate) fn recorded_names() -> Vec<String> {
     })
 }
 
+/// The faults and count of probes above the page (ADR 0097 task 005).
+pub(crate) fn overlay_results() -> (usize, Vec<String>) {
+    let page = PROBES.with(|probes| {
+        let mut probes = probes.borrow_mut();
+        let page: Vec<_> = probes
+            .iter()
+            .filter(|probe| probe.layer.is_empty())
+            .cloned()
+            .collect();
+        probes.retain(|probe| !probe.layer.is_empty());
+        page
+    });
+    let mut found = faults();
+    PROBES.with(|probes| found.extend(probes.borrow().iter().filter_map(FitProbe::margin_fault)));
+    let result = (count(), found);
+    PROBES.with(|probes| probes.borrow_mut().extend(page));
+    result
+}
+
+/// Checks the actual panel bounds, including its window margin (ADR 0097 task 005).
+pub(crate) fn sheet_faults(
+    name: &str,
+    bounds: Bounds<Pixels>,
+    viewport: Size<Pixels>,
+) -> Vec<String> {
+    let width = f32::from(viewport.width);
+    let margin = if width < 940. { 16. } else { 20. };
+    let allowed = width - 2. * margin;
+    let panel_width = f32::from(bounds.size.width);
+    let mut faults = Vec::new();
+    if panel_width > allowed + EPSILON {
+        faults.push(format!(
+            "musicindex ADR 0077 R-SHEET-2: at {width} px the sheet \"{name}\" is {panel_width} px wide, and the window allows {allowed} px.\n\
+             Give the sheet the width min(design width, window width - 2 × margin), and let each child shrink."
+        ));
+    }
+    if f32::from(bounds.left()) < margin - EPSILON
+        || f32::from(bounds.right()) > width - margin + EPSILON
+    {
+        faults.push(format!(
+            "musicindex ADR 0077 R-SHEET-2: at {width} px the sheet \"{name}\" enters the window margin of {margin} px.\n\
+             Move the sheet and its content inside the window margin."
+        ));
+    }
+    faults
+}
+
+/// The native panel border, outside its absolute child bounds.
+pub(crate) enum PanelBorder {
+    Dialog,
+    RightSheet,
+}
+
+/// Records the native panel, including its border (ADR 0097 task 005).
+pub(crate) fn panel_probe(name: &'static str, border: PanelBorder) -> impl IntoElement {
+    canvas(
+        move |mut bounds, _, _| {
+            // gpui-component 0.6.1 uses border_1 for dialogs and border_l_1 for right sheets.
+            bounds.origin.x -= gpui::px(1.);
+            bounds.size.width += gpui::px(1.);
+            if matches!(border, PanelBorder::Dialog) {
+                bounds.origin.y -= gpui::px(1.);
+                bounds.size.width += gpui::px(1.);
+                bounds.size.height += gpui::px(2.);
+            }
+            PANELS.with(|panels| panels.borrow_mut().push((name.to_owned(), bounds)));
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// Records panel bounds that an existing renderer supplies (ADR 0097 task 005).
+pub(crate) fn record_overlay_panel(name: &str, bounds: Bounds<Pixels>, viewport: Size<Pixels>) {
+    PANELS.with(|panels| panels.borrow_mut().push((name.to_owned(), bounds)));
+    PROBES.with(|probes| {
+        probes.borrow_mut().push(FitProbe {
+            name: name.to_owned().into(),
+            bounds,
+            mask: Bounds::new(gpui::Point::default(), viewport),
+            viewport,
+            text: None,
+            break_anywhere: false,
+            kind: ProbeKind::Panel,
+            horizontal_scroll: false,
+            layer: name.to_owned(),
+        });
+    });
+}
+
+/// The overlay bounds from the last draw.
+pub(crate) fn overlay_bounds() -> Vec<(String, Bounds<Pixels>)> {
+    PANELS.with(|panels| panels.borrow().clone())
+}
+
 fn empty(bounds: &Bounds<Pixels>) -> bool {
     bounds.size.width <= gpui::px(0.) || bounds.size.height <= gpui::px(0.)
 }
 
 impl FitProbe {
+    fn margin_fault(&self) -> Option<String> {
+        if self.kind == ProbeKind::Panel || matches!(self.kind, ProbeKind::ControlText { .. }) {
+            return None;
+        }
+        let visible = self.bounds.intersect(&self.mask);
+        if empty(&visible) {
+            return None;
+        }
+        let width = self.width();
+        let margin = if width < 940. { 16. } else { 20. };
+        if f32::from(visible.left()) >= margin - EPSILON
+            && f32::from(visible.right()) <= width - margin + EPSILON
+        {
+            return None;
+        }
+        Some(format!(
+            "musicindex ADR 0077 R-SHEET-2: at {width} px the overlay content \"{}\" enters the window margin of {margin} px.\n\
+             Move the content inside the window margin, and let each child shrink.", self.name
+        ))
+    }
+
     fn width(&self) -> f32 {
         f32::from(self.viewport.width)
     }
 
     fn fault(&self) -> Option<String> {
+        if self.kind == ProbeKind::Panel {
+            return None;
+        }
         let width = self.width();
         if let Some(word) = self.word_break() {
             return Some(format!(
@@ -322,6 +471,9 @@ impl FitProbe {
     /// intersect by more than 1 px on each axis and neither box holds the
     /// other.
     fn overlap(&self, other: &FitProbe) -> Option<String> {
+        if self.layer != other.layer {
+            return None;
+        }
         let first = self.bounds.intersect(&self.mask);
         let second = other.bounds.intersect(&other.mask);
         if empty(&first) || empty(&second) {
@@ -452,6 +604,7 @@ mod tests {
     //! ADR 0097 §How This Decision Is Checked: each fault has a case that the
     //! finder must report, and a case that it must not report.
 
+    use gpui::prelude::FluentBuilder;
     use gpui::{
         div, px, size, Context, InteractiveElement, ParentElement, Render,
         StatefulInteractiveElement, Styled, Window,
@@ -465,6 +618,9 @@ mod tests {
 
     #[derive(Clone, Copy, PartialEq)]
     enum Case {
+        OverlayAbovePage,
+        OverlayOverlap,
+        OverlaySibling,
         HorizontalLongText,
         HorizontalOverlap,
         HorizontalVerticalCut,
@@ -492,11 +648,41 @@ mod tests {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Each fault class has one visible layout fixture."
+    )]
     fn case_element(case: Case) -> gpui::Div {
         let root = div()
             .size_full()
             .font_family(crate::ui::fonts::FIGTREE_FAMILY);
         match case {
+            Case::OverlayAbovePage | Case::OverlaySibling => root
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(10.))
+                        .child(Button::plain("page").label("Page")),
+                )
+                .child(super::overlay_layer(
+                    "overlay",
+                    div()
+                        .absolute()
+                        .left(px(30.))
+                        .child(Button::plain("overlay").label("Overlay")),
+                ))
+                .when(case == Case::OverlaySibling, |root| {
+                    root.child(
+                        div()
+                            .absolute()
+                            .left(px(30.))
+                            .child(Button::plain("sibling").label("Sibling")),
+                    )
+                }),
+            Case::OverlayOverlap => root.child(super::overlay_layer(
+                "overlay",
+                case_element(Case::ButtonsOverlap),
+            )),
             Case::HorizontalLongText => root.child(super::horizontal_scroll_area(
                 div()
                     .id("horizontal-long-text")
@@ -604,6 +790,60 @@ mod tests {
         let found = faults();
         cx.quit();
         found
+    }
+
+    #[test]
+    fn adr_0097_layers_compare_only_controls_of_one_layer() {
+        assert!(faults_of(Case::OverlayAbovePage).is_empty());
+        assert!(faults_of(Case::OverlayOverlap)
+            .iter()
+            .any(|fault| fault.contains("overlap")));
+        assert!(faults_of(Case::OverlaySibling)
+            .iter()
+            .any(|fault| fault.contains("overlap")));
+    }
+
+    #[test]
+    fn adr_0097_overlay_content_keeps_the_window_margin() {
+        let mut probe = super::FitProbe {
+            name: "Content".into(),
+            bounds: gpui::Bounds::new(gpui::point(px(8.), px(40.)), size(px(100.), px(30.))),
+            mask: gpui::Bounds::new(gpui::point(px(0.), px(0.)), size(px(390.), px(300.))),
+            viewport: size(px(390.), px(300.)),
+            text: None,
+            break_anywhere: false,
+            kind: super::ProbeKind::Text,
+            horizontal_scroll: false,
+            layer: "overlay".into(),
+        };
+        assert!(probe.margin_fault().is_some());
+        probe.bounds.origin.x = px(16.);
+        assert!(probe.margin_fault().is_none());
+        probe.bounds.origin.x = px(8.);
+        probe.mask.size = size(px(0.), px(0.));
+        assert!(probe.margin_fault().is_none());
+    }
+
+    #[test]
+    fn adr_0097_sheet_width_fault_names_the_rule_surface_width_and_fix() {
+        let found = super::sheet_faults(
+            "Test sheet",
+            gpui::Bounds::new(gpui::point(px(0.), px(0.)), size(px(400.), px(100.))),
+            size(px(390.), px(900.)),
+        );
+        assert!(found
+            .iter()
+            .any(|fault| fault.contains("musicindex ADR 0077 R-SHEET-2")
+                && fault.contains("Test sheet")
+                && fault.contains("400 px")
+                && fault.contains("358 px")
+                && fault.contains("min(design width")));
+        assert!(super::sheet_faults(
+            "Fits",
+            gpui::Bounds::new(gpui::point(px(16.), px(0.)), size(px(358.), px(100.))),
+            size(px(390.), px(900.))
+        )
+        .is_empty());
     }
 
     #[test]

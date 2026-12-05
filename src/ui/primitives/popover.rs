@@ -213,6 +213,8 @@ impl RenderOnce for Popover {
         let content_builder = self.content;
         let arrow_color = resolve_color(cx, SemanticColor::FloatingBackground, self.appearance);
 
+        #[cfg(test)]
+        let layer = format!("popover-{}", self.id);
         let mut popover = ComponentPopover::new(self.id)
             .anchor(placement.corner(alignment))
             .appearance(false)
@@ -232,6 +234,7 @@ impl RenderOnce for Popover {
         }
         if let Some(builder) = content_builder {
             let appearance = self.appearance;
+
             popover = popover.content(move |_state, window, cx| {
                 let arrow = arrow_div(placement, arrow_color, cx);
                 let mut body = Surface::new(SurfaceElevation::Floating).padding(surface_padding);
@@ -255,11 +258,15 @@ impl RenderOnce for Popover {
                     PopoverAlignment::End => div().pr(Spacing::SM.scaled(cx)).child(arrow),
                 };
 
-                if placement == PopoverPlacement::Below {
+                let wrapper = if placement == PopoverPlacement::Below {
                     wrapper.child(arrow_inset).child(body)
                 } else {
                     wrapper.child(body).child(arrow_inset)
-                }
+                };
+                #[cfg(test)]
+                let wrapper =
+                    crate::ui::primitives::fit_probe::overlay_layer(layer.clone(), wrapper);
+                wrapper
             });
         }
 

@@ -1,6 +1,6 @@
 # ADR 0101 Task 013: Each Sheet Fits The Window
 
-Status: Waits - 2026-11-15. This packet starts after [ADR 0097 task 005](adr-0097-task-005-sheets-dialogs-and-menus-fit.md), because that test finds each width fault. It comes before [ADR 0097 task 006](adr-0097-task-006-each-text-and-control-records-a-probe.md).
+Status: Ready - 2026-12-05. [ADR 0097 task 005](archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md) records the width faults. [ADR 0097 task 011](adr-0097-task-011-overlay-content-and-window-margins-fit.md) owns each known fault. Do the shared width correction in one task. This packet comes before ADR 0097 task 006.
 
 ## Goal
 
@@ -21,7 +21,7 @@ Each sheet, dialog, menu and popover is not wider than the window less the windo
 
 ## Recorded Facts
 
-"The Sheet List" of [ADR 0097 task 005](adr-0097-task-005-sheets-dialogs-and-menus-fit.md#the-sheet-list) gives each sheet with its file, its line and its width. The main session examined these facts at HitIt `530b844`:
+"The Sheet List" of [ADR 0097 task 005](archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md#the-sheet-list) gives each sheet with its file, its line and its width. The main session examined these facts at HitIt `530b844`:
 
 - `DialogProps::default` of `gpui-component` 0.6.1 gives a width of 448 px and no max width (`dialog/dialog.rs:156`). `Dialog::max_w` sets a max width (`:394`).
 - `Sheet` of `gpui-component` 0.6.1 uses its `size` with no limit (`sheet.rs:179`). HitIt gives 560 px (`src/ui/layouts.rs:32`).

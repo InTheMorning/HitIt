@@ -14,9 +14,13 @@ pub(crate) fn render_window_layers(window: &mut Window, cx: &mut App) -> Vec<Any
     let mut layers = Vec::new();
 
     if let Some(sheet) = Root::render_sheet_layer(window, cx) {
+        #[cfg(test)]
+        let sheet = crate::ui::primitives::fit_probe::overlay_layer("scope-sheet", sheet);
         layers.push(sheet.into_any_element());
     }
     if let Some(dialog) = Root::render_dialog_layer(window, cx) {
+        #[cfg(test)]
+        let dialog = crate::ui::primitives::fit_probe::overlay_layer("scope-dialog", dialog);
         layers.push(dialog.into_any_element());
     }
     if let Some(notification) = Root::render_notification_layer(window, cx) {

@@ -53,8 +53,8 @@ The app name is HitIt, with the machine name `hitit`
   are open in its task file.
 - [Task 004](docs/tasks/adr-0101-task-004-payment-split.md), the payment split,
   is blocked until task 001 passes its checks.
-  [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) waits for
-  ADR 0097 task 005.
+  [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) is Ready.
+  ADR 0097 task 011 also records the faults of its scope.
 - The destructive button of musicindex ADR 0064 is implemented. ADR 0101
   Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.
@@ -63,14 +63,15 @@ The app name is HitIt, with the machine name `hitit`
   error line of a missing field. Tasks 001 and 002 are implemented. Their
   checks are open in section 53.
 - [ADR 0097](docs/adr/0097-the-fit-check-at-two-widths.md) owns the fit check.
-  Phases 1 to 4 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
-  are complete. [Tasks 005](docs/tasks/adr-0097-task-005-sheets-dialogs-and-menus-fit.md)
-  and [006](docs/tasks/adr-0097-task-006-each-text-and-control-records-a-probe.md)
-  are Ready. [Task 009](docs/tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md)
+  Phases 1 to 5 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
+  are complete. [Task 005](docs/tasks/archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md)
+  records 148 known overlay faults. [Task 011](docs/tasks/adr-0097-task-011-overlay-content-and-window-margins-fit.md)
+  owns their corrections. [Task 006](docs/tasks/adr-0097-task-006-each-text-and-control-records-a-probe.md) is Ready.
+
+  [Task 009](docs/tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md)
   fixed the faults of phase 3. Its checks are open in section 54.
   [Task 010](docs/tasks/adr-0097-task-010-show-page-name-and-transport-fit.md)
-  fixes the six Show faults of phase 4. Its open point 1 waits for the
-  operator.
+  fixes the six Show faults of phase 4.
 
 ### Music Shell
 

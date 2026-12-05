@@ -30,6 +30,31 @@ use super::LibraryApp;
 const LONG_TITLE: &str = "Supercalifragilisticexpialidociousness40";
 
 impl LibraryApp {
+    /// The Index release menu of the fit fixture (ADR 0097 task 005).
+    pub(crate) fn fit_release_row_menu(&self) -> crate::view_models::release_page::TrackRowMenuVm {
+        self.vm
+            .release_row_menu(
+                "fit-row",
+                &ReleaseKey::FeedGuid("fit-index-release".to_owned()),
+                LONG_TITLE,
+                crate::view_models::release_kind::ReleaseKind::Album,
+                false,
+            )
+            .expect("the fixture release has actions")
+            .menu
+    }
+
+    /// The release facts of the first fixture album (ADR 0097 task 005).
+    pub(crate) fn fit_release_page_facts(
+        &self,
+    ) -> crate::view_models::release_page::ReleasePageFacts {
+        crate::view_models::release_page::ReleasePageFacts::from_library_album(
+            &self.vm.tree().artists[0].albums[0],
+            &std::collections::BTreeMap::new(),
+            &self.vm,
+        )
+    }
+
     /// Loads long fixture rows without a command or a network request.
     pub(crate) fn load_fit_fixtures(&mut self) {
         let tracks = (1..=3)

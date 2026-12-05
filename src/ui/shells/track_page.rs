@@ -195,7 +195,7 @@ fn render_track_page_button(
 
 /// The "⋯" menu of a track page. The context menu draws a divider before
 /// the destructive item.
-fn render_track_page_menu(
+pub(crate) fn render_track_page_menu(
     actions: &TrackPageActionRowVm,
     inspect_sources: bool,
     dispatch: &TrackPageDispatch,

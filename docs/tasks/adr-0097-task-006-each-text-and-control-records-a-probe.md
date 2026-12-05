@@ -1,6 +1,6 @@
 # ADR 0097 Task 006: Each Text And Each Control Records A Probe
 
-Status: Ready - 2026-11-14. It waits for tasks [002](adr-0097-task-002-list-pages-fit.md) to [005](adr-0097-task-005-sheets-dialogs-and-menus-fit.md), because their tests draw the text that this task probes. This is phase 6 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
+Status: Ready - 2026-12-05. Phases 1 to 5 supply the page and overlay tests. [ADR 0101 task 013](adr-0101-task-013-sheets-fit-the-window.md) comes before this packet. This is phase 6 of the [ADR 0097 phase plan](../plans/adr-0097-fit-check-phase-plan.md).
 
 ## Goal
 

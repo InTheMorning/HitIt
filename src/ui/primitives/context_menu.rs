@@ -293,6 +293,10 @@ impl PointerContextMenu {
 }
 
 impl RenderOnce for PointerContextMenu {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Test-only probes extend the existing pointer menu without a layout change."
+    )]
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focus = window.use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle());
         let focus = focus.read(cx).clone();
@@ -392,6 +396,8 @@ impl RenderOnce for PointerContextMenu {
                     )),
             );
 
+        #[cfg(test)]
+        let menu = crate::ui::primitives::fit_probe::overlay_layer("pointer-menu", menu);
         deferred(
             anchored().child(
                 div()
