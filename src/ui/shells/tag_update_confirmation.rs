@@ -136,6 +136,7 @@ fn check_state(state: TagUpdateCheckState) -> CheckboxState {
 
 fn dialog_check(check: TagUpdateCheckDisplay) -> ConfirmationDialogCheck {
     ConfirmationDialogCheck {
+        focus: None,
         id: SharedString::from(check.id),
         state: check_state(check.state),
         a11y_label: SharedString::from(check.a11y_label),
@@ -177,7 +178,11 @@ fn confirmation_display(display: TagUpdatePopupDisplay) -> ConfirmationDialogDis
         confirm_label: SharedString::from(display.confirm_label),
         confirm_a11y_label: SharedString::from(display.confirm_a11y_label),
         destructive: false,
-        confirm_enabled: display.confirm_enabled,
+        selection_error: None,
+        confirm_state: crate::view_models::form_field::FormSubmitState::for_form(
+            !display.confirm_enabled,
+            true,
+        ),
         form: None,
         items: display.files.into_iter().map(dialog_item).collect(),
         section: display.skipped.map(|skipped| ConfirmationDialogSection {

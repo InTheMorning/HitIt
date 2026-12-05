@@ -73,7 +73,8 @@ fn selection_confirmation_display(
     display: SelectionRemovalConfirmationDisplay,
 ) -> ConfirmationDialogDisplay {
     ConfirmationDialogDisplay {
-        confirm_enabled: true,
+        selection_error: None,
+        confirm_state: crate::view_models::form_field::FormSubmitState::On,
         form: None,
         section: None,
         title: SharedString::from(display.title),
@@ -119,7 +120,8 @@ fn selection_removal_item(item: SelectionRemovalItemDisplay) -> ConfirmationDial
 
 fn confirmation_display(display: LibraryRemovalConfirmationDisplay) -> ConfirmationDialogDisplay {
     ConfirmationDialogDisplay {
-        confirm_enabled: true,
+        selection_error: None,
+        confirm_state: crate::view_models::form_field::FormSubmitState::On,
         form: None,
         section: None,
         title: SharedString::from(display.title),

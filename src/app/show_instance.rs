@@ -92,6 +92,8 @@ struct MakeDialogState {
     outcome: MakeOutcome,
     instance_required: RequiredFieldState,
     target_required: RequiredFieldState,
+    selection_touched: bool,
+    selection_focus: gpui::FocusHandle,
 }
 
 /// The dialog "Make show instance". The screen owns the inputs.
@@ -139,6 +141,7 @@ fn make_display(
             mark: None,
             lines: vec![format!("Event ID {}", choice.event_id).into()],
             check: Some(ConfirmationDialogCheck {
+                focus: (index == 0).then(|| state.selection_focus.clone()),
                 id: format!("{ROW_ID_PREFIX}{index}").into(),
                 state: if state.selected == Some(index) {
                     CheckboxState::Checked
@@ -179,12 +182,19 @@ fn make_display(
         confirm_label: "Make".into(),
         confirm_a11y_label: "Make the show instance with the setup helper".into(),
         destructive: false,
-        confirm_enabled: !finished
-            && state.selected.is_some()
-            && crate::view_models::form_field::form_can_submit(
-                &[instance_label.clone(), target_label.clone()],
-                &[instance_value.clone(), target_value.clone()],
-            ),
+        selection_error: crate::view_models::show::show_instance_selection_error(
+            state.selection_touched,
+            state.selected.is_some(),
+            state.choices.is_empty(),
+        ),
+        confirm_state: crate::view_models::form_field::FormSubmitState::for_form(
+            finished,
+            state.selected.is_some()
+                && crate::view_models::form_field::form_can_submit(
+                    &[instance_label.clone(), target_label.clone()],
+                    &[instance_value.clone(), target_value.clone()],
+                ),
+        ),
         items,
         section: None,
         form: Some(ConfirmationDialogForm {
@@ -337,12 +347,14 @@ impl TopApp {
         let selected = (choices.len() == 1).then_some(0);
         // A new dialog has new states, so no field is touched (ADR 0120
         // Decision 6 item 2).
-        let state = cx.new(|_| MakeDialogState {
+        let state = cx.new(|cx| MakeDialogState {
             choices,
             selected,
             outcome: MakeOutcome::Idle,
             instance_required: RequiredFieldState::default(),
             target_required: RequiredFieldState::default(),
+            selection_touched: false,
+            selection_focus: cx.focus_handle(),
         });
         let subscriptions = vec![
             cx.subscribe_in(&instance, window, Self::on_make_field_event),
@@ -434,6 +446,42 @@ impl TopApp {
         };
         let instance = dialog.instance.read(cx).value().trim().to_owned();
         let target = dialog.target.read(cx).value().trim().to_owned();
+        if matches!(
+            dialog.state.read(cx).outcome,
+            MakeOutcome::Working | MakeOutcome::Made(_)
+        ) {
+            return;
+        }
+        let missing = crate::view_models::form_field::first_missing(
+            &crate::view_models::show::show_instance_fields(),
+            &[instance.clone(), target.clone()],
+        );
+        if missing.is_some() || dialog.state.read(cx).selected.is_none() {
+            dialog.state.update(cx, |state, _| {
+                state.instance_required.touch();
+                state.target_required.touch();
+                state.selection_touched = true;
+            });
+            match missing {
+                Some(0) => dialog
+                    .instance
+                    .update(cx, |input, cx| input.focus(window, cx)),
+                Some(_) => dialog
+                    .target
+                    .update(cx, |input, cx| input.focus(window, cx)),
+                None => {
+                    let focus = {
+                        let state = dialog.state.read(cx);
+                        (!state.choices.is_empty()).then(|| state.selection_focus.clone())
+                    };
+                    if let Some(focus) = focus {
+                        window.focus(&focus, cx);
+                    }
+                }
+            }
+            cx.refresh_windows();
+            return;
+        }
         let state = dialog.state.clone();
         let (choice, helper_says_exists) = {
             let state = state.read(cx);
@@ -473,7 +521,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: "Change the instance?".into(),
@@ -591,6 +640,57 @@ impl TopApp {
 
 #[cfg(test)]
 mod tests {
+    #[gpui::test]
+    fn adr_0120_show_instance_display_has_three_submit_states(cx: &mut gpui::TestAppContext) {
+        use crate::view_models::form_field::FormSubmitState;
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        cx.update(|window, cx| {
+            let instance = cx.new(|cx| InputState::new(window, cx));
+            let target = cx.new(|cx| InputState::new(window, cx));
+            let state = cx.new(|cx| MakeDialogState {
+                choices: vec![ReservedChoice {
+                    event_id: "event".into(),
+                    endpoint: "endpoint".into(),
+                    token_path: "/token".into(),
+                    label: None,
+                }],
+                selected: Some(0),
+                outcome: MakeOutcome::Idle,
+                instance_required: RequiredFieldState::default(),
+                target_required: RequiredFieldState::default(),
+                selection_touched: false,
+                selection_focus: cx.focus_handle(),
+            });
+            assert_eq!(
+                make_display(&instance, &target, &state, cx).confirm_state,
+                FormSubmitState::LooksOff
+            );
+            instance.update(cx, |input, cx| input.set_value("show", window, cx));
+            target.update(cx, |input, cx| input.set_value("default", window, cx));
+            assert_eq!(
+                make_display(&instance, &target, &state, cx).confirm_state,
+                FormSubmitState::On
+            );
+            for outcome in [MakeOutcome::Working, MakeOutcome::Made("show".into())] {
+                state.update(cx, |state, _| state.outcome = outcome);
+                assert_eq!(
+                    make_display(&instance, &target, &state, cx).confirm_state,
+                    FormSubmitState::Disabled
+                );
+            }
+            state.update(cx, |state, _| {
+                state.outcome = MakeOutcome::Idle;
+                state.selected = None;
+                state.selection_touched = true;
+            });
+            let display = make_display(&instance, &target, &state, cx);
+            assert_eq!(display.confirm_state, FormSubmitState::LooksOff);
+            assert_eq!(display.selection_error, Some("Select a reserved event."));
+            assert!(display.items[0].check.as_ref().unwrap().focus.is_some());
+        });
+    }
+
     use super::*;
 
     /// ADR 0111 visual 2: the confirmation for `--force` names the instance and the event.

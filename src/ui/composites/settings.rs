@@ -209,7 +209,11 @@ pub(crate) fn settings_actions(
             let mut button = Button::styled(SharedString::from(display.id), style)
                 .label(display.label)
                 .a11y_label(display.a11y_label)
-                .disabled(display.availability != StartupAvailability::Available)
+                .looks_off(display.availability == StartupAvailability::LooksOff)
+                .disabled(!matches!(
+                    display.availability,
+                    StartupAvailability::Available | StartupAvailability::LooksOff
+                ))
                 .on_activate(move |window, cx| callback(action, window, cx));
             if display.selected {
                 button = button.leading_icon(IconName::Check);

@@ -37,7 +37,8 @@ pub(crate) fn open_playlist_delete_dialog<T>(
 
 fn confirmation_display(display: PlaylistDeleteConfirmation) -> ConfirmationDialogDisplay {
     ConfirmationDialogDisplay {
-        confirm_enabled: true,
+        selection_error: None,
+        confirm_state: crate::view_models::form_field::FormSubmitState::On,
         form: None,
         section: None,
         title: SharedString::from(display.title),

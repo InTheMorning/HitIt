@@ -35,6 +35,8 @@ pub enum StartupAction {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartupAvailability {
+    /// The required form values need correction (ADR 0120 Decision 8).
+    LooksOff,
     Available,
     Working,
     Unavailable,

@@ -307,6 +307,20 @@ impl DatabaseVm {
                 "Copy the complete database maintenance report",
             ),
         };
+        let paths_valid = |fields: &[DatabaseField]| {
+            fields
+                .iter()
+                .all(|&field| PathBuf::from(self.field_value(field)).is_absolute())
+        };
+        let path_fields: &[DatabaseField] = match action {
+            DatabaseAction::Backup | DatabaseAction::Preserve | DatabaseAction::RepairUpgrade => {
+                &[DatabaseField::Source, DatabaseField::Destination]
+            }
+            DatabaseAction::ReviewRestore | DatabaseAction::UpgradeBackup => {
+                &[DatabaseField::RestoreSource, DatabaseField::Destination]
+            }
+            _ => &[],
+        };
         let available = match action {
             DatabaseAction::CopyReport => !self.report.is_empty(),
             DatabaseAction::Cancel => self
@@ -326,8 +340,6 @@ impl DatabaseVm {
                 self.input_enabled()
                     && self.worker_available
                     && (action != DatabaseAction::Preserve || self.maintenance_ready)
-                    && PathBuf::from(&self.source).is_absolute()
-                    && PathBuf::from(&self.destination).is_absolute()
             }
             DatabaseAction::RepairUpgrade => {
                 self.input_enabled()
@@ -335,14 +347,9 @@ impl DatabaseVm {
                     && self.maintenance_ready
                     && self.session_generation != 0
                     && self.repair_source.as_ref() == Some(&PathBuf::from(&self.source))
-                    && PathBuf::from(&self.destination).is_absolute()
             }
             DatabaseAction::ReviewRestore | DatabaseAction::UpgradeBackup => {
-                self.input_enabled()
-                    && self.worker_available
-                    && self.session_generation != 0
-                    && PathBuf::from(&self.restore_source).is_absolute()
-                    && PathBuf::from(&self.destination).is_absolute()
+                self.input_enabled() && self.worker_available && self.session_generation != 0
             }
             DatabaseAction::Restore => {
                 self.input_enabled() && self.worker_available && self.current_review().is_some()
@@ -358,13 +365,34 @@ impl DatabaseVm {
                 action,
                 DatabaseAction::Restore | DatabaseAction::RepairUpgrade
             ),
-            availability: if available {
+            availability: if available && !paths_valid(path_fields) {
+                StartupAvailability::LooksOff
+            } else if available {
                 StartupAvailability::Available
             } else {
                 StartupAvailability::Unavailable
             },
         }
     }
+    /// Touch the task fields and give the first invalid path (ADR 0120 Decision 8).
+    pub(crate) fn touch_paths(&mut self) -> Option<DatabaseField> {
+        for &field in self.task.fields() {
+            self.required[field as usize].touch();
+        }
+        self.task
+            .fields()
+            .iter()
+            .copied()
+            .find(|&field| self.field_value(field).trim().is_empty())
+            .or_else(|| {
+                self.task
+                    .fields()
+                    .iter()
+                    .copied()
+                    .find(|&field| !PathBuf::from(self.field_value(field)).is_absolute())
+            })
+    }
+
     pub(crate) fn begin(
         &mut self,
         action: DatabaseAction,
@@ -756,6 +784,38 @@ fn snapshot_report(snapshot: &Snapshot) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0120_database_press_touches_empty_paths_before_relative_paths() {
+        let mut vm = super::DatabaseVm::new(true);
+        vm.select_task(super::DatabaseTask::Backup);
+        vm.source = "relative.sqlite".into();
+        assert_eq!(
+            vm.action(super::DatabaseAction::Backup).availability,
+            super::StartupAvailability::LooksOff
+        );
+        assert_eq!(vm.touch_paths(), Some(super::DatabaseField::Destination));
+        assert!(!vm.field_missing(super::DatabaseField::Source));
+        assert!(vm.field_missing(super::DatabaseField::Destination));
+        vm.destination = "/tmp/backup.sqlite".into();
+        assert_eq!(vm.touch_paths(), Some(super::DatabaseField::Source));
+        vm.source = "/tmp/source.sqlite".into();
+        assert_eq!(
+            vm.action(super::DatabaseAction::Backup).availability,
+            super::StartupAvailability::Available
+        );
+        vm.worker_available = false;
+        assert_eq!(
+            vm.action(super::DatabaseAction::Backup).availability,
+            super::StartupAvailability::Unavailable
+        );
+        vm.worker_available = true;
+        vm.source.clear();
+        assert_eq!(
+            vm.action(super::DatabaseAction::Preserve).availability,
+            super::StartupAvailability::Unavailable
+        );
+    }
+
     use super::*;
 
     /// Musicindex ADR 0042 R-ACT-4: Back up writes a file. A check writes

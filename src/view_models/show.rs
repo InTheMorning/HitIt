@@ -4223,6 +4223,25 @@ const fn transport_state_label(state: TransportState) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0120_show_instance_selection_requires_a_choice_only_with_events() {
+        assert_eq!(
+            super::show_instance_selection_error(true, false, false),
+            Some("Select a reserved event.")
+        );
+        assert_eq!(
+            super::show_instance_selection_error(false, false, false),
+            None
+        );
+        assert_eq!(
+            super::show_instance_selection_error(true, true, false),
+            None
+        );
+        assert_eq!(
+            super::show_instance_selection_error(true, false, true),
+            None
+        );
+    }
 
     #[test]
     fn adr_0120_add_reserved_event_needs_the_event_id_and_the_token_path() {
@@ -8764,6 +8783,15 @@ pub(crate) fn show_instance_fields() -> [FormFieldLabel; 2] {
         FormFieldLabel::required("Instance name", "Add an instance name."),
         FormFieldLabel::required("Target name", "Add a target name."),
     ]
+}
+
+/// The required event selection error (ADR 0120 Decision 6 item 10).
+pub(crate) fn show_instance_selection_error(
+    touched: bool,
+    selected: bool,
+    empty_registry: bool,
+) -> Option<&'static str> {
+    (touched && !selected && !empty_registry).then_some("Select a reserved event.")
 }
 
 /// The relay command that reserves an event (ADR 0110 Decision 3).

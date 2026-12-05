@@ -22,8 +22,8 @@ use crate::ui::control_styles::ControlStyle;
 use crate::ui::focus_ring::focus_ring_shows;
 use crate::ui::layouts as layout;
 use crate::ui::primitives::{
-    field_label::{caption_field_label, required_legend},
-    Button, ButtonSize, Checkbox, CheckboxState, Label, LabelVariant,
+    field_label::caption_field_label, Button, ButtonSize, Checkbox, CheckboxState, Label,
+    LabelVariant,
 };
 use crate::ui::tokens::{color, Radius, SemanticColor, Size, Spacing};
 
@@ -42,9 +42,10 @@ pub struct ConfirmationDialogDisplay {
     pub confirm_label: SharedString,
     pub confirm_a11y_label: SharedString,
     pub destructive: bool,
-    /// `false` disables the confirm button. A dialog with no check boxes
-    /// sets `true`.
-    pub confirm_enabled: bool,
+    /// The error below a missing required selection (ADR 0120 Decision 6).
+    pub selection_error: Option<&'static str>,
+    /// The typed submit state (ADR 0120 Decision 8).
+    pub confirm_state: crate::view_models::form_field::FormSubmitState,
     /// The items that the choice affects. The dialog lists them in a
     /// scrolling column below the message. An empty list shows no column.
     pub items: Vec<ConfirmationDialogItem>,
@@ -98,6 +99,8 @@ pub struct ConfirmationDialogCopyText {
 /// the accessibility label. The dialog owns no selection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfirmationDialogCheck {
+    /// The focus target of the choice row (ADR 0120 Decision 8).
+    pub focus: Option<FocusHandle>,
     /// The id of the box. A click on the box gives it to the check handler.
     pub id: SharedString,
     pub state: CheckboxState,
@@ -337,7 +340,12 @@ fn confirmation_dialog(
             .size(ButtonSize::Md)
             .label(display.confirm_label)
             .a11y_label(display.confirm_a11y_label)
-            .disabled(!display.confirm_enabled)
+            .disabled(
+                display.confirm_state == crate::view_models::form_field::FormSubmitState::Disabled,
+            )
+            .looks_off(
+                display.confirm_state == crate::view_models::form_field::FormSubmitState::LooksOff,
+            )
             .on_click(move |_, window, cx| {
                 on_confirm(window, cx);
                 if !keeps_open {
@@ -399,11 +407,16 @@ fn confirmation_dialog(
                 .when(
                     !display.items.is_empty() || display.section.is_some(),
                     |el| {
-                        el.child(confirmation_items(
-                            display.items,
-                            display.section,
-                            on_check.as_ref(),
-                            on_toggle_section,
+                        el.child(crate::ui::primitives::field_label::missing_field(
+                            confirmation_items(
+                                display.items,
+                                display.section,
+                                on_check.as_ref(),
+                                on_toggle_section,
+                                cx,
+                            ),
+                            display.selection_error.is_some(),
+                            display.selection_error.unwrap_or(""),
                             cx,
                         ))
                     },
@@ -436,9 +449,6 @@ fn confirmation_form(form: ConfirmationDialogForm, cx: &App) -> impl IntoElement
         .flex_col()
         .gap(Spacing::SM.scaled(cx))
         .min_w_0();
-    if marks {
-        body = body.child(required_legend(cx));
-    }
     body = body.children(
         fields
             .into_iter()
@@ -616,6 +626,7 @@ fn check_row(
             move || format!("{id}-row")
         })
         .tab_index(0)
+        .when_some(check.focus.as_ref(), gpui::InteractiveElement::track_focus)
         .flex()
         .flex_row()
         .items_start()
@@ -734,7 +745,8 @@ mod tests {
             confirm_a11y_label: SharedString::from("Remove track from library"),
             destructive: true,
             items: Vec::new(),
-            confirm_enabled: true,
+            selection_error: None,
+            confirm_state: crate::view_models::form_field::FormSubmitState::On,
             form: None,
             section: None,
         };
@@ -790,7 +802,8 @@ mod tests {
             confirm_label: SharedString::from("Remove"),
             confirm_a11y_label: SharedString::from("Remove track from library"),
             destructive: true,
-            confirm_enabled: true,
+            selection_error: None,
+            confirm_state: crate::view_models::form_field::FormSubmitState::On,
             form: None,
             section: None,
             items: Vec::new(),
@@ -891,6 +904,7 @@ mod tests {
             mark: None,
             lines: Vec::new(),
             check: Some(ConfirmationDialogCheck {
+                focus: None,
                 id: SharedString::from(format!("{id}-file")),
                 state: CheckboxState::Mixed,
                 a11y_label: SharedString::from("Write all changes of Song"),
@@ -898,6 +912,7 @@ mod tests {
             checked_lines: vec![ConfirmationDialogCheckedLine {
                 text: SharedString::from("TIT2: New (file: Old)"),
                 check: Some(ConfirmationDialogCheck {
+                    focus: None,
                     id: SharedString::from(format!("{id}-line")),
                     state: CheckboxState::Checked,
                     a11y_label: SharedString::from("Write TIT2 of Song"),

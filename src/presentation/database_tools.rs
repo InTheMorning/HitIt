@@ -122,6 +122,18 @@ impl DatabaseTools {
     }
 
     fn action(&mut self, action: DatabaseAction, window: &mut Window, cx: &mut Context<Self>) {
+        if self.vm.action(action).availability == StartupAvailability::LooksOff {
+            if let Some(field) = self.vm.touch_paths() {
+                let input = match field {
+                    DatabaseField::Source => &self.source,
+                    DatabaseField::Destination => &self.destination,
+                    DatabaseField::RestoreSource => &self.restore_source,
+                };
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
+            cx.notify();
+            return;
+        }
         if self.vm.action(action).availability != StartupAvailability::Available {
             return;
         }

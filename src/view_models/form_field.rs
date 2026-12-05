@@ -12,7 +12,6 @@ pub(crate) struct FormFieldLabel {
 
 impl FormFieldLabel {
     pub(crate) const ASTERISK: &'static str = "*";
-    pub(crate) const LEGEND_WORDS: &'static str = "Required";
 
     /// A required field. The owner of the form gives the words of its error
     /// line (ADR 0120 Decision 6 item 6).
@@ -54,12 +53,6 @@ impl FormFieldLabel {
         }
     }
 
-    #[must_use]
-    pub(crate) fn legend() -> (String, Range<usize>) {
-        let text = format!("{} {}", Self::ASTERISK, Self::LEGEND_WORDS);
-        (text, 0..Self::ASTERISK.len())
-    }
-
     /// The accessibility label: the label words with no asterisk. A required
     /// field of a form with marks adds ", required", and a missing field adds
     /// its error line (ADR 0120 Decision 4 item 2 and Decision 6 item 7).
@@ -85,6 +78,11 @@ pub(crate) struct RequiredFieldState {
 }
 
 impl RequiredFieldState {
+    /// A submit press touches the field (ADR 0120 Decision 8).
+    pub(crate) fn touch(&mut self) {
+        self.touched = true;
+    }
+
     /// The focus leaves the field. An empty value touches the field.
     pub(crate) fn on_blur(&mut self, value: &str) {
         if value.trim().is_empty() {
@@ -111,6 +109,18 @@ impl RequiredFieldState {
     }
 }
 
+/// The first empty required field in form order (ADR 0120 Decision 8).
+#[must_use]
+pub(crate) fn first_missing(fields: &[FormFieldLabel], values: &[String]) -> Option<usize> {
+    fields.iter().enumerate().find_map(|(index, field)| {
+        (field.required
+            && values
+                .get(index)
+                .is_none_or(|value| value.trim().is_empty()))
+        .then_some(index)
+    })
+}
+
 /// False while a required field is empty (ADR 0120 Decision 6 item 1).
 #[must_use]
 pub(crate) fn form_can_submit(fields: &[FormFieldLabel], values: &[String]) -> bool {
@@ -121,8 +131,54 @@ pub(crate) fn form_can_submit(fields: &[FormFieldLabel], values: &[String]) -> b
             .all(|(field, value)| !field.required || !value.trim().is_empty())
 }
 
+/// The submit state of a form (ADR 0120 Decision 8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormSubmitState {
+    On,
+    LooksOff,
+    Disabled,
+}
+
+impl FormSubmitState {
+    #[must_use]
+    pub(crate) const fn for_form(disabled: bool, complete: bool) -> Self {
+        if disabled {
+            Self::Disabled
+        } else if complete {
+            Self::On
+        } else {
+            Self::LooksOff
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0120_press_touches_fields_and_finds_the_first_required_value() {
+        let mut state = super::RequiredFieldState::default();
+        state.touch();
+        assert!(state.is_missing("  "));
+        assert!(!state.is_missing("value"));
+        let fields = [
+            super::FormFieldLabel::optional("Label"),
+            super::FormFieldLabel::required("ID", "Add the event ID."),
+            super::FormFieldLabel::required("Path", "Add the token file path."),
+        ];
+        assert_eq!(
+            super::first_missing(&fields, &[String::new(), " ".into(), String::new()]),
+            Some(1)
+        );
+        assert_eq!(
+            super::first_missing(&fields, &[String::new(), "id".into(), String::new()]),
+            Some(2)
+        );
+        assert_eq!(
+            super::first_missing(&fields, &[String::new(), "id".into(), "/token".into()]),
+            None
+        );
+    }
+
     use super::{form_can_submit, FormFieldLabel, RequiredFieldState};
 
     fn field(text: &str, required: bool) -> FormFieldLabel {
@@ -156,13 +212,6 @@ mod tests {
         let (text, range) = field("Label", false).marked_label(true);
         assert_eq!(text, "Label");
         assert_eq!(range, None);
-    }
-
-    #[test]
-    fn legend_gives_the_asterisk_range() {
-        let (text, range) = FormFieldLabel::legend();
-        assert_eq!(text, "* Required");
-        assert_eq!(&text[range], "*");
     }
 
     #[test]

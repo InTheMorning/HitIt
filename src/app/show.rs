@@ -81,7 +81,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: band.confirmation_title.into(),
@@ -152,7 +153,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: "End show?".into(),
@@ -795,7 +797,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: "Clear the Show cue?".into(),
@@ -1463,7 +1466,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: question.title.into(),
@@ -3291,6 +3295,39 @@ const fn event_target_operation_label(operation: EventTargetOperation) -> &'stat
 
 #[cfg(test)]
 mod tests {
+    #[gpui::test]
+    fn adr_0120_reserved_display_has_three_submit_states(cx: &mut gpui::TestAppContext) {
+        use super::*;
+        use crate::view_models::form_field::FormSubmitState;
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| gpui::Empty);
+        cx.update(|window, cx| {
+            let inputs = std::array::from_fn(|_| cx.new(|cx| InputState::new(window, cx)));
+            let state = cx.new(|_| ReservedDialogState {
+                token_folder: None,
+                suggested: String::new(),
+                outcome: ReservedAddOutcome::Idle,
+                event_id_required: RequiredFieldState::default(),
+                token_path_required: RequiredFieldState::default(),
+            });
+            assert_eq!(
+                add_reserved_display(&inputs, &state, cx).confirm_state,
+                FormSubmitState::LooksOff
+            );
+            inputs[1].update(cx, |input, cx| input.set_value("event", window, cx));
+            inputs[2].update(cx, |input, cx| input.set_value("/token", window, cx));
+            assert_eq!(
+                add_reserved_display(&inputs, &state, cx).confirm_state,
+                FormSubmitState::On
+            );
+            state.update(cx, |state, _| state.outcome = ReservedAddOutcome::Working);
+            assert_eq!(
+                add_reserved_display(&inputs, &state, cx).confirm_state,
+                FormSubmitState::Disabled
+            );
+        });
+    }
+
     fn adr_0111_broadcast() -> config::BroadcastCapabilities {
         let temp = tempfile::tempdir().unwrap();
         let cfg_path = temp.path().join("config.toml");
@@ -4648,7 +4685,8 @@ fn add_reserved_display(
         destructive: false,
         // ADR 0120 Decision 6 item 1: Add is off while a required field is
         // empty.
-        confirm_enabled: !finished && can_submit,
+        selection_error: None,
+        confirm_state: crate::view_models::form_field::FormSubmitState::for_form(finished, can_submit),
         items: Vec::new(),
         section: None,
         form: Some(ConfirmationDialogForm {
@@ -4750,8 +4788,9 @@ impl TopApp {
                 move |_, cx: &mut gpui::App| {
                     let _ = cancel_entity.update(cx, |this, _| this.add_reserved_dialog = None);
                 },
-                move |_, cx: &mut gpui::App| {
-                    let _ = confirm_entity.update(cx, TopApp::submit_add_reserved);
+                move |window, cx: &mut gpui::App| {
+                    let _ =
+                        confirm_entity.update(cx, |this, cx| this.submit_add_reserved(window, cx));
                 },
             ),
         );
@@ -4843,10 +4882,38 @@ impl TopApp {
     }
 
     /// The button "Add" of the dialog.
-    fn submit_add_reserved(&mut self, cx: &mut Context<Self>) {
+    fn submit_add_reserved(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some(dialog) = &self.add_reserved_dialog else {
             return;
         };
+        if matches!(
+            dialog.state.read(cx).outcome,
+            ReservedAddOutcome::Working | ReservedAddOutcome::Added { .. }
+        ) {
+            return;
+        }
+        let inputs = [
+            &dialog.show_name,
+            &dialog.event_id,
+            &dialog.token_path,
+            &dialog.label,
+        ];
+        let values = inputs
+            .iter()
+            .map(|input| input.read(cx).value().to_string())
+            .collect::<Vec<_>>();
+        let fields = crate::view_models::show::reserved_event_fields();
+        if !crate::view_models::form_field::form_can_submit(&fields, &values) {
+            dialog.state.update(cx, |state, _| {
+                state.event_id_required.touch();
+                state.token_path_required.touch();
+            });
+            if let Some(index) = crate::view_models::form_field::first_missing(&fields, &values) {
+                inputs[index].update(cx, |input, cx| input.focus(window, cx));
+            }
+            cx.refresh_windows();
+            return;
+        }
         let event_id = dialog.event_id.read(cx).value().trim().to_owned();
         let token_path = dialog.token_path.read(cx).value().trim().to_owned();
         let label = dialog.label.read(cx).value().trim().to_owned();
@@ -4919,7 +4986,8 @@ impl TopApp {
             window,
             cx,
             ConfirmationDialogDisplay {
-                confirm_enabled: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
                 title: "Replace the event on the target?".into(),

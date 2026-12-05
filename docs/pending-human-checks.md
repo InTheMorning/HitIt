@@ -1244,12 +1244,16 @@ Open points:
 
 1. A screen reader check is open. The accessibility label of a required input ends with ", required", and a missing field adds its error line (ADR 0120 Decision 4 and Decision 6 item 7). GPUI has no required state and no invalid state.
 
+ADR 0120 Decision 3 removes the legend requirement from this recorded walk.
+Decision 8 replaces the disabled-submit requirement. Section 58 gives the new press checks.
+
 Operator steps:
 
 1. In a desktop session, run `cargo build --bin hitit`, then `target/debug/hitit &`.
-2. Open Show, click the Live Metadata card, then click "Add reserved event". Make sure that "* Required" is above "Show name", that "Event ID" and "Token file path" have a red asterisk, that no field is red, and that Add is off.
+2. Open Show, click the Live Metadata card, then click "Add reserved event". Make sure that Event ID and Token file path have red asterisks.
+   A new form must show no red edge. Add must look off. No legend must show.
 3. Click in "Event ID", then press Tab. Make sure that the field gets a red edge and that "Add the event ID." shows below it. Press Shift+Tab and type one character. Make sure that the red goes away at once and that the focus ring shows. Press Backspace. Make sure that the red shows again. Click Close.
-4. Open Settings, click Library. Make sure that "* Required" is above the first section and that "Music Index endpoint" has a red asterisk. Clear the endpoint and press Tab. Make sure that the row shows red and that Save is off. Type the endpoint again. Do not click Save if you changed nothing else.
+4. Open Settings, click Library. Make sure that Music Index endpoint has a red asterisk. No legend must show. Clear the endpoint and press Tab. Make sure that the row shows red and that Save is off. Type the endpoint again. Do not click Save if you changed nothing else.
 5. Open Settings, Diagnostics, Database. Select the task Backup. Make sure that both path fields have a red asterisk. Select the task Check. Make sure that it shows no asterisk.
 6. Close HitIt. No cleanup is necessary.
 
@@ -1309,3 +1313,14 @@ Operator checks V1 and V2 remain open.
 The [review](reviews/musicindex-adr-0119-task-001-one-row-for-each-curator.md#operator-visual-check) gives the commands, required node, expected result and cleanup.
 Musicindex ADR 0119 R-CURATOR-7 and ADR 0116 Decision 26 replace the former curator groups.
 The playlist page Curator row keeps musicindex ADR 0081 R-CURATOR-4.
+
+
+## 58. ADR 0120 Task 003 No Legend And A Press On The Off Button - 2026-12-05
+
+Task: [ADR 0120 task 003](tasks/adr-0120-task-003-no-legend-and-a-press-on-the-off-button.md).
+
+Operator checks V1 to V4 are open.
+The [review](reviews/adr-0120-task-003-no-legend-and-off-button.md#operator-visual-check) gives the commands, expected results, system needs, and cleanup.
+ADR 0120 Decision 3 removes the legend check from section 53.
+Decision 8 replaces the disabled-submit expectation of tasks 001 and 002 with the off look and a press.
+The surviving mark, contrast, blur, change, and accessibility checks of section 53 stay open.

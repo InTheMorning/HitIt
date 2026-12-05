@@ -146,6 +146,7 @@ pub struct Button {
     truncate_label: bool,
     content_alignment: ButtonContentAlignment,
     disabled: bool,
+    looks_off: bool,
     busy: bool,
     selected: bool,
     label_treatment: ButtonLabelTreatment,
@@ -182,6 +183,7 @@ impl Button {
             truncate_label: false,
             content_alignment: ButtonContentAlignment::Center,
             disabled: false,
+            looks_off: false,
             busy: false,
             selected: false,
             label_treatment: ButtonLabelTreatment::Plain,
@@ -313,6 +315,25 @@ impl Button {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
+    }
+
+    /// Keep activation with the off look (ADR 0120 Decision 8).
+    pub const fn looks_off(mut self, looks_off: bool) -> Self {
+        self.looks_off = looks_off;
+        self
+    }
+
+    fn accessibility_label(&self) -> gpui::SharedString {
+        let label = self
+            .a11y_label
+            .clone()
+            .or_else(|| self.label.clone())
+            .unwrap_or_default();
+        if self.looks_off && !self.disabled && !self.busy {
+            format!("{label}, unavailable").into()
+        } else {
+            label
+        }
     }
 
     /// Marks the button as busy while its action runs (ADR 0101 Decision 12,
@@ -751,6 +772,22 @@ impl RenderOnce for Button {
         let (bg, fg, hover_bg) = self.resolved_colors(cx, appearance);
         let border = self.border_token(cx);
         let icon_color = self.icon_color(fg, cx, appearance);
+        // ADR 0120 Decision 8 item 1: the off look fades the fill, the
+        // label, the icon and the border. The focus ring keeps its full
+        // color, so it is not under a group opacity.
+        let off_look = self.looks_off && !self.disabled && !self.busy;
+        let fade = |color: Rgba| {
+            if off_look {
+                Rgba {
+                    a: color.a * OFF_LOOK_OPACITY,
+                    ..color
+                }
+            } else {
+                color
+            }
+        };
+        let ring_fill = bg;
+        let (bg, fg, icon_color) = (fade(bg), fade(fg), fade(icon_color));
 
         let label = self.label.clone().unwrap_or_default();
         let on_click = self.on_click.clone();
@@ -769,7 +806,7 @@ impl RenderOnce for Button {
         }
         // The probe exists only while the keyboard focus shows the ring.
         let ring = (reveal_probe.is_some() && !disabled)
-            .then(|| RingPlacement::for_fill(bg, appearance, cx));
+            .then(|| RingPlacement::for_fill(ring_fill, appearance, cx));
         let full_width = self.full_width;
         let content_alignment = self.content_alignment;
         let label_treatment = self.label_treatment;
@@ -805,14 +842,16 @@ impl RenderOnce for Button {
         if let Some(border) = border {
             visual = visual
                 .border_1()
-                .border_color(resolve_color(cx, border, appearance));
+                .border_color(fade(resolve_color(cx, border, appearance)));
         }
 
         if full_width {
             visual = visual.w_full();
         }
 
-        let hit_target = hit_target_base(self.id.clone()).children(reveal_probe);
+        let hit_target = hit_target_base(self.id.clone())
+            .aria_label(self.accessibility_label())
+            .children(reveal_probe);
         let mut hit_target = with_control_fit_probe(hit_target, &self.id, &label)
             .when(!self.narrow_hit_target, |el| el.min_w(min_hit_target))
             .min_h(min_hit_target)
@@ -836,10 +875,10 @@ impl RenderOnce for Button {
         }
 
         if disabled {
-            hit_target = hit_target.opacity(0.4).cursor_default();
+            hit_target = hit_target.opacity(OFF_LOOK_OPACITY).cursor_default();
         } else {
             // A hover fill would replace the gradient of the selected look.
-            if !selected_look_shown {
+            if !selected_look_shown && !self.looks_off {
                 visual = visual.hover(move |s| s.bg(hover_bg));
             }
             if on_click.is_some() || on_activate.is_some() {
@@ -919,6 +958,10 @@ fn button_icon(icon: IconName, color: Rgba, turning: bool) -> gpui::Div {
 /// The test selector of the shown button, and its ring while the keyboard
 /// focus shows it. ADR 0101 Decision 1: the ring touches the shown button, not
 /// the larger hit target.
+/// The opacity of a disabled button and of the off look (ADR 0120 Decision
+/// 8 item 1).
+const OFF_LOOK_OPACITY: f32 = 0.4;
+
 fn shown_button_marks(
     visual: gpui::Div,
     id: &ElementId,
@@ -1070,6 +1113,92 @@ fn keyboard_activation_key(event: &KeyDownEvent) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0120_button_label_reports_only_the_off_look() {
+        let button = super::Button::plain("submit")
+            .label("Add")
+            .a11y_label("Add the event");
+        assert_eq!(button.accessibility_label().as_ref(), "Add the event");
+        let button = button.looks_off(true);
+        assert_eq!(
+            button.accessibility_label().as_ref(),
+            "Add the event, unavailable"
+        );
+        assert_eq!(
+            button.disabled(true).accessibility_label().as_ref(),
+            "Add the event"
+        );
+    }
+
+    struct OffButtonRoot {
+        focus: gpui::FocusHandle,
+        clicks: std::rc::Rc<std::cell::Cell<usize>>,
+        disabled: bool,
+        busy: bool,
+    }
+
+    impl gpui::Render for OffButtonRoot {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            let clicks = self.clicks.clone();
+            div().size_full().track_focus(&self.focus).child(
+                Button::plain("off-submit")
+                    .label("Add")
+                    .looks_off(true)
+                    .disabled(self.disabled)
+                    .busy(self.busy)
+                    .on_activate(move |_, _| clicks.set(clicks.get() + 1)),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn adr_0120_off_button_keeps_tab_click_and_keyboard_but_disabled_wins(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let clicks = std::rc::Rc::new(std::cell::Cell::new(0));
+        let root_clicks = clicks.clone();
+        let (root, cx) = cx.add_window_view(|_, cx| OffButtonRoot {
+            focus: cx.focus_handle(),
+            clicks: root_clicks,
+            disabled: false,
+            busy: false,
+        });
+        let focus = cx.update(|_, cx| root.read(cx).focus.clone());
+        cx.update(|window, cx| {
+            window.activate_window();
+            window.focus(&focus, cx);
+            window.draw(cx).clear(cx);
+            window.focus_next(cx);
+            window.draw(cx).clear(cx);
+        });
+        assert!(!cx.update(|window, _| focus.is_focused(window)));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(clicks.get(), 1);
+        let center = cx.debug_bounds("off-submit").unwrap().center();
+        cx.simulate_click(center, gpui::Modifiers::none());
+        assert_eq!(clicks.get(), 2);
+        for busy in [false, true] {
+            root.update(cx, |root, _| {
+                root.disabled = !busy;
+                root.busy = busy;
+            });
+            cx.update(|window, cx| {
+                window.focus(&focus, cx);
+                window.draw(cx).clear(cx);
+                window.focus_next(cx);
+                window.draw(cx).clear(cx);
+            });
+            assert!(cx.update(|window, _| focus.is_focused(window)));
+            cx.simulate_click(center, gpui::Modifiers::none());
+            assert_eq!(clicks.get(), 2);
+        }
+    }
+
     use super::*;
 
     /// R-LOADING-1 item 2: a busy button shows the turning spinner in place of

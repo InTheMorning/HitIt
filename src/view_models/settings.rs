@@ -53,18 +53,6 @@ impl SettingsGroup {
 
     /// The sections and rows of the group (ADR 0093 Decision 7). Diagnostics
     /// holds tools, not settings, so it has no section.
-    /// True when a row of this group is a required field. The legend is
-    /// then above the first row of the group (ADR 0120 Decision 2 item 4).
-    #[must_use]
-    pub(crate) fn has_required_field(self) -> bool {
-        self.sections().iter().any(|section| {
-            section
-                .rows
-                .iter()
-                .any(|row| row.form_field_label().required)
-        })
-    }
-
     pub(crate) const fn sections(self) -> &'static [SettingsSection] {
         use SettingsContent::{
             CachedFiles, Defaults, Endpoint, FlacPath, MusicDirectory, Scale, Theme,
@@ -573,8 +561,8 @@ impl SettingsVm {
         if !self.editable() {
             return Vec::new();
         }
-        let availability = if Self::save_off_cause(endpoint).is_some() {
-            StartupAvailability::Unavailable
+        let availability = if correction_idle && Self::save_off_cause(endpoint).is_some() {
+            StartupAvailability::LooksOff
         } else {
             Self::form_availability(correction_idle)
         };
@@ -595,6 +583,11 @@ impl SettingsVm {
         let label = SettingsContent::Endpoint.form_field_label();
         (!form_can_submit(std::slice::from_ref(&label), &[endpoint.to_owned()]))
             .then_some(label.error_line)
+    }
+
+    /// A press on Save touches the endpoint (ADR 0120 Decision 8).
+    pub(crate) fn touch_endpoint(&mut self) {
+        self.endpoint_required.touch();
     }
 
     /// The focus left the endpoint field (ADR 0120 Decision 6 item 2).
@@ -696,7 +689,7 @@ mod tests {
         for endpoint in ["", "   "] {
             assert_eq!(
                 vm.edit_actions(true, endpoint)[0].availability,
-                StartupAvailability::Unavailable
+                StartupAvailability::LooksOff
             );
             assert_eq!(
                 SettingsVm::save_off_cause(endpoint),
@@ -721,8 +714,6 @@ mod tests {
         assert!(SettingsContent::draft_shows_marks());
         assert!(SettingsContent::Endpoint.form_field_label().required);
         assert!(!SettingsContent::Scale.form_field_label().required);
-        assert!(SettingsGroup::Library.has_required_field());
-        assert!(!SettingsGroup::General.has_required_field());
     }
     use super::*;
 

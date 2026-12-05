@@ -16590,7 +16590,10 @@ fn adr_0069_settings_group_ownership() {
         );
     }
     assert!(form.contains(".flex_wrap()") && form.contains(".on_activate("));
-    assert!(form.contains(".a11y_label(") && form.contains(".disabled(display.availability"));
+    // ADR 0120 Decision 8 keeps activation for the required-field off state.
+    assert!(form.contains(".a11y_label(") && form.contains(".disabled(!matches!("));
+    assert!(form.contains("StartupAvailability::Available | StartupAvailability::LooksOff"));
+    assert!(form.contains(".looks_off(display.availability == StartupAvailability::LooksOff)"));
     // ADR 0074: the page navigation is above the page. `SettingsBars` puts
     // the Diagnostics page menu on the title line or on the tab row line.
     assert!(

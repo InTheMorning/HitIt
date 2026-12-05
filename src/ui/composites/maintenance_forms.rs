@@ -337,9 +337,6 @@ pub(crate) fn database_tools(
         );
     let field_labels = vm.task.field_labels();
     let marks = FormFieldLabel::shows_marks(&field_labels);
-    if marks {
-        body = body.child(crate::ui::primitives::field_label::required_legend(cx));
-    }
     for (&field, label) in vm.task.fields().iter().zip(&field_labels) {
         body = body
             .child(crate::ui::primitives::field_label::caption_field_label(
@@ -387,7 +384,11 @@ pub(crate) fn database_tools(
         )
         .label(display.label)
         .a11y_label(display.a11y_label)
-        .disabled(display.availability != StartupAvailability::Available)
+        .looks_off(display.availability == StartupAvailability::LooksOff)
+        .disabled(!matches!(
+            display.availability,
+            StartupAvailability::Available | StartupAvailability::LooksOff
+        ))
         .on_activate(move |window, cx| callback(action, window, cx));
         actions.push(if destructive {
             MaintenanceControl::destructive(button)

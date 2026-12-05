@@ -298,7 +298,7 @@ impl Host {
                 title: "Clear the Show cue?".into(), message: "This removes the stored cue.".into(),
                 cancel_button_id: "show-clear-cancel".into(), cancel_label: "Cancel".into(), cancel_a11y_label: "Keep the Show Cue".into(),
                 confirm_button_id: "show-clear-confirm".into(), confirm_label: "Clear".into(), confirm_a11y_label: "Clear the Show Cue".into(),
-                destructive: true, confirm_enabled: true, items: Vec::new(), section: None, form: None,
+                destructive: true, selection_error: None, confirm_state: crate::view_models::form_field::FormSubmitState::On, items: Vec::new(), section: None, form: None,
             }, ConfirmationDialogHandlers::new(|_, _| {}, |_, _| {})),
             Surface::CopyPlaylist => self.app.update(cx, |app, cx| app.library.update(cx, |library, cx| {
                 library.open_public_playlist_copy_dialog("fit-public-playlist", LONG_TITLE, window, cx);

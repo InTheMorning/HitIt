@@ -78,17 +78,6 @@ pub(crate) fn field_label(
     }
 }
 
-/// The legend "* Required" at the caption size, above the first field of a
-/// form with marks (ADR 0120 Decision 3).
-#[must_use]
-pub(crate) fn required_legend(cx: &App) -> impl IntoElement {
-    let (legend, range) = FormFieldLabel::legend();
-    div()
-        .text_size(FontSize::Caption.scaled(cx))
-        .text_color(color(cx, SemanticColor::SecondaryLabel))
-        .child(field_label(legend, Some(range), cx))
-}
-
 /// The label of a form field at the caption size, with the mark when the
 /// form shows marks (ADR 0120 Decision 3).
 #[must_use]

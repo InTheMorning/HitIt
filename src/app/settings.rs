@@ -324,9 +324,6 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
             cx,
         ));
     }
-    if SettingsContent::draft_shows_marks() && app.settings.selected().has_required_field() {
-        content.push(crate::ui::primitives::field_label::required_legend(cx).into_any_element());
-    }
     for section in app.settings.sections() {
         content.push(settings_section_heading(section.heading, cx));
         for &field in section.rows {

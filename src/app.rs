@@ -1599,6 +1599,13 @@ impl TopApp {
 
     fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let endpoint = self.endpoint_input.read(cx).value().to_string();
+        if crate::view_models::settings::SettingsVm::save_off_cause(&endpoint).is_some() {
+            self.settings.touch_endpoint();
+            self.endpoint_input
+                .update(cx, |input, cx| input.focus(window, cx));
+            cx.notify();
+            return;
+        }
         let music_dir = self.music_dir_input.read(cx).value().to_string();
         let flac_path = self.flac_path_input.read(cx).value().to_string();
         let ui_scale = self.ui_scale;

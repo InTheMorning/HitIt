@@ -59,9 +59,11 @@ The app name is HitIt, with the machine name `hitit`
   Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.
 - [ADR 0120](docs/adr/0120-a-required-field-has-a-red-mark.md) applies
-  musicindex ADR 0111: the red mark of a required field, and the red edge and
-  error line of a missing field. Tasks 001 and 002 are implemented. Their
-  checks are open in section 53.
+  musicindex ADR 0111 and ADR 0120: the red mark of a required field, no
+  legend, and the red edge and error line of a missing field. The submit looks
+  off while a required field is empty, and a press shows each missing field.
+  Tasks 001 to 003 are implemented. The checks are open in
+  sections 53 and 58.
 - [ADR 0097](docs/adr/0097-the-fit-check-at-two-widths.md) owns the fit check.
   Phases 1 to 5 of its [phase plan](docs/plans/adr-0097-fit-check-phase-plan.md)
   are complete. [Task 005](docs/tasks/archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md)

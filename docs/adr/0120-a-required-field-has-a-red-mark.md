@@ -6,14 +6,15 @@ Accepted - 2026-12-03. The orchestrator session sent musicindex ADR 0111 (musici
 
 - Bar: crosses repositories. musicindex owns the rules, and musicindex.org and Studio obey the same rules.
 - Changes: [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md) Decision 11. An empty Music Index endpoint is one more cause for Save to be off.
-- Applies: musicindex ADR 0111 R-REQUIRED-1 to R-REQUIRED-4 and R-REQUIRED-6. This is the shared ADR "A required field has a red mark". It is not the HitIt [ADR 0111](0111-show-instances-and-the-producer-switch.md).
+- Changed by: musicindex ADR 0120 R-REQUIRED-7 and R-REQUIRED-8 (musicindex commits `33899fc` and `3aee0f2`), 2026-12-05. Decisions 1, 2, 3 and 6 change, and Decision 8 is new.
+- Applies: musicindex ADR 0111 R-REQUIRED-1, R-REQUIRED-3, R-REQUIRED-4 and R-REQUIRED-6, and musicindex ADR 0120 R-REQUIRED-7 and R-REQUIRED-8. This is the shared ADR "A required field has a red mark". It is not the HitIt [ADR 0111](0111-show-instances-and-the-producer-switch.md).
 
 ## Context
 
 musicindex ADR 0111 gives a mark for each required field of a form. musicindex owns the text of the rules. The orchestrator session gave this summary:
 
 - An asterisk "*" follows the label of each required field, with a space before it, in `SemanticColor::Danger`.
-- The legend "* Required" is above the first field of a form with a mark.
+- The legend "* Required" is above the first field of a form with a mark. musicindex ADR 0120 R-REQUIRED-7 removes it.
 - The control has the native required state. Assistive technology does not receive the asterisk.
 - An optional field has no mark. A form with one field has no mark.
 - The asterisk has a contrast of 4.5:1 or more on each form surface (R-REQUIRED-4).
@@ -34,12 +35,17 @@ A ChatGPT survey of HitIt `3f36d9c` found the HitIt forms. The main session read
 - The confirm button of "Add reserved event" is on while the dialog is not finished, also with empty fields. Database tools already turns off each task while a path is not absolute. The Settings Save does not read the endpoint.
 - A GPUI text with no element id has no accessibility role, so assistive technology does not receive it.
 
+On 2026-12-05 the orchestrator session sent musicindex ADR 0120. R-REQUIRED-7 removes the legend "* Required" of R-REQUIRED-2. The red asterisk stays. R-REQUIRED-8 gives the submit button an off look, but the button keeps the focus and a press. A press does no action. It shows the red of each empty required field and moves the focus to the first missing field. Item 5 of R-REQUIRED-8 makes a required selection that is not a text field a required field. The main session read the HitIt code on 2026-12-05:
+
+- `Button::disabled` of `src/ui/primitives/button.rs` removes the click, the Tab stop and the focus ring, and sets the opacity to 0.4. The button has no state that looks off and keeps the press.
+- GPUI 0.3.1 gives no disabled state to assistive technology. The button gives only its accessibility label.
+
 ## Decision
 
 ### 1. The view model holds the required flag
 
 1. Each field of a form with two or more fields has a label and a required flag in its view model. A field is required when the submit refuses the form while the field is empty.
-2. The view model gives the asterisk and the legend words. A renderer adds no glyph and no word.
+2. The view model gives the asterisk. A renderer adds no glyph and no word.
 3. A form shows the mark only when it has two or more fields and one or more required fields.
 
 ### 2. These forms have a mark
@@ -52,15 +58,14 @@ A ChatGPT survey of HitIt `3f36d9c` found the HitIt forms. The main session read
 | Settings, group Library | Music Index endpoint | None |
 
 1. The forms with one field have no mark. This includes Database tools: Check.
-2. The list of reserved events of "Make show instance" has no field label, so it has no mark. Its message tells the operator to select one event (agent choice).
+2. The list of reserved events of "Make show instance" is a required selection (musicindex ADR 0120 R-REQUIRED-8 item 5). It has no field label, so it has no asterisk. Its message tells the operator to select one event (agent choice). Decision 6 gives its red edge and its error line.
 3. "Label (optional)" keeps its words (agent choice).
-4. Settings shows one group at a time. The legend is above the first row of the group Library (agent choice).
 
-### 3. The mark and the legend
+### 3. The mark
 
 1. The asterisk follows the label, with a space before it, in `SemanticColor::Danger`. The label keeps its own color.
-2. The legend "* Required" is above the first field of the form. Its asterisk is in `SemanticColor::Danger`.
-3. The asterisk and the legend have no element id, so assistive technology does not receive them.
+2. A form has no legend "* Required" (musicindex ADR 0120 R-REQUIRED-7).
+3. The asterisk has no element id, so assistive technology does not receive it.
 
 ### 4. The control tells assistive technology that the field is required
 
@@ -72,9 +77,9 @@ A ChatGPT survey of HitIt `3f36d9c` found the HitIt forms. The main session read
 
 `SemanticColor::Danger` has a contrast of 4.5:1 or more on each surface of the forms in Decision 2, in each theme profile. The contrast test of `src/ui/contrast.rs` enforces this.
 
-### 6. A missing field shows red, and the submit stays off
+### 6. A missing field shows red, and the submit looks off
 
-1. The submit button of a form in Decision 2 is off while a required field is empty. A value of spaces only is empty. This changes the confirm button of "Add reserved event" and "Make show instance", and the Settings Save. Database tools already obeys this rule.
+1. The submit button of a form in Decision 2 looks off while a required field is empty. A value of spaces only is empty. Decision 8 gives the look and the press. This changes the confirm button of "Add reserved event" and "Make show instance", the Settings Save and the run button of Database tools.
 2. The view model holds a "touched" flag for each required field. The flag becomes true when the focus leaves the field while it is empty (`InputEvent::Blur`), or when a change removes the last character of its value (`InputEvent::Change`). A new form and a form that opens again have no touched field.
 3. A required field that is touched and empty is missing. A missing field has a 2 px edge in `SemanticColor::Danger` inside its shape. The error line is below the field, in `SemanticColor::DangerLabel`.
 4. The red goes away at the first change that gives the field a value. The touched flag stays, so the red shows again when the value is removed.
@@ -92,14 +97,26 @@ A ChatGPT survey of HitIt `3f36d9c` found the HitIt forms. The main session read
 | New backup file | "Add the backup file path." |
 | New preservation directory | "Add the directory path." |
 | Music Index endpoint | "Add the Music Index endpoint." |
+| Reserved event of "Make show instance" | "Select a reserved event." |
 
 7. GPUI has no invalid state and no reference to the error line. Until it has them, the accessibility label of a missing field ends with the words of its error line. Example: "Event ID, required. Add the event ID." When GPUI gives the invalid state and the reference, the input uses them (agent choice).
 8. Settings: when a changed field is also missing, the red edge replaces the teal edge of ADR 0118 Decision 12. The teal pencil stays (agent choice). The Save bar of ADR 0069 task 002 is not built yet.
 9. The time of item 2 is the recommended time of open point 1 of musicindex ADR 0111. If the operator selects a different time, a HitIt change applies it.
+10. The red edge of a required selection is around the box of the selection, inside its shape. Its error line is below the box. For "Make show instance", the box holds the list of reserved events. With an empty registry, the list has no event, and the message of the dialog tells the operator to add a reserved event first. The dialog then shows no error line for the selection (agent choice).
 
 ### 7. The change to ADR 0118
 
 ADR 0118 Decision 11 lists the causes for Save to be off. This ADR adds one cause: the Music Index endpoint is empty. The page bar gives the cause with the error line of Decision 6.
+
+### 8. A press on the off submit button shows each missing field
+
+1. While a required field is empty, the submit button has the off look: the opacity of `Button::disabled` and no hover fill. It keeps its Tab stop, its focus ring, its click and its keyboard activation (musicindex ADR 0120 R-REQUIRED-8 item 1).
+2. GPUI has no disabled state for assistive technology. Until it has one, the accessibility label of an off submit button ends with ", unavailable". Example: "Add the reserved event, unavailable" (agent choice). When GPUI gives the state, the button uses it, and the label drops these words.
+3. A press on the off button does no action. It touches each required field of the form, so each empty one shows the red of Decision 6. The focus then moves to the first missing field in the sequence of the form. A required selection gets the focus on its first choice (R-REQUIRED-8 items 2 and 5).
+4. A form opens with no touched field, as Decision 6 item 2 gives. The red shows only after a press, a blur or a removed value (R-REQUIRED-8 item 3).
+5. When each required field has a value, the button has its usual look and its accessibility label has no ", unavailable" (R-REQUIRED-8 item 4).
+6. A different cause keeps the button disabled with `Button::disabled`, for example a run of the setup helper, a finished form or a Settings group with no change. Database tools: a path that has a value and is not absolute keeps the off look. A press then moves the focus to the first such field, with no red (agent choice).
+7. When the form opens again, the touched flags reset.
 
 ## Consequences
 
@@ -116,5 +133,5 @@ ADR 0118 Decision 11 lists the causes for Save to be off. This ADR adds one caus
 
 ## Verification
 
-- Mechanical: [task 001](../tasks/adr-0120-task-001-required-field-mark.md) gives the view model tests and the contrast test. [Task 002](../tasks/adr-0120-task-002-missing-field-error.md) gives the tests of Decision 6.
-- Visual: section 53 of [pending human checks](../pending-human-checks.md). A person examines the mark, the legend, the red edge, the error line and the colors in the running app.
+- Mechanical: [task 003](../tasks/adr-0120-task-003-no-legend-and-a-press-on-the-off-button.md) gives the tests of Decision 8 and removes the legend tests. [Task 001](../tasks/adr-0120-task-001-required-field-mark.md) gives the view model tests and the contrast test. [Task 002](../tasks/adr-0120-task-002-missing-field-error.md) gives the tests of Decision 6.
+- Visual: sections 53 and 58 of [pending human checks](../pending-human-checks.md). A person examines the mark, the red edge, the error line and the colors in the running app.
