@@ -1174,6 +1174,7 @@ impl LibraryApp {
         let playlists_scroll = gpui::ScrollHandle::new();
         let releases_tiles_scroll = gpui::ScrollHandle::new();
         let artists_tiles_scroll = gpui::ScrollHandle::new();
+        let public_playlist_page_scroll = gpui::ScrollHandle::new();
         let mut app = Self {
             conn,
             application_services,
@@ -1241,6 +1242,8 @@ impl LibraryApp {
             artists_tiles_scroll,
             public_playlists_list_state: MusicColumnList::new(cx),
             public_playlists_tiles_scroll: gpui::ScrollHandle::new(),
+            public_playlist_rows_reveal: ScrollReveal::new(public_playlist_page_scroll.clone()),
+            public_playlist_page_scroll,
             destinations_scroll: gpui::ScrollHandle::new(),
             public_playlist_list: IndexNameListPage::default(),
             playlist_curators: crate::view_models::playlist_curators::PlaylistCurators::default(),

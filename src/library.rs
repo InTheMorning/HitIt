@@ -392,6 +392,12 @@ pub struct LibraryApp {
     /// packet 009). The Library holds it, so the offset survives a change
     /// of view.
     public_playlists_tiles_scroll: ScrollHandle,
+    /// The scroll of the item page of a public playlist. The page builds
+    /// only the entries near the view, because a playlist can have more
+    /// than 1,000 entries.
+    public_playlist_page_scroll: ScrollHandle,
+    /// The row measurement of the item page of a public playlist.
+    public_playlist_rows_reveal: ScrollReveal,
     /// The scroll of the destinations list in the sidebar (ADR 0090
     /// Invariants). A focused entry scrolls into view.
     destinations_scroll: ScrollHandle,

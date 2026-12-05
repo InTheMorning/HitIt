@@ -168,7 +168,7 @@ The default node is `https://api.musicindex.org`. No additional hardware is requ
 8. Type `ro` in the toolbar. Check that the field list offers `role:`.
 9. Run `role:label`. Check the label feeds and their role words. Record that V2 names Artists while the current result uses Labels.
 10. Run `kind:playlist music`. Click a result. Check that its playlist page opens with its items and curator.
-11. Check whether a large playlist page continues to accept navigation and keyboard input.
+11. Run `kind:playlist upbeats` and open "UpBeats Music Playlist" (1,094 items). Click Back in the first 5 seconds. HitIt must show the search results in 3 seconds or less. Open the playlist again and scroll far down. The rows must show, and their covers must load.
 12. Repeat steps 3 to 11 in Light and Dark through Settings.
 13. Delete only the saved search created for this check, through its item menu.
 14. Restore the initial theme and Search page. Close HitIt.
@@ -184,3 +184,20 @@ The main session read the diff. It removed the guard test for "How to Search", b
 The full gate is Green: `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (3,520 library tests, 417 architecture tests and one version test) and `cargo build --bin hitit`. The ADR link check with `--bar-from 0100` is Green.
 
 The main session did not walk the Search page. Its scratch folders stopped at the startup check, because the sandbox cannot write the music path. The agent walk above is the only walk. The operator gate stays open.
+
+## Defect: The Playlist Page With 1,094 Items
+
+The orchestrator session asked for the cause before the operator check. The main session found it on 2026-12-05.
+
+Cause: `render_public_playlist_page` in `src/library/public_playlists.rs` built a row for each entry in each frame. For each row, it asked for the cover art. UpBeats has 1,094 entries with 475 different cover URLs. Thus the page started about 475 cover loads at one time. Each completed load caused one more full build of the 1,094 rows.
+
+Evidence:
+
+- The Sol walk recorded `hitit` at 507% CPU on the page, and Back had no effect.
+- The main session used the startup recovery fixture with `https://api.musicindex.org` on Xvfb `:81`, and an empty cover cache. With the old code, the page loaded 338 covers in 20 seconds and 490 in total. A click on Back had no effect for more than 3 seconds. The click took effect only after the loads stopped.
+- With the change, the page loaded 38 covers. Back took effect in 3 seconds or less. A scroll to row 181 showed the rows and their covers.
+- The view model is not the cause. A temporary test with the live data gave `from_feed` in 3 ms and `shown` in about 1 ms in the debug build. The main session deleted that test.
+
+Correction: the page uses `windowed_track_rows` of `src/ui/composites/music_column_scroll.rs`, as the release pages do. It builds only the entries near the view, and it asks only for their covers. The page scroll has its own `ScrollHandle` and `ScrollReveal` in `LibraryApp`.
+
+No guard test was added. A test without a display cannot measure the input delay. Operator step 11 is the manual check.

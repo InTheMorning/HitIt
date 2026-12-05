@@ -8,8 +8,8 @@
 #![warn(clippy::pedantic)]
 
 use gpui::{
-    div, prelude::*, AnyElement, App, ClickEvent, Context, Entity, FontWeight, SharedString,
-    Styled, WeakEntity,
+    div, prelude::*, AnyElement, App, ClickEvent, Context, Entity, FontWeight, ScrollHandle,
+    SharedString, Styled, WeakEntity,
 };
 use gpui_component::dialog::Dialog;
 use gpui_component::input::{Input, InputState};
@@ -203,15 +203,21 @@ pub(crate) fn render_public_playlist_tile(
 /// `header_menu` is the "More actions" cell of the page. `status` is the
 /// busy text while a copy runs (ADR 0089 packet 010). `heading` is the
 /// heading row above the entries, or `None` for a short playlist (musicindex
-/// ADR 0053 R-LIST-11 item 3). `rows` are the entries, each from
-/// [`render_public_playlist_item`].
+/// ADR 0053 R-LIST-11 item 3). `rows` holds the entries near the view,
+/// each from [`render_public_playlist_item`]. `scroll` is the scroll of
+/// the page, from which the caller selects those entries.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the page body takes each already-resolved part of the page"
+)]
 pub(crate) fn render_public_playlist_page_body(
     page: &PublicPlaylistPageVm,
     header_art: CollectionArtImage,
     header_menu: AnyElement,
     status: Option<&str>,
     above_rows: Vec<AnyElement>,
-    rows: Vec<AnyElement>,
+    rows: AnyElement,
+    scroll: &ScrollHandle,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
     let header = div()
@@ -246,7 +252,7 @@ pub(crate) fn render_public_playlist_page_body(
         .gap(spacing::SM)
         .child(header)
         .children(above_rows)
-        .children(rows);
+        .child(rows);
     div()
         .id("public-playlist-page")
         .flex()
@@ -259,6 +265,7 @@ pub(crate) fn render_public_playlist_page_body(
         .child(
             div()
                 .id("public-playlist-page-scroll")
+                .track_scroll(scroll)
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()

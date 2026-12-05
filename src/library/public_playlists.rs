@@ -32,6 +32,7 @@ use crate::ui::composites::list_page_head::{
     list_page_head, ListPageHeadHandlers, ListReverseHandler, ListSortHandler, ListViewHandler,
 };
 use crate::ui::composites::list_row::{menu_cell, row_menu_parts, RowMenu};
+use crate::ui::composites::music_column_scroll::windowed_track_rows;
 use crate::ui::composites::playlist_popover::{CreateHandler, SelectHandler};
 use crate::ui::composites::section_heading::section_heading;
 use crate::ui::composites::track_row_menu::{MenuActionHandler, TrackRowMenuHandlers};
@@ -47,6 +48,8 @@ use crate::ui::shells::library::public_playlists::{
     render_public_playlist_page_body, render_public_playlist_tile,
 };
 use crate::ui::shells::library::releases_tiles::render_tile_grid;
+use crate::ui::style::spacing;
+use crate::ui::tokens::Size;
 use crate::view_models::index_name_list::{IndexListStatusRowVm, IndexNameListLoadIntent};
 use crate::view_models::library::DestinationListRowTarget;
 use crate::view_models::list_page::{ListPageKey, ListSort, ListView};
@@ -772,11 +775,23 @@ impl LibraryApp {
                     .curator
                     .row(self.playlist_curators())
                     .map(|curator| render_playlist_curator_row(&curator, cx));
-                let mut rows = Vec::new();
-                for item in &page.items {
-                    let art = collection_art_image(self, &item.art, ThumbnailSize::Sm, cx);
-                    rows.push(render_public_playlist_item(item, art, cx));
-                }
+                // A playlist can have more than 1,000 entries. The page builds
+                // only the entries near the view, and it asks only for their
+                // art. Each art load that completes builds the page again.
+                let scroll = self.public_playlist_page_scroll.clone();
+                let reveal = self.public_playlist_rows_reveal.clone();
+                let rows = windowed_track_rows(
+                    &scroll,
+                    &reveal,
+                    page.items.len(),
+                    spacing::SM,
+                    Size::MinHitTarget.scaled(cx),
+                    |index| {
+                        let item = &page.items[index];
+                        let art = collection_art_image(self, &item.art, ThumbnailSize::Sm, cx);
+                        render_public_playlist_item(item, art, cx)
+                    },
+                );
                 // The "More actions" menu of the page (ADR 0089 packet 010). A
                 // page has no row to hover, so the cell always shows, as on a
                 // release page.
@@ -806,6 +821,7 @@ impl LibraryApp {
                     // The Curator row, then the heading row of the entries.
                     curator.into_iter().chain(heading).collect(),
                     rows,
+                    &scroll,
                     cx,
                 )
             }

@@ -1332,5 +1332,6 @@ Task: [Search examples and filters](tasks/musicindex-adr-0118-task-001-example-q
 
 Operator checks V1 and V2 remain open.
 The example `kind:playlist after:2025-01-01` gives no rows. The task records this open defect of musicindex-lib.
+Step 11 of the review checks the correction of the playlist page with 1,094 items. The page builds only the entries near the view.
 The [review](reviews/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md#operator-visual-check) gives the commands, node requirements, expected results, and cleanup.
 The crate owns the examples and notes under musicindex ADR 0118 R-QUERY-21 to R-QUERY-23.
