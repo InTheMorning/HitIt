@@ -161,16 +161,11 @@ impl RenderOnce for DetailHeader {
                     .child(badge),
             )
             .child(
-                div().w_full().flex().min_w_0().child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(self.title_size.scaled(cx))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(title_color)
-                        .child(self.display.title),
-                ),
+                div()
+                    .text_size(self.title_size.scaled(cx))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(title_color)
+                    .child(self.display.title),
             );
 
         if let Some(sub) = self.display.subtitle {

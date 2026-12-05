@@ -33,6 +33,7 @@ The subagent of task 003 did not trace each feed page and name level label to it
    - B: a name in a heading can break at any letter, as with `Label::break_anywhere`. Task 008 gave this choice to a search query title only. This changes the operator choice of task 008, and it needs a new operator choice.
    - Recommendation: A. It keeps the heading on one line, and it uses a pattern that the list rows already use.
    - Operator choice, 2026-12-05: A.
+   - Operator choice, 2026-12-05, after the agent walk: B, for each item page heading. Commit `24925f8` used A. The walk showed "Releases that name…" at 940 px, with no artist name. The headings of the detail header, the singles group page and the window group page now wrap at spaces. Only a word that is wider than the line breaks. The group headings use `Label::break_anywhere`. A release row in a list keeps `.truncated()`, as in task 007.
 2. The playlist buttons: the row wraps when the buttons do not fit on one line, as the title row of task 008 does. No operator answer is necessary.
 
 ## Required Changes
@@ -64,10 +65,10 @@ Mechanical:
 
 Visual:
 
-- V1: in Light and Dark at 390 px, open pages that have a long name. Examine the headings of a feed page, a name level page, a singles group page and a window group page. No heading breaks inside a word. Each heading shows the first letters of the name.
+- V1: in Light and Dark at 390 px, open pages that have a long name. Examine the headings of a feed page, a name level page, a singles group page and a window group page. Each heading shows the full name. A heading wraps at spaces. Only a word that is wider than the line breaks.
 - V2: at 390 px on a playlist page, the buttons "Check RSS" and "Load into Show Cue" each show their full text.
 - V3: at 940 px and at 1440 px, the headings and the buttons look as before.
-- Incorrect: a heading shows only "...", a button text is cut, or a heading is higher at 940 px than before.
+- Incorrect: a heading ends with an ellipsis, a button text is cut, or a heading is higher at 940 px than before.
 
 ## Test Commands
 

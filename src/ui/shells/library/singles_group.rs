@@ -176,14 +176,12 @@ fn render_heading(
         .min_w(crate::ui::layouts::INSPECTOR_MIN_WIDTH)
         .gap(spacing::SM)
         .child(
-            div().flex().min_w_0().w_full().child(
-                div().flex_1().min_w_0().child(
-                    Label::new(title)
-                        .size(FontSize::Title2)
-                        .weight(FontWeight::SEMIBOLD)
-                        .truncated(),
-                ),
-            ),
+            // Operator choice, 2026-12-05 (ADR 0097 task 009): a heading
+            // wraps at spaces, and only a word wider than the line breaks.
+            Label::new(title)
+                .size(FontSize::Title2)
+                .weight(FontWeight::SEMIBOLD)
+                .break_anywhere(),
         );
     if let Some(subtitle) = subtitle {
         heading = heading.child(

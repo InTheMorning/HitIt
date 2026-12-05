@@ -1266,10 +1266,10 @@ This check needs Library entries with long names and a playlist.
 2. Use `target/debug/hitit` in a terminal in a desktop session.
 3. Set the window width to 390 px.
 4. Open a feed page, a name level page, a singles group page and a window group page.
-5. Make sure each long heading shows its first letters with no word on two lines.
+5. Make sure each long heading shows the full name. It wraps at spaces and has no ellipsis.
 6. Open a playlist page. Make sure "Check RSS" and "Load into Show Cue" show their full text.
 7. Set the window width to 940 px, then 1440 px. Make sure the headings and buttons look as before.
 8. Repeat steps 3 to 7 in Light and Dark.
 9. Close HitIt. Put the window dimensions and theme back if necessary.
 
-Incorrect: a heading shows only an ellipsis, a button text is cut, or a heading is higher at 940 px.
+Incorrect: a heading ends with an ellipsis, a button text is cut, or a heading is higher at 940 px.
