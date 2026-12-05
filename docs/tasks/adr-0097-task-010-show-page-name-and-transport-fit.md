@@ -1,6 +1,6 @@
 # ADR 0097 Task 010: The Show Page Instance Name And Transport Buttons Fit
 
-Status: Ready - 2026-12-05. [Task 004](archive/adr-0097-task-004-settings-show-and-recovery-fit.md) recorded these faults as known faults. Operator choice, 2026-12-05: open point 1 is A.
+Status: Implemented - 2026-12-05. The mechanical criteria pass. The visual criteria are open in section 56 of the pending human checks. [Task 004](archive/adr-0097-task-004-settings-show-and-recovery-fit.md) recorded these faults as known faults. Operator choice, 2026-12-05: open point 1 is A.
 
 ## Goal
 
@@ -76,3 +76,9 @@ Visual:
 ## Report
 
 Give the files changed and the method of each fix. A delegate does not commit. It leaves its change in the working tree and reports it. Write the report in Simplified Technical English (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`).
+
+## Implementation Notes - 2026-12-05
+
+- `Button::truncate_label` and `ContextMenu::truncate_trigger_label` let a label truncate in its control. The instance trigger of `show_detail_panel` uses them, in a box with `min_w_0()` and `max_w_full()`.
+- The transport row of `src/ui/shells/queue_now_playing.rs` wraps.
+- The settings and recovery fit test has no known fault.

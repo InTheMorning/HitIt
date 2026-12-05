@@ -1283,3 +1283,20 @@ The [task 005 report](reviews/adr-0097-task-005-fit-check.md) records 148 known 
 The layout corrections have not started. The operator check waits for those corrections.
 The task gives the terminal commands, required Library data, visual criteria and cleanup.
 ADR 0101 task 013 shares the panel width correction. The width correction must remove the applicable known faults.
+
+## 56. ADR 0097 Task 010 Show Page Fit - 2026-12-05
+
+Task: [ADR 0097 task 010](tasks/adr-0097-task-010-show-page-name-and-transport-fit.md).
+
+This check needs a show instance with a long name.
+
+1. Use `cargo build --bin hitit` in a terminal.
+2. Use `target/debug/hitit` in a terminal in a desktop session.
+3. Set the window width to 390 px. Open Show.
+4. Make sure the control "Show instance" ends with an ellipsis and stays in its panel.
+5. Open the menu of that control. Make sure it shows the full instance name.
+6. Make sure the four transport buttons are fully visible.
+7. Set the window width to 940 px, then 1440 px. Make sure the Show page looks as before, except the instance name.
+8. Repeat steps 3 to 7 in Light and Dark.
+
+Incorrect: a transport button is cut or hidden, or the control is wider than its panel.

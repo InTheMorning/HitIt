@@ -143,6 +143,7 @@ pub struct Button {
     tooltip: Option<Tooltip>,
     tooltip_show_delay: Option<Duration>,
     full_width: bool,
+    truncate_label: bool,
     content_alignment: ButtonContentAlignment,
     disabled: bool,
     busy: bool,
@@ -178,6 +179,7 @@ impl Button {
             tooltip: None,
             tooltip_show_delay: None,
             full_width: false,
+            truncate_label: false,
             content_alignment: ButtonContentAlignment::Center,
             disabled: false,
             busy: false,
@@ -291,6 +293,11 @@ impl Button {
 
     pub fn danger(self) -> Self {
         self.control_style(ControlStyle::Destructive)
+    }
+
+    pub(crate) fn truncate_label(mut self) -> Self {
+        self.truncate_label = true;
+        self
     }
 
     pub fn full_width(mut self) -> Self {
@@ -781,6 +788,9 @@ impl RenderOnce for Button {
             .text_size(font);
 
         visual = self.with_width(visual, cx);
+        if self.truncate_label {
+            visual = visual.min_w_0();
+        }
         // The look comes before the ring, so the ring shows over it.
         if selected_look_shown {
             visual = selected_look(visual, radius, appearance, cx);
@@ -813,6 +823,9 @@ impl RenderOnce for Button {
 
         if full_width {
             hit_target = hit_target.w_full();
+        }
+        if self.truncate_label {
+            hit_target = hit_target.min_w_0();
         }
 
         if let Some(tooltip) = tooltip {
@@ -860,7 +873,9 @@ impl RenderOnce for Button {
         if let Some(icon) = leading_icon {
             visual = visual.child(button_icon(icon, icon_color, turning));
         }
-        let text_box = div().when(label_treatment.line_through(), Styled::line_through);
+        let text_box = div()
+            .when(label_treatment.line_through(), Styled::line_through)
+            .when(self.truncate_label, |el| el.min_w_0().truncate());
         let label = text_with_fit_probe(text_box, &self.id, label);
         // An empty label takes a gap of its own, and that gap moves the icon of
         // an icon button away from the center of its circle.

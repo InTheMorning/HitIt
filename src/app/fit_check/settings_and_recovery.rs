@@ -4,9 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{size, AppContext, Entity, Pixels};
 
-use super::{
-    assert_known_faults, draw_and_read, init, top_app, KnownFault, TopApp, LONG_TITLE, WIDTHS,
-};
+use super::{assert_known_faults, draw_and_read, init, top_app, TopApp, LONG_TITLE, WIDTHS};
 use crate::app::startup::StartupScreen;
 use crate::presentation::{
     configuration_editor::ConfigurationEditor, database_tools::DatabaseTools,
@@ -383,36 +381,5 @@ fn adr_0097_settings_show_and_recovery_fit_at_the_two_widths() {
             );
         }
     }
-    assert_known_faults(failures, &known_faults());
-}
-
-/// Task 010 owns these Show faults. New faults and removed faults fail the test.
-fn known_faults() -> Vec<KnownFault> {
-    const OWNER: &str = "docs/tasks/adr-0097-task-010-show-page-name-and-transport-fit.md";
-    let mut faults = Vec::new();
-    for width in [390, 940] {
-        faults.push(KnownFault {
-            context: format!("Show, {width} px"),
-            fragment: format!("\"Show instance: {LONG_TITLE}\" overflows its area"),
-            owner: OWNER,
-        });
-    }
-    for (control, fault) in [
-        ("previous", "overflows its area"),
-        ("stop", "overflows its area"),
-        ("next", "edge cuts"),
-        ("playpause", "edge cuts"),
-    ] {
-        let name = format!("\"queue-transport-{control}\"");
-        faults.push(KnownFault {
-            context: "Show, 390 px".to_owned(),
-            fragment: if fault == "edge cuts" {
-                format!("{fault} {name}")
-            } else {
-                format!("{name} {fault}")
-            },
-            owner: OWNER,
-        });
-    }
-    faults
+    assert_known_faults(failures, &[]);
 }

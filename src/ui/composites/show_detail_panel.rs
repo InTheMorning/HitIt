@@ -647,6 +647,7 @@ fn render_player_setting(
         "Select the show instance",
     )
     .trigger_label(format!("Show instance: {selected_label}"))
+    .truncate_trigger_label()
     .trigger_icon(IconName::ChevronDown);
     for option in player.options {
         let handler = slots.select_instance.clone();
@@ -679,7 +680,11 @@ fn render_player_setting(
         .child(render_controls(
             vec![
                 player_menu.into_any_element(),
-                instance_menu.into_any_element(),
+                div()
+                    .min_w_0()
+                    .max_w_full()
+                    .child(instance_menu)
+                    .into_any_element(),
             ],
             cx,
         ))
@@ -1130,6 +1135,7 @@ fn render_controls(controls: Vec<AnyElement>, cx: &App) -> impl IntoElement {
     div()
         .flex()
         .flex_row()
+        .min_w_0()
         .items_center()
         .gap(Spacing::SM.scaled(cx))
         .flex_wrap()

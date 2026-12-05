@@ -491,6 +491,7 @@ fn render_transport(
         .flex_row()
         .items_center()
         .justify_center()
+        .flex_wrap()
         .gap(Spacing::SM.scaled(cx))
         .child(transport_button(
             transport.skip_previous,

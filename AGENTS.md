@@ -71,7 +71,7 @@ The app name is HitIt, with the machine name `hitit`
   [Task 009](docs/tasks/adr-0097-task-009-item-page-headings-and-buttons-fit.md)
   fixed the faults of phase 3. Its checks are open in section 54.
   [Task 010](docs/tasks/adr-0097-task-010-show-page-name-and-transport-fit.md)
-  fixes the six Show faults of phase 4.
+  fixed the six Show faults of phase 4. Its checks are open in section 56.
 
 ### Music Shell
 

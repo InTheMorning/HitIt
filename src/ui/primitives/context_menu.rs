@@ -231,6 +231,7 @@ pub struct ContextMenu {
     id: SharedString,
     scope: ContextMenuScope,
     trigger_label: SharedString,
+    truncate_trigger_label: bool,
     trigger_icon: IconName,
     trigger_tooltip: Option<SharedString>,
     disabled: bool,
@@ -507,6 +508,7 @@ impl ContextMenu {
             id: id.into(),
             scope,
             trigger_label: SharedString::from("Actions"),
+            truncate_trigger_label: false,
             trigger_icon: IconName::More,
             trigger_tooltip: None,
             disabled: false,
@@ -592,6 +594,11 @@ impl ContextMenu {
         self
     }
 
+    pub(crate) fn truncate_trigger_label(mut self) -> Self {
+        self.truncate_trigger_label = true;
+        self
+    }
+
     pub fn trigger_label(mut self, label: impl Into<SharedString>) -> Self {
         self.trigger_label = label.into();
         self
@@ -649,6 +656,9 @@ impl ContextMenu {
             .busy(busy)
             .label(trigger_label)
             .a11y_label(std::mem::take(&mut self.trigger_a11y_label));
+        if self.truncate_trigger_label {
+            trigger = trigger.truncate_label();
+        }
         if self.trigger_in_tab_sequence {
             let state = state.clone();
             let on_open = self.on_open.clone();
