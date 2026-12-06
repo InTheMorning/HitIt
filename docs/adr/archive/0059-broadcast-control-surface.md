@@ -6,18 +6,18 @@ Superseded by ADR 0113 - 2026-11-21. [ADR 0113](../0113-broadcast-control-surfac
 
 Accepted - 2026-09-24. Implemented on 2026-09-10 before the ADR 0076 amendment. ADR 0076 packet 003 implemented the amendment on 2026-09-24.
 
-- Changed by: [ADR 0076](0076-playlist-rss-check-for-stale-musicindex-records.md) Decisions 7 and 9, 2026-09-24.
+- Changed by: [ADR 0076](../0076-playlist-rss-check-for-stale-musicindex-records.md) Decisions 7 and 9, 2026-09-24.
   A playlist track is not ready for a show when its file payment route differs from the stored route.
   A track with the "removed from feed" mark is not ready until the operator confirms it or removes it from the playlist.
-- Changed by: [ADR 0110](0110-a-reserved-event-enters-the-registry.md), 2026-11-21. The registry holds reserved events. Only `event_not_found` makes a row Dead. `Forget` keeps a token file that a target uses or that HitIt did not write. Attach asks before it replaces a different event.
+- Changed by: [ADR 0110](../0110-a-reserved-event-enters-the-registry.md), 2026-11-21. The registry holds reserved events. Only `event_not_found` makes a row Dead. `Forget` keeps a token file that a target uses or that HitIt did not write. Attach asks before it replaces a different event.
 
 Amended 2026-10-18: the operator heard the processor fan run faster while the app was open in Music. The service watch read the services each second, also when no screen showed the result.
-The new decision "The Service Watch Reads At The Pace Of Its Viewer" gives the pace. [Task 018](../tasks/archive/adr-0059-task-018-service-watch-pace.md) builds it.
+The new decision "The Service Watch Reads At The Pace Of Its Viewer" gives the pace. [Task 018](../../tasks/archive/adr-0059-task-018-service-watch-pace.md) builds it.
 
 Amended 2026-10-24: the `podcast:liveValue` tag names the relay of the event. Its `uri` is
 `https://<relay host>/event?event_id=<EVENT_ID>`, made from the stored endpoint of the event.
 A tag with the identifier only names no relay, so no listener app can connect. Stophammer
-found the defect in the work on its ADR 0064. [Task 019](../tasks/adr-0059-task-019-livevalue-uri-is-a-url.md)
+found the defect in the work on its ADR 0064. [Task 019](../../tasks/adr-0059-task-019-livevalue-uri-is-a-url.md)
 builds it.
 
 Tasks 001-017 are complete, including compact event controls, badges,
@@ -31,9 +31,9 @@ The operator confirmed fixture cleanup, closing task 017's final gate and
 returning this ADR to Implemented. The packet retains the narrow-window
 limitation as deferred work; no operator acceptance check for this ADR remains open.
 
-Amended 2026-09-10: [Show action feedback task 001](../tasks/archive/show-action-feedback-task-001-command-state-and-result.md)
+Amended 2026-09-10: [Show action feedback task 001](../../tasks/archive/show-action-feedback-task-001-command-state-and-result.md)
 corrects stale service-state flashes and disappearing stream controls. Its
-[verification inventory](../tasks/archive/show-action-feedback-task-001-command-state-and-result.md#verification)
+[verification inventory](../../tasks/archive/show-action-feedback-task-001-command-state-and-result.md#verification)
 names the situational guards for command ownership and read-start freshness;
 operator acceptance passed on 2026-09-10.
 
@@ -42,7 +42,7 @@ per-item status, and on-demand diagnostics after finding the accepted event row
 too tall. This amendment also corrects attachment matching against an unused
 target, extends Check to known event states, and keeps passive checks from
 invalidating confirmed readiness merely by starting.
-[Task 017](../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md) owns
+[Task 017](../../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md) owns
 implementation and the acceptance walkthrough; ADR 0063 owns the arrangement.
 
 Clarified 2026-09-09 after packet review: configured-target attachment and
@@ -50,10 +50,10 @@ passive-check readiness are explicit invariants. Task 017 owns the database
 execution sequence and source locations; this record owns their contract.
 
 Tasks 001-015 are verified by the
-[implementation review](../reviews/adr-0059-implementation-review.md).
-[Task 016](../tasks/archive/adr-0059-task-016-event-row-in-live-metadata.md) records Green
+[implementation review](../../reviews/adr-0059-implementation-review.md).
+[Task 016](../../tasks/archive/adr-0059-task-016-event-row-in-live-metadata.md) records Green
 mechanical checks and operator acceptance of all event recovery checks in
-[the fixture walkthrough](../runbooks/broadcast-event-recovery-check.md).
+[the fixture walkthrough](../../runbooks/broadcast-event-recovery-check.md).
 
 Reconciled 2026-09-09: the operator confirmed all broadcast event recovery tests
 pass, closing the final gate opened by the amendment that moves Event into
@@ -200,7 +200,7 @@ A dead entry stays in the registry, so an operator needs Replace as well as
 Create. Registration and checking have separate results because a failed query
 does not undo the identity the relay just issued. Attachment is a separate
 operator decision because it changes publisher configuration.
-[Task 016](../tasks/archive/adr-0059-task-016-event-row-in-live-metadata.md) records the
+[Task 016](../../tasks/archive/adr-0059-task-016-event-row-in-live-metadata.md) records the
 implementation and completed operator verification.
 
 ### Event Reports Name The Action And Outcome
@@ -264,7 +264,7 @@ has no publisher mutation capability; registry rows and token files are retained
 ### Event Actions Keep Independent Results
 
 The six `show_event_*recovery*` cases named in
-[task 017's assertion inventory](../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#existing-assertions-to-update-in-the-implementation-change)
+[task 017's assertion inventory](../../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#existing-assertions-to-update-in-the-implementation-change)
 retain the original registration/check separation and preservation proof.
 `show_event_unknown_check_retry_and_working_actions_are_typed`,
 `compact_event_passive_checks_and_mutations_have_distinct_readiness`, and
@@ -302,7 +302,7 @@ retained confirmation while pending and immediate application of independent
 read failures. `compact_event_context_revision_and_configured_detach_are_scoped`
 protects context changes. `adr_0059_event_target_commands_share_publisher_ownership`
 reuses the bounded fresh-observation policy from
-[Show action feedback task 001](../tasks/archive/show-action-feedback-task-001-command-state-and-result.md#verification).
+[Show action feedback task 001](../../tasks/archive/show-action-feedback-task-001-command-state-and-result.md#verification).
 All are situational ADR 0059 guards, cited by the invariants below.
 
 ### Tokens Are Files
@@ -516,25 +516,25 @@ Negative and risks:
 
 ## Amendment Verification
 
-Task 017 is built. Its [verification inventory](../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#verification)
+Task 017 is built. Its [verification inventory](../../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#verification)
 records the mechanical checks and the named regression owners. Guard references
 above replace the implementation instructions they enforce, retaining the
 incident and decision rationale under ADR 0061.
 
-The [task 017 operator visual check](../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#operator-visual-check)
+The [task 017 operator visual check](../../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#operator-visual-check)
 is the passed situational ADR 0059 manual check for readiness feedback and usable
 recovery. It also serves the separately identified ADR 0063 presentation checks.
 Tests can prove state kinds and command effects but cannot establish that a
 person can read the badges, find the controls, and follow the interaction.
 The operator confirmed fixture cleanup on 2026-09-10. The completed gate is
-removed from [pending human checks](../pending-human-checks.md) and recorded
+removed from [pending human checks](../../pending-human-checks.md) and recorded
 in the delivery order. Task 017 retains its operator evidence and the deferred
 layout/log observations.
 
 ## Follow-Up Work
 
 - Layout, log readability, following, and timestamp consistency remain
-  separate follow-ups recorded in [task 017](../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#operator-visual-check)
+  separate follow-ups recorded in [task 017](../../tasks/archive/adr-0059-task-017-compact-event-controls-and-badges.md#operator-visual-check)
   and its linked plans; they are not open acceptance gates on this amendment.
 
 - `musicindex-live-relay`: add long-lived live items. Weekly shows and permanent stations

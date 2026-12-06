@@ -23,7 +23,7 @@ The header badge of a feed page follows R-WORD-3. A role that the two sides agre
 
 - Changed by: musicindex ADR 0037 R-WORD-7, 2026-11-05, by operator decision. Decision 7 lists each stated role and gives no "Publisher" label for two or more roles. [Task 001](../../tasks/adr-0085-task-001-type-label-of-known-roles.md) implements this on 2026-11-14.
 
-- Changed by: [musicindex ADR 0066](../../../../musicindex/docs/adr/0066-a-role-word-that-is-not-known-is-ignored.md), 2026-11-14, by operator decision. A type label and its dot use only the eight known roles of musicindex ADR 0036 R-ROLE-1 item 1. They ignore each other role word, and the compare ignores capital letters (R-ROLE-3).
+- Changed by: [musicindex ADR 0066](../../../../musicindex/docs/archive/adr/0066-a-role-word-that-is-not-known-is-ignored.md), 2026-11-14, by operator decision. A type label and its dot use only the eight known roles of musicindex ADR 0036 R-ROLE-1 item 1. They ignore each other role word, and the compare ignores capital letters (R-ROLE-3).
   A feed with only unknown role words has no role (R-ROLE-4). The one dot has the color and the fill of the first role in the R-ROLE-1 sequence (musicindex ADR 0066 R-WORD-8). Inspect sources shows each role word as RSS text (R-ROLE-5). Task 001 implements this on 2026-11-14.
 
 - Changed by: musicindex ADR 0066 R-ROLE-6 (commit `06f5fde`), 2026-11-14, an advisory decision of the orchestrator. Each interface text that names the roles of a feed uses only the known roles, in the R-ROLE-1 sequence. The "Roles" fact joins them with ", ", and the "As <roles>" heading of Decision 3 joins them with "and". A text that only lists the roles does not show when no known role stays.
@@ -51,12 +51,12 @@ ADR 0077 keys an artist page on the feed GUID that an album names with `podcast:
 On 2026-10-18 the operator inspected ADR 0082 packet 002 on the HeyCitizen page. The operator found three problems:
 
 - The word "publisher" has more than one meaning. A curator can read it as a record label, a podcast host or a company. The interface must not show it as the name of a feed.
-- A small number of feeds state `rel`. On 2026-10-02 the MusicIndex site counted 6 feeds with a stated `rel` ([site ADR 0011](../../../../musicindex/docs/adr/0011-search-site-reads-rel-as-pr-793-gives.md)). Thus almost all pages show "Role not stated", and the role structure is mostly empty.
+- A small number of feeds state `rel`. On 2026-10-02 the MusicIndex site counted 6 feeds with a stated `rel` ([site ADR 0011](../../../../musicindex/docs/archive/adr/0011-search-site-reads-rel-as-pr-793-gives.md)). Thus almost all pages show "Role not stated", and the role structure is mostly empty.
 - A "Publisher of" group with a role caption and a role line on each row states one fact three times.
 
 The operator wants the interface to show artists, confirmed and unverified, until more feeds state `rel`. Labels and other roles appear when feeds state them.
 
-[ADR 0075](../0075-metadata-contract.md) Decision I stays: the app never derives a role from a count or a name match.
+[ADR 0075](../0075-metadata-ownership-and-completeness.md) Decision I stays: the app never derives a role from a count or a name match.
 
 An album can name more than one feed. The orchestrator recorded these facts on 2026-10-18:
 

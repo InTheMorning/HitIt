@@ -22,7 +22,7 @@ The Haleen feed page thus lists its feed releases, then the name-only releases o
 - ADR 0084 Decision 9: one navigation stack, and a breadcrumb that holds a page one time at most. Decision 10: the selection model of each list of releases.
 - ADR 0084 Decision 12: the name level gives no image. Its art is the logo mosaic, or the entity color.
 - [ADR 0085](../adr/archive/0085-artists-by-confirmation.md) Decision 2: the level "Name only" is the name level. Decision 1: no interface text names a feed "publisher". Decision 6: the rule that selects the name level for a Library release.
-- [ADR 0075](../adr/0075-metadata-contract.md) section 6: the stored contract changes in the same change as its decode.
+- [ADR 0075](../adr/0075-metadata-ownership-and-completeness.md) section 6: the stored contract changes in the same change as its decode.
 - [ADR 0016](../adr/README.md): no schema change in this packet.
 - The phase plan row of packet 017 and its note: "The 'Haleen · by name' row says 3 releases, and its page shows 6". The operator decided on 2026-10-18 that this defect waits for packet 017. The operator chose the fix on 2026-10-20: the feed page holds all (decision D1).
 - Stophammer release 0.12.0 (Stophammer ADR 0071 section 4): `artist_key` on `GET /v1/feeds/by-name` gives the releases that the `release_count` of a `name` row counts.

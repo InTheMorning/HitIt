@@ -16,7 +16,7 @@ the new names.
 
 ## Authority
 
-[musicindex ADR 0093](../../../musicindex/docs/adr/0093-the-feed-parser-and-the-tag-crate-of-the-suite.md)
+[musicindex ADR 0093](../../../musicindex/docs/archive/adr/0093-the-feed-parser-and-the-tag-crate-of-the-suite.md)
 R-FEED-4 item 5, R-TAG-1 and R-TAG-2. Musicindex ADR 0093 R-TAG-6.
 Musicindex ADR 0093 (commit 6920ed8) R-TAG-7 item 5, R-TAG-8 and R-TAG-10.
 [ADR 0076](../adr/0076-playlist-rss-check-for-stale-musicindex-records.md) Decision 9 for the

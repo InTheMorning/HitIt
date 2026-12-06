@@ -15,7 +15,7 @@ The Artists list holds the confirmed artists, the unverified artists and the nam
 - [ADR 0085](../../adr/archive/0085-artists-by-confirmation.md) Decision 7: the frame title, and the one use of "Publisher".
 - [ADR 0085](../../adr/archive/0085-artists-by-confirmation.md) Decision 4, and [ADR 0082](../../adr/0082-publisher-roles-belong-to-each-album-link.md) Decisions 4 and 5: the header roles and "Shares albums with" stay.
 - [ADR 0084](../../adr/archive/0084-music-column-browser.md) Decision 7: the feed level of the artist page. Decision 4: one page for each item, and the Library is a state. Decision 6: "Albums and EPs" before "Singles". Decision 5: the kind of a release.
-- [ADR 0075](../../adr/0075-metadata-contract.md) section 6: the stored contract changes in the same change as its decode.
+- [ADR 0075](../../adr/0075-metadata-ownership-and-completeness.md) section 6: the stored contract changes in the same change as its decode.
 - Operator decisions of 2026-10-18:
   - The old packet 008 is two packets. This packet builds the feed level and the Artists list. Packet 017 builds the name level, and replaces the Library artist page by name and the Index name match page.
   - Packet 010 owns flow map finding 6, the search entry of a feed page.

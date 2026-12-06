@@ -20,9 +20,9 @@ artist feed's singles group with no page view.
   `present_command` on the ADR 0040 runtime.
 - [ADR 0084](../adr/archive/0084-music-column-browser.md) Decision 12: the channel image of a named feed,
   read with the same stored rows (packet 024's open finding, below).
-- [ADR 0085](../adr/0085-artists-not-publishers.md) Decisions 5 and 6: a named feed, its RSS
+- [ADR 0085](../adr/archive/0085-artists-by-confirmation.md) Decisions 5 and 6: a named feed, its RSS
   position, and its confirmation.
-- [ADR 0077](../adr/0077-publisher-relationship-storage.md) Decision 5: `feed_publisher_relationships`
+- [ADR 0077](../adr/0077-publisher-feed-artist-binding.md) Decision 5: `feed_publisher_relationships`
   stores one row for each publisher relationship entry of a local feed.
 - [Packet 032](adr-0084-task-032-singles-group-rows.md): the singles group join rule that this
   task's fix completes.

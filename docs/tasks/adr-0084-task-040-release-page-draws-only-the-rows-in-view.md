@@ -8,12 +8,12 @@ A release page with many tracks scrolls without lag. Today each frame lays out a
 
 ## Authority
 
-- [ADR 0084](../adr/0084-music-column-browser.md) Decision 4 and packet 021: one release page view model and one shell for the Library and the Index.
+- [ADR 0084](../adr/archive/0084-music-column-browser.md) Decision 4 and packet 021: one release page view model and one shell for the Library and the Index.
 - ADR 0084 Decision 9: Back and Forward give the stored scroll offset of a detail page.
 - ADR 0084 Decision 10 and packet 018: the detail column shows the row with the keyboard cursor (`ScrollReveal`).
 - ADR 0084 task 037 (archived): the virtual list of the Releases column, `MusicColumnList`.
-- [ADR 0090](../adr/0090-one-list-bar-above-the-rows.md) Decision 5: the pinned list bar. ADR 0090 invariant "keyboard reach": the focus reveal layer shows each control that takes the focus.
-- [ADR 0039](../adr/0039-dynamic-type-ramp.md): the height of a track row does not change with the title length (test `adr_0039_track_row_height_is_independent_of_title_length`, `src/ui/composites/track_row.rs:792`).
+- [ADR 0090](../adr/archive/0090-one-list-bar-above-the-rows.md) Decision 5: the pinned list bar. ADR 0090 invariant "keyboard reach": the focus reveal layer shows each control that takes the focus.
+- [ADR 0039](../adr/archive/0039-dynamic-type-ramp.md): the height of a track row does not change with the title length (test `adr_0039_track_row_height_is_independent_of_title_length`, `src/ui/composites/track_row.rs:792`).
 
 Operator choice line, 2026-11-16: the operator chose to correct this defect before the walk of sections 15 to 17 continues.
 

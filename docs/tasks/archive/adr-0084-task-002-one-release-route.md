@@ -92,7 +92,7 @@ These are for the operator. No test proves them.
 
 ## Exclusions
 
-- No track route change. [Task 003](../adr-0084-task-003-one-track-route.md) owns it.
+- No track route change. [Task 003](adr-0084-task-003-one-track-route.md) owns it.
 - No merge of the two page assembly paths into one renderer. The routes change in this packet. The renderers stay.
 - No release kind, no singles group and no scope control. Packet 005 owns them.
 - No schema change and no new MusicIndex request.

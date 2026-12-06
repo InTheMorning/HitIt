@@ -1,6 +1,6 @@
 # ADR 0083 Task 002: Font And Artwork Tokens
 
-Status: Complete - 2026-10-03. The operator passed V83-11 to V83-15 on 2026-10-03. The operator also saw the Play icon of "Open Show" as a color emoji. [Task 003](../adr-0083-task-003-one-icon-set.md) owns that defect.
+Status: Complete - 2026-10-03. The operator passed V83-11 to V83-15 on 2026-10-03. The operator also saw the Play icon of "Open Show" as a color emoji. [Task 003](adr-0083-task-003-one-icon-set.md) owns that defect.
 
 ## Goal
 

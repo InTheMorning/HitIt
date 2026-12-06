@@ -35,7 +35,7 @@ compare.
   is `http` or `https`.
 - Stophammer ADR 0054 §4a: a website link, a web page link and a live item
   link with no scheme get `https://` when the value is a host name.
-- [ADR 0080](../adr/0080-tag-frames-follow-their-owner.md) Decision 3: a
+- [ADR 0080](../../adr/0080-tag-frames-follow-their-owner.md) Decision 3: a
   file that the app wrote shows no difference at the next compare.
   Decisions 8 to 11: each URL frame holds a plain `http` or `https` URL.
 

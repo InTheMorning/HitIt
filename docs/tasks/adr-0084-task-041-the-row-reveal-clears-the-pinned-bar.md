@@ -8,8 +8,8 @@ On a detail page with a track list, the row with the keyboard cursor is always i
 
 ## Authority
 
-- [ADR 0084](../adr/0084-music-column-browser.md) Decision 10 and packet 018: the detail column shows the row with the keyboard cursor (`ScrollReveal`).
-- [ADR 0090](../adr/0090-one-list-bar-above-the-rows.md) Decision 5: the pinned list bar.
+- [ADR 0084](../adr/archive/0084-music-column-browser.md) Decision 10 and packet 018: the detail column shows the row with the keyboard cursor (`ScrollReveal`).
+- [ADR 0090](../adr/archive/0090-one-list-bar-above-the-rows.md) Decision 5: the pinned list bar.
 - [ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Invariants: the list shows the cursor row when it takes the focus.
 - ADR 0089 Decision 9 and musicindex ADR 0026 R-FOCUS-1: only keyboard input shows the focus.
 
