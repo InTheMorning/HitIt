@@ -1,6 +1,6 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Implemented - 2026-12-07. Packet b is commit `13fa6da`. Packet c is the next commit. The mechanical criteria pass. The visual checks V1 to V6 and the human check are open. ADR 0122 replaces packet a. The packets use the publisher facts of `musicindex-live-publisher` `f9c9d53`.
+Status: Implemented - 2026-12-07. Packet b is commit `13fa6da`, and packet c is commit `643bb08`. The mechanical criteria pass, and the agent walk on Xvfb passed V1 to V6 with stub publishers. The operator check of V1 to V6 and the human check are open. ADR 0122 replaces packet a. The packets use the publisher facts of `musicindex-live-publisher` `f9c9d53`.
 
 ## Goal
 
@@ -159,7 +159,14 @@ Three Astra reviews of packet c on 2026-12-07 gave eleven findings. The correcti
 - A completion changes only the state of its own command. A newer command of the same target keeps its cancel token.
 - The local SIGTERM uses the `kill` program, so the project has no `unsafe` code.
 
-One finding stays open: a child process of the publisher that keeps its output pipes open can block the end of a cancel. The publisher starts no child process, so no incident is possible now. This finding has no owner yet.
+One finding stays open: a child process of the publisher that keeps its output pipes open can block the end of a cancel. The publisher starts no child process, so no incident is possible now. The orchestrator recorded this finding as open with no work on 2026-12-07.
+
+## Findings Of The Agent Walk
+
+The agent walk on Xvfb of 2026-12-07 found one defect in packet c:
+
+- D1: a live item `guid` alone made "End show" available. "End show" replaces "Go on air" (ADR 0107 Decision 1), and the operator gives the `guid` before the show (ADR 0122 Decision 4). Thus a saved `guid` removed "Go on air" from an Idle page. The correction removes the `guid` term from the availability rule. The test `adr_0122_a_live_item_guid_before_the_show_keeps_go_on_air` holds the rule.
+- After D1, the Studio step joins "End show" when the target has a `guid`. When no part of the show runs, "End show in Studio" ends the Studio show.
 
 ## Constraints
 

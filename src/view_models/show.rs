@@ -2991,8 +2991,9 @@ impl ShowPageVm {
                 format!("Listeners hear \"{selected_title}\" after the stream connects.")
             },
             show_information_off: !facts.show_information.is_on(),
-            end_show_available: (facts.end.live_item_guid.is_some()
-                || facts.end.music_is_on
+            // A live item guid alone does not make End show available. It replaces Go on
+            // air, and the operator gives the guid before the show (ADR 0122 Decision 4).
+            end_show_available: (facts.end.music_is_on
                 || (mixxx && facts.end.started.has_mixxx_parts())
                 || (!mixxx && facts.end.started.private_stopped.is_some())
                 || (facts.end.stream_is_on && facts.end.started.stream)
@@ -5001,6 +5002,26 @@ mod tests {
             std::time::Instant::now(),
         );
         assert!(!started.stream);
+    }
+
+    #[test]
+    fn adr_0122_a_live_item_guid_before_the_show_keeps_go_on_air() {
+        let mut facts = on_air_facts(
+            crate::view_models::audio_setup::TestSoundOutcome::NotTested,
+            false,
+        );
+        facts.end.live_item_guid = Some("guid-before-the-show");
+        let page = ready_page(true, AudioSignalState::Present).with_on_air_band(facts);
+        let band = page.on_air.unwrap();
+        assert!(
+            !band.end_show_available,
+            "ADR 0122 Decision 4: the operator gives the guid before the show. A guid alone must \
+             not replace Go on air with End show. Make End show available only for a part that runs."
+        );
+        assert!(band
+            .end_confirmation
+            .notes
+            .contains(&studio::STUDIO_END_CONFIRMATION));
     }
 
     #[test]
