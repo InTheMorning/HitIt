@@ -1,6 +1,6 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Not started - 2026-11-01. It waits for Studio task 073 and for `musicindex-live-publisher` Studio client task 001, packets a to c. Packet a amends ADR 0059 first. Do not write code before that amendment is `Accepted`.
+Status: Waiting - 2026-12-07. Publisher packets a to c are committed (publisher `8f73c7b`). Publisher ADR 0020 replaces the interface of publisher ADR 0018 that this file cites. [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) replaces packet a and is Proposed. Packets b and c are written again after the operator accepts ADR 0122. Do not write code before that.
 
 ## Goal
 

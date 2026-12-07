@@ -151,6 +151,10 @@ The app name is HitIt, with the machine name `hitit`
 - [ADR 0113](docs/adr/0113-broadcast-control-surface.md) is the current record
   of the broadcast control surface. A guard test can keep the prefix `adr_0059_`
   in its name.
+- [ADR 0122](docs/adr/0122-the-studio-connection-of-a-publisher.md), the
+  Studio connection of a publisher, is Proposed and waits for the operator.
+  [ADR 0059 task 020](docs/tasks/adr-0059-task-020-studio-connection.md) waits
+  for it. Do not write its code before the operator accepts ADR 0122.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and
