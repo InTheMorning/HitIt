@@ -43,7 +43,10 @@ use crate::ui::shells::show::{render_show, ShowShell, ShowSlots};
 use crate::view_models::app_events::{AppEvent, AppEventOwner};
 use crate::view_models::form_field::RequiredFieldState;
 use crate::view_models::queue_now_playing::QueueNowPlayingPageVm;
-use crate::view_models::show::studio::{StudioCommandFeedback, StudioOperation};
+use crate::view_models::show::studio::{
+    studio_command_result, StudioCommandFeedback, StudioCommandOutcome, StudioCommandResult,
+    StudioOperation,
+};
 use crate::view_models::show::{
     EventCheckResponse, EventCommandFeedback, EventCommandState, EventControlIntent, EventKind,
     EventRegistryAction, EventRegistryInput, EventRegistryStatus, EventReportOperation,
@@ -5790,21 +5793,6 @@ fn studio_context_matches(row_context: &str, command_context: &str) -> bool {
     row_context == command_context
 }
 
-fn studio_result_words(
-    target: &str,
-    operation: StudioOperation,
-    result: Result<String, String>,
-) -> String {
-    let action = match operation {
-        StudioOperation::Connect => "Connect to Studio",
-        StudioOperation::End => "End show in Studio",
-    };
-    format!(
-        "Publisher target {target}: {action}: {}",
-        result.unwrap_or_else(|error| format!("failed. {error}"))
-    )
-}
-
 // ADR 0122 runs Studio commands through the command runner.
 struct StudioCommand<R = ProcessCommandRunner> {
     runner: R,
@@ -6098,14 +6086,11 @@ impl TopApp {
             .studio_cancellations
             .remove(key)
             .is_some_and(|token| token.is_cancelled());
-        let result = if cancelled && result.is_err() {
-            result.map_err(|error| format!(
-                "{error} The Studio state stays waiting or ending. You can do End show in Studio again."
-            ))
-        } else {
-            result
+        let outcome = match result {
+            Ok(text) => StudioCommandOutcome::Finished(text),
+            Err(_) if cancelled => StudioCommandOutcome::Cancelled,
+            Err(error) => StudioCommandOutcome::Failed(error),
         };
-        let failed = result.is_err();
         let at = chrono::Utc::now();
         let Some(operation) = self
             .event_session
@@ -6115,12 +6100,17 @@ impl TopApp {
         else {
             return;
         };
-        let words = studio_result_words(&key.1, operation, result);
+        let StudioCommandResult { words, is_error } =
+            studio_command_result(&key.1, operation, outcome);
         if let Some(feedback) = self.event_session.studio.get_mut(key) {
             feedback.running = false;
             feedback.report = format!("[{}] {words}", at.format("%Y-%m-%d %H:%M:%S UTC"));
         }
-        self.settings_status = if failed { words.clone() } else { String::new() };
+        self.settings_status = if is_error {
+            words.clone()
+        } else {
+            String::new()
+        };
         self.app_events
             .record(AppEvent::at(AppEventOwner::ShowEventReport, words, at));
         self.invalidate_publisher_service_snapshot();
@@ -6775,21 +6765,6 @@ producer_unit = "mixxx-now-playing@show-1.service"
                 assert!(app.event_session.studio.is_empty());
             }
         });
-    }
-
-    #[test]
-    fn adr_0122_studio_failure_report_names_each_action_and_target() {
-        for (operation, action) in [
-            (StudioOperation::Connect, "Connect to Studio"),
-            (StudioOperation::End, "End show in Studio"),
-        ] {
-            let words =
-                studio_result_words("show-target", operation, Err("Connection refused".into()));
-            assert_eq!(
-                words,
-                format!("Publisher target show-target: {action}: failed. Connection refused")
-            );
-        }
     }
 
     #[test]

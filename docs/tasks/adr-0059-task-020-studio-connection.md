@@ -169,6 +169,11 @@ The agent walk on Xvfb of 2026-12-07 found one defect in packet c:
 - D1: a live item `guid` alone made "End show" available. "End show" replaces "Go on air" (ADR 0107 Decision 1), and the operator gives the `guid` before the show (ADR 0122 Decision 4). Thus a saved `guid` removed "Go on air" from an Idle page. The correction removes the `guid` term from the availability rule. The test `adr_0122_a_live_item_guid_before_the_show_keeps_go_on_air` holds the rule.
 - After D1, the Studio step joins "End show" when the target has a `guid`. When no part of the show runs, "End show in Studio" ends the Studio show.
 
+The agent walk also gave two observations. The orchestrator sent the operator choices on 2026-12-07:
+
+- Operator choice, 2026-12-07: a cancel of "End show in Studio" is not a failure. The report uses the normal text color and has no "failed" word: "Cancelled. The Studio state stays waiting or ending. You can do End show in Studio again." A real failure of `studio end` stays an error. The view model gives `StudioCommandOutcome::Cancelled`, and the test `t20_cancelled_end_show_in_studio_is_not_an_error` holds the rule.
+- The button order of "End show?" stays as it is. musicindex ADR 0064 R-ACT-8 applies to a destructive button, and the "End show?" confirmation has no destructive button.
+
 ## Constraints
 
 - This app reads no clipboard for the pairing. It passes no pairing text in an argument, an environment variable or a pipe. It never gives `--prompt`.

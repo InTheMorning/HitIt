@@ -201,11 +201,98 @@ fn status_action<'a>(code: Option<&StudioCode>, message: Option<&'a str>) -> &'a
     }
 }
 
+/// The report text after the operator cancels End show in Studio. It is not an
+/// error (Operator choice on 2026-12-07 in task 020).
+pub(crate) const STUDIO_END_CANCELLED: &str =
+    "Cancelled. The Studio state stays waiting or ending. You can do End show in Studio again.";
+
+/// The end of one Studio command, as the app gives it to the view model.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum StudioCommandOutcome {
+    Finished(String),
+    Cancelled,
+    Failed(String),
+}
+
+/// The report of one Studio command. `is_error` is true only for a failure.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct StudioCommandResult {
+    pub(crate) words: String,
+    pub(crate) is_error: bool,
+}
+
+/// Give the report of a Studio command. Each report names the action and the
+/// target (ADR 0122).
+pub(crate) fn studio_command_result(
+    target: &str,
+    operation: StudioOperation,
+    outcome: StudioCommandOutcome,
+) -> StudioCommandResult {
+    let action = match operation {
+        StudioOperation::Connect => "Connect to Studio",
+        StudioOperation::End => "End show in Studio",
+    };
+    let (text, is_error) = match outcome {
+        StudioCommandOutcome::Finished(text) => (text, false),
+        StudioCommandOutcome::Cancelled => (STUDIO_END_CANCELLED.to_owned(), false),
+        StudioCommandOutcome::Failed(error) => (format!("failed. {error}"), true),
+    };
+    StudioCommandResult {
+        words: format!("Publisher target {target}: {action}: {text}"),
+        is_error,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::broadcast::publisher_studio::{StudioStatusFile, StudioTargetStatus};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn adr_0122_studio_failure_report_names_each_action_and_target() {
+        for (operation, action) in [
+            (StudioOperation::Connect, "Connect to Studio"),
+            (StudioOperation::End, "End show in Studio"),
+        ] {
+            let result = studio_command_result(
+                "show-target",
+                operation,
+                StudioCommandOutcome::Failed("Connection refused".into()),
+            );
+            assert_eq!(
+                result.words,
+                format!("Publisher target show-target: {action}: failed. Connection refused")
+            );
+            assert!(result.is_error);
+        }
+    }
+
+    /// Operator choice on 2026-12-07 in task 020: a cancel is not a failure.
+    #[test]
+    fn t20_cancelled_end_show_in_studio_is_not_an_error() {
+        let cancelled = studio_command_result(
+            "show-target",
+            StudioOperation::End,
+            StudioCommandOutcome::Cancelled,
+        );
+        let failed = studio_command_result(
+            "show-target",
+            StudioOperation::End,
+            StudioCommandOutcome::Failed("Command cancelled.".into()),
+        );
+        assert_ne!(
+            cancelled, failed,
+            "Task 020 operator choice: give a cancel its own result. \
+             Use StudioCommandOutcome::Cancelled when the cancel token is set."
+        );
+        assert!(!cancelled.is_error, "A cancel uses the normal text color.");
+        assert!(!cancelled.words.contains("failed"));
+        assert_eq!(
+            cancelled.words,
+            format!("Publisher target show-target: End show in Studio: {STUDIO_END_CANCELLED}")
+        );
+    }
 
     fn target(studio: StudioStatusRead) -> EventTargetInput {
         EventTargetInput {
