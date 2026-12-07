@@ -136,6 +136,15 @@ installed files agree with `packaging/arch/PKGBUILD`.
 | I-03 | `src/view_models/cached_files.rs:141` | unclear | "Reopen Settings to try again." The list is on the Library tab of Settings. "Reopen" does not tell which action reads the list again. | Name the action that reads the list again. |
 | I-04 | `src/view_models/settings.rs:311-312` | unclear | The Save scope note has a semicolon and 22 words in one sentence. | Use two sentences. |
 
+## Findings Of 2026-12-06
+
+The main session compared the README and the overview with the code at git `af35e66`.
+
+| ID | Location | Severity | Finding | Code evidence | Proposed correction |
+| --- | --- | --- | --- | --- | --- |
+| N-01 | `docs/architecture/app-overview.md:44`, `README.md:100` | wrong | The documents give three Settings tabs. Commit `4757669` (2026-11-19) added the tab Audio, with the section "Show player" and the rows "Show player", "mpv status" and "Test sound". | `src/view_models/settings.rs:13`, `src/view_models/settings.rs:71` | Give four tabs. Describe the Audio rows. Examine R-10 and P-02 again, because the "Show player" row can replace the config edit. |
+| N-02 | `README.md:137-159` | missing | The key list omits `Alt+Left` and `Alt+Right` (back and forward), the `Menu` key (row menu), and `Alt+Up` and `Alt+Down` (move a row). | `src/app/menu.rs:390`, `src/app/keyboard.rs:250-263` | Add the four commands. |
+
 ## STE Checker Results
 
 Command: `python3 ~/.agents/skills/asd-ste100/scripts/ste_lint.py --check --no-heuristics FILE`.
@@ -155,12 +164,15 @@ A rewrite of the wrong sections removes most of these results. The review does n
 
 | Severity | Count |
 | --- | --- |
-| wrong | 18 |
-| missing | 14 |
+| wrong | 19 |
+| missing | 15 |
 | unclear | 16 |
-| Total | 48 |
+| Total | 50 |
 
-Commit `4779706` corrected the 18 wrong findings. The 14 missing findings and the 16 unclear findings stay open.
+Commit `4779706` corrected the 18 wrong findings of 2026-11-18. N-01, the 15 missing findings and the 16 unclear
+findings stay open. [User docs task 001](../tasks/user-docs-task-001-readme-overview-and-index.md) and
+[user docs task 002](../tasks/user-docs-task-002-workflows-and-runbooks.md) own the document findings. No task owns
+W-08, which needs a walk, or I-02 to I-04, which change source code.
 
 ## Most Important Findings
 
