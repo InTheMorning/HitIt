@@ -111,10 +111,12 @@ The app name is HitIt, with the machine name `hitit`
   and [002](docs/tasks/adr-0094-task-002-singles-group-row-keys.md),
   [ADR 0088 task 001](docs/tasks/adr-0088-task-001-rss-check-follows-a-move.md)
   and [ADR 0064 task 002](docs/tasks/adr-0064-task-002-repair-report-surface.md).
-  [User docs task 001](docs/tasks/user-docs-task-001-readme-overview-and-index.md)
-  and [task 002](docs/tasks/user-docs-task-002-workflows-and-runbooks.md) correct
-  the open findings of the
+  [User docs task 002](docs/tasks/user-docs-task-002-workflows-and-runbooks.md)
+  corrects the runbook findings of the
   [user documentation review](docs/reviews/2026-11-18-user-documentation-review.md).
+  The visual checks of
+  [user docs task 001](docs/tasks/user-docs-task-001-readme-overview-and-index.md)
+  wait for the operator.
   ADR 0069 task 002 gives the Save bar of
   [ADR 0118](docs/adr/0118-settings-has-a-tab-row-and-one-save-bar.md),
   with the teal mark of musicindex ADR 0105. The operator decides the

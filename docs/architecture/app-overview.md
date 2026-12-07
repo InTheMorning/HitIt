@@ -1,16 +1,8 @@
 # App Overview
 
-`hitit` is a desktop app built with GPUI. It combines four systems:
-
-- a local SQLite database
-- MusicIndex HTTP APIs
-- direct RSS fetch and parse for subscriptions and enrichment
-- local file download plus embedded metadata inspection
-
-It also exposes a non-UI CLI for playback-session work. The CLI assembles and
-updates canonical now-playing state from local database facts. The app plays
-audio through the mpv driver of ADR 0021. One-shot CLI commands stay in
-session-only mode and start no player.
+HitIt is a desktop app for music curation and show production.
+It uses MusicIndex, RSS feeds and a local library.
+It keeps source metadata apart from embedded tags.
 
 ## Main Tabs
 
@@ -31,52 +23,35 @@ The audio cache holds the files of removed tracks. `Settings`, `Library`,
 
 ### Index Browsing
 
-`Discover` is no longer a separate tab. ADR 0047 and ADR 0048 moved MusicIndex
-browsing into the toolbar search and the `ContentList` frame of the Library
-workspace. The toolbar search covers Library rows and Index rows together.
+The toolbar search finds artists, releases and tracks in MusicIndex and the library.
+Open an item to see its details. Use `Download Release` or `Download Track`
+to add music to the library.
 
-- Searches across artists, feeds, and tracks.
-- Shows recent feeds when there is no active query.
-- Opens inspectors for artists, feeds, tracks, and linked publishers.
-- Can subscribe or unsubscribe feeds and tracks from the Index side.
-- Uses MusicIndex detail responses for contributors, value routes, source links, source ids, release claims, and enclosure choices.
+### Show
+
+The Show page has the `Source`, `Live Metadata` and `Stream` cards.
+The `Cuelist` panel holds the show entries.
+See [Broadcast operations](../runbooks/broadcast-operations.md) to prepare and run a show.
 
 ### Settings
 
-Settings has three tabs:
+Settings has four tabs:
 
-- `General`: `UI scale`, `Theme` and `Default values` (`Use Defaults…`).
-- `Library`: `Music Index endpoint`, `Music directory`, `Audio converter` and
-  `Cached files`.
-- `Diagnostics`: the version line with `Copy`, then the pages `Database`,
-  `Configuration`, `Background tools` and `App session`.
+- `General`: `Appearance` has `UI scale` and `Theme`.
+  `Defaults` has `Default values` and `Use Defaults…`.
+- `Audio`: `Show player` has `Show player`, `mpv status` and `Test sound`.
+- `Library`: `Music Index` has `Music Index endpoint` (`musicindex_endpoint`).
+  `Files` has `Music directory` (`music_dir`) and `Audio converter` (`flac_path`).
+  `Audio cache` has `Cached files`.
+- `Diagnostics`: the version line has `Copy`.
+  The pages are `Database`, `Configuration`, `Background tools` and `App session`.
 
-`Save` writes the General and Library values to `config.toml`. Appearance
-changes apply immediately.
+`Save` writes the applicable settings to `config.toml`.
+Appearance changes apply immediately.
 
-## CLI Surface
+## Command Line
 
-Running `hitit` with no arguments starts the desktop UI.
-
-Phase 2 now-playing commands use the configured local SQLite database and the
-default playback session:
-
-```bash
-hitit now-playing --json
-hitit playlists list --json
-hitit playlist tracks <playlist-id> --json
-hitit library tracks --json
-hitit track inspect <track-id> --json
-hitit playlist play --dry-run <playlist-id>
-hitit playlist play --dry-run <playlist-id> --position <zero-based-position>
-hitit playback set-track <track-id>
-hitit playback position <ms>
-hitit playback stop
-```
-
-`playlist play --dry-run` is a preview command. It validates the selected
-playlist row and prints the `NowPlayingUpdate` JSON without mutating playback
-session state.
+Use `hitit` with no arguments to start the app. Use `hitit help` for all commands.
 
 ## Runtime Dependencies
 
@@ -89,12 +64,16 @@ The current app expects:
 
 ## First Run
 
-On startup the app:
+If you used `v4vmm`, HitIt moves each configuration or data folder if its HitIt folder is missing. If the move fails, the app stops and reports the affected paths.
 
-1. creates `config.toml` if it does not exist
-2. ensures the configured music and data directories exist
-3. opens or initializes the SQLite database
-4. opens the main desktop window
+On startup, HitIt creates its configuration if necessary and checks the required resources.
+If a core check fails, `App needs attention before it can open` appears.
+Correct the reported problem and select `Check again`. When the checks pass,
+select `Open app`.
+
+On a first start with a new configuration, `Set up sound` opens.
+Select `Speakers of this computer (mpv)` to turn on sound, then select `Continue`.
+Install `mpv` first. `No sound` is for tests and cannot start a show.
 
 Default Linux-style paths:
 
@@ -121,20 +100,18 @@ The metadata workflows are narrower than the download layer:
 
 ## Broadcast
 
-The app does not send live metadata to the MusicIndex relay.
-`musicindex-live-publisher` does that, as a separate package that can run on a
-different machine. ADR 0059 makes this app the control surface and the status
-display for that chain.
-
-See `docs/architecture/broadcast-chain.md` for the components and the contract
-at each boundary.
+HitIt controls the stream encoder, but it does not encode audio.
+The `musicindex-live-publisher` package sends live metadata to the relay.
 
 ## Current Non-Goals
 
-These are outside the current tool boundary:
+- Live metadata sends to the relay from HitIt.
+- Acoustic fingerprinting.
+- Full embedded tag editing for each audio format.
+- Audio routing and mixer control.
+- Metadata inferred from filenames or guessed album structure.
 
-- live metadata sends to the relay
-- acoustic fingerprinting or Picard-style scan workflows
-- broad multi-format embedded tag editing parity
-- audio routing, mixer control, and stream encoding
-- hidden metadata inference from filenames or guessed album structure
+## For developers
+
+See the [broadcast chain](broadcast-chain.md) for its components and contracts.
+[ADR 0113](../adr/0113-broadcast-control-surface.md) owns the broadcast control surface.

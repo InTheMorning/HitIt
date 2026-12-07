@@ -1,6 +1,6 @@
 # User Docs Task 001: README, App Overview And Docs Index
 
-Status: Ready.
+Status: Open - the mechanical criteria passed on 2026-12-06. V1 and V2 wait for the operator.
 
 ## Goal
 

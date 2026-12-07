@@ -1,5 +1,13 @@
 # Documentation
 
+## For users
+
+- [README](../README.md): install and start HitIt.
+- [App overview](architecture/app-overview.md): learn about the app.
+- [Music workflows](runbooks/workflows.md): find and manage music.
+- [Broadcast operations](runbooks/broadcast-operations.md): prepare and run a show.
+- [Arch Linux package](runbooks/arch-package.md): install the Arch package.
+
 This repo documents the current desktop app and keeps planning material in
 purpose-built folders.
 

@@ -4,16 +4,8 @@
 
 # HitIt
 
-HitIt (`hitit`) is a Linux-first GPUI desktop app for working with
-MusicIndex-backed music feeds and a local managed audio library.
-
-The current tool is not a generic roadmap project or a future media player
-shell. It is a desktop operator app that already does four concrete jobs:
-
-- discover artists, feeds, and tracks from MusicIndex
-- subscribe feeds by pulling their RSS into a local SQLite database
-- download track files into a managed library under `music_dir/artists/...`
-- compare and update embedded metadata on local files, with optional MusicBrainz-assisted staging
+HitIt (`hitit`) is a Linux-first desktop app for music curation and show production.
+Use it to find music, manage a local library, make playlists and run a show.
 
 ## What The App Does Today
 
@@ -39,22 +31,33 @@ shell. It is a desktop operator app that already does four concrete jobs:
   for newer `updated_at` values from MusicIndex and applies tag refreshes to
   downloaded files.
 
-## Current Scope
+## Install
 
-The app is built around four data sources:
+On Arch Linux, install the `hitit-git` package with the
+[Arch package instructions](docs/runbooks/arch-package.md).
 
-- RSS feed data imported into SQLite
-- MusicIndex API detail data
-- embedded file metadata, currently centered on ID3 workflows
-- MusicBrainz metadata lookups for local enrichment
+To install from a source checkout, install Rust and the required system libraries.
+The [Linux packages runbook](docs/runbooks/linux-packages.md) lists the required libraries.
+Use this command in the checkout:
 
-It is not currently a full playback app, a fingerprint scanner, or a general-purpose tag editor.
+```bash
+cargo install --path .
+```
 
 ## Run
 
+Start HitIt from the app menu, or enter:
+
 ```bash
-cargo run
+hitit
 ```
+
+On the first start, choose `Speakers of this computer (mpv)` in `Show player`
+to turn on sound. Install `mpv` first. Select `Test sound` to hear a tone.
+Select `Continue` to open Music. You can change this selection in
+`Settings`, `Audio`, `Show player`. `No sound` is for tests and cannot start a show.
+
+If you used `v4vmm`, HitIt moves each configuration or data folder if its HitIt folder is missing. If the move fails, the app stops and reports the affected paths.
 
 ### Optional dependency: `flac`
 
@@ -72,18 +75,6 @@ Without `flac` and `ffmpeg`, WAV downloads are kept as WAV and left untagged. To
 set a custom `flac` path, use `Settings`, `Library`, `Files`, `Audio converter`,
 or the `flac_path` config key.
 
-Build the desktop binary:
-
-```bash
-cargo build
-```
-
-Install it locally:
-
-```bash
-cargo install --path .
-```
-
 ## Configuration
 
 On first run the app creates a config file, then ensures the required directories exist.
@@ -97,11 +88,16 @@ db_path = "/home/<user>/.local/share/hitit/hitit.sqlite"
 musicindex_endpoint = "https://api.musicindex.org"
 ```
 
-The `Settings` tab lets you update:
+Settings has four tabs:
 
-- `musicindex_endpoint`
-- `music_dir`
-- `flac_path` (optional override. Blank means use `flac` from `$PATH`)
+- `General`: `Appearance` has `UI scale` and `Theme`.
+  `Defaults` has `Default values` and `Use Defaults…`.
+- `Audio`: `Show player` has `Show player`, `mpv status` and `Test sound`.
+- `Library`: `Music Index` has `Music Index endpoint` (`musicindex_endpoint`).
+  `Files` has `Music directory` (`music_dir`) and `Audio converter` (`flac_path`).
+  `Audio cache` has `Cached files`.
+- `Diagnostics`: the version line has `Copy`.
+  The pages are `Database`, `Configuration`, `Background tools` and `App session`.
 
 Downloads are organized under:
 
@@ -148,6 +144,7 @@ Global shortcuts. Ctrl is Cmd on macOS.
 - `Ctrl+Alt+Right` and `Ctrl+Alt+Left`: go to the next or the previous Show cue entry
 - `Ctrl+,`: open `Settings`
 - `Ctrl+Q`: close the app
+- `Alt+Left` and `Alt+Right`: go back or forward. On macOS, use `Cmd+[` and `Cmd+]`
 
 Keys of the active list:
 
@@ -157,11 +154,34 @@ Keys of the active list:
 - `Space`: select the focused row
 - `Ctrl+A`: select all visible rows
 - `Right` and `Left`: open or close the focused group
+- `Menu` or `Shift+F10`: open the focused row menu
+- `Alt+Up` and `Alt+Down`: move a playlist row
 
 ## Docs
 
+For users:
+
 - [Docs index](docs/README.md)
 - [App overview](docs/architecture/app-overview.md)
-- [Library and discovery workflows](docs/runbooks/workflows.md)
+- [Music workflows](docs/runbooks/workflows.md)
+- [Broadcast operations](docs/runbooks/broadcast-operations.md)
+- [Arch Linux package](docs/runbooks/arch-package.md)
+
+## For developers
+
+Start the release version from the checkout:
+
+```bash
+cargo run --release
+```
+
+Make a debug binary:
+
+```bash
+cargo build
+```
+
+Developer documents:
+
 - [Storage and metadata model](docs/schema/storage-and-metadata.md)
-- ADRs remain in [`docs/adr/`](docs/adr/)
+- [Architecture decisions](docs/adr/)
