@@ -40,14 +40,17 @@ hitit broadcast events check EVENT_ID --json
 
 ## Publish The RSS Live Tag
 
-Listener apps find a live event only through the `podcast:liveValue` tag in the
-RSS feed of the show. The `uri` of the tag names the relay that holds the event. Use Copy feed tag
-in the Event row of Live Metadata. For an event that you reserved from a terminal, the app shows
-no tag. Build the tag by hand in this form:
+Listener apps find a live event only through the `podcast:liveValue` tags in the
+RSS feed of the show. The `uri` of each tag names the relay that holds the event. Use Copy feed tag
+in the Event row of Live Metadata. It copies two tags. For an event that you reserved from a
+terminal, the app shows no tags. Write the tags by hand in this form and in this order:
 
 ```xml
 <podcast:liveValue uri="https://api.musicindex.org/event?event_id=EVENT_ID" protocol="socket.io"/>
+<podcast:liveValue uri="https://api.musicindex.org/v1/liveitems/EVENT_ID" protocol="musicindex"/>
 ```
+
+Keep the Socket.IO tag first. A listener app uses the first tag that it can read.
 
 The host is the relay endpoint of the event, without its path. For an event in the app registry,
 find the endpoint in the `endpoint` field of `hitit broadcast events list --json`. For an event
@@ -156,7 +159,7 @@ Recovery steps:
 
 1. Create a new event.
 2. Back up the new token file.
-3. Update the `uri` of the RSS `podcast:liveValue` tag with the new `EVENT_ID`.
+3. Update the `uri` of the two RSS `podcast:liveValue` tags with the new `EVENT_ID`.
 4. Attach the publisher target to the new event.
 5. Restart the producer and publisher if they do not pick up the new target.
 6. Publish the updated feed, then send the normal feed announcement.

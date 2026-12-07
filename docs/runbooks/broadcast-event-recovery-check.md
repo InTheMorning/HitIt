@@ -153,7 +153,10 @@ python3 docs/runbooks/test_broadcast_event_recovery_fixture.py
    card still says not ready. Press **Attach** explicitly. After target refresh,
    expect the event attached to `default`, then the card ready with both services
    Active. Choose More → Copy feed tag and paste into a text editor: expect exactly
-   `<podcast:liveValue uri="http://127.0.0.1:17863/event?event_id=fixture-event-2" protocol="socket.io"/>`.
+   these two lines, in this order:
+   `<podcast:liveValue uri="http://127.0.0.1:17863/event?event_id=fixture-event-2" protocol="socket.io"/>`
+   and
+   `<podcast:liveValue uri="http://127.0.0.1:17863/v1/liveitems/fixture-event-2" protocol="musicindex"/>`.
 
 7. Exercise service readiness with the live, attached event:
 

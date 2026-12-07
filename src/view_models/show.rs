@@ -18,7 +18,7 @@ use crate::application::queries::broadcast::BroadcastReadinessSummary;
 use crate::broadcast::{
     control::ServiceState,
     encoder::{AudioSignalState, EncoderState, ListenerCount, RecordingState},
-    live_value::live_value_uri,
+    live_value::{live_item_uri, live_value_uri},
 };
 use crate::config::ProducerKind;
 use crate::runtime::{broadcast_service_watch, BroadcastReadinessSnapshot};
@@ -3739,14 +3739,20 @@ fn event_hint(input: &EventSectionInput) -> Option<String> {
 const COPY_FEED_TAG_NO_HOST_A11Y_LABEL: &str =
     "Copy listener feed tag. The stored relay endpoint of this event has no host.";
 
-/// The `podcast:liveValue` tag names the relay of the event (ADR 0113 amendment of 2026-10-24).
+/// The two `podcast:liveValue` tags name the relay of the event (ADR 0113 §The Broadcast
+/// Sections Live In Show, changed by Studio ADR 0323 item 13).
 ///
-/// The tag is absent when the stored endpoint of the event gives no URI.
+/// The Socket.IO tag is first, because a listener app reads the first tag that it can
+/// parse. The `musicindex` tag follows on the next line. The tags are absent when the
+/// stored endpoint of the event gives no URI.
 fn feed_tag_for_event(event: &EventSelectionInput) -> Option<String> {
-    let uri = live_value_uri(&event.endpoint, &event.event_id).ok()?;
+    let socket_io = live_value_uri(&event.endpoint, &event.event_id).ok()?;
+    let musicindex = live_item_uri(&event.endpoint, &event.event_id).ok()?;
     Some(format!(
-        "<podcast:liveValue uri=\"{}\" protocol=\"socket.io\"/>",
-        escape_xml_attribute(&uri)
+        "<podcast:liveValue uri=\"{}\" protocol=\"socket.io\"/>\n\
+         <podcast:liveValue uri=\"{}\" protocol=\"musicindex\"/>",
+        escape_xml_attribute(&socket_io),
+        escape_xml_attribute(&musicindex)
     ))
 }
 
@@ -6334,7 +6340,8 @@ mod tests {
         assert_eq!(
             event.feed_tag.as_deref(),
             Some(
-                "<podcast:liveValue uri=\"https://relay.example/event?event_id=event%26one\" protocol=\"socket.io\"/>"
+                "<podcast:liveValue uri=\"https://relay.example/event?event_id=event%26one\" protocol=\"socket.io\"/>\n\
+                 <podcast:liveValue uri=\"https://relay.example/v1/liveitems/event&amp;one\" protocol=\"musicindex\"/>"
             )
         );
         assert!(event.actions.attach.disabled());
@@ -7956,10 +7963,14 @@ mod tests {
         assert_eq!(pane.text, "line one\nline two\n");
     }
 
-    /// R19-06: the Event section, Event Logs and the diagnostics give one URL tag.
+    /// R19-06: the Event section, Event Logs and the diagnostics give the same two tags,
+    /// Socket.IO first (Studio ADR 0323 item 13).
     #[test]
     fn adr_0059_task_019_event_section_logs_and_diagnostics_give_one_url_tag() {
-        let expected = "<podcast:liveValue uri=\"https://relay.example/event?event_id=event%26one\" protocol=\"socket.io\"/>";
+        let socket_io = "<podcast:liveValue uri=\"https://relay.example/event?event_id=event%26one\" protocol=\"socket.io\"/>";
+        let musicindex = "<podcast:liveValue uri=\"https://relay.example/v1/liveitems/event&amp;one\" protocol=\"musicindex\"/>";
+        let expected = format!("{socket_io}\n{musicindex}");
+        let expected = expected.as_str();
         let mut input = ready_event_input();
         let event = input.selected_event.as_mut().unwrap();
         event.event_id = "event&one".to_owned();
@@ -7970,7 +7981,12 @@ mod tests {
             event.actions.copy_feed_tag.a11y_label,
             "Copy listener feed tag"
         );
-        assert!(event.diagnostics.lines().any(|line| line == expected));
+        let lines: Vec<&str> = event.diagnostics.lines().collect();
+        let first = lines
+            .iter()
+            .position(|line| *line == socket_io)
+            .expect("Socket.IO tag line");
+        assert_eq!(lines.get(first + 1), Some(&musicindex));
         let mut pane = ShowLogPaneDisplay::closed();
         pane.show_event(&input);
         assert_eq!(pane.feed_tag.as_deref(), Some(expected));

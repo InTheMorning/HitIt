@@ -367,7 +367,7 @@ mod tests {
             .with_timezone(&Utc)
     }
 
-    /// R19-06: the diagnostics show the URL tag on the line after its heading.
+    /// R19-06: the diagnostics show the two tags, Socket.IO first, on the lines after the heading.
     #[test]
     fn adr_0059_task_019_diagnostics_show_url_tag_after_heading() {
         let mut input = example();
@@ -382,6 +382,11 @@ mod tests {
             lines[heading + 1],
             "<podcast:liveValue uri=\"https://relay.example/event?event_id=event%26one\" \
              protocol=\"socket.io\"/>"
+        );
+        assert_eq!(
+            lines[heading + 2],
+            "<podcast:liveValue uri=\"https://relay.example/v1/liveitems/event&amp;one\" \
+             protocol=\"musicindex\"/>"
         );
     }
 

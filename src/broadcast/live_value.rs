@@ -7,6 +7,10 @@
 //! Socket.IO namespace `/event` at its root, thus the URI keeps only the scheme,
 //! the host and the port of the stored endpoint. A feed is public, thus the URI
 //! never holds the user information of the endpoint.
+//!
+//! The relay also serves each event at `/v1/liveitems/<EVENT_ID>` for the
+//! `musicindex` protocol (relay ADR 0015 R-MI-1). [`live_item_uri`] makes
+//! that URI from the same endpoint and the same event identifier.
 
 use std::fmt;
 
@@ -16,6 +20,8 @@ use reqwest::Url;
 const EVENT_PATH: &str = "/event";
 /// The query key that names the event at the relay.
 const EVENT_ID_KEY: &str = "event_id";
+/// The path of the live items at the relay (relay ADR 0015 R-MI-1).
+const LIVE_ITEMS_SEGMENTS: [&str; 2] = ["v1", "liveitems"];
 
 /// Why the app cannot make a liveValue URI from a stored endpoint and an event identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,7 +49,7 @@ impl fmt::Display for LiveValueUriError {
 
 impl std::error::Error for LiveValueUriError {}
 
-/// Make the listener URI of one event at the relay of its stored endpoint.
+/// Make the Socket.IO listener URI of one event at the relay of its stored endpoint.
 ///
 /// The result is `<scheme>://<host>[:<port>]/event?event_id=<EVENT_ID>`. The
 /// function removes the user information, the path, the query and the fragment
@@ -55,6 +61,35 @@ impl std::error::Error for LiveValueUriError {}
 /// Returns a [`LiveValueUriError`] when the endpoint is not an `http` or
 /// `https` URL with a host, or when the event identifier is empty.
 pub(crate) fn live_value_uri(endpoint: &str, event_id: &str) -> Result<String, LiveValueUriError> {
+    let mut url = relay_root(endpoint, event_id)?;
+    url.set_path(EVENT_PATH);
+    url.query_pairs_mut().append_pair(EVENT_ID_KEY, event_id);
+    Ok(url.into())
+}
+
+/// Make the `musicindex` protocol URI of one event at the relay of its stored endpoint.
+///
+/// Relay ADR 0015 R-MI-1 defines the form
+/// `<scheme>://<host>[:<port>]/v1/liveitems/<EVENT_ID>`: no query and no
+/// trailing slash. The function encodes the event identifier as one path
+/// segment. It removes the same parts of the endpoint as [`live_value_uri`]. It
+/// does no I/O.
+///
+/// # Errors
+///
+/// Returns a [`LiveValueUriError`] when the endpoint is not an `http` or
+/// `https` URL with a host, or when the event identifier is empty.
+pub(crate) fn live_item_uri(endpoint: &str, event_id: &str) -> Result<String, LiveValueUriError> {
+    let mut url = relay_root(endpoint, event_id)?;
+    // An http or https URL with a host always has path segments.
+    if let Ok(mut segments) = url.path_segments_mut() {
+        segments.clear().extend(LIVE_ITEMS_SEGMENTS).push(event_id);
+    }
+    Ok(url.into())
+}
+
+/// The scheme, the host and the port of a stored relay endpoint, with no other part.
+fn relay_root(endpoint: &str, event_id: &str) -> Result<Url, LiveValueUriError> {
     if event_id.trim().is_empty() {
         return Err(LiveValueUriError::EmptyEventId);
     }
@@ -75,11 +110,10 @@ pub(crate) fn live_value_uri(endpoint: &str, event_id: &str) -> Result<String, L
     // An http or https URL with a host always accepts these changes.
     let _ = url.set_username("");
     let _ = url.set_password(None);
-    url.set_path(EVENT_PATH);
+    url.set_path("/");
     url.set_query(None);
     url.set_fragment(None);
-    url.query_pairs_mut().append_pair(EVENT_ID_KEY, event_id);
-    Ok(url.into())
+    Ok(url)
 }
 
 /// Whether the authority of an endpoint that did not parse has no host.
@@ -145,6 +179,38 @@ mod tests {
             .into_owned()
             .collect();
         assert_eq!(pairs, vec![("event_id".to_owned(), event_id.to_owned())]);
+    }
+
+    /// Studio ADR 0323 item 13: the musicindex URI has the live items path, no query and no trailing slash.
+    #[test]
+    fn studio_adr_0323_live_item_uri_has_path_and_no_query() {
+        assert_eq!(
+            live_item_uri(
+                "https://user:secret@api.musicindex.org/api?x=1#f",
+                "abc_DEF-123"
+            )
+            .as_deref(),
+            Ok("https://api.musicindex.org/v1/liveitems/abc_DEF-123")
+        );
+        assert_eq!(
+            live_item_uri("http://127.0.0.1:17863", "fixture-event-2").as_deref(),
+            Ok("http://127.0.0.1:17863/v1/liveitems/fixture-event-2")
+        );
+    }
+
+    /// Studio ADR 0323 item 13: the identifier is one encoded path segment.
+    #[test]
+    fn studio_adr_0323_live_item_uri_encodes_event_id_as_one_segment() {
+        let uri = live_item_uri("https://relay.example", "a/b?c#d e").expect("valid endpoint");
+        assert_eq!(uri, "https://relay.example/v1/liveitems/a%2Fb%3Fc%23d%20e");
+        assert_eq!(
+            live_item_uri("ftp://relay.example", "e1"),
+            Err(LiveValueUriError::UnsupportedScheme)
+        );
+        assert_eq!(
+            live_item_uri("https://relay.example", " "),
+            Err(LiveValueUriError::EmptyEventId)
+        );
     }
 
     /// R19-05: each refused input gives its typed error value.

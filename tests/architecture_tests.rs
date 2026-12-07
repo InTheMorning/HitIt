@@ -12597,16 +12597,17 @@ fn adr_0059_hitit_does_not_publish_live_metadata() {
     );
 }
 
-/// R19-07, situational: ADR 0113 §The Broadcast Sections Live In Show and ADR 0059 task 019.
-/// The `podcast:liveValue` tag names the relay of the event. Only
-/// `feed_tag_for_event` in `src/view_models/show.rs` writes the tag, and it
-/// builds the `uri` with `live_value_uri`. Delete this guard when that
-/// amendment is superseded.
+/// R19-07, situational: ADR 0113 §The Broadcast Sections Live In Show and ADR 0059 task 019,
+/// changed by Studio ADR 0323 item 13. The two `podcast:liveValue` tags name the relay
+/// of the event. Only `feed_tag_for_event` in `src/view_models/show.rs` writes them. It
+/// builds the Socket.IO `uri` with `live_value_uri` and the `musicindex` `uri` with
+/// `live_item_uri`. Delete this guard when that rule is superseded.
 #[test]
 fn adr_0059_task_019_r19_07_live_value_tag_names_the_relay() {
-    const FIX: &str = "ADR 0113 §The Broadcast Sections Live In Show, ADR 0059 task 019: the podcast:liveValue tag must name the relay\n\
-         of the event. Build its uri with broadcast::live_value::live_value_uri in\n\
-         feed_tag_for_event. Do not write the tag in another file.";
+    const FIX: &str = "ADR 0113 §The Broadcast Sections Live In Show, ADR 0059 task 019: the podcast:liveValue tags must name the relay\n\
+         of the event. Build the Socket.IO uri with broadcast::live_value::live_value_uri and the\n\
+         musicindex uri with broadcast::live_value::live_item_uri in feed_tag_for_event.\n\
+         Do not write the tags in another file.";
     const OWNER: &str = "src/view_models/show.rs";
     let mut violations = Vec::new();
     for path in rust_files_under("src") {
@@ -12628,6 +12629,11 @@ fn adr_0059_task_019_r19_07_live_value_tag_names_the_relay() {
             if !body.contains("live_value_uri(") {
                 violations.push(format!(
                     "{OWNER}: `feed_tag_for_event` does not call `live_value_uri`"
+                ));
+            }
+            if !body.contains("live_item_uri(") {
+                violations.push(format!(
+                    "{OWNER}: `feed_tag_for_event` does not call `live_item_uri`"
                 ));
             }
             if !body.contains("podcast:liveValue") {

@@ -10,6 +10,10 @@ ADR 0112.
 - Supersedes: [ADR 0059](archive/0059-broadcast-control-surface.md), the
   broadcast control surface, with its changes by ADR 0060 (the sections in
   Show), ADR 0076 Decisions 7 and 9, and ADR 0110.
+- Changed by: Studio ADR 0323 item 13 point 4 and relay ADR 0015 R-MI-1,
+  accepted by the operator on 2026-12-07. "Copy feed tag" gives two
+  `podcast:liveValue` tags, Socket.IO first (§The Broadcast Sections Live In
+  Show).
 
 Uses:
 
@@ -254,14 +258,19 @@ The broadcast sections mount in the `Show` screen (ADR 0060) in this order:
 - The queue shows local playback in this app. The queue and the broadcast
   sections stay separate in code and in the interface.
 
-The event diagnostics and the action "Copy feed tag" give this tag:
+The event diagnostics and the action "Copy feed tag" give these two tags, in
+this order:
 
 ```xml
 <podcast:liveValue uri="https://RELAY_HOST/event?event_id=EVENT_ID" protocol="socket.io"/>
+<podcast:liveValue uri="https://RELAY_HOST/v1/liveitems/EVENT_ID" protocol="musicindex"/>
 ```
 
-RELAY_HOST comes from the stored endpoint of the event, without its user
-information and its path. A tag with only the identifier names no relay, so no
+The Socket.IO tag is first. A Podcasting 2.0 app reads the first
+`podcast:liveValue` that it can parse, so it keeps Socket.IO. Relay ADR 0015
+R-MI-1 defines the `musicindex` URI: no query, no trailing slash and the same
+event identifier. RELAY_HOST comes from the stored endpoint of the event,
+without its user information and its path. A tag with only the identifier names no relay, so no
 listener app can connect. The operator copies the tag into the feed of the
 show. This app does not write the feed.
 
