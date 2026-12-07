@@ -1,6 +1,7 @@
 # User Docs Task 001: README, App Overview And Docs Index
 
-Status: Open - the mechanical criteria passed on 2026-12-06. V1 and V2 wait for the operator.
+Status: Open - the mechanical criteria passed on 2026-12-06. On 2026-12-07 the orchestrator checked the
+structure of V2 at `4ed2537`. The render of V2 in a Markdown viewer is open. V1 waits for a person.
 
 ## Goal
 

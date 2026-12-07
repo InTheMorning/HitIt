@@ -56,34 +56,24 @@ The scope `In Library` of Releases and Artists shows the local library.
 - Album inspectors show per-track actions plus album-level MusicBrainz staging.
 - Track inspectors show local-file-aware actions once a file exists on disk.
 
-### Compare Embedded Metadata
+### Compare And Change Tags
 
-On a downloaded track you can open the compare view to inspect:
-
-- RSS-derived values
-- embedded ID3 values from the local file
-- optional MusicBrainz candidate values
-
-The compare grid is provenance-first. It surfaces differences rather than collapsing them into one guessed answer.
-
-### Stage And Apply ID3 Edits
-
-The local track inspector can stage edits from the compare grid.
-
-- auto-staged edits come from the aligned metadata rows
-- manual staging can happen by drag-copying source values onto writable ID3 targets
-- duplicate effective targets are treated as conflicts and must be resolved before apply
-- apply writes explicit ID3v2.4 frames to the local file, then re-reads the file for verification
+1. Open a downloaded track. Its track page shows the track actions.
+2. Select `Inspect Sources`. The source sheet opens.
+3. Select `Compare ID3`. The panel shows RSS and embedded values.
+4. Drag a source value to a writable ID3 target to stage a change.
+   The sheet shows the staged changes and conflicts.
+5. Resolve conflicts, then select `Apply tags (n)` to write the changes.
+   The app reads the file again and reports the result.
+6. To cancel staged changes, select `Discard staged`. The staged changes clear.
 
 ### MusicBrainz Lookup
 
-MusicBrainz lookup is available from local downloaded content.
-
-- single-track lookup uses local tags plus track context to build a metadata query
-- album-level lookup stages candidate-based edits across multiple downloaded tracks
-- results are presented as candidates, not silently applied truths
-
-This is metadata matching, not fingerprinting.
+1. Open a downloaded track and select `MusicBrainz Lookup` from its menu.
+   The source sheet opens with MusicBrainz candidates.
+2. Compare the candidates with the track values. A candidate is not an applied tag.
+3. Stage the necessary values, then use `Apply tags (n)` or `Discard staged`.
+   The sheet reports the result.
 
 ### Audio Cache
 
@@ -191,11 +181,62 @@ write does not change it (R-TAG-7 item 5).
 A second write does not change a file that has a correct tag. To get the
 file of the time before the write, copy it from the backup folder.
 
-## Playback Session Workflow
+## Playback
 
-`PlaybackSession` is the authoritative now-playing state. Player adapters report
-transport facts such as position and pause state into this model. They do not
-define metadata identity.
+Install `mpv` and select `Speakers of this computer (mpv)` on first start.
+See [Run](../../README.md#run) for the Audio settings and test sound.
+
+## Playlists And Search
+
+### Make And Order A Playlist
+
+1. Press Ctrl+N. My playlists opens with a name field at the top of the list.
+2. Type a name and press Enter. The playlist appears in My playlists.
+3. Open a track and select `Add to Playlist`. Select the playlist in the menu.
+   The track appears in the playlist.
+4. Open the playlist and move track rows to set their sequence.
+   The rows show the saved sequence.
+5. Open My playlists and move a playlist row to change the Curator Order.
+   Rows and tiles show the Curator Order.
+
+### Save A Search
+
+1. Type a query in the toolbar search. The results page opens.
+2. Select `Save search`. The control shows `Saved`.
+3. Open Search in the sidebar. The saved search appears there.
+
+### Use The Inbox
+
+1. Open Inbox in the sidebar. The page shows items that need a decision.
+2. Open an item in Tracks, Updates or Setup. The item shows its available controls.
+3. For feed updates, select `Apply updates` in Updates. The app reports the result.
+
+### Browse Live And Public Playlists
+
+1. Open Live in the sidebar. The page lists live items from the Index.
+2. Open an item to see its page, or follow its link when available.
+3. Open Public playlists in the sidebar. The page groups playlists by curator.
+4. Open a curator or playlist row. The selected page opens.
+
+### Back Up And Restore The Database
+
+1. Open Settings, Diagnostics, Database. The database tools open.
+2. Select `Backup` and choose the source database. The Backup panel appears.
+3. Type a new backup filename in an existing folder.
+4. Select `Back up database`. The app checks and saves the backup, then reports the result.
+5. To restore, select `Restore`. The Restore panel appears.
+6. Type the standalone backup path and a new preservation directory.
+7. Select `Review restore`. The report shows the destination and replacement scope.
+8. For an older usable backup, select `Upgrade backup`. The app reviews a migrated copy.
+9. Select `Restore database` only if the report matches your intent. The app preserves the database and reports the result.
+
+The database backup does not contain music files or broadcaster token files.
+
+## For Developers
+
+### Playback Session Workflow
+
+`PlaybackSession` holds the now-playing data. Player adapters report transport facts into this model.
 
 ### Session-Only CLI Mode
 

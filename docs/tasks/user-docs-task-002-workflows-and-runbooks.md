@@ -1,7 +1,6 @@
 # User Docs Task 002: Workflows And Runbooks
 
-Status: Ready. Start it after the commit of [user docs task 001](user-docs-task-001-readme-overview-and-index.md).
-Task 001 writes the Settings and playback text. This task refers to that text.
+Status: Open - the mechanical criteria passed on 2026-12-07. V1 and V2 wait for the operator.
 
 ## Goal
 

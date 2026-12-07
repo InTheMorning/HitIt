@@ -32,6 +32,23 @@ For the `.deb` and AppImage, see the [Linux packages](linux-packages.md) runbook
 step runs `cargo test`. The tests need no display, no network and no local
 data. Add `--nocheck` to skip the tests.
 
+## Start
+
+1. Start HitIt from the app menu, or run `hitit`.
+2. On the first start, choose `Speakers of this computer (mpv)` in `Show player` to turn on sound.
+   Install `mpv` first. Select `Test sound` to hear a tone.
+3. Select `Continue` to open Music. Change this selection in Settings, Audio, Show player.
+   `No sound` is for tests and cannot start a show.
+
+## Update
+
+1. Go to the folder that contains the PKGBUILD.
+2. Use `makepkg -si` again. The package builds and installs the current `main` commit.
+
+## Remove
+
+Use `sudo pacman -R hitit-git` to remove the package.
+
 ## Optional Packages
 
 `musicindex-live-publisher` is a different package. The Show page needs it on
@@ -45,7 +62,9 @@ the chain.
 `flac` or `ffmpeg` converts WAV downloads. `mpv` is the playback driver.
 `butt` is the stream encoder.
 
-## Package Options
+## For Package Maintainers
+
+### Package Options
 
 The PKGBUILD sets `options=('!lto')`. The makepkg default adds `-flto=auto` to
 `CFLAGS`. The cc crate compiles the bundled SQLite and aws-lc C sources with
@@ -53,7 +72,7 @@ these flags. The result is GCC LTO bitcode, and the Rust linker cannot read it.
 Without `!lto`, the link stops with `undefined symbol` errors for SQLite and
 aws-lc.
 
-## Package Checks
+### Package Checks
 
 Run these commands in the folder of the PKGBUILD after a change to the
 PKGBUILD:
