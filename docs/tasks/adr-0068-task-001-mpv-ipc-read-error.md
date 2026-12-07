@@ -12,7 +12,7 @@ Find the cause of the error `read mpv IPC message: Resource temporarily unavaila
 
 - [ADR 0068](../adr/0068-show-cue-and-audition-isolation.md), "Follow-Up Work": the error needs a diagnosis and a regression proof before the audible playback check.
 - [ADR 0021](../adr/0021-mpv-playback-driver.md): the driver boundary and the IPC rules.
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): a playback failure is a fact apart from the publication state.
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): a playback failure is a fact apart from the publication state.
 
 ## Recorded Facts - 2026-11-11
 

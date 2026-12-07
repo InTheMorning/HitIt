@@ -10,7 +10,7 @@ Read configuration once, distinguish core errors from optional errors, and preve
 
 ## Read First And Dependency
 
-Read [ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md),
+Read [ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md),
 the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md), this whole packet, and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md).
 This packet is complete. Its guard references below own the implemented

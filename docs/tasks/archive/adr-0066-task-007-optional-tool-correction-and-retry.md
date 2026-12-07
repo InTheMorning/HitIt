@@ -15,7 +15,7 @@ the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md).
 Optional-tool failures open the shared Settings correction tool and retain the
 original action for explicit, freshly checked Retry. This packet follows the
 accepted task 006 editor and the completed shared-log/text-selection packets.
-[ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md), its
+[ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md), its
 [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md), and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md)
 own the decision, sequence and review.

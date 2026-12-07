@@ -47,7 +47,7 @@ Show and Music audition outputs, and favorite setups assembled from saved
 presets. Copying a whole configuration file cannot express selective recall
 without also changing unrelated machine settings or active show state.
 
-[ADR 0066](0066-configuration-and-startup-failure-recovery.md) owns scoped
+[ADR 0121](0121-configuration-and-startup-failure-recovery.md) owns scoped
 validation, preservation, shared Settings/recovery repair and explicit retry.
 [ADR 0068](0068-show-cue-and-audition-isolation.md) decides independent Show
 and audition owners. This decision supplies their Settings and preset contract;
@@ -136,10 +136,10 @@ draft. Discard restores the last saved draft; appearance preview, if offered,
 must be reversible. Saving an invalid optional component cannot damage valid
 sibling settings or turn an unavailable tool into a startup requirement.
 
-Configuration writes use ADR 0066's shared guarded editor: original revision
+Configuration writes use ADR 0121's shared guarded editor: original revision
 and identity, validation, preserved original, atomic publication and refusal
 to overwrite an externally changed file. Settings and recovery must not grow
-separate writers. Ordinary saves remain paused where ADR 0066 requires it.
+separate writers. Ordinary saves remain paused where ADR 0121 requires it.
 Saving alone never starts/restarts a service, retries a failed operation,
 attaches an Event, begins playback or reroutes active audio.
 

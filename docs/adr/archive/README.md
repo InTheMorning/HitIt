@@ -33,6 +33,7 @@ research. Never read it to find a live rule.
 | 0059 | Broadcast Control Surface | Superseded by ADR 0113 |
 | 0064 | Local File Addressing | Fully guarded |
 | 0065 | Payment Route Tag Repair | Fully guarded |
+| 0066 | Configuration And Startup Failure Recovery | Superseded by ADR 0121 |
 | 0067 | Platform Shortcut Modifiers | Fully guarded |
 | 0070 | Show Log Space Priority | Fully guarded |
 | 0071 | Shared Text Selection And Linux Primary Selection | Fully guarded |

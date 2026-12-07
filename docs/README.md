@@ -108,7 +108,7 @@ Current governance:
   saved event selection, configured-target readiness, and token storage
 - [ADR 0063: Show dashboard layout](adr/0063-show-dashboard-layout.md):
   card grid, compact labeled item badges, and shared bottom-pane diagnostics
-- [ADR 0066: Configuration and startup failure recovery](adr/0066-configuration-and-startup-failure-recovery.md):
+- [ADR 0121: Configuration and startup failure recovery](adr/0121-configuration-and-startup-failure-recovery.md):
   accepted core startup requirements, configuration/database recovery tools,
   and optional-tool setup/retry; implementation precedes config format changes
 - [ADR 0068: Show cue and audition isolation](adr/0068-show-cue-and-audition-isolation.md):

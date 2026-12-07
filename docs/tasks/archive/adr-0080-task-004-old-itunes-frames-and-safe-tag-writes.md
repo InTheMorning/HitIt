@@ -9,7 +9,7 @@ A tag write succeeds on an MP3 file with an old ID3v2.2 tag from iTunes or Logic
 ## Authority
 
 - [ADR 0080](../../adr/0080-tag-frames-follow-their-owner.md) Decision 6: "A write keeps each value that neither RSS nor MusicBrainz supplied, for example a value from another tool."
-- [ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md): a failure is visible to the operator, not confined to stderr.
+- [ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md): a failure is visible to the operator, not confined to stderr.
 - AGENTS.md "Write reports for the operator".
 
 ## Recorded Facts - 2026-10-03

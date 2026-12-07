@@ -102,7 +102,7 @@ The renderer gets the header art from a view-model fact, for example a prepared 
 - A destructive item asks for a confirmation, except when the person can undo in the same view (R-ACT-3). The confirmation is a sheet with "Cancel" (musicindex ADR 0085 R-CONFIRM-1).
 - In a horizontal row of buttons, musicindex ADR 0064 R-ACT-8 applies. This includes a dialog, a bar and the buttons of a list entry. The destructive button is the leftmost button, a larger space follows it, and the safe action is the rightmost button. When a row has two destructive buttons and other buttons, the two destructive buttons are at the left end.
 - A row with only destructive buttons shows one button "Remove…" with a menu (R-ACT-10), for example the playlist row of a removed track.
-- The action column of a maintenance page ([ADR 0066](0066-configuration-and-startup-failure-recovery.md)) puts its destructive controls last, after a divider. When the page is narrow, the column wraps into a band, and the band puts them first (R-ACT-11).
+- The action column of a maintenance page ([ADR 0121](0121-configuration-and-startup-failure-recovery.md)) puts its destructive controls last, after a divider. When the page is narrow, the column wraps into a band, and the band puts them first (R-ACT-11).
 - "Use Defaults…" in Settings is destructive: it has the red tint and a confirmation (R-ACT-12).
 - A destructive confirmation obeys R-ACT-9: Cancel has the first focus, Enter does not start the destructive action, and Escape closes the dialog with no action.
 
@@ -143,7 +143,7 @@ The window has one status bar at the bottom, the same on every section. One shar
 - **Right:** small items with a simple icon and a short word. Each item opens its detail. The items are feed state, files to update, reports with a count, and show state.
 - **The show item appears only while a show is active.** With no active show, Music and Settings show no broadcast state ([ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) Decision 18).
 
-The status bar replaces the live status band. The reports item opens the normal-shell notice of ADR 0066. Its full subjects, repair actions and retained actions stay reachable there and in Settings. A notice obeys musicindex ADR 0026 R-NOTICE-1 (Decision 11).
+The status bar replaces the live status band. The reports item opens the normal-shell notice of ADR 0121. Its full subjects, repair actions and retained actions stay reachable there and in Settings. A notice obeys musicindex ADR 0026 R-NOTICE-1 (Decision 11).
 
 ### 8. Inspection Is One Step Away
 
@@ -225,7 +225,7 @@ This ADR restates the three changes of ADR 0083. Each changed ADR keeps its "Cha
 
 - [ADR 0025](0025-theme-icon-style-boundary.md), Decision 2: entity kinds get their own palette and stop using status colors (Decision 2 here).
 - [ADR 0062](0062-music-content-surface.md), Decision 9: a tile is a release (Decision 9 here).
-- [ADR 0066](0066-configuration-and-startup-failure-recovery.md), Decision 7: the normal-shell notice opens from the status bar (Decision 7 here).
+- [ADR 0066](archive/0066-configuration-and-startup-failure-recovery.md), Decision 7: the normal-shell notice opens from the status bar (Decision 7 here). [ADR 0121](0121-configuration-and-startup-failure-recovery.md) replaces ADR 0066 and restates this change.
 
 ## Consequences
 

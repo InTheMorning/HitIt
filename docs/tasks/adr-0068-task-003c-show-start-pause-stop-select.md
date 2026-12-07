@@ -11,7 +11,7 @@ Typed Show commands start, pause, resume and stop the selected cue entry, and se
 ## Authority
 
 - [ADR 0068](../adr/0068-show-cue-and-audition-isolation.md), "Show Owns Its Transport", "Publication And Authoritative State", "Commands, Keys And Layer Ownership", and Answer 4 of its revision of 2026-11-11.
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): the retained action of a repair and the session drain.
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): the retained action of a repair and the session drain.
 - [Task 003](adr-0068-task-003-show-plays-the-cue.md), scope items 1, 2, 5, 7, 8 and 10.
 
 ## Recorded Facts - 2026-11-14

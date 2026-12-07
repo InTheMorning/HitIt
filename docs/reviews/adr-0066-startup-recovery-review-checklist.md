@@ -25,7 +25,7 @@ cleanup are accepted. Tasks 010–011 are complete on 2026-09-17 with mechanical
 checks Green, operator acceptance, preservation and cleanup confirmed;
 task 012 is complete on 2026-09-17 with mechanical checks Green, operator V1–V3, presentation, preservation and cleanup accepted; task 013 is complete on 2026-09-18 with operator V1–V3, presentation, preservation and cleanup accepted.
 
-Read the [ADR](../adr/0066-configuration-and-startup-failure-recovery.md),
+Read the [ADR](../adr/0121-configuration-and-startup-failure-recovery.md),
 [phase plan](../plans/adr-0066-startup-recovery-phase-plan.md), active packet and
 its diff. The plan owns sequence; packets own procedures/tests; this checklist
 owns coverage review. Existing human gates remain in

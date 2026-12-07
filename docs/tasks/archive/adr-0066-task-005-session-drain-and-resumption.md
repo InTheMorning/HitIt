@@ -13,7 +13,7 @@ task 007 follows in a fresh session.
 
 Stop the app's own work, release every configured database handle, and resume
 one fresh session before live core correction or database maintenance can use
-this transition. [ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md),
+this transition. [ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md),
 the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md) and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md)
 own the decision, sequence and series coverage.

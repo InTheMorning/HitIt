@@ -22,7 +22,7 @@ The packet starts after ADR 0069 task 002 and ADR 0086 task 002 are complete. Th
 - ADR 0086 "Operator Answers - 2026-10-23", answers 3 and 5.
 - [ADR 0069](../adr/0069-grouped-settings-and-selective-presets.md): the Settings groups, the draft, the saved value and the running value, Save, Cancel and Use Defaults. "Appearance and other safe local preferences may apply without a service transition."
 - [ADR 0069 task 002](adr-0069-task-002-shared-guarded-editor.md): the shared guarded editor, typed field errors and "Do not serialize displayed fallback values for unedited fields".
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): one snapshot, scoped field errors, focused correction, preservation of unedited values, and the pause of automatic saves while an optional value is invalid. Its table row "Theme, scale, or layout value" says: "Use the documented presentation default and report the invalid setting. Do not rewrite it automatically."
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): one snapshot, scoped field errors, focused correction, preservation of unedited values, and the pause of automatic saves while an optional value is invalid. Its table row "Theme, scale, or layout value" says: "Use the documented presentation default and report the invalid setting. Do not rewrite it automatically."
 - [ADR 0086 task 002](adr-0086-task-002-new-releases-window-groups.md): "Names For Later Packets".
 - [AGENTS.md](../../AGENTS.md): "Current-view state must update in place", typed action state, renderer portability, "Every fix gets a guard", and the Serde convention.
 
@@ -282,7 +282,7 @@ These are for the operator. No test proves them. Examine each one in Light and i
 - [AGENTS.md](../../AGENTS.md), the rust-dev skill and [the source map](../architecture/source-map.md).
 - [ADR 0086](../adr/archive/0086-new-releases-singles-window.md) Decisions 1, 6 and 7, and its operator answers.
 - [ADR 0069](../adr/0069-grouped-settings-and-selective-presets.md), [ADR 0069 task 002](adr-0069-task-002-shared-guarded-editor.md) and the [Settings phase plan](../plans/adr-0069-settings-presets-phase-plan.md).
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): "Configuration Reads Have One Snapshot And One Creation Policy" and "Optional Failures Stay Visible And Limit Dependent Actions".
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): "Configuration Reads Have One Snapshot And One Creation Policy" and "Optional Failures Stay Visible And Limit Dependent Actions".
 - [ADR 0086 task 002](adr-0086-task-002-new-releases-window-groups.md): "Names For Later Packets".
 - `src/config.rs`: `ConfigSnapshot`, `from_bytes`, `snapshot_width`, `issues`, `require_saveable`, `save_app_settings`, `default_config_toml` and the tests near `config_snapshot`.
 - `src/config/correction.rs`: `CorrectionField`, `value`, `proposed_bytes`, `validate_bytes` and `save_with`.

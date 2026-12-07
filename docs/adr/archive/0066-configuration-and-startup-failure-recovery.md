@@ -2,13 +2,15 @@
 
 ## Status
 
+Superseded by ADR 0121 - 2026-12-06. [ADR 0121](../0121-configuration-and-startup-failure-recovery.md) restates each live rule with the same section names and invariant numbers. ADR 0066 had four "Changed by" lines, and the limit is three.
+
 Accepted - 2026-09-10.
 
-- Changed by: [ADR 0083](archive/0083-design-language.md) Decision 7, 2026-10-03: the normal-shell notice opens from the reports item of the status bar. [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-11-15. Its subjects, repair actions and retained actions stay reachable there and in Settings.
+- Changed by: [ADR 0083](0083-design-language.md) Decision 7, 2026-10-03: the normal-shell notice opens from the reports item of the status bar. [ADR 0101](../0101-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-11-15. Its subjects, repair actions and retained actions stay reachable there and in Settings.
 - Changed by: musicindex ADR 0094 R-CONVERT-1 (musicindex 84fab3c), 2026-11-23: the WAV-to-FLAC conversion and the converter probe come from the crate `musicindex-convert`. Musicindex ADR 0094 owns the conversion rules. This ADR keeps the HitIt recovery, the converter setup and the retry.
 
 Amended 2026-09-18: the operator rejected the inline repair/diagnostics layout
-during task 013 acceptance. [ADR 0074](0074-repair-and-diagnostics-pages.md)
+during task 013 acceptance. [ADR 0074](../0074-repair-and-diagnostics-pages.md)
 owns the replacement pages, action placement, typography and report viewports.
 V1–V3 behavior, replacement presentation and both final preservation inspections
 are accepted. Fixture cleanup is confirmed and task 013 is complete. This correction does not change
@@ -32,7 +34,7 @@ presentation, preservation and fixture cleanup accepted. Task 009 is complete
 on 2026-09-17 with mechanical checks Green; operator V1–V3, normal/narrow
 presentation, configuration restoration, preservation and fixture cleanup are
 accepted. Task 010 is complete on 2026-09-17 with operator acceptance, preservation and cleanup confirmed; task 011 is complete on 2026-09-17 with mechanical checks Green, operator V1–V3, preservation and cleanup accepted; task 012 is complete on 2026-09-17 with mechanical checks Green, operator V1–V3, presentation, preservation and cleanup accepted; task 013 complete on 2026-09-18 with operator V1–V3, presentation, preservation and cleanup accepted in
-the [phase plan](../plans/adr-0066-startup-recovery-phase-plan.md).
+the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md).
 Amended 2026-09-11: scoped optional-tool isolation and managed session draining
 and resumption, plus shared guarded configuration correction, are implemented.
 Optional-tool reinitialization/retry is implemented by task 007 on 2026-09-15,
@@ -47,7 +49,7 @@ V1–V3 walkthrough, presentation acceptance, configuration restoration,
 preservation inspection and fixture cleanup. Its procedure remains a regression
 check; task 004 retains its separate gate and task 010 is also complete with operator acceptance and cleanup confirmed.
 
-- Changed by: [ADR 0063](0063-show-dashboard-layout.md#shared-log-frames-and-following), 2026-09-13. The shared log frame of ADR 0063
+- Changed by: [ADR 0063](../0063-show-dashboard-layout.md#shared-log-frames-and-following), 2026-09-13. The shared log frame of ADR 0063
   owns recovery and Settings report typography, scrolling and following. The
   operator prioritized its acceptance before task 007. Report contents, recorded
   times, redaction and task 006 acceptance remain unchanged.
@@ -57,7 +59,7 @@ shared configuration editor gains explicit Close editor and Reopen editor
 disclosure. Its bounded implementation and visual checks belong to that packet;
 task 006's accepted repair behavior remains closed.
 
-- Changed by: [ADR 0067](archive/0067-platform-shortcut-modifiers.md), 2026-09-10. ADR 0067 changes Linux
+- Changed by: [ADR 0067](0067-platform-shortcut-modifiers.md), 2026-09-10. ADR 0067 changes Linux
   shortcuts to Ctrl at the operator's request. Task 003's keyboard checks
   use those bindings; its runtime-rejection requirement and recorded passes remain.
 
@@ -69,7 +71,7 @@ app, with tools to correct the problem and retry the intended action. Settings
 and core recovery share configuration and database maintenance tools. The
 operator accepted this decision on 2026-09-10. It owns deferred item 6;
 item 7 and other configuration format changes remain behind its implementation
-and verification in the [delivery order](../plans/broadcast-chain-delivery-order.md).
+and verification in the [delivery order](../../plans/broadcast-chain-delivery-order.md).
 
 ## Context
 
@@ -78,7 +80,7 @@ Operators edit this file because Settings exposes only some of its fields.
 A panic names an internal call but gives a desktop-launched user no reliable
 recovery surface.
 
-`run_app` in [bootstrap.rs](../../src/app/bootstrap.rs) also uses `expect` for
+`run_app` in [bootstrap.rs](../../../src/app/bootstrap.rs) also uses `expect` for
 directory creation, database setup, path repair, playback construction,
 broadcast producer construction, runtime creation, and window operations.
 These failures need different explanations. Replacing the configuration
@@ -86,7 +88,7 @@ loader's `expect` alone leaves the same failure mode at the next stage.
 
 Three current behaviors constrain recovery:
 
-- At decision time, [config.rs](../../src/config.rs) treated `Path::exists`
+- At decision time, [config.rs](../../../src/config.rs) treated `Path::exists`
   failure as permission to write defaults, including from ordinary saves.
   Task 001 replaced that behavior; its preservation and ownership guards are
   linked below. Task 004 removes the strict compatibility adapter and the
@@ -97,7 +99,7 @@ Three current behaviors constrain recovery:
   one transaction. An error does not prove that no database changes occurred.
 - `ConfiguredPlaybackDriver::from_config` prepares mpv's runtime directory;
   it does not start mpv. Binary availability is checked lazily under
-  [ADR 0021](0021-mpv-playback-driver.md). A missing binary is not a failure
+  [ADR 0021](../0021-mpv-playback-driver.md). A missing binary is not a failure
   of this constructor.
 
 Malformed optional layout values already fall back with a warning under
@@ -271,7 +273,7 @@ will download the track again. Existing artifact-validation rules still apply.
 
 The conversion and the converter probe come from the crate
 `musicindex-convert`. Musicindex ADR 0094 R-CONVERT-1 owns the conversion
-rules, including the ffmpeg fallback. [`track_compare`](../../src/track_compare.rs)
+rules, including the ffmpeg fallback. [`track_compare`](../../../src/track_compare.rs)
 can record a conversion warning and not fail the full download. The report must reflect the actual outcome; it must not claim that
 every WAV download needs FLAC or that an existing usable fallback failed.
 Explicit verification/retry makes a fresh probe and refreshes dependent
@@ -316,7 +318,7 @@ fails. Their commands do not depend on `TopApp` holding an open connection:
 | **Repair interrupted upgrade** | Recognize a supported incomplete schema upgrade and offer its named, tested migration recipe after making a preservation backup. Work on a candidate copy, validate it, and apply it through the same controlled replacement path as Restore. Report what changed. Arbitrary corruption is not evidence that replaying migrations will repair it; unsupported cases offer preservation and restore instead of guessing. |
 
 Upgrade repair remains a migration under
-[ADR 0016](archive/0016-schema-migration-discipline.md). It uses the same registry and
+[ADR 0016](0016-schema-migration-discipline.md). It uses the same registry and
 execution/version-recording path as normal startup: currently `MIGRATIONS`,
 `migrate_schema`, and `record_migration` in `src/db.rs`. Running against a
 candidate changes the destination connection, not the schema authority.
@@ -385,7 +387,7 @@ available and contain unvalidated legacy bindings. If core usability is lost,
 enter recovery. Preserve ADR 0064's skip contracts: `NothingResolved` alone is
 not a core failure; `MusicFolderMissing` means required storage is unavailable.
 
-[Task 002's stage inventory](../tasks/archive/adr-0066-task-002-core-checks-and-startup-reports.md#startup-stage-inventory)
+[Task 002's stage inventory](../../tasks/archive/adr-0066-task-002-core-checks-and-startup-reports.md#startup-stage-inventory)
 assigns every current bootstrap boundary to its implementation packet, including
 the runtime/cache follow-through in 003 and other optional paths in 004. It owns the procedures
 and failure-injection checks; no constructor adds to the minimum requirements.
@@ -404,9 +406,9 @@ The view model owns this wording and typed actions. Technical details follow
 the explanation and are available for copying.
 
 This ADR extends the recorded-UTC precedent already enforced for
-[ADR 0063 Event reports](0063-show-dashboard-layout.md#event-diagnostics-reuses-the-bottom-pane)
+[ADR 0063 Event reports](../0063-show-dashboard-layout.md#event-diagnostics-reuses-the-bottom-pane)
 to startup and maintenance reports. The later
-[cross-repository timestamp contract](../plans/broadcast-chain-delivery-order.md#consistent-utc-log-timestamps)
+[cross-repository timestamp contract](../../plans/broadcast-chain-delivery-order.md#consistent-utc-log-timestamps)
 must retain those canonical instants and explicit UTC reporting. It still owns
 common precision, emitter/adapter corrections, and future locale display
 preferences. This scoped decision does not claim that upstream logs already
@@ -514,9 +516,9 @@ decide A11/A12's log navigation or cross-repository timestamp contract.
 
 ## Verification Required For Implementation
 
-The [review checklist](../reviews/adr-0066-startup-recovery-review-checklist.md)
+The [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md)
 maps every invariant and transferred verification requirement to a named packet.
-Each [packet](../plans/adr-0066-startup-recovery-phase-plan.md#sequence-and-stopping-points)
+Each [packet](../../plans/adr-0066-startup-recovery-phase-plan.md#sequence-and-stopping-points)
 owns concrete tests, guard names, failure fixtures and any operator visual check.
 
 Mechanical proof covers core probes, configuration preservation, scoped
@@ -526,57 +528,57 @@ covers readable recovery, correction without relaunch, optional-tool remediation
 and the database tools in Settings and core recovery.
 
 When a packet's implementation is ready, record its runnable gate in that
-packet, the delivery row and [pending human checks](../pending-human-checks.md).
+packet, the delivery row and [pending human checks](../../pending-human-checks.md).
 Task 001's backend verification is recorded in its
-[implementation evidence](../tasks/archive/adr-0066-task-001-config-snapshot-and-safe-persistence.md#implementation-and-proof).
+[implementation evidence](../../tasks/archive/adr-0066-task-001-config-snapshot-and-safe-persistence.md#implementation-and-proof).
 `adr_0066_config_creation_and_save_ownership` in
-[architecture_tests.rs](../../tests/architecture_tests.rs) guards first-run and
+[architecture_tests.rs](../../../tests/architecture_tests.rs) guards first-run and
 save ownership under invariants 3–4; the packet links the filesystem and snapshot
-tests in [config.rs](../../src/config.rs). Task 001 opens no visual gate.
+tests in [config.rs](../../../src/config.rs). Task 001 opens no visual gate.
 
-Task 002's [implementation evidence](../tasks/archive/adr-0066-task-002-core-checks-and-startup-reports.md#implementation-and-proof)
+Task 002's [implementation evidence](../../tasks/archive/adr-0066-task-002-core-checks-and-startup-reports.md#implementation-and-proof)
 links the storage, SQLite, worker, generation and report tests.
 `adr_0066_core_recovery_ownership` and `adr_0066_recorded_report_context` in
-[architecture_tests.rs](../../tests/architecture_tests.rs) guard the recovery
-boundary and report ownership. Its [operator check](../runbooks/startup-recovery-check.md#task-002-core-checks-and-reports)
+[architecture_tests.rs](../../../tests/architecture_tests.rs) guard the recovery
+boundary and report ownership. Its [operator check](../../runbooks/startup-recovery-check.md#task-002-core-checks-and-reports)
 passed on 2026-09-10; the packet records the operator evidence. Later packets
 open their own runnable checks when implemented.
 
 Task 003 adds `adr_0066_missing_runtime_has_no_implicit_runner` and
 `adr_0066_runtime_retry_keeps_one_host_and_independent_reports` in the same
-architecture suite. Its [proof inventory](../tasks/archive/adr-0066-task-003-runtime-failure-and-shell-availability.md#mechanical-evidence)
+architecture suite. Its [proof inventory](../../tasks/archive/adr-0066-task-003-runtime-failure-and-shell-availability.md#mechanical-evidence)
 links runner rejection, independent local queries, runtime retry, issue isolation
-and cache-failure tests. Its [operator check](../runbooks/startup-recovery-check.md#task-003-background-tools)
+and cache-failure tests. Its [operator check](../../runbooks/startup-recovery-check.md#task-003-background-tools)
 passed, including preservation inspection and fixture cleanup, on 2026-09-11.
 
 Task 004 adds `adr_0066_optional_dependencies_are_scoped`,
 `adr_0066_repair_failure_preserves_bindings` and
 `adr_0066_whole_config_adapter_callers_are_explicit` in the same architecture
-suite. Its [proof and caller inventory](../tasks/adr-0066-task-004-optional-tool-isolation.md#implementation-and-proof)
+suite. Its [proof and caller inventory](../../tasks/adr-0066-task-004-optional-tool-isolation.md#implementation-and-proof)
 records optional factory failures, independent commands, scoped CLI/RSS reads and
-partially committed path repair. Its [operator check](../runbooks/startup-recovery-check.md#task-004-optional-tool-isolation)
+partially committed path repair. Its [operator check](../../runbooks/startup-recovery-check.md#task-004-optional-tool-isolation)
 remains open.
 
 Task 005 adds `adr_0066_core_maintenance_drains_the_session`, a situational guard
 for invariants 5–6 in the same architecture suite. Its
-[proof inventory](../tasks/archive/adr-0066-task-005-session-drain-and-resumption.md#implementation-and-proof)
+[proof inventory](../../tasks/archive/adr-0066-task-005-session-drain-and-resumption.md#implementation-and-proof)
 records atomic admission, held work and connections, actual resource release,
 owned-child shutdown, fresh preparation and stale-result rejection. The
-[operator check](../runbooks/startup-recovery-check.md#task-005-session-drain-and-resumption)
+[operator check](../../runbooks/startup-recovery-check.md#task-005-session-drain-and-resumption)
 passed on 2026-09-11, including preservation inspection and fixture cleanup.
 The packet records the accepted session 2 → 3 transition and the earlier
 expired fixture attempt separately.
 
 Task 006 adds `adr_0066_shared_guarded_config_repair`, a situational guard for
-invariants 3–6 and 9. Its [proof inventory](../tasks/archive/adr-0066-task-006-configuration-repair-and-resumption.md#implementation-and-proof)
+invariants 3–6 and 9. Its [proof inventory](../../tasks/archive/adr-0066-task-006-configuration-repair-and-resumption.md#implementation-and-proof)
 links exact-byte backup, revision/symlink conflict, path validation, draft and
-managed resumption tests. [Operator V1–V6](../runbooks/startup-recovery-check.md#task-006-configuration-repair-and-resumption),
+managed resumption tests. [Operator V1–V6](../../runbooks/startup-recovery-check.md#task-006-configuration-repair-and-resumption),
 preservation inspection and fixture cleanup are accepted; task 006 is complete
 on 2026-09-13.
 
 Task 007 adds `adr_0066_repair_routes_preserve_action_subject` and
 `adr_0066_recovery_controls_explain_effect_and_completion`, situational guards
-for invariant 9. Its [proof inventory](../tasks/archive/adr-0066-task-007-optional-tool-correction-and-retry.md#implementation-and-proof)
+for invariant 9. Its [proof inventory](../../tasks/archive/adr-0066-task-007-optional-tool-correction-and-retry.md#implementation-and-proof)
 covers immutable subjects, fresh explicit Retry, scoped setup and shared entry
 points. Mechanical checks are Green; operator V1–V3, preservation and fixture
 cleanup are accepted for task 007. Task 008 is complete with mechanical checks
@@ -584,27 +586,27 @@ Green and operator acceptance/cleanup on 2026-09-17. Task 009 is complete with
 operator acceptance and cleanup on 2026-09-17; task 010 is complete on 2026-09-17 with operator acceptance, preservation and cleanup confirmed; task 011 is complete on 2026-09-17 with mechanical checks Green, operator V1–V3, preservation and cleanup accepted; task 012 is complete on 2026-09-17 with mechanical checks Green, operator V1–V3, presentation, preservation and cleanup accepted; task 013 complete on 2026-09-18 with operator V1–V3, presentation, preservation and cleanup accepted.
 
 Task 008 adds `adr_0066_converter_checks_are_refreshable`, a situational guard
-for invariants 2, 7 and 9. Its [proof inventory](../tasks/archive/adr-0066-task-008-converter-verification-and-setup.md#implementation-and-proof)
+for invariants 2, 7 and 9. Its [proof inventory](../../tasks/archive/adr-0066-task-008-converter-verification-and-setup.md#implementation-and-proof)
 links fresh PATH/configured probes, bounded child execution, actual fallback,
-recorded safe reports and guarded correction. Its [operator check](../runbooks/startup-recovery-check.md#task-008-converter-verification-and-setup)
+recorded safe reports and guarded correction. Its [operator check](../../runbooks/startup-recovery-check.md#task-008-converter-verification-and-setup)
 is accepted on 2026-09-17, including V1–V3, Settings/core-recovery presentation,
 preservation in both cases and fixture cleanup. Mechanical checks are Green;
 the procedure remains a regression check.
 
 Task 009 adds `adr_0066_conversion_retry_uses_existing_materialization`, a
-situational guard for invariants 2, 6, 7 and 9. Its [proof inventory](../tasks/archive/adr-0066-task-009-conversion-retry-and-retained-input.md#implementation-and-proof)
+situational guard for invariants 2, 6, 7 and 9. Its [proof inventory](../../tasks/archive/adr-0066-task-009-conversion-retry-and-retained-input.md#implementation-and-proof)
 links typed conversion outcomes, artifact identity/containment, shared
 materialization, transactional binding replacement, explicit redownload,
 original edits and single-flight/playlist/cleanup tests. Mechanical checks are
-Green. [Operator V1–V3](../runbooks/startup-recovery-check.md#task-009-conversion-retry-and-retained-input),
+Green. [Operator V1–V3](../../runbooks/startup-recovery-check.md#task-009-conversion-retry-and-retained-input),
 normal/narrow presentation, configuration restoration, preservation and fixture
 cleanup are accepted on 2026-09-17. The
-[packet records the evidence](../tasks/archive/adr-0066-task-009-conversion-retry-and-retained-input.md#final-operator-acceptance-and-cleanup--2026-09-17);
+[packet records the evidence](../../tasks/archive/adr-0066-task-009-conversion-retry-and-retained-input.md#final-operator-acceptance-and-cleanup--2026-09-17);
 task 010 is complete on 2026-09-17 with operator acceptance, preservation and cleanup confirmed; task 011 is complete with mechanical checks Green and operator acceptance, preservation and cleanup confirmed.
 
 Task 003's operator-reported search-error clipping correction is guarded by
 `adr_0066_search_failure_report_stays_readable_and_vm_owned`. The packet's
-[correction evidence](../tasks/archive/adr-0066-task-003-runtime-failure-and-shell-availability.md#operator-correction-readable-search-failures)
+[correction evidence](../../tasks/archive/adr-0066-task-003-runtime-failure-and-shell-availability.md#operator-correction-readable-search-failures)
 links typed failure wording, shared wrapping/disclosure, recorded UTC and
 safe report-copy checks. The focused operator recheck passed, including
 Library-filter separation and playlist uniqueness. Task 003's later acceptance,
@@ -669,7 +671,7 @@ operation will succeed, and unsupported corruption may still need external help.
 
 ## Follow-Up Work
 
-Execute the thirteen [bounded packets](../plans/adr-0066-startup-recovery-phase-plan.md)
+Execute the thirteen [bounded packets](../../plans/adr-0066-startup-recovery-phase-plan.md)
 one per session. They separate configuration safety, core recovery, optional
 capability/remediation wiring, session draining, converter setup/retry and
 database maintenance. Deferred item 7 stays blocked until this decision is
@@ -678,10 +680,10 @@ adoption as the next block.
 
 ### Mechanism Retirement Owner
 
-[Task 001](../tasks/archive/adr-0066-task-001-config-snapshot-and-safe-persistence.md#mechanism-handoff)
+[Task 001](../../tasks/archive/adr-0066-task-001-config-snapshot-and-safe-persistence.md#mechanism-handoff)
 owns the documentation handoff. Stage procedures and detailed verification
 have moved into their packets and the review checklist. Task 001's
-[handoff review](../reviews/adr-0066-startup-recovery-review-checklist.md#task-001-review--2026-09-10)
+[handoff review](../../reviews/adr-0066-startup-recovery-review-checklist.md#task-001-review--2026-09-10)
 verified coverage and each successor's explicit prose-retirement criterion.
 
 Each packet removes duplicated mechanism prose when its guards land, recording
@@ -691,24 +693,24 @@ packets; no unnamed final cleanup owns this obligation.
 
 ## References
 
-- [Deferred work, items 6 and 7](../plans/deferred-architecture-work-index.md#priority-order).
-- [ADR 0010: MusicIndex endpoint](0010-musicindex-endpoint-setting.md).
-- [ADR 0016: Schema migrations](archive/0016-schema-migration-discipline.md).
-- [ADR 0021: Playback driver](0021-mpv-playback-driver.md).
-- [ADR 0040: Runtime ownership](0040-async-vm-runtime.md).
-- [ADR 0060: App sections](0060-workflow-surface-structure.md).
-- [ADR 0061: Governance and shared UI ownership](0061-executable-governance.md).
-- [ADR 0064: Local path repair](archive/0064-local-file-addressing.md).
+- [Deferred work, items 6 and 7](../../plans/deferred-architecture-work-index.md#priority-order).
+- [ADR 0010: MusicIndex endpoint](../0010-musicindex-endpoint-setting.md).
+- [ADR 0016: Schema migrations](0016-schema-migration-discipline.md).
+- [ADR 0021: Playback driver](../0021-mpv-playback-driver.md).
+- [ADR 0040: Runtime ownership](../0040-async-vm-runtime.md).
+- [ADR 0060: App sections](../0060-workflow-surface-structure.md).
+- [ADR 0061: Governance and shared UI ownership](../0061-executable-governance.md).
+- [ADR 0064: Local path repair](0064-local-file-addressing.md).
 
 
 Task 010 implements database inspection and verified snapshots through
 `db::maintenance`, with `db::inspect_schema` retaining the shared ADR 0016
 migration/read-contract authority. The situational
 `adr_0066_database_checks_and_snapshots_have_one_owner` guard protects invariant 6;
-[task evidence](../tasks/archive/adr-0066-task-010-database-check-and-backup.md#implementation-and-proof)
+[task evidence](../../tasks/archive/adr-0066-task-010-database-check-and-backup.md#implementation-and-proof)
 records behavioral WAL, preservation, cancellation and failure tests. Shared
 Settings/core-recovery database tools are complete on 2026-09-17 with
-[operator V1–V3](../runbooks/startup-recovery-check.md#task-010-database-check-and-backup),
+[operator V1–V3](../../runbooks/startup-recovery-check.md#task-010-database-check-and-backup),
 normal/narrow presentation, report copy, responsiveness, preservation in both
 fixture cases, normal-mode restoration and cleanup accepted. The final database
 inspection passed all 28 flags. The fixture lock correction has two real-process
@@ -717,31 +719,31 @@ Tasks 011–012 are complete with mechanical checks Green and operator acceptanc
 preservation and cleanup confirmed; task 013 complete on 2026-09-18 with operator V1–V3, presentation, preservation and cleanup accepted. ADR 0066 remains
 Accepted and partial.
 
-Task 011's [implementation evidence](../tasks/archive/adr-0066-task-011-database-maintenance-and-preservation.md#implementation-and-proof)
+Task 011's [implementation evidence](../../tasks/archive/adr-0066-task-011-database-maintenance-and-preservation.md#implementation-and-proof)
 records exclusive-access process tests and file/manifest preservation.
 `adr_0066_database_maintenance_requires_exclusive_access` guards invariant 6's
 drained-session handoff, SQLite guard, source-descriptor lifetime and refusal of
-unsafe copying or replacement. The [operator procedure](../runbooks/startup-recovery-check.md#task-011-database-maintenance-and-preservation)
+unsafe copying or replacement. The [operator procedure](../../runbooks/startup-recovery-check.md#task-011-database-maintenance-and-preservation)
 remains a regression check. V1–V3, normal/narrow presentation, report retention,
 preservation in both fixtures, normal restoration and cleanup are accepted on
-2026-09-17; the [packet records operator evidence](../tasks/archive/adr-0066-task-011-database-maintenance-and-preservation.md#operator-evidence--2026-09-17).
+2026-09-17; the [packet records operator evidence](../../tasks/archive/adr-0066-task-011-database-maintenance-and-preservation.md#operator-evidence--2026-09-17).
 
-Task 012's [implementation evidence](../tasks/archive/adr-0066-task-012-database-restore.md#implementation-and-proof)
+Task 012's [implementation evidence](../../tasks/archive/adr-0066-task-012-database-restore.md#implementation-and-proof)
 records validated candidate review, preservation before installation, SQLite
 rollback verification and fresh-session resumption. The situational
 `adr_0066_restore_uses_validated_maintenance_install` guard protects invariant 6.
-Its [operator evidence](../tasks/archive/adr-0066-task-012-database-restore.md#operator-evidence--2026-09-17)
+Its [operator evidence](../../tasks/archive/adr-0066-task-012-database-restore.md#operator-evidence--2026-09-17)
 accepts V1–V3, Settings/recovery presentation, copied reports, both preservation
 inspections and confirmed fixture cleanup on 2026-09-17. The
-[procedure](../runbooks/startup-recovery-check.md#task-012-database-restore)
+[procedure](../../runbooks/startup-recovery-check.md#task-012-database-restore)
 remains a regression check; task 013 is also complete with its evidence recorded below.
 
 
-Task 013's [implementation evidence](../tasks/archive/adr-0066-task-013-interrupted-upgrade-repair.md#implementation-and-proof)
+Task 013's [implementation evidence](../../tasks/archive/adr-0066-task-013-interrupted-upgrade-repair.md#implementation-and-proof)
 records narrow migration-11 recognition, shared-registry candidate preparation,
 original preservation and the existing installation path. The situational
 `adr_0066_upgrade_repair_uses_normal_migration_authority` guard protects
-invariant 6 and ADR 0016. Its [operator V1–V3](../runbooks/startup-recovery-check.md#task-013-interrupted-upgrade-repair),
+invariant 6 and ADR 0016. Its [operator V1–V3](../../runbooks/startup-recovery-check.md#task-013-interrupted-upgrade-repair),
 presentation, report copy and preservation are accepted, and cleanup is confirmed
 on 2026-09-18. Task 013 and ADR 0074 are complete. Task 004's remaining gate
 prevents full ADR implementation and keeps deferred item 6 open and item 7's

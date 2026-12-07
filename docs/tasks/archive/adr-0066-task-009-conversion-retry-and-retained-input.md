@@ -11,7 +11,7 @@ input, and replace its existing library binding without repeating playlist appen
 Tasks 008–013 are complete. This packet records task 009 only.
 The phase plan records successor status.
 
-[ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md), the
+[ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md), the
 [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md) and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md)
 remain binding. No schema, configuration format, persistent download queue,

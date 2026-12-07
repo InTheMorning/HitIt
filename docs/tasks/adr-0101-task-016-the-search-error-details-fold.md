@@ -10,7 +10,7 @@ The notice of a failed Music Index search shows the technical report in one fold
 
 - musicindex ADR 0085 R-MSG-1 item 4 (`../musicindex/docs/adr/0085-the-words-links-and-messages-of-the-three-apps.md`, musicindex commit `4025eba`): the text of a message never shows raw text from a server, a database or a library. An app can show that text in a fold with the label "Details" below the message. The fold is closed at the start. The app also keeps that text in its log. The fold is permitted, not necessary.
 - musicindex ADR 0085 replaces musicindex ADR 0023 and keeps each rule ID. [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts it.
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): the search failure report and "Copy report".
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): the search failure report and "Copy report".
 
 ## Change
 

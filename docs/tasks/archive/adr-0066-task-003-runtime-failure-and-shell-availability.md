@@ -9,7 +9,7 @@ Keep navigation, reports and repair access working when the normal background ru
 
 ## Read First And Dependency
 
-Read [ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md),
+Read [ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md),
 the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md), this whole packet, and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md).
 Execute after [task 002](adr-0066-task-002-core-checks-and-startup-reports.md) in the phase plan's order.

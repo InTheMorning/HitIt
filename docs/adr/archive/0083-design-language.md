@@ -27,7 +27,7 @@ Amended 2026-10-07: Decision 5 names the main action until a page can play a tra
 
 - Changes: [ADR 0025](../0025-theme-icon-style-boundary.md), Decision 2: entity roles get their own palette.
 - Changes: [ADR 0062](../0062-music-content-surface.md), Decision 9: a tile is a release.
-- Changes: [ADR 0066](../0066-configuration-and-startup-failure-recovery.md), Decision 7: the normal-shell notice opens from the status bar.
+- Changes: [ADR 0066](0066-configuration-and-startup-failure-recovery.md), Decision 7: the normal-shell notice opens from the status bar.
 
 ## Context
 

@@ -55,7 +55,7 @@ prioritized, and routed to the right governance artifact.
      Version 1 drop files do not carry that fact. The owning ADR must resolve
      the source before implementation. Delivery time cannot replace producer time.
 6. Configuration failure behavior.
-   - Status: [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md)
+   - Status: [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md)
      remains Accepted. Tasks 001–003 and 005–013 are complete with their required
      acceptance and cleanup. The [phase plan](adr-0066-startup-recovery-phase-plan.md)
      links each packet and its evidence.

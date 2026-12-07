@@ -38,7 +38,7 @@ The Show owner plays the stored cue. Only typed Show commands start and control 
 
 - [ADR 0068](../adr/0068-show-cue-and-audition-isolation.md), "Show Owns Its Transport", "Publication And Authoritative State", "Commands, Keys And Layer Ownership", "Persistence, Restart And CLI Compatibility", and Answer 4 of its [revision of 2026-11-11](../adr/0068-show-cue-and-audition-isolation.md#revision-for-the-adr-0089-shell---2026-11-11).
 - [ADR 0014](../adr/0014-playback-session-authoritative-state.md): the session stays the authoritative now-playing state.
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md): the session drain and the recovery of the player.
+- [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md): the session drain and the recovery of the player.
 
 ## Recorded Facts - 2026-11-11
 

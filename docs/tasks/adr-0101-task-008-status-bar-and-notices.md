@@ -12,7 +12,7 @@ The window has one status bar at the bottom, the same on each section. It replac
   - Left: the latest event of one bounded app event list. The list holds the show event reports (ADRs 0059 and 0063) and the events with no visible action of musicindex ADR 0026 R-NOTICE-1 item 2: a feed check, a download or a tag write that fails. Each event keeps the words of its owner and its recorded time (Revised 2026-11-16).
   - Right: small items with a simple icon and a short word. Each item opens its detail. The items are feed state, files to update, reports with a count, and show state.
   - The show item appears only while a show is active. With no active show, Music and Settings show no broadcast state ([ADR 0098](../adr/archive/0098-the-music-shell-pages-lists-and-search.md) Decision 18).
-  - The reports item opens the normal-shell notice of [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md). Its subjects, repair actions and retained actions stay reachable there and in Settings.
+  - The reports item opens the normal-shell notice of [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md). Its subjects, repair actions and retained actions stay reachable there and in Settings.
 - musicindex ADR 0026 R-NOTICE-1 (`../musicindex/docs/adr/0026-cross-app-controls-and-feedback.md` lines 81 to 109, at musicindex `785ae28`):
   1. The result of an action shows where the action was. A copy button shows "Copied". The bar of an editor shows "Saved, not written".
   2. An event that is not the result of a visible action goes to one status area of the app, the status bar of HitIt.

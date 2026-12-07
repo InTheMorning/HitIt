@@ -29,7 +29,7 @@ precedes task 007. The shared-log packet is complete on 2026-09-13: mechanical
 checks are Green; operator acceptance, preservation and cleanup are confirmed.
 That prerequisite is met. Task 007 completion is recorded below.
 
-This plan executes [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md).
+This plan executes [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md).
 The [delivery order](broadcast-chain-delivery-order.md#current-delivery-order)
 still owns cross-repository priority. Finish and verify this series before
 changing the configuration format. Relay durability through adoption follows.

@@ -53,7 +53,7 @@ visible-whitespace support for V3's exact CRLF comparison.
    different primary text: Ctrl+Y must not restore the abandoned edit. Do not Save or use
    Defaults. Repeat with the flac field and toolbar search (Ctrl+F), without
    submitting a search. Music directory is a current-session readout;
-   [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md) routes
+   [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md) routes
    its editing through configuration repair. Check the editable `music_dir`
    value under V2 instead.
 

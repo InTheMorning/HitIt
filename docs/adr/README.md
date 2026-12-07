@@ -28,7 +28,7 @@ Status values are the ADR 0057 vocabulary: `Proposed`, `Accepted`,
 | [0028](0028-local-identity-source-fact-persistence.md) | Source links, ids, and contributors persist as source facts. ADR 0075 replaces its replacement key | Implemented |
 | [0053](0053-local-detail-source-fact-parity.md) | Source-fact route for parity gaps not locally durable | Accepted |
 | [0054](0054-local-metadata-source-fact-persistence.md) | Feed and track metadata facts persist by source; hydration visual checks remain open. ADR 0075 replaces its replacement key | Accepted, partial |
-| [0066](0066-configuration-and-startup-failure-recovery.md) | Core startup requirements; in-app repair and optional-tool retry; [001–003 and 005–013 complete; 004 implemented, operator gate open](../plans/adr-0066-startup-recovery-phase-plan.md) | Accepted |
+| [0121](0121-configuration-and-startup-failure-recovery.md) | Core startup requirements; in-app repair and optional-tool retry. Replaces ADR 0066; [ADR 0066 tasks 004 and 014 are open](../plans/adr-0066-startup-recovery-phase-plan.md) | Accepted |
 
 ## Metadata
 

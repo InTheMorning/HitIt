@@ -8,7 +8,7 @@ A retained action names the failure that occurred. Only a conversion failure off
 
 ## Authority
 
-- [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md):
+- [ADR 0066](../adr/archive/0066-configuration-and-startup-failure-recovery.md). [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md) restates these rules in the same sections:
   - "Issues remain visible until corrected or superseded by an actual successful observation."
   - "Full subjects, repair actions and retained original actions remain reachable within the notice and in Settings."
   - "For a WAV conversion failure, name the track and failed converter operation. Offer converter setup."

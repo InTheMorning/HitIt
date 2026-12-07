@@ -59,7 +59,7 @@ grid to three cards after ADR 0059 made Event a row of Live Metadata, and
 recorded the column-text rule.
 
 - Changes: [ADR 0060](0060-workflow-surface-structure.md), the positions of the sections in `Show`.
-- Changes: [ADR 0066](0066-configuration-and-startup-failure-recovery.md), the typography, scrolling and following of the recovery and Settings reports.
+- Changes: [ADR 0066](archive/0066-configuration-and-startup-failure-recovery.md), the typography, scrolling and following of the recovery and Settings reports.
 
 ADR 0060 made `Show` a screen mount but did not say how the
 sections inside it are arranged. ADR 0059 keeps the section set and the section

@@ -20,7 +20,7 @@ Open the app with valid core resources even when optional configuration or tool 
 
 ## Read First And Dependency
 
-Read [ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md),
+Read [ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md),
 the [phase plan](../plans/adr-0066-startup-recovery-phase-plan.md), this whole packet, and the
 [review checklist](../reviews/adr-0066-startup-recovery-review-checklist.md).
 Execute after [task 003](archive/adr-0066-task-003-runtime-failure-and-shell-availability.md) in the phase plan's order.

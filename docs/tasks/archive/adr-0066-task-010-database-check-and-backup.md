@@ -12,7 +12,7 @@ Offer database inspection and a verified SQLite backup from both Settings and co
 
 ## Read First And Dependency
 
-Read [ADR 0066](../../adr/0066-configuration-and-startup-failure-recovery.md),
+Read [ADR 0066](../../adr/archive/0066-configuration-and-startup-failure-recovery.md),
 the [phase plan](../../plans/adr-0066-startup-recovery-phase-plan.md), this whole packet, and the
 [review checklist](../../reviews/adr-0066-startup-recovery-review-checklist.md).
 Execute after [task 009](adr-0066-task-009-conversion-retry-and-retained-input.md) in the phase plan's order.

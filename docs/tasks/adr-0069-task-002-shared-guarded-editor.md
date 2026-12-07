@@ -31,7 +31,7 @@ Report saved values separately from values used by running resources.
 This packet defines phase 002 of the
 [Settings plan](../plans/adr-0069-settings-presets-phase-plan.md).
 [ADR 0069](../adr/0069-grouped-settings-and-selective-presets.md) owns the target contract.
-[ADR 0066](../adr/0066-configuration-and-startup-failure-recovery.md) owns preservation,
+[ADR 0121](../adr/0121-configuration-and-startup-failure-recovery.md) owns preservation,
 repair, write admission and resource checks. No configuration format changes here.
 
 ## Files To Inspect
