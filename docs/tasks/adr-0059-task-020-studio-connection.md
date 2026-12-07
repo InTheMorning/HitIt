@@ -1,6 +1,6 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Waiting - 2026-12-07. Publisher packets a to c are committed (publisher `8f73c7b`). Publisher ADR 0020 replaces the interface of publisher ADR 0018 that this file cites. [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) replaces packet a and is Proposed. Packets b and c are written again after the operator accepts ADR 0122. Do not write code before that.
+Status: Waiting - 2026-12-07. The operator accepted [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) on 2026-12-07. ADR 0122 replaces packet a. Packets b and c are written again after the orchestrator sends the exact publisher ADR 0020 output forms and the state directory of an instance. Do not write code before that.
 
 ## Goal
 

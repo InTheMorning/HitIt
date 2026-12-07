@@ -2,10 +2,9 @@
 
 ## Status
 
-Proposed - 2026-12-07. The orchestrator sent the publisher interface of publisher ADR 0020 on 2026-12-07, with
-the request to start [ADR 0059 task 020](../tasks/adr-0059-task-020-studio-connection.md). Packet a of that task
-needs an operator decision on each point. Each decision gives the recommendation of the agent. No code follows
-until the operator accepts this record.
+Accepted - 2026-12-07. The orchestrator relayed the operator choice of 2026-12-07: the operator accepts the
+recommendation of each of the seven decisions. The orchestrator sent the publisher interface of publisher ADR
+0020 on 2026-12-07, with the request to start [ADR 0059 task 020](../tasks/adr-0059-task-020-studio-connection.md).
 
 - Bar: crosses repositories. `musicindex-live-publisher` owns the Studio client, and Studio owns the grant. An
   agent can also make the opposite choice by mistake: it can read the clipboard in this app, or end the Studio
@@ -45,7 +44,8 @@ Publisher ADR 0020 gives these facts, as the orchestrator sent them on 2026-12-0
 
 ## Decision
 
-Each decision is Proposed. The text after "Recommendation" is the proposal of the agent.
+Each decision is accepted as the recommendation that it gives. The alternatives stay in the text as the record
+of the rejected choices.
 
 ### 1. This App Keeps No Studio Secret
 
@@ -121,8 +121,8 @@ Recommendation: accept.
 
 ## Consequences
 
-- ADR 0059 task 020 is written again from these decisions after acceptance. Packets b and c follow.
-- ADR 0113 gets a "Changed by" line for Decisions 4 and 5 after acceptance, because they change Attach.
-- ADR 0105 gets a "Changed by" line for Decision 5 after acceptance, because it adds a step to "End show". That
-  is its third "Changed by" line.
-- The event registry gets one optional field if Decision 4 is accepted as recommended.
+- ADR 0059 task 020 packets b and c are written from these decisions.
+- ADR 0113 has a "Changed by" line for Decisions 4 and 5, because they change Attach.
+- ADR 0105 has a "Changed by" line for Decision 5, because it adds a step to "End show". That is its third
+  "Changed by" line.
+- The event registry gets one optional field, the live item `guid`.
