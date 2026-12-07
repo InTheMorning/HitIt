@@ -154,8 +154,8 @@ The app name is HitIt, with the machine name `hitit`
 - [ADR 0122](docs/adr/0122-the-studio-connection-of-a-publisher.md), the
   Studio connection of a publisher, is Accepted.
   [ADR 0059 task 020](docs/tasks/adr-0059-task-020-studio-connection.md)
-  waits for the publisher output forms from the orchestrator. Then its packets
-  b and c are written again.
+  packets b and c are implemented. The visual checks V1 to V6 and the check
+  with a real Studio are open.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and

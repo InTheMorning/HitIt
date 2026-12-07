@@ -438,7 +438,7 @@ mod tests {
         let conn = conn();
         stored::store_private_stopped(&conn, "show-1", "mixxx").unwrap();
         let parts = started_parts_from_store(&conn).expect("the fact is set");
-        let mut sequence = EndShowSequence::for_mixxx(&parts, false, None);
+        let mut sequence = EndShowSequence::for_mixxx(&parts, false, None, false);
         let mut steps = Vec::new();
         while let Some(step) = sequence.next_step() {
             steps.push(step);

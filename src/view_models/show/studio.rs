@@ -8,9 +8,9 @@ use super::{
     EventActionAvailability, EventActionDisplay, EventTargetInput, ShowCardStateKind, ShowItemBadge,
 };
 
-pub(super) const STUDIO_END_CONFIRMATION: &str =
+pub(crate) const STUDIO_END_CONFIRMATION: &str =
     "The show ends in Studio. This live item cannot go live again.";
-pub(super) const STUDIO_FEED_STAYS_LIVE: &str =
+pub(crate) const STUDIO_FEED_STAYS_LIVE: &str =
     "The Studio feed stays live until End show or End show in Studio.";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -30,7 +30,10 @@ pub(crate) struct StudioStatusDisplay {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct StudioTargetDisplay {
+    pub(crate) title: &'static str,
+    pub(crate) target_label: String,
     pub(crate) target: String,
+    pub(crate) command_report: Option<String>,
     pub(crate) status: StudioStatusDisplay,
     pub(crate) connect: EventActionDisplay,
     pub(crate) connect_reason: Option<&'static str>,
@@ -40,7 +43,41 @@ pub(crate) struct StudioTargetDisplay {
     pub(crate) feed_stays_live: Option<&'static str>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StudioOperation {
+    Connect,
+    End,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct StudioCommandFeedback {
+    pub(crate) operation: StudioOperation,
+    pub(crate) running: bool,
+    pub(crate) report: String,
+}
+
 impl StudioTargetDisplay {
+    pub(crate) fn with_command_feedback(&mut self, feedback: &StudioCommandFeedback) {
+        self.command_report = Some(feedback.report.clone());
+        if feedback.running {
+            self.connect.availability = EventActionAvailability::Unavailable;
+            self.end.availability = EventActionAvailability::Unavailable;
+            match feedback.operation {
+                StudioOperation::Connect => self.connect.label = "Connecting to Studio…",
+                StudioOperation::End => {
+                    self.end.label = "Cancel End show in Studio";
+                    self.end.a11y_label = format!(
+                        "Cancel End show in Studio: publisher target {}",
+                        self.target
+                    );
+                    self.end.availability = EventActionAvailability::Available;
+                    self.status.state = StudioDisplayState::Available(StudioState::Ending);
+                    self.status.badge = ShowItemBadge::new(ShowCardStateKind::Unknown, "Ending");
+                }
+            }
+        }
+    }
+
     pub(super) fn from_input(
         target: &EventTargetInput,
         remote: bool,
@@ -59,7 +96,10 @@ impl StudioTargetDisplay {
             },
         };
         Self {
+            title: "Studio",
+            target_label: format!("Publisher target {}", target.name),
             target: target.name.clone(),
+            command_report: None,
             status: StudioStatusDisplay::from_read(&target.name, &target.studio),
             connect: action("show-studio-connect", "Connect to Studio", !remote),
             connect_reason: remote
@@ -300,5 +340,48 @@ mod tests {
             ),
             "future detail"
         );
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    #[test]
+    fn t20_studio_commands_show_running_actions_and_keep_status_reports() {
+        let input = EventTargetInput {
+            name: "target".into(),
+            event_id: "event".into(),
+            studio: StudioStatusRead::NotAvailable,
+        };
+        for operation in [StudioOperation::Connect, StudioOperation::End] {
+            let mut row = StudioTargetDisplay::from_input(&input, false, "show-1", Some("guid"));
+            assert_eq!(row.title, "Studio");
+            assert_eq!(row.target_label, "Publisher target target");
+            let report = row.status.report.clone();
+            row.with_command_feedback(&StudioCommandFeedback {
+                operation,
+                running: true,
+                report: "Command started.".into(),
+            });
+            assert!(row.connect.disabled());
+            assert_eq!(row.end.disabled(), operation != StudioOperation::End);
+            assert_eq!(row.status.report, report);
+            assert_eq!(row.command_report.as_deref(), Some("Command started."));
+            if operation == StudioOperation::End {
+                assert_eq!(
+                    row.status.state,
+                    StudioDisplayState::Available(StudioState::Ending)
+                );
+                assert_eq!(row.status.badge.label, "Ending");
+                assert_eq!(row.end.label, "Cancel End show in Studio");
+                assert_eq!(
+                    row.end.a11y_label,
+                    "Cancel End show in Studio: publisher target target"
+                );
+            } else {
+                assert_eq!(row.connect.label, "Connecting to Studio…");
+            }
+        }
     }
 }

@@ -158,6 +158,53 @@ pub fn publisher_state_dir(
         })
 }
 
+/// Cancellable Studio command transport (ADR 0122).
+#[derive(Clone)]
+pub(crate) struct CancellableStudioRunner<R> {
+    pub(crate) runner: R,
+    pub(crate) cancellation: crate::application::CancellationToken,
+}
+
+impl<R: CommandRunner> CommandRunner for CancellableStudioRunner<R> {
+    fn run(&self, program: &str, args: &[String]) -> anyhow::Result<super::control::CommandOutput> {
+        self.runner
+            .run_cancellable(program, args, &|| self.cancellation.is_cancelled(), &|| {
+                if program == "ssh" {
+                    let line = args[5..].join(" ");
+                    let pattern = line.chars().fold(String::from("^"), |mut pattern, ch| {
+                        if ".[]\\*^$()+?{}|".contains(ch) {
+                            pattern.push('\\');
+                        }
+                        pattern.push(ch);
+                        pattern
+                    }) + "$";
+                    // The remote shell expands `~` before the publisher starts.
+                    // Match any home folder, so that no remote text goes into the
+                    // pattern unescaped.
+                    let pattern = pattern.replace("~/", "/.*/");
+                    let quoted = format!("'{}'", pattern.replace('\'', "'\"'\"'"));
+                    let mut stop_args = args[..5].to_vec();
+                    // A dead connection ends after 3 missed answers of 5 seconds.
+                    stop_args.splice(
+                        0..0,
+                        [
+                            "-o".to_owned(),
+                            "ServerAliveInterval=5".to_owned(),
+                            "-o".to_owned(),
+                            "ServerAliveCountMax=3".to_owned(),
+                        ],
+                    );
+                    stop_args.push(format!("pkill -TERM -f -- {quoted}"));
+                    let output = self.runner.run("ssh", &stop_args)?;
+                    if !output.status.success() && output.status.code() != Some(1) {
+                        anyhow::bail!("Remote Studio cancellation failed: {}", output.stderr);
+                    }
+                }
+                Ok(())
+            })
+    }
+}
+
 impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
     /// Run local pairing through the publisher.
     ///
@@ -362,6 +409,59 @@ mod tests {
             outputs: RefCell::new(outputs),
             ..Stub::default()
         }
+    }
+
+    #[test]
+    fn adr_0122_ssh_cancel_matches_exact_studio_end_argument_line() {
+        type Calls = std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<String>)>>>;
+        #[derive(Clone, Default)]
+        struct CancelRunner(Calls);
+        impl CommandRunner for CancelRunner {
+            fn run(
+                &self,
+                program: &str,
+                args: &[String],
+            ) -> anyhow::Result<super::super::control::CommandOutput> {
+                self.0.borrow_mut().push((program.into(), args.to_vec()));
+                Ok(super::super::control::CommandOutput::success(""))
+            }
+            fn run_cancellable(
+                &self,
+                _: &str,
+                _: &[String],
+                _: &dyn Fn() -> bool,
+                before_terminate: &dyn Fn() -> anyhow::Result<()>,
+            ) -> anyhow::Result<super::super::control::CommandOutput> {
+                before_terminate()?;
+                anyhow::bail!("Command cancelled.")
+            }
+        }
+        let runner = CancelRunner::default();
+        let publisher = PublisherTargetControl::new(CancellableStudioRunner {
+            runner: runner.clone(),
+            cancellation: crate::application::CancellationToken::new(),
+        });
+        assert!(publisher
+            .end_show(&Transport::ssh("fixture-host").unwrap(), "show-1", "target")
+            .is_err());
+        let calls = runner.0.borrow();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "ssh");
+        assert_eq!(
+            calls[0].1,
+            [
+                "-o",
+                "ServerAliveInterval=5",
+                "-o",
+                "ServerAliveCountMax=3",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=5",
+                "fixture-host",
+                r"pkill -TERM -f -- '^musicindex-live-publisher studio end --config /.*/\.config/musicindex-live-publisher/show-1/config\.toml --state-dir /.*/\.local/state/musicindex-live-publisher/show-1 --target target --json$'"
+            ]
+        );
     }
 
     #[test]

@@ -40,8 +40,10 @@ use crate::ui::composites::{
     ConfirmationDialogHandlers,
 };
 use crate::ui::shells::show::{render_show, ShowShell, ShowSlots};
+use crate::view_models::app_events::{AppEvent, AppEventOwner};
 use crate::view_models::form_field::RequiredFieldState;
 use crate::view_models::queue_now_playing::QueueNowPlayingPageVm;
+use crate::view_models::show::studio::{StudioCommandFeedback, StudioOperation};
 use crate::view_models::show::{
     EventCheckResponse, EventCommandFeedback, EventCommandState, EventControlIntent, EventKind,
     EventRegistryAction, EventRegistryInput, EventRegistryStatus, EventReportOperation,
@@ -207,23 +209,42 @@ impl TopApp {
                     .collect()
             })
             .unwrap_or_default();
+        let studio_guid = self.attached_studio_event().and_then(|(_, guid)| guid);
+        let publisher_is_off = self
+            .publisher_service_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| {
+                snapshot.instances.iter().any(|instance| {
+                    Some(&instance.name) == self.broadcast.selected_show_instance.as_ref()
+                        && instance.publisher == ServiceState::Inactive
+                })
+            });
         self.end_show_sequence = Some(
             if self.show_player == ShowPlayer::Mixxx || self.started_parts.private_stopped.is_some()
             {
                 crate::view_models::show::EndShowSequence::for_mixxx(
                     &self.started_parts,
                     stream_is_on,
-                    None,
+                    studio_guid.as_deref(),
+                    publisher_is_off,
                 )
             } else {
                 crate::view_models::show::EndShowSequence::new(
                     music_is_on,
                     stream_is_on,
                     services_that_are_on,
-                    None,
+                    studio_guid.as_deref(),
+                    publisher_is_off,
                 )
             },
         );
+        if let Some(sequence) = &mut self.end_show_sequence {
+            sequence.studio_target = self
+                .event_section_input
+                .as_ref()
+                .and_then(studio_event_for_target)
+                .map(|(target, _)| target);
+        }
         self.dispatch_next_end_show_step(cx);
     }
 
@@ -234,6 +255,13 @@ impl TopApp {
             .as_ref()
             .and_then(crate::view_models::show::EndShowSequence::next_step)
         else {
+            if let Some(report) = self
+                .end_show_sequence
+                .as_ref()
+                .and_then(end_show_studio_report)
+            {
+                self.settings_status = report;
+            }
             self.reproject_show_page_from_current_queue();
             cx.notify();
             return;
@@ -279,13 +307,7 @@ impl TopApp {
                     );
                 }
             }
-            EndShowStep::EndStudioShow => {
-                self.advance_on_air(
-                    None,
-                    Err("Studio show control is not connected.".into()),
-                    cx,
-                );
-            }
+            EndShowStep::EndStudioShow => self.dispatch_end_studio_show(cx),
             EndShowStep::StartPrivateProducer => {
                 let private_instance = self
                     .started_parts
@@ -321,6 +343,36 @@ impl TopApp {
         }
     }
 
+    fn dispatch_end_studio_show(&mut self, cx: &mut Context<Self>) {
+        self.dispatch_end_studio_show_with_runner(ProcessCommandRunner, cx);
+    }
+
+    fn dispatch_end_studio_show_with_runner<R: CommandRunner + Clone + Send + Sync + 'static>(
+        &mut self,
+        runner: R,
+        cx: &mut Context<Self>,
+    ) {
+        let mut sequence = self
+            .end_show_sequence
+            .take()
+            .expect("the current End show sequence");
+        dispatch_studio_end_step(&mut sequence, || {
+            self.attached_studio_event()
+                .ok_or_else(|| "No publisher target has a Studio live item.".to_owned())
+                .and_then(|(target, _)| {
+                    self.start_studio_command_with_runner(
+                        target,
+                        StudioOperation::End,
+                        false,
+                        runner,
+                        cx,
+                    )
+                })
+        });
+        self.end_show_sequence = Some(sequence);
+        self.dispatch_next_end_show_step(cx);
+    }
+
     fn private_instance_name(&self) -> Option<String> {
         self.broadcast
             .selected_host()
@@ -353,6 +405,31 @@ impl TopApp {
             conn: Arc::clone(&self.conn),
             transport,
             step,
+        };
+        let command = if let MixxxStep::StopShowUnit {
+            show_instance,
+            unit: ShowUnit::Publisher,
+            ..
+        } = &command.step
+        {
+            match self
+                .event_session
+                .guard_publisher(&command.transport, show_instance, ())
+            {
+                Ok(guard) => GuardedPublisherCommand {
+                    command,
+                    lease: guard.lease,
+                },
+                Err(error) => {
+                    self.finish_mixxx_step(MixxxStepDone::failed(error), cx);
+                    return;
+                }
+            }
+        } else {
+            GuardedPublisherCommand {
+                command,
+                lease: None,
+            }
         };
         present_command(
             &self.command_runner,
@@ -1009,6 +1086,7 @@ fn with_event_registry_slots(slots: ShowSlots, entity: &Entity<TopApp>) -> ShowS
     let select_event_entity = entity.clone();
     let event_logs_entity = entity.clone();
     let event_control_entity = entity.clone();
+    let studio_entity = entity.clone();
     let player_entity = entity.clone();
     let instance_entity = entity.clone();
     let make_instance_entity = entity.clone();
@@ -1036,9 +1114,15 @@ fn with_event_registry_slots(slots: ShowSlots, entity: &Entity<TopApp>) -> ShowS
                 }
             });
         })
+        .on_studio(move |target, end, _, window, cx| {
+            studio_entity.update(cx, |this, cx| {
+                this.request_studio_command(target, end, window, cx);
+            });
+        })
         .on_event_control(move |intent, _, window, cx| {
             event_control_entity.update(cx, |this, cx| match intent {
                 EventControlIntent::AddReserved => this.open_add_reserved_dialog(window, cx),
+                EventControlIntent::StudioLiveItem => this.open_studio_live_item_dialog(window, cx),
                 EventControlIntent::Attach => this.attach_event_after_question(window, cx),
                 _ => this.run_event_control(intent, cx),
             });
@@ -1325,7 +1409,13 @@ impl TopApp {
         cx.notify();
     }
 
-    fn reproject_show_page(&mut self, mut queue: QueueNowPlayingPageVm) {
+    fn reproject_show_page(&mut self, queue: QueueNowPlayingPageVm) {
+        self.apply_studio_watch();
+        self.reproject_show_page_base(queue);
+        self.apply_studio_feedback();
+    }
+
+    fn reproject_show_page_base(&mut self, mut queue: QueueNowPlayingPageVm) {
         if let Some(state) = self.playback_presentation_override {
             queue.set_transport_state(state);
         }
@@ -1338,6 +1428,7 @@ impl TopApp {
                 self.show_page.log_pane.show_event(input);
             }
         }
+        let studio_guid = self.attached_studio_event().and_then(|(_, guid)| guid);
         let panel_mode = self.show_page.panel_mode;
         let panel_open = self.show_page.panel_open;
         let private_instance = self.private_instance_name().unwrap_or_default();
@@ -1407,7 +1498,7 @@ impl TopApp {
                     .as_ref()
                     .is_some_and(|sequence| sequence.next_step().is_some()),
             end: crate::view_models::show::EndShowFacts {
-                live_item_guid: None,
+                live_item_guid: studio_guid.as_deref(),
                 music_is_on,
                 stream_is_on: self.stream_is_connected(),
                 services_that_are_on: &services_that_are_on,
@@ -1427,6 +1518,50 @@ impl TopApp {
                 selected_event_on_station: self.selected_event_on_station(),
             },
         });
+    }
+
+    fn apply_studio_watch(&mut self) {
+        if let Some(input) = &mut self.event_section_input {
+            if input.context != event_context(&self.broadcast) {
+                return;
+            }
+            if let Some(instance) = self
+                .publisher_service_snapshot
+                .as_ref()
+                .and_then(|snapshot| {
+                    snapshot
+                        .instances
+                        .iter()
+                        .find(|instance| instance.name == input.publisher_instance)
+                })
+            {
+                if let EventTargetListInput::Loaded { targets } = &mut input.targets {
+                    for target in targets {
+                        target.studio = instance.studio.clone();
+                    }
+                }
+            }
+        }
+    }
+
+    fn apply_studio_feedback(&mut self) {
+        if let Some(event) = self
+            .show_page
+            .publisher
+            .as_mut()
+            .and_then(|section| section.event.as_mut())
+        {
+            let context = event_context(&self.broadcast);
+            for row in &mut event.studio_targets {
+                if let Some(feedback) = self
+                    .event_session
+                    .studio
+                    .get(&(context.clone(), row.target.clone()))
+                {
+                    row.with_command_feedback(feedback);
+                }
+            }
+        }
     }
 
     pub(super) fn reproject_show_page_from_current_queue(&mut self) {
@@ -1568,6 +1703,31 @@ impl TopApp {
     ) where
         C: ApplicationCommand<Output = ShowCommandCompletion>,
     {
+        let Ok(host) = selected_broadcast_host(&self.broadcast) else {
+            return;
+        };
+        let command = if role == PublisherServiceRole::Publisher {
+            match self.event_session.guard_publisher(
+                &host.transport,
+                &service_instance(&host, self.broadcast.selected_show_instance.as_deref()),
+                command,
+            ) {
+                Ok(command) => command,
+                Err(error) => {
+                    if let Some(id) = retry_id {
+                        self.capability_vm.pending.finish(id, error.clone());
+                    }
+                    self.settings_status = error;
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            GuardedPublisherCommand {
+                command,
+                lease: None,
+            }
+        };
         let Some(command_id) = self.show_commands.begin_service(role, operation) else {
             if let Some(id) = retry_id {
                 self.capability_vm.pending.finish(id, "App is already running a command for this relay sender. Check again when it finishes.".into());
@@ -1742,6 +1902,9 @@ impl TopApp {
         completion: ShowCommandCompletion,
         cx: &mut Context<Self>,
     ) {
+        let stopped_publisher = completion.result.is_ok()
+            && self.show_commands.intent(command_id)
+                == Some((Some(PublisherServiceRole::Publisher), false));
         if completion.result.is_ok() {
             if let Some((role, started)) = self.show_commands.intent(command_id) {
                 if let Some(role) = role {
@@ -1766,6 +1929,12 @@ impl TopApp {
             .as_ref()
             .err()
             .map_or_else(String::new, ToString::to_string);
+        if stopped_publisher {
+            if let Some((target, Some(_))) = self.attached_studio_event() {
+                self.settings_status =
+                    studio_feed_stays_live_report(&target, "stopped the publisher service");
+            }
+        }
         self.reproject_show_page_from_current_queue();
         self.invalidate_publisher_service_snapshot();
         let is_on_air_connect = self
@@ -2120,6 +2289,34 @@ impl TopApp {
                 return;
             }
         };
+        let studio_stays_live = match &input.targets {
+            EventTargetListInput::Loaded { targets } => targets
+                .iter()
+                .find(|target| target.name == target_name)
+                .is_some_and(|target| {
+                    (operation == EventTargetOperation::Detach || target.event_id != event.event_id)
+                        && input.registry.events.iter().any(|event| {
+                            event.event_id == target.event_id && event.live_item_guid.is_some()
+                        })
+                }),
+            _ => false,
+        };
+        let studio_target = target_name.clone();
+        let guard = match self.event_session.guard_publisher(
+            &selected_host.transport,
+            &selected_instance,
+            (),
+        ) {
+            Ok(guard) => guard,
+            Err(error) => {
+                if let Some(id) = retry_id {
+                    self.capability_vm.pending.finish(id, error.clone());
+                }
+                self.settings_status = error;
+                cx.notify();
+                return;
+            }
+        };
         let Some(command_id) = self.show_commands.begin_service(
             PublisherServiceRole::Publisher,
             PublisherServiceOperation::Start,
@@ -2160,6 +2357,10 @@ impl TopApp {
             token_path: event.token_path,
         };
         let command = self.command_with_retry(command, retry);
+        let command = GuardedPublisherCommand {
+            command,
+            lease: guard.lease,
+        };
         let error_original = original.clone();
         if let Some(input) = &mut self.event_section_input {
             input.request = request;
@@ -2180,7 +2381,16 @@ impl TopApp {
             cx,
             move |this, completion, cx| {
                 this.record_show_retry_result(original, retry_id, &completion.result, cx);
+                let succeeded = completion.result.is_ok();
                 this.finish_event_target(request, &context, command_id, completion, cx);
+                if succeeded && studio_stays_live {
+                    this.settings_status = studio_feed_stays_live_report(
+                        &studio_target,
+                        "changed the event attachment",
+                    );
+                    this.reproject_show_page_from_current_queue();
+                    cx.notify();
+                }
             },
             move |this, error, cx| {
                 this.record_show_retry_result(error_original, retry_id, &Err(error.clone()), cx);
@@ -2554,13 +2764,30 @@ fn apply_event_registry_result(
     }
 }
 
+// Watch telemetry does not invalidate an event request (ADR 0122 Decision 6).
+fn event_refresh_input_matches(
+    current: Option<&EventSectionInput>,
+    requested: Option<&EventSectionInput>,
+) -> bool {
+    let without_telemetry = |input: &EventSectionInput| {
+        let mut input = input.clone();
+        if let EventTargetListInput::Loaded { targets } = &mut input.targets {
+            for target in targets {
+                target.studio = crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable;
+            }
+        }
+        input
+    };
+    current.map(without_telemetry) == requested.map(without_telemetry)
+}
+
 /// A queued refresh cannot overwrite a registration or check completed since it was requested.
 fn apply_event_refresh(
     current: &mut Option<EventSectionInput>,
     requested: Option<&EventSectionInput>,
     mut refreshed: Option<EventSectionInput>,
 ) -> bool {
-    if current.as_ref() != requested
+    if !event_refresh_input_matches(current.as_ref(), requested)
         || current.as_ref().is_some_and(|input| {
             input.feedback.working()
                 && refreshed
@@ -2783,6 +3010,16 @@ impl ApplicationCommand for EventTargetCommand {
     type Output = ShowCommandCompletion;
 
     fn execute(self, context: &CommandContext) -> crate::application::CommandResult<Self::Output> {
+        self.execute_with_control(context, &PublisherTargetControl::default())
+    }
+}
+
+impl EventTargetCommand {
+    fn execute_with_control<R: CommandRunner + Clone>(
+        self,
+        context: &CommandContext,
+        control: &PublisherTargetControl<R>,
+    ) -> crate::application::CommandResult<ShowCommandCompletion> {
         if context.cancellation().is_cancelled() {
             return Err(CommandError::Cancelled);
         }
@@ -2820,7 +3057,8 @@ impl ApplicationCommand for EventTargetCommand {
             return Err(event_registry_error("Event is no longer confirmed Live"));
         }
         if self.operation == EventTargetOperation::Detach {
-            let targets = publisher_targets::list_targets(&self.transport, &self.instance_name)
+            let targets = control
+                .list_targets(&self.transport, &self.instance_name)
                 .map_err(event_registry_error)?;
             if !targets
                 .targets
@@ -2833,16 +3071,18 @@ impl ApplicationCommand for EventTargetCommand {
             }
         }
         let result = match self.operation {
-            EventTargetOperation::Attach => publisher_targets::attach_event(
+            EventTargetOperation::Attach => control.attach_event(
                 &self.transport,
                 &self.private_instance_name,
                 &self.instance_name,
                 &self.target_name,
                 &self.event_id,
                 Path::new(&self.token_path),
-                None,
+                selected
+                    .as_ref()
+                    .and_then(|event| event.live_item_guid.as_deref()),
             ),
-            EventTargetOperation::Detach => publisher_targets::detach_target(
+            EventTargetOperation::Detach => control.detach_target(
                 &self.transport,
                 &self.private_instance_name,
                 &self.instance_name,
@@ -5116,10 +5356,39 @@ impl ApplicationCommand for AddReservedEventCommand {
 #[derive(Default)]
 pub(super) struct EventSession {
     next_request: u64,
+    publisher_commands: HashMap<String, std::sync::Weak<()>>,
+    studio: HashMap<(String, String), StudioCommandFeedback>,
+    studio_cancellations: HashMap<(String, String), crate::application::CancellationToken>,
+    /// The operation of the newest Studio command of each target. An older
+    /// completion does not change the state of a newer command (ADR 0122).
+    studio_operations: HashMap<(String, String), crate::application::OperationId>,
     feedback: HashMap<(String, String), EventCommandFeedback>,
 }
 
 impl EventSession {
+    fn guard_publisher<C>(
+        &mut self,
+        transport: &Transport,
+        instance: &str,
+        command: C,
+    ) -> Result<GuardedPublisherCommand<C>, String> {
+        let key = format!("{transport:?} / {instance}");
+        if self
+            .publisher_commands
+            .get(&key)
+            .and_then(std::sync::Weak::upgrade)
+            .is_some()
+        {
+            return Err("A command is already running for this publisher instance.".into());
+        }
+        let lease = Arc::new(());
+        self.publisher_commands.insert(key, Arc::downgrade(&lease));
+        Ok(GuardedPublisherCommand {
+            command,
+            lease: Some(lease),
+        })
+    }
+
     fn remember(&mut self, input: &EventSectionInput) {
         if let Some(event) = &input.selected_event {
             self.feedback.insert(
@@ -5173,7 +5442,9 @@ impl TopApp {
                 self.read_event_targets(self.event_session.next_request, cx);
             }
             // The dialog needs the window. `with_event_registry_slots` opens it.
-            EventControlIntent::CopyFeedTag | EventControlIntent::AddReserved => {}
+            EventControlIntent::CopyFeedTag
+            | EventControlIntent::AddReserved
+            | EventControlIntent::StudioLiveItem => {}
         }
     }
 
@@ -5475,4 +5746,1139 @@ fn event_input_identity(input: &EventSectionInput) -> (&str, Option<&str>, i64) 
         input.registry.selected_id.as_deref(),
         input.registry.revision,
     )
+}
+
+// All publisher mutations share one instance lease (ADR 0122 Decisions 4 and 5).
+struct GuardedPublisherCommand<C> {
+    command: C,
+    lease: Option<Arc<()>>,
+}
+
+impl<C: ApplicationCommand> ApplicationCommand for GuardedPublisherCommand<C> {
+    type Output = C::Output;
+
+    fn execute(self, context: &CommandContext) -> crate::application::CommandResult<Self::Output> {
+        let result = self.command.execute(context);
+        drop(self.lease);
+        result
+    }
+}
+
+/// Remove and accept a Studio completion only for the newest command of its
+/// target (ADR 0122 Decision 5).
+fn take_current_studio_operation(
+    operations: &mut HashMap<(String, String), crate::application::OperationId>,
+    key: &(String, String),
+    operation_id: crate::application::OperationId,
+) -> bool {
+    if operations.get(key) != Some(&operation_id) {
+        return false;
+    }
+    operations.remove(key);
+    true
+}
+
+fn end_show_studio_report(sequence: &crate::view_models::show::EndShowSequence) -> Option<String> {
+    sequence
+        .studio_feed_stays_live
+        .then_some(sequence.studio_target.as_deref())
+        .flatten()
+        .map(|target| studio_feed_stays_live_report(target, "End show finished"))
+}
+
+fn studio_context_matches(row_context: &str, command_context: &str) -> bool {
+    row_context == command_context
+}
+
+fn studio_result_words(
+    target: &str,
+    operation: StudioOperation,
+    result: Result<String, String>,
+) -> String {
+    let action = match operation {
+        StudioOperation::Connect => "Connect to Studio",
+        StudioOperation::End => "End show in Studio",
+    };
+    format!(
+        "Publisher target {target}: {action}: {}",
+        result.unwrap_or_else(|error| format!("failed. {error}"))
+    )
+}
+
+// ADR 0122 runs Studio commands through the command runner.
+struct StudioCommand<R = ProcessCommandRunner> {
+    runner: R,
+    transport: Transport,
+    instance: String,
+    target: String,
+    operation: StudioOperation,
+    stop_first: bool,
+}
+
+impl<R: CommandRunner + Clone + Send + Sync + 'static> ApplicationCommand for StudioCommand<R> {
+    type Output = String;
+
+    fn execute(self, context: &CommandContext) -> crate::application::CommandResult<String> {
+        let runner = self.runner.clone();
+        self.execute_with_runner(context, runner)
+    }
+}
+
+impl<R> StudioCommand<R> {
+    fn execute_with_runner<B: CommandRunner + Clone>(
+        self,
+        context: &CommandContext,
+        runner: B,
+    ) -> crate::application::CommandResult<String> {
+        let publisher = PublisherTargetControl::new(runner.clone());
+        if context.cancellation().is_cancelled() {
+            return Err(CommandError::Cancelled);
+        }
+        let result = match self.operation {
+            StudioOperation::Connect => publisher
+                .connect(&self.transport, &self.instance)
+                .map(|connection| format!("connected to {}.", connection.studio_origin))
+                .map_err(|error| error.to_string()),
+            StudioOperation::End => {
+                if self.stop_first {
+                    let unit = UnitRef::publisher(&self.instance).map_err(event_registry_error)?;
+                    control::ServiceControl::new(runner.clone())
+                        .stop(&self.transport, &unit)
+                        .map_err(event_registry_error)?;
+                }
+                let publisher = PublisherTargetControl::new(
+                    crate::broadcast::publisher_studio::CancellableStudioRunner {
+                        runner,
+                        cancellation: context.cancellation().clone(),
+                    },
+                );
+                publisher
+                    .end_show(&self.transport, &self.instance, &self.target)
+                    .map(|_| "ended the show in Studio.".to_owned())
+                    .map_err(|error| error.to_string())
+            }
+        };
+        result
+            .map(CommandOutcome::without_events)
+            .map_err(event_registry_error)
+    }
+}
+
+struct SaveStudioLiveItem {
+    conn: Arc<Mutex<Connection>>,
+    event_id: String,
+    guid: String,
+}
+
+impl ApplicationCommand for SaveStudioLiveItem {
+    type Output = EventSelectionInput;
+
+    fn execute(self, context: &CommandContext) -> crate::application::CommandResult<Self::Output> {
+        if context.cancellation().is_cancelled() {
+            return Err(CommandError::Cancelled);
+        }
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| event_registry_error("database lock poisoned"))?;
+        let event = db::broadcast_event_by_event_id(&conn, &self.event_id)
+            .map_err(event_registry_error)?
+            .ok_or_else(|| event_registry_error("The broadcast event no longer exists."))?;
+        db::update_broadcast_event_live_item_guid(&conn, event.id, Some(&self.guid))
+            .map_err(event_registry_error)?;
+        let event = db::broadcast_event_by_event_id(&conn, &self.event_id)
+            .map_err(event_registry_error)?
+            .ok_or_else(|| event_registry_error("The broadcast event no longer exists."))?;
+        Ok(CommandOutcome::without_events(event_selection_input(event)))
+    }
+}
+
+impl TopApp {
+    fn attached_studio_event(&self) -> Option<(String, Option<String>)> {
+        studio_event_for_target(self.event_section_input.as_ref()?)
+    }
+
+    fn request_studio_command(
+        &mut self,
+        target: String,
+        end: bool,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = (event_context(&self.broadcast), target.clone());
+        if end {
+            if let Some(token) = self.event_session.studio_cancellations.get(&key) {
+                token.cancel();
+                return;
+            }
+        }
+        let Some(row) = self
+            .show_page
+            .publisher
+            .as_ref()
+            .and_then(|section| section.event.as_ref())
+            .filter(|event| studio_context_matches(&event.context, &event_context(&self.broadcast)))
+            .and_then(|event| event.studio_targets.iter().find(|row| row.target == target))
+        else {
+            return;
+        };
+        if (if end { &row.end } else { &row.connect }).disabled() {
+            return;
+        }
+        if !end {
+            if let Err(error) =
+                self.start_studio_command(target, StudioOperation::Connect, false, cx)
+            {
+                self.settings_status = error;
+                cx.notify();
+            }
+            return;
+        }
+        let context = event_context(&self.broadcast);
+        let entity = cx.weak_entity();
+        open_confirmation_dialog(
+            window,
+            cx,
+            ConfirmationDialogDisplay {
+                title: "End show in Studio?".into(),
+                message: row.end_confirmation.into(),
+                cancel_button_id: "studio-end-cancel".into(),
+                cancel_label: "Cancel".into(),
+                cancel_a11y_label: "Keep the Studio show live".into(),
+                confirm_button_id: "studio-end-confirm".into(),
+                confirm_label: "End show in Studio".into(),
+                confirm_a11y_label: format!("End the Studio show of publisher target {target}")
+                    .into(),
+                destructive: true,
+                selection_error: None,
+                confirm_state: crate::view_models::form_field::FormSubmitState::On,
+                items: Vec::new(),
+                section: None,
+                form: None,
+            },
+            ConfirmationDialogHandlers::new(
+                |_, _| {},
+                move |_, cx| {
+                    let _ = entity.update(cx, |this, cx| {
+                        if context != event_context(&this.broadcast) {
+                            return;
+                        }
+                        if let Err(error) = this.start_studio_command(
+                            target.clone(),
+                            StudioOperation::End,
+                            true,
+                            cx,
+                        ) {
+                            this.settings_status = error;
+                            cx.notify();
+                        }
+                    });
+                },
+            ),
+        );
+    }
+
+    fn start_studio_command(
+        &mut self,
+        target: String,
+        operation: StudioOperation,
+        stop_first: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        self.start_studio_command_with_runner(
+            target,
+            operation,
+            stop_first,
+            ProcessCommandRunner,
+            cx,
+        )
+    }
+
+    fn start_studio_command_with_runner<R: CommandRunner + Clone + Send + Sync + 'static>(
+        &mut self,
+        target: String,
+        operation: StudioOperation,
+        stop_first: bool,
+        runner: R,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let host = selected_broadcast_host(&self.broadcast).map_err(|error| error.to_string())?;
+        let instance = service_instance(&host, self.broadcast.selected_show_instance.as_deref());
+        let context = event_context(&self.broadcast);
+        let row = self
+            .show_page
+            .publisher
+            .as_ref()
+            .and_then(|section| section.event.as_ref())
+            .filter(|event| studio_context_matches(&event.context, &event_context(&self.broadcast)))
+            .and_then(|event| event.studio_targets.iter().find(|row| row.target == target))
+            .ok_or_else(|| "The publisher target is no longer available.".to_owned())?;
+        if (if operation == StudioOperation::End {
+            &row.end
+        } else {
+            &row.connect
+        })
+        .disabled()
+        {
+            return Err("The Studio action is no longer available.".into());
+        }
+        let command = self.event_session.guard_publisher(
+            &host.transport,
+            &instance,
+            StudioCommand {
+                runner,
+                transport: host.transport.clone(),
+                instance: instance.clone(),
+                target: target.clone(),
+                operation,
+                stop_first,
+            },
+        )?;
+        let report = format!(
+            "[{}] Publisher target {target}: {}.",
+            chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC"),
+            if operation == StudioOperation::End {
+                "ending the show in Studio"
+            } else {
+                "connecting to Studio"
+            }
+        );
+        let key = (context, target);
+        self.event_session.studio.insert(
+            key.clone(),
+            StudioCommandFeedback {
+                operation,
+                running: true,
+                report,
+            },
+        );
+        let command_context = CommandContext::next();
+        let operation_id = command_context.operation_id();
+        self.event_session
+            .studio_operations
+            .insert(key.clone(), operation_id);
+        if operation == StudioOperation::End {
+            self.event_session
+                .studio_cancellations
+                .insert(key.clone(), command_context.cancellation().clone());
+        }
+        let error_key = key.clone();
+        self.reproject_show_page_from_current_queue();
+        cx.notify();
+        present_command(
+            &self.command_runner,
+            command,
+            command_context,
+            cx,
+            move |this, result, cx| this.finish_studio_command(&key, operation_id, Ok(result), cx),
+            move |this, error, cx| {
+                this.finish_studio_command(&error_key, operation_id, Err(error.to_string()), cx);
+            },
+        );
+        Ok(())
+    }
+
+    fn finish_studio_command(
+        &mut self,
+        key: &(String, String),
+        operation_id: crate::application::OperationId,
+        result: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        if !take_current_studio_operation(
+            &mut self.event_session.studio_operations,
+            key,
+            operation_id,
+        ) {
+            // A newer command of this target owns the feedback and the token.
+            return;
+        }
+        let cancelled = self
+            .event_session
+            .studio_cancellations
+            .remove(key)
+            .is_some_and(|token| token.is_cancelled());
+        let result = if cancelled && result.is_err() {
+            result.map_err(|error| format!(
+                "{error} The Studio state stays waiting or ending. You can do End show in Studio again."
+            ))
+        } else {
+            result
+        };
+        let failed = result.is_err();
+        let at = chrono::Utc::now();
+        let Some(operation) = self
+            .event_session
+            .studio
+            .get(key)
+            .map(|feedback| feedback.operation)
+        else {
+            return;
+        };
+        let words = studio_result_words(&key.1, operation, result);
+        if let Some(feedback) = self.event_session.studio.get_mut(key) {
+            feedback.running = false;
+            feedback.report = format!("[{}] {words}", at.format("%Y-%m-%d %H:%M:%S UTC"));
+        }
+        self.settings_status = if failed { words.clone() } else { String::new() };
+        self.app_events
+            .record(AppEvent::at(AppEventOwner::ShowEventReport, words, at));
+        self.invalidate_publisher_service_snapshot();
+        self.reproject_show_page_from_current_queue();
+        cx.notify();
+    }
+
+    fn open_studio_live_item_dialog(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        use crate::ui::composites::{ConfirmationDialogField, ConfirmationDialogForm};
+        let Some(event) = self
+            .event_section_input
+            .as_ref()
+            .and_then(|input| input.selected_event.clone())
+        else {
+            return;
+        };
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(event.live_item_guid.clone().unwrap_or_default())
+        });
+        let entity = cx.weak_entity();
+        let event_id = event.event_id;
+        open_confirmation_dialog(window, cx, ConfirmationDialogDisplay {
+            title: "Studio live item".into(),
+            message: "Give this event the guid of its Studio live item. An empty value removes the guid.".into(),
+            cancel_button_id: "studio-guid-cancel".into(), cancel_label: "Cancel".into(), cancel_a11y_label: "Keep the stored Studio live item".into(),
+            confirm_button_id: "studio-guid-save".into(), confirm_label: "Save".into(), confirm_a11y_label: "Save the Studio live item of this event".into(),
+            destructive: false, selection_error: None, confirm_state: crate::view_models::form_field::FormSubmitState::On,
+            items: Vec::new(), section: None,
+            form: Some(ConfirmationDialogForm { fields: vec![ConfirmationDialogField { label: crate::view_models::form_field::FormFieldLabel::optional("Studio live item guid"), input: input.clone(), missing: false }], copy_text: None, result: None, keeps_open: false }),
+        }, ConfirmationDialogHandlers::new(|_, _| {}, move |_, cx| {
+            let guid = input.read(cx).value().to_string();
+            let _ = entity.update(cx, |this, cx| {
+                let saved_id = event_id.clone();
+                present_command(&this.command_runner, SaveStudioLiveItem { conn: Arc::clone(&this.conn), event_id: event_id.clone(), guid: guid.clone() }, CommandContext::next(), cx,
+                    move |this, saved, cx| {
+                        if let Some(input) = &mut this.event_section_input {
+                            for row in &mut input.registry.events {
+                                if row.event_id == saved.event_id { row.live_item_guid.clone_from(&saved.live_item_guid); }
+                            }
+                            if input.selected_event.as_ref().is_some_and(|event| event.event_id == saved.event_id) { input.selected_event = Some(saved); }
+                        }
+                        this.settings_status.clear();
+                        this.app_events.record(AppEvent::now(AppEventOwner::ShowEventReport, format!("App saved the Studio live item of event {saved_id}.")));
+                        this.reproject_show_page_from_current_queue(); cx.notify();
+                    },
+                    |this, error, cx| {
+                        this.settings_status = format!("[{}] App could not save the Studio live item. {error}", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC"));
+                        this.reproject_show_page_from_current_queue(); cx.notify();
+                    });
+            });
+        }));
+    }
+}
+
+// The sequence completes on dispatch. The command reports its result when it ends (ADR 0122 Decision 5).
+fn dispatch_studio_end_step(
+    sequence: &mut crate::view_models::show::EndShowSequence,
+    start: impl FnOnce() -> Result<(), String>,
+) {
+    sequence.complete(start());
+}
+
+#[cfg(test)]
+mod studio_page_tests {
+    use super::*;
+    use crate::view_models::show::{EndShowSequence, EndShowStep};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    type RecordedCalls = Rc<RefCell<Vec<(String, Vec<String>)>>>;
+
+    #[derive(Clone, Default)]
+    struct StubRunner(RecordedCalls);
+
+    impl CommandRunner for StubRunner {
+        fn run(&self, program: &str, args: &[String]) -> anyhow::Result<control::CommandOutput> {
+            self.0
+                .borrow_mut()
+                .push((program.to_owned(), args.to_vec()));
+            Ok(control::CommandOutput::success(""))
+        }
+    }
+
+    #[test]
+    fn t20_end_show_uses_the_attached_event_when_another_event_is_selected() {
+        let broadcast = config::ConfigSnapshot::from_bytes(
+            Path::new("config.toml"),
+            b"music_dir = '/tmp/music'\ndb_path = '/tmp/fixture.sqlite'\n".to_vec(),
+        )
+        .unwrap()
+        .broadcast();
+        let mut input = empty_event_section(&broadcast);
+        let attached = EventSelectionInput {
+            live_item_guid: Some("attached-guid".into()),
+            created_at: 1,
+            last_checked_at: None,
+            label: None,
+            event_id: "attached-event".into(),
+            endpoint: "https://relay.invalid".into(),
+            token_path: String::new(),
+            state: EventState::Live,
+            token_file_missing: false,
+            kind: EventKind::Reserved,
+        };
+        let selected = EventSelectionInput {
+            event_id: "selected-event".into(),
+            live_item_guid: Some("selected-guid".into()),
+            ..attached.clone()
+        };
+        input.selected_event = Some(selected.clone());
+        input.registry.events = vec![attached, selected];
+        input.attach_target_name = "target".into();
+        input.targets = EventTargetListInput::Loaded {
+            targets: vec![EventTargetInput {
+                name: "target".into(),
+                event_id: "attached-event".into(),
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
+            }],
+        };
+        assert_eq!(
+            studio_event_for_target(&input),
+            Some(("target".into(), Some("attached-guid".into())))
+        );
+    }
+
+    #[test]
+    fn t20_13_attach_passes_the_stored_event_guid_to_publisher_control() {
+        let folder = tempfile::tempdir().unwrap();
+        let conn = db::open_db(&folder.path().join("app.sqlite"))
+            .unwrap()
+            .connection;
+        let token_path = folder.path().join("event.token");
+        crate::broadcast::tokens::write_token_file(&token_path, "fixture-secret").unwrap();
+        db::insert_broadcast_event(
+            &conn,
+            &db::BroadcastEventInput {
+                event_id: "event-studio".into(),
+                label: None,
+                endpoint: "https://relay.invalid".into(),
+                token_path: token_path.to_string_lossy().into_owned(),
+                created_at: 1,
+                last_checked_at: Some(2),
+                last_status: Some(db::BroadcastEventStatus::Live),
+                kind: db::BroadcastEventKind::Reserved,
+            },
+        )
+        .unwrap();
+        db::select_broadcast_event(&conn, "event-studio").unwrap();
+        let event = db::broadcast_event_by_event_id(&conn, "event-studio")
+            .unwrap()
+            .unwrap();
+        for guid in [Some("stored-guid"), None] {
+            db::update_broadcast_event_live_item_guid(&conn, event.id, guid).unwrap();
+            let selection = db::broadcast_event_selection(&conn).unwrap();
+            let runner = StubRunner::default();
+            let command = EventTargetCommand {
+                conn: Arc::new(Mutex::new(
+                    db::open_db(&folder.path().join("app.sqlite"))
+                        .unwrap()
+                        .connection,
+                )),
+                selection_revision: selection.revision,
+                operation: EventTargetOperation::Attach,
+                transport: Transport::Local,
+                private_instance_name: "private".into(),
+                instance_name: "show-1".into(),
+                target_name: "target".into(),
+                event_id: event.event_id.clone(),
+                token_path: event.token_path.clone(),
+            };
+            let completion = command
+                .execute_with_control(
+                    &CommandContext::next(),
+                    &PublisherTargetControl::new(runner.clone()),
+                )
+                .unwrap()
+                .into_parts()
+                .0;
+            assert!(completion.result.is_ok(), "{:?}", completion.result);
+            let calls = runner.0.borrow();
+            assert_eq!(calls.len(), 3);
+            assert_eq!(&calls[0].1[..2], ["target", "add"]);
+            assert_eq!(&calls[1].1[..2], ["target", "studio"]);
+            if let Some(guid) = guid {
+                assert_eq!(
+                    &calls[1].1[calls[1].1.len() - 2..],
+                    ["--live-item-guid", guid]
+                );
+            } else {
+                assert_eq!(calls[1].1.last().unwrap(), "--clear");
+            }
+            assert!(calls[2].1.iter().any(|arg| arg == "restart"));
+        }
+    }
+
+    fn studio_dispatch_test_app(
+        folder: &Path,
+        window: &mut gpui::Window,
+        cx: &mut Context<TopApp>,
+    ) -> TopApp {
+        let conn = Arc::new(Mutex::new(
+            db::open_db(&folder.join("app.sqlite")).unwrap().connection,
+        ));
+        let mut broadcast = config::ConfigSnapshot::from_bytes(
+            Path::new("fixture.toml"),
+            br#"
+[[broadcast.hosts]]
+name = "Fixture"
+transport = "local"
+instance_name = "private"
+[[broadcast.hosts.show_instances]]
+name = "show-1"
+target = "target"
+config_file = "/fixture/config.toml"
+publisher_unit = "musicindex-live-publisher@show-1.service"
+producer_unit = "mixxx-now-playing@show-1.service"
+"#
+            .to_vec(),
+        )
+        .unwrap()
+        .broadcast();
+        broadcast.selected_show_instance = Some("show-1".into());
+        TopApp::new(
+            conn,
+            crate::media::ImageCache::new(folder.join("images")),
+            folder.join("config.toml"),
+            "http://127.0.0.1:9".into(),
+            folder.join("music"),
+            folder.join("audio"),
+            Ok(None),
+            broadcast,
+            None,
+            None,
+            config::UiScale::Medium,
+            crate::theme_profile::ThemeProfile::default(),
+            config::PlaybackDriver::Null,
+            None,
+            None,
+            crate::application::session_lifecycle::SessionLifecycle::new(),
+            window,
+            cx,
+        )
+    }
+
+    fn prepare_studio_end_test(app: &mut TopApp) {
+        let mut input = empty_event_section(&app.broadcast);
+        input.registry.status = EventRegistryStatus::Loaded;
+        let event = EventSelectionInput {
+            live_item_guid: Some("guid".into()),
+            created_at: 1,
+            last_checked_at: None,
+            label: None,
+            event_id: "fixture-event".into(),
+            endpoint: "http://127.0.0.1:9".into(),
+            token_path: String::new(),
+            state: EventState::Live,
+            token_file_missing: false,
+            kind: EventKind::Reserved,
+        };
+        input.registry.events = vec![event.clone()];
+        input.selected_event = Some(event);
+        input.targets = EventTargetListInput::Loaded {
+            targets: vec![EventTargetInput {
+                name: "target".into(),
+                event_id: "fixture-event".into(),
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
+            }],
+        };
+        app.event_section_input = Some(input);
+        app.publisher_service_snapshot = Some(BroadcastServiceWatchSnapshot {
+            read_started_at: Instant::now(),
+            at: Instant::now(),
+            units: vec![crate::runtime::BroadcastServiceUnitSnapshot {
+                role: PublisherServiceRole::Publisher,
+                host_name: "Fixture".into(),
+                unit_name: "musicindex-live-publisher@show-1.service".into(),
+                state: ServiceState::Inactive,
+            }],
+            instances: vec![],
+            mixxx_holder: None,
+            encoder: crate::runtime::BroadcastEncoderSnapshot {
+                server_name: "Not configured".into(),
+                configured: false,
+                status: encoder::EncoderStatus::not_installed(),
+            },
+        });
+        app.reproject_show_page_from_current_queue();
+        app.end_show_sequence = Some(EndShowSequence::new(
+            false,
+            false,
+            vec![],
+            Some("guid"),
+            true,
+        ));
+    }
+
+    #[gpui::test]
+    fn t20_14_end_sequence_finishes_while_the_studio_command_is_pending(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        #[derive(Clone)]
+        struct WaitingRunner {
+            started: std::sync::mpsc::Sender<()>,
+            finish: Arc<Mutex<std::sync::mpsc::Receiver<()>>>,
+        }
+        impl CommandRunner for WaitingRunner {
+            fn run(
+                &self,
+                _program: &str,
+                args: &[String],
+            ) -> anyhow::Result<control::CommandOutput> {
+                assert_eq!(&args[..2], ["studio", "end"]);
+                self.started.send(())?;
+                self.finish
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(std::time::Duration::from_secs(10))?;
+                Ok(control::CommandOutput::success(
+                    r#"{"ok":true,"state":"ended"}"#,
+                ))
+            }
+        }
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::ui::primitives::primary_selection::init(cx);
+            crate::ui::primitives::context_menu::init(cx);
+            crate::ui::focus_ring::init(cx);
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let (app, window) =
+            cx.add_window_view(|window, cx| studio_dispatch_test_app(folder.path(), window, cx));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let app_runner = crate::application::AsyncCommandRunner::with_runtime_handle(
+            Arc::new(crate::application::CommandBus::new()),
+            Arc::new(crate::application::ApplicationEventBus::new()),
+            runtime.handle().clone(),
+        );
+        let (started_sender, started_receiver) = std::sync::mpsc::channel();
+        let (finish_sender, finish_receiver) = std::sync::mpsc::channel();
+        app.update(window, |app, cx| {
+            app.command_runner = app_runner.clone();
+            prepare_studio_end_test(app);
+            assert_eq!(
+                app.end_show_sequence.as_ref().unwrap().next_step(),
+                Some(EndShowStep::EndStudioShow)
+            );
+            app.dispatch_end_studio_show_with_runner(
+                WaitingRunner {
+                    started: started_sender,
+                    finish: Arc::new(Mutex::new(finish_receiver)),
+                },
+                cx,
+            );
+        });
+        started_receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        app.update(window, |app, _| {
+            let sequence = app.end_show_sequence.as_ref().unwrap();
+            assert_eq!(sequence.next_step(), None);
+            assert!(sequence.failures.is_empty());
+            assert!(app
+                .event_session
+                .studio
+                .values()
+                .any(|feedback| feedback.running));
+            assert!(app
+                .event_session
+                .guard_publisher(&Transport::Local, "show-1", ())
+                .is_err());
+        });
+        assert!(app_runner
+            .session()
+            .wait_for_work(std::time::Duration::from_millis(10))
+            .is_err());
+        finish_sender.send(()).unwrap();
+        app_runner
+            .session()
+            .wait_for_work(std::time::Duration::from_secs(5))
+            .unwrap();
+        app.update(window, |app, _| {
+            assert!(app
+                .event_session
+                .guard_publisher(&Transport::Local, "show-1", ())
+                .is_ok());
+        });
+    }
+
+    #[test]
+    fn adr_0122_cancel_studio_end_releases_instance_guard_after_child_exit() {
+        #[derive(Clone)]
+        struct SleepRunner(std::sync::mpsc::Sender<()>);
+        impl CommandRunner for SleepRunner {
+            fn run(&self, _: &str, _: &[String]) -> anyhow::Result<control::CommandOutput> {
+                unreachable!("the Studio command must use cancellation")
+            }
+            fn run_cancellable(
+                &self,
+                _: &str,
+                _: &[String],
+                cancelled: &dyn Fn() -> bool,
+                before_terminate: &dyn Fn() -> anyhow::Result<()>,
+            ) -> anyhow::Result<control::CommandOutput> {
+                let polls = std::cell::Cell::new(0);
+                ProcessCommandRunner.run_cancellable(
+                    "sleep",
+                    &["2".into()],
+                    &|| {
+                        polls.set(polls.get() + 1);
+                        if polls.get() == 2 {
+                            self.0.send(()).unwrap();
+                        }
+                        cancelled()
+                    },
+                    before_terminate,
+                )
+            }
+        }
+        let mut session = EventSession::default();
+        let context = CommandContext::next();
+        let cancellation = context.cancellation().clone();
+        let (started, receiver) = std::sync::mpsc::channel();
+        let command = session
+            .guard_publisher(
+                &Transport::Local,
+                "show-1",
+                StudioCommand {
+                    runner: SleepRunner(started),
+                    transport: Transport::Local,
+                    instance: "show-1".into(),
+                    target: "target".into(),
+                    operation: StudioOperation::End,
+                    stop_first: false,
+                },
+            )
+            .unwrap();
+        let worker = std::thread::spawn(move || command.execute(&context));
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        assert!(session
+            .guard_publisher(&Transport::Local, "show-1", ())
+            .is_err());
+        cancellation.cancel();
+        assert!(worker.join().unwrap().is_err());
+        assert!(session
+            .guard_publisher(&Transport::Local, "show-1", ())
+            .is_ok());
+    }
+
+    #[gpui::test]
+    fn adr_0122_go_on_air_guard_refusal_completes_as_command_failure(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let folder = tempfile::tempdir().unwrap();
+        let (app, window) =
+            cx.add_window_view(|window, cx| studio_dispatch_test_app(folder.path(), window, cx));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        app.update(window, |app, cx| {
+            app.command_runner = crate::application::AsyncCommandRunner::with_runtime_handle(
+                Arc::new(crate::application::CommandBus::new()),
+                Arc::new(crate::application::ApplicationEventBus::new()),
+                runtime.handle().clone(),
+            );
+            prepare_studio_end_test(app);
+            app.end_show_sequence = None;
+            app.on_air_sequence = Some(crate::view_models::show::OnAirSequence::new(
+                vec![PublisherServiceRole::Publisher],
+                false,
+            ));
+            let guard = app
+                .event_session
+                .guard_publisher(&Transport::Local, "show-1", ())
+                .unwrap();
+            app.dispatch_next_on_air_step(cx);
+            let sequence = app.on_air_sequence.as_ref().unwrap();
+            assert_eq!(sequence.next_step(), None);
+            assert!(sequence
+                .failure
+                .as_ref()
+                .unwrap()
+                .error
+                .contains("already running"));
+            assert!(app.on_air_step_id.is_none());
+            drop(guard);
+        });
+    }
+
+    #[gpui::test]
+    fn adr_0122_end_show_guard_refusal_continues_to_next_step(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let folder = tempfile::tempdir().unwrap();
+        let (app, window) =
+            cx.add_window_view(|window, cx| studio_dispatch_test_app(folder.path(), window, cx));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        app.update(window, |app, cx| {
+            app.command_runner = crate::application::AsyncCommandRunner::with_runtime_handle(
+                Arc::new(crate::application::CommandBus::new()),
+                Arc::new(crate::application::ApplicationEventBus::new()),
+                runtime.handle().clone(),
+            );
+            prepare_studio_end_test(app);
+            app.end_show_sequence = Some(EndShowSequence::new(
+                false,
+                false,
+                vec![PublisherServiceRole::Publisher],
+                Some("guid"),
+                false,
+            ));
+            let guard = app
+                .event_session
+                .guard_publisher(&Transport::Local, "show-1", ())
+                .unwrap();
+            app.dispatch_next_end_show_step(cx);
+            let sequence = app.end_show_sequence.as_ref().unwrap();
+            assert_eq!(sequence.next_step(), None);
+            assert_eq!(sequence.failures.len(), 1);
+            assert!(format!("{:?}", sequence.failures).contains("already running"));
+            assert!(app.on_air_step_id.is_none());
+            drop(guard);
+        });
+    }
+
+    #[test]
+    fn adr_0122_an_old_studio_completion_keeps_the_newer_command() {
+        let key = ("host / show-1".to_owned(), "default".to_owned());
+        let old = CommandContext::next().operation_id();
+        let new = CommandContext::next().operation_id();
+        let mut operations = HashMap::from([(key.clone(), new)]);
+        assert!(!take_current_studio_operation(&mut operations, &key, old));
+        assert_eq!(operations.get(&key), Some(&new));
+        assert!(take_current_studio_operation(&mut operations, &key, new));
+        assert!(operations.is_empty());
+    }
+
+    #[test]
+    fn adr_0122_publisher_mutations_share_one_instance_guard() {
+        let mut session = EventSession::default();
+        let operations = [
+            "Connect to Studio",
+            "End show in Studio",
+            "Attach",
+            "Detach",
+            "Start",
+            "Stop",
+            "Restart",
+        ];
+        for owner in operations {
+            let guard = session
+                .guard_publisher(&Transport::Local, "show-1", owner)
+                .unwrap();
+            for contender in operations {
+                assert!(
+                    session
+                        .guard_publisher(&Transport::Local, "show-1", contender)
+                        .is_err(),
+                    "{owner} overlaps {contender}"
+                );
+            }
+            assert!(session
+                .guard_publisher(&Transport::Local, "show-2", ())
+                .is_ok());
+            assert!(session
+                .guard_publisher(
+                    &Transport::Ssh {
+                        destination: "other-host".into()
+                    },
+                    "show-1",
+                    ()
+                )
+                .is_ok());
+            drop(guard);
+            assert!(session
+                .guard_publisher(&Transport::Local, "show-1", ())
+                .is_ok());
+        }
+    }
+
+    #[gpui::test]
+    fn adr_0122_watch_telemetry_keeps_event_refresh_and_rejects_stale_context(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let broadcast = config::ConfigSnapshot::from_bytes(Path::new("config.toml"), Vec::new())
+            .unwrap()
+            .broadcast();
+        let mut requested = empty_event_section(&broadcast);
+        requested.context = "host-a / show-1 / Local / default".into();
+        requested.publisher_instance = "show-1".into();
+        requested.targets = EventTargetListInput::Loaded {
+            targets: vec![EventTargetInput {
+                name: "default".into(),
+                event_id: "event-a".into(),
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotReadable {
+                    detail: "old status".into(),
+                },
+            }],
+        };
+        let mut current = Some(requested.clone());
+        if let EventTargetListInput::Loaded { targets } = &mut current.as_mut().unwrap().targets {
+            targets[0].studio = crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable;
+        }
+        for context in [
+            "host-a / show-2 / Local / default",
+            "host-b / show-1 / Local / default",
+        ] {
+            let mut refreshed = requested.clone();
+            refreshed.context = context.into();
+            refreshed.publisher_instance = if context.contains("show-2") {
+                "show-2"
+            } else {
+                "show-1"
+            }
+            .into();
+            let mut current = current.clone();
+            assert!(!studio_context_matches(
+                &current.as_ref().unwrap().context,
+                context
+            ));
+            assert!(apply_event_refresh(
+                &mut current,
+                Some(&requested),
+                Some(refreshed)
+            ));
+            assert!(studio_context_matches(&current.unwrap().context, context));
+        }
+        let mut changed = requested.clone();
+        changed.registry.revision += 1;
+        assert!(!apply_event_refresh(
+            &mut Some(changed),
+            Some(&requested),
+            None
+        ));
+        cx.update(gpui_component::init);
+        let folder = tempfile::tempdir().unwrap();
+        let (app, window) =
+            cx.add_window_view(|window, cx| studio_dispatch_test_app(folder.path(), window, cx));
+        app.update(window, |app, cx| {
+            prepare_studio_end_test(app);
+            let original = app.broadcast.clone();
+            for change_host in [false, true] {
+                app.broadcast = original.clone();
+                if change_host {
+                    app.broadcast.hosts.as_mut().unwrap()[0].name = "Other host".into();
+                } else {
+                    app.broadcast.selected_show_instance = Some("show-2".into());
+                }
+                assert!(app
+                    .start_studio_command("target".into(), StudioOperation::End, false, cx)
+                    .is_err());
+                assert!(app.event_session.studio.is_empty());
+            }
+        });
+    }
+
+    #[test]
+    fn adr_0122_studio_failure_report_names_each_action_and_target() {
+        for (operation, action) in [
+            (StudioOperation::Connect, "Connect to Studio"),
+            (StudioOperation::End, "End show in Studio"),
+        ] {
+            let words =
+                studio_result_words("show-target", operation, Err("Connection refused".into()));
+            assert_eq!(
+                words,
+                format!("Publisher target show-target: {action}: failed. Connection refused")
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0122_end_show_report_keeps_the_publisher_target() {
+        let mut sequence = EndShowSequence::new(false, false, vec![], Some("guid"), false);
+        sequence.studio_target = Some("show-1/default".into());
+        let report = end_show_studio_report(&sequence).unwrap();
+        assert!(report.contains("Publisher target show-1/default: End show finished."));
+        assert!(report.contains(crate::view_models::show::studio::STUDIO_FEED_STAYS_LIVE));
+        assert!(report.starts_with('['));
+        assert!(report.contains(" UTC]"));
+    }
+
+    #[test]
+    fn t20_end_stops_the_publisher_before_the_studio_command_and_refuses_a_failed_stop() {
+        #[derive(Clone, Debug, Eq, PartialEq)]
+        enum RecordedCommand {
+            StopPublisher,
+            EndStudio,
+        }
+        #[derive(Clone)]
+        struct OrderedRunner {
+            calls: Rc<RefCell<Vec<RecordedCommand>>>,
+            stop_fails: bool,
+        }
+        impl CommandRunner for OrderedRunner {
+            fn run(
+                &self,
+                _program: &str,
+                args: &[String],
+            ) -> anyhow::Result<control::CommandOutput> {
+                if args.iter().any(|arg| arg == "stop") {
+                    self.calls.borrow_mut().push(RecordedCommand::StopPublisher);
+                    if self.stop_fails {
+                        return Ok(control::CommandOutput::failure(Some(1), "", "stop failed"));
+                    }
+                    return Ok(control::CommandOutput::success(""));
+                }
+                self.calls.borrow_mut().push(RecordedCommand::EndStudio);
+                Ok(control::CommandOutput::success(
+                    r#"{"ok":true,"state":"ended"}"#,
+                ))
+            }
+        }
+        for stop_fails in [false, true] {
+            let runner = OrderedRunner {
+                calls: Rc::default(),
+                stop_fails,
+            };
+            let result = StudioCommand {
+                runner: ProcessCommandRunner,
+                transport: Transport::Local,
+                instance: "show-1".into(),
+                target: "target".into(),
+                operation: StudioOperation::End,
+                stop_first: true,
+            }
+            .execute_with_runner(&CommandContext::next(), runner.clone());
+            assert_eq!(result.is_err(), stop_fails);
+            assert_eq!(
+                *runner.calls.borrow(),
+                if stop_fails {
+                    vec![RecordedCommand::StopPublisher]
+                } else {
+                    vec![RecordedCommand::StopPublisher, RecordedCommand::EndStudio]
+                }
+            );
+        }
+    }
+}
+
+fn studio_feed_stays_live_report(target: &str, action: &str) -> String {
+    format!(
+        "[{}] Publisher target {target}: {action}. {}",
+        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC"),
+        crate::view_models::show::studio::STUDIO_FEED_STAYS_LIVE
+    )
+}
+fn studio_event_for_target(input: &EventSectionInput) -> Option<(String, Option<String>)> {
+    let EventTargetListInput::Loaded { targets } = &input.targets else {
+        return None;
+    };
+    let target = targets
+        .iter()
+        .find(|row| row.name == input.attach_target_name.trim())?;
+    let event = input
+        .registry
+        .events
+        .iter()
+        .find(|row| row.event_id == target.event_id)?;
+    Some((target.name.clone(), event.live_item_guid.clone()))
 }

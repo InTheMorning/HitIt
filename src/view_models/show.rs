@@ -9,7 +9,7 @@
 #![warn(clippy::pedantic)]
 
 mod event_report;
-mod studio;
+pub(crate) mod studio;
 pub(crate) use event_report::{EventCheckResponse, EventReportOperation};
 use studio::StudioTargetDisplay;
 
@@ -282,8 +282,11 @@ pub(crate) fn broadcast_service_snapshot_redraw(
     command_progress_changed: bool,
     log_read_started: bool,
 ) -> bool {
-    let observed_state_changed =
-        previous.is_none_or(|stored| stored.units != next.units || stored.encoder != next.encoder);
+    let observed_state_changed = previous.is_none_or(|stored| {
+        stored.units != next.units
+            || stored.encoder != next.encoder
+            || stored.instances != next.instances
+    });
     observed_state_changed || command_progress_changed || log_read_started
 }
 
@@ -994,6 +997,8 @@ pub(crate) struct EndShowSequence {
     steps: Vec<EndShowStep>,
     next: usize,
     pub(crate) failures: Vec<EndShowFailure>,
+    pub(crate) studio_feed_stays_live: bool,
+    pub(crate) studio_target: Option<String>,
 }
 
 impl EndShowSequence {
@@ -1004,6 +1009,7 @@ impl EndShowSequence {
         stream_is_on: bool,
         services_that_are_on: Vec<PublisherServiceRole>,
         live_item_guid: Option<&str>,
+        publisher_is_off: bool,
     ) -> Self {
         let mut steps = Vec::new();
         if music_is_on {
@@ -1021,8 +1027,10 @@ impl EndShowSequence {
             steps,
             next: 0,
             failures: Vec::new(),
+            studio_feed_stays_live: false,
+            studio_target: None,
         }
-        .with_studio_event(live_item_guid)
+        .with_studio_event(live_item_guid, publisher_is_off)
     }
 
     /// Build the sequence of a show that Mixxx plays (ADR 0111 Decision 7). A step is in the
@@ -1032,6 +1040,7 @@ impl EndShowSequence {
         started: &StartedParts,
         stream_is_on: bool,
         live_item_guid: Option<&str>,
+        publisher_is_off: bool,
     ) -> Self {
         let mut steps = Vec::new();
         if started.recording {
@@ -1051,12 +1060,27 @@ impl EndShowSequence {
             steps,
             next: 0,
             failures: Vec::new(),
+            studio_feed_stays_live: false,
+            studio_target: None,
         }
-        .with_studio_event(live_item_guid)
+        .with_studio_event(live_item_guid, publisher_is_off)
     }
 
-    /// Add the Studio step only after a publisher stop (ADR 0122 Decision 5).
-    pub(crate) fn with_studio_event(mut self, live_item_guid: Option<&str>) -> Self {
+    /// End Studio after a stop, or when the publisher is off (ADR 0122 Decision 5).
+    pub(crate) fn with_studio_event(
+        mut self,
+        live_item_guid: Option<&str>,
+        publisher_is_off: bool,
+    ) -> Self {
+        if publisher_is_off {
+            self.steps.retain(|step| {
+                !matches!(
+                    step,
+                    EndShowStep::StopShowPublisher
+                        | EndShowStep::StopService(PublisherServiceRole::Publisher)
+                )
+            });
+        }
         if live_item_guid.is_some_and(|guid| !guid.trim().is_empty()) {
             if let Some(index) = self.steps.iter().position(|step| {
                 matches!(
@@ -1066,6 +1090,10 @@ impl EndShowSequence {
                 )
             }) {
                 self.steps.insert(index + 1, EndShowStep::EndStudioShow);
+            } else if publisher_is_off {
+                self.steps.insert(0, EndShowStep::EndStudioShow);
+            } else {
+                self.studio_feed_stays_live = true;
             }
         }
         self
@@ -1654,6 +1682,7 @@ impl ShowInstanceLine {
 /// Display-ready Event section for the `Show` screen mount.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventSectionDisplay {
+    pub(crate) context: String,
     pub(crate) studio_targets: Vec<StudioTargetDisplay>,
     pub(crate) studio_live_item: EventActionDisplay,
     pub(crate) live_item_guid: Option<String>,
@@ -2962,7 +2991,8 @@ impl ShowPageVm {
                 format!("Listeners hear \"{selected_title}\" after the stream connects.")
             },
             show_information_off: !facts.show_information.is_on(),
-            end_show_available: (facts.end.music_is_on
+            end_show_available: (facts.end.live_item_guid.is_some()
+                || facts.end.music_is_on
                 || (mixxx && facts.end.started.has_mixxx_parts())
                 || (!mixxx && facts.end.started.private_stopped.is_some())
                 || (facts.end.stream_is_on && facts.end.started.stream)
@@ -3548,6 +3578,7 @@ impl EventSectionDisplay {
         };
 
         Self {
+            context: input.context.clone(),
             studio_targets: match &input.targets {
                 EventTargetListInput::Loaded { targets } => targets
                     .iter()
@@ -4754,17 +4785,23 @@ mod tests {
     fn adr_0107_end_failures_mark_the_card_for_each_part() {
         let cases = [
             (
-                EndShowSequence::new(true, false, Vec::new(), None),
+                EndShowSequence::new(true, false, Vec::new(), None, false),
                 EndShowPart::Music,
                 ShowCardKind::Source,
             ),
             (
-                EndShowSequence::new(false, true, Vec::new(), None),
+                EndShowSequence::new(false, true, Vec::new(), None, false),
                 EndShowPart::Stream,
                 ShowCardKind::Stream,
             ),
             (
-                EndShowSequence::new(false, false, vec![PublisherServiceRole::Publisher], None),
+                EndShowSequence::new(
+                    false,
+                    false,
+                    vec![PublisherServiceRole::Publisher],
+                    None,
+                    false,
+                ),
                 EndShowPart::ShowInformation,
                 ShowCardKind::LiveMetadata,
             ),
@@ -4981,7 +5018,7 @@ mod tests {
             .unwrap();
         assert_eq!(stream.state_label, "Connected outside HitIt");
         assert!(!page.on_air.as_ref().unwrap().end_show_available);
-        let sequence = EndShowSequence::new(false, false, vec![], None);
+        let sequence = EndShowSequence::new(false, false, vec![], None, false);
         assert_eq!(sequence.next_step(), None);
         assert!(!page
             .on_air
@@ -5029,8 +5066,13 @@ mod tests {
             .copied()
             .filter(|role| started.services.contains(role))
             .collect();
-        let mut sequence =
-            EndShowSequence::new(false, started.stream, recorded_services_that_are_on, None);
+        let mut sequence = EndShowSequence::new(
+            false,
+            started.stream,
+            recorded_services_that_are_on,
+            None,
+            false,
+        );
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Ok(()));
         assert_eq!(sequence.next_step(), None);
@@ -5170,7 +5212,7 @@ mod tests {
 
     #[test]
     fn end_show_sequence_keeps_order_and_continues_after_failure() {
-        let mut sequence = EndShowSequence::new(false, true, vec![], None);
+        let mut sequence = EndShowSequence::new(false, true, vec![], None, false);
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Err("disconnect failed".into()));
         assert_eq!(sequence.next_step(), None);
@@ -7085,6 +7127,7 @@ mod tests {
         snapshot.instances = ["mixxx", "show-1", "show-2"]
             .into_iter()
             .map(|name| broadcast_service_watch::BroadcastInstanceSnapshot {
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                 name: name.to_owned(),
                 publisher: ServiceState::Active,
                 producer: if name == "show-2" {
@@ -8174,7 +8217,7 @@ mod tests {
             private_stopped: Some("mixxx".to_owned()),
             ..StartedParts::default()
         };
-        let mut sequence = EndShowSequence::for_mixxx(&all, true, None);
+        let mut sequence = EndShowSequence::for_mixxx(&all, true, None, false);
         assert_eq!(
             sequence.steps,
             [
@@ -8196,14 +8239,14 @@ mod tests {
             ..StartedParts::default()
         };
         assert_eq!(
-            EndShowSequence::for_mixxx(&started_show_only, true, None).steps,
+            EndShowSequence::for_mixxx(&started_show_only, true, None, false).steps,
             [
                 EndShowStep::StopShowProducer,
                 EndShowStep::StopShowPublisher
             ]
         );
         assert!(
-            EndShowSequence::for_mixxx(&StartedParts::default(), true, None)
+            EndShowSequence::for_mixxx(&StartedParts::default(), true, None, false)
                 .steps
                 .is_empty()
         );
@@ -8468,6 +8511,8 @@ pub(crate) enum EventControlIntent {
     CopyFeedTag,
     /// Open the dialog that adds a reserved event (ADR 0110 Decision 2).
     AddReserved,
+    /// Edit the stored Studio live item (ADR 0122 Decision 4).
+    StudioLiveItem,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -8613,6 +8658,11 @@ fn event_primary(
             Refresh => event_control("event-refresh", label, false),
             EventControlIntent::CopyFeedTag => actions.copy_feed_tag.clone(),
             EventControlIntent::AddReserved => actions.add_reserved.clone(),
+            EventControlIntent::StudioLiveItem => event_control(
+                "show-event-studio-live-item",
+                "Studio live item",
+                input.selected_event.is_some(),
+            ),
         };
         action.label = label;
         action.a11y_label =
@@ -9112,6 +9162,7 @@ mod studio_sequence_tests {
                     PublisherServiceRole::Publisher,
                 ],
                 guid,
+                false,
             );
             let mut expected = vec![
                 EndShowStep::StopService(PublisherServiceRole::Producer),
@@ -9126,7 +9177,7 @@ mod studio_sequence_tests {
                 private_stopped: Some("private".into()),
                 ..StartedParts::default()
             };
-            let sequence = EndShowSequence::for_mixxx(&started, false, guid);
+            let sequence = EndShowSequence::for_mixxx(&started, false, guid, false);
             let mut expected = vec![
                 EndShowStep::StopShowProducer,
                 EndShowStep::StopShowPublisher,
@@ -9148,14 +9199,17 @@ mod studio_sequence_tests {
                 guid.is_some()
             );
         }
-        assert!(EndShowSequence::new(false, false, vec![], Some("guid"))
-            .steps
-            .is_empty());
+        assert!(
+            EndShowSequence::new(false, false, vec![], Some("guid"), false)
+                .steps
+                .is_empty()
+        );
         let mut failed = EndShowSequence::new(
             false,
             false,
             vec![PublisherServiceRole::Publisher],
             Some("guid"),
+            false,
         );
         failed.complete(Err("permission denied".into()));
         assert_eq!(failed.next_step(), None);
@@ -9168,9 +9222,37 @@ mod studio_sequence_tests {
             },
             false,
             Some("guid"),
+            false,
         );
         failed.complete(Ok(()));
         failed.complete(Err("permission denied".into()));
         assert_eq!(failed.next_step(), Some(EndShowStep::StartPrivateProducer));
+    }
+}
+
+#[cfg(test)]
+mod studio_publisher_state_tests {
+    use super::*;
+
+    #[test]
+    fn t20_c9_publisher_already_off_ends_studio_without_a_stop_step() {
+        let sequence = EndShowSequence::new(false, false, vec![], Some("guid"), true);
+        assert_eq!(sequence.steps, [EndShowStep::EndStudioShow]);
+        assert!(!sequence.studio_feed_stays_live);
+        let sequence =
+            EndShowSequence::for_mixxx(&StartedParts::default(), false, Some("guid"), true);
+        assert_eq!(sequence.steps, [EndShowStep::EndStudioShow]);
+        assert!(!sequence.studio_feed_stays_live);
+    }
+
+    #[test]
+    fn t20_c9_publisher_started_elsewhere_keeps_studio_live_without_a_stop_step() {
+        let sequence = EndShowSequence::new(false, false, vec![], Some("guid"), false);
+        assert!(sequence.steps.is_empty());
+        assert!(sequence.studio_feed_stays_live);
+        let sequence =
+            EndShowSequence::for_mixxx(&StartedParts::default(), false, Some("guid"), false);
+        assert!(sequence.steps.is_empty());
+        assert!(sequence.studio_feed_stays_live);
     }
 }

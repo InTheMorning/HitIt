@@ -1,6 +1,6 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Ready - 2026-12-07. The operator accepted [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) on 2026-12-07. ADR 0122 replaces packet a. Packets b and c use the publisher facts of `musicindex-live-publisher` `f9c9d53`. Packet b is implemented. Do packet c next.
+Status: Implemented - 2026-12-07. Packet b is commit `13fa6da`. Packet c is the next commit. The mechanical criteria pass. The visual checks V1 to V6 and the human check are open. ADR 0122 replaces packet a. The packets use the publisher facts of `musicindex-live-publisher` `f9c9d53`.
 
 ## Goal
 
@@ -130,6 +130,9 @@ Operator choice, 2026-12-07 (publisher ADR 0020 Open Point): on `stream_not_live
 8. Use only the existing badge, report and button components. Add no new marker, color or badge.
 9. When the attached event has a `guid` and the publisher service is already off, "End show" adds `EndStudioShow` with no stop step. When the publisher service is on but this app did not start it, "End show" does not stop it (ADR 0107), and the Studio step does not run. Then the report of "End show" adds the line of packet b item 9 for Detach. Pass this fact to `EndShowSequence` as an argument. Add a view model test for each case.
 
+10. While "End show in Studio" or the step `EndStudioShow` runs, the Studio row shows the action "Cancel End show in Studio". For a local instance, it sends SIGTERM to the `studio end` child and waits for its exit. For an SSH instance, a SIGTERM to the local `ssh` child does not stop the remote command, because SSH allocates no terminal. Thus it first runs `pkill -TERM -f` over SSH with the exact `studio end` argument line of this target, and then stops the local `ssh` child. Extend `CommandRunner` with a cancellable run. Do not make a changed copy of `ProcessCommandRunner`. Then the instance guard is free. The report says that the Studio state stays `waiting` or `ending`, and that the operator can do "End show in Studio" again. Agent choice, 2026-12-07, open for the operator: ADR 0122 Decision 5 does not name a cancel. Without it, a `draft_open` wait with no limit blocks Stop, Detach, Attach and Start of the instance.
+11. When the instance guard refuses a step of "Go on air" or "End show", the step completes with the error, and the sequence continues as for a failed command.
+
 ## Review Findings Of Packet b
 
 The Astra review of packet b on 2026-12-07 gave six findings. The main session corrected three of them in packet b:
@@ -143,6 +146,20 @@ Three findings stay open:
 - A publisher that is already off prevents the Studio step. Packet c item 9 owns it.
 - Over SSH, a target name goes to the remote shell with no quotes. Each target command before this task does the same. A target name with a space or a shell character is not known in use. This finding has no owner yet.
 - The guard T20-12 does not find `["studio", "connect"]` as two arguments. No incident is known. Thus the guard stays as it is (Prefer Guards To Prose).
+
+## Review Findings Of Packet c
+
+Three Astra reviews of packet c on 2026-12-07 gave eleven findings. The corrections are in packet c:
+
+- One guard for each publisher instance covers the Studio commands, Attach, Detach and the service commands.
+- A Studio command runs only when the row context matches the host and instance. Watch data does not cancel an event refresh.
+- Each Studio report names the action and the target.
+- A guard refusal completes the step of "Go on air" or "End show" with the error (item 11).
+- "Cancel End show in Studio" stops a `studio end` wait (item 10). The remote `pkill` pattern matches any home folder. The cleanup SSH ends a dead connection after 15 seconds.
+- A completion changes only the state of its own command. A newer command of the same target keeps its cancel token.
+- The local SIGTERM uses the `kill` program, so the project has no `unsafe` code.
+
+One finding stays open: a child process of the publisher that keeps its output pipes open can block the end of a cancel. The publisher starts no child process, so no incident is possible now. This finding has no owner yet.
 
 ## Constraints
 
@@ -180,6 +197,7 @@ These are for the operator. No test proves them.
 - V3: a clock difference above 30 seconds shows the clock warning line.
 - V4: "Connect to Studio" works on a local target. On a remote target it is not available, and the reason and the full command show.
 - V5: "Studio live item" in the Event section saves a `guid`. The End show confirmation then has the Studio line.
+- V6: while "End show in Studio" waits on `draft_open`, "Cancel End show in Studio" stops the wait. The report says that the state stays `waiting` or `ending`, and "End show in Studio" is available again.
 
 Human check: the operator pairs a local publisher with a real Studio, gives an event a live item `guid`, attaches it and runs a show. The Studio state changes to `live`. "End show" then changes it to `ended`.
 

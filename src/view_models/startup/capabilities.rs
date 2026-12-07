@@ -790,6 +790,7 @@ fn run_label(action: &RecoveryAction) -> &'static str {
             EventControlIntent::Refresh => "Refresh event",
             EventControlIntent::CopyFeedTag => "Copy feed tag",
             EventControlIntent::AddReserved => "Add reserved event",
+            EventControlIntent::StudioLiveItem => "Studio live item",
         },
         RecoveryAction::Encoder { operation, .. } => match operation {
             StreamEncoderOperation::Connect => "Connect stream",
