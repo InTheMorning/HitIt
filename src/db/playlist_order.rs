@@ -189,14 +189,14 @@ mod tests {
         crate::db::migrate_schema_to(&conn, 24).unwrap();
 
         assert_eq!(
-            CURRENT_VERSION, 34,
-            "ADR 0115 adds the playlist_musicl_guid migration"
+            CURRENT_VERSION, 35,
+            "ADR 0122 adds the broadcast_event_live_item_guid migration"
         );
         assert_eq!(
             inspect_schema(&conn).unwrap(),
             SchemaCompatibility::UpgradeRequired {
                 applied: 24,
-                current: 34,
+                current: 35,
             }
         );
         upgrades::verify_target(&conn, 24).unwrap();

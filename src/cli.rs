@@ -405,6 +405,7 @@ fn attach_broadcast_target(settings: &CliConfig, event_id: &str, args: &[String]
         &options.target,
         &event.event_id,
         Path::new(&event.token_path),
+        None,
     )?;
 
     println!(

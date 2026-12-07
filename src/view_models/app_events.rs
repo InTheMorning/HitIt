@@ -133,6 +133,7 @@ mod tests {
 
     fn input() -> EventSectionInput {
         EventSectionInput {
+            publisher_instance: String::new(),
             liveness_confirmed: true,
             registry: EventRegistryInput::default(),
             context: "Fixture publisher".to_owned(),

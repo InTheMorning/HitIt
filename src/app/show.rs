@@ -213,12 +213,14 @@ impl TopApp {
                 crate::view_models::show::EndShowSequence::for_mixxx(
                     &self.started_parts,
                     stream_is_on,
+                    None,
                 )
             } else {
                 crate::view_models::show::EndShowSequence::new(
                     music_is_on,
                     stream_is_on,
                     services_that_are_on,
+                    None,
                 )
             },
         );
@@ -276,6 +278,13 @@ impl TopApp {
                         cx,
                     );
                 }
+            }
+            EndShowStep::EndStudioShow => {
+                self.advance_on_air(
+                    None,
+                    Err("Studio show control is not connected.".into()),
+                    cx,
+                );
             }
             EndShowStep::StartPrivateProducer => {
                 let private_instance = self
@@ -1398,6 +1407,7 @@ impl TopApp {
                     .as_ref()
                     .is_some_and(|sequence| sequence.next_step().is_some()),
             end: crate::view_models::show::EndShowFacts {
+                live_item_guid: None,
                 music_is_on,
                 stream_is_on: self.stream_is_connected(),
                 services_that_are_on: &services_that_are_on,
@@ -2391,12 +2401,12 @@ impl ApplicationCommand for EventRegistryCommand {
             .map(event_selection_input)
             .collect();
         Ok(CommandOutcome::without_events(
-            EventRegistryResult::Complete(EventRegistrySuccess {
+            EventRegistryResult::Complete(Box::new(EventRegistrySuccess {
                 event: event_selection_input(event),
                 selection,
                 selection_error,
                 events,
-            }),
+            })),
         ))
     }
 }
@@ -2440,7 +2450,7 @@ fn begin_event_registry_action(input: &mut EventSectionInput, action: EventRegis
 }
 
 enum EventRegistryResult {
-    Complete(EventRegistrySuccess),
+    Complete(Box<EventRegistrySuccess>),
     CheckFailed {
         response: EventCheckResponse,
         detail: String,
@@ -2480,6 +2490,7 @@ fn apply_event_registry_result(
             None
         }
         Ok(EventRegistryResult::Complete(result)) => {
+            let result = *result;
             input.registry.events = result.events;
             if action == EventRegistryAction::Check {
                 input.feedback.check = EventCommandState::Succeeded;
@@ -2829,6 +2840,7 @@ impl ApplicationCommand for EventTargetCommand {
                 &self.target_name,
                 &self.event_id,
                 Path::new(&self.token_path),
+                None,
             ),
             EventTargetOperation::Detach => publisher_targets::detach_target(
                 &self.transport,
@@ -2985,6 +2997,7 @@ const fn event_kind(kind: db::BroadcastEventKind) -> EventKind {
 
 fn event_selection_input(event: db::BroadcastEventRow) -> EventSelectionInput {
     EventSelectionInput {
+        live_item_guid: event.live_item_guid,
         kind: event_kind(event.kind),
         created_at: event.created_at,
         last_checked_at: event.last_checked_at,
@@ -3022,6 +3035,9 @@ fn load_event_section(
 
 fn empty_event_section(broadcast: &config::BroadcastCapabilities) -> EventSectionInput {
     EventSectionInput {
+        publisher_instance: selected_show_target(broadcast)
+            .map(|(instance, _)| instance)
+            .unwrap_or_default(),
         liveness_confirmed: false,
         registry: EventRegistryInput {
             status: EventRegistryStatus::Loading,
@@ -3098,6 +3114,7 @@ fn event_targets_loaded(targets: PublisherTargetList) -> EventTargetListInput {
             .targets
             .into_iter()
             .map(|target| EventTargetInput {
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                 name: target.name,
                 event_id: target.event_id,
             })
@@ -3622,6 +3639,7 @@ producer = "liquidsoap"
         assert!(!selected_event_is_on_station(&station, None));
         assert!(!selected_event_is_on_station(&station, Some(&input)));
         input.selected_event = Some(EventSelectionInput {
+            live_item_guid: None,
             kind: EventKind::Reserved,
             created_at: 0,
             last_checked_at: None,
@@ -3998,6 +4016,7 @@ producer = "liquidsoap"
             None
         };
         let mut input = EventSectionInput {
+            publisher_instance: String::new(),
             liveness_confirmed: true,
             registry: EventRegistryInput::default(),
             context: String::new(),
@@ -4109,6 +4128,7 @@ producer = "liquidsoap"
         let cfg_path = temp.path().join("config.toml");
         fs::write(&cfg_path, format!("musicindex_endpoint = {endpoint:?}\n")).unwrap();
         let mut input = EventSectionInput {
+            publisher_instance: String::new(),
             liveness_confirmed: true,
             registry: EventRegistryInput::default(),
             context: String::new(),
@@ -4173,6 +4193,7 @@ producer = "liquidsoap"
     #[test]
     fn show_event_refresh_cannot_clear_progress_or_failure_feedback() {
         let mut input = EventSectionInput {
+            publisher_instance: String::new(),
             liveness_confirmed: true,
             registry: EventRegistryInput::default(),
             context: String::new(),
@@ -4399,6 +4420,7 @@ producer = "liquidsoap"
         input.registry.selected_id = Some("a".to_owned());
         input.registry.revision = 3;
         input.selected_event = Some(EventSelectionInput {
+            live_item_guid: None,
             kind: EventKind::Created,
             created_at: 1,
             last_checked_at: Some(2),
@@ -4412,6 +4434,7 @@ producer = "liquidsoap"
         input.attach_target_name = "default".to_owned();
         input.targets = EventTargetListInput::Loaded {
             targets: vec![EventTargetInput {
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                 name: "unused".to_owned(),
                 event_id: "a".to_owned(),
             }],
@@ -4421,6 +4444,7 @@ producer = "liquidsoap"
             unreachable!()
         };
         targets.push(EventTargetInput {
+            studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
             name: "default".to_owned(),
             event_id: "a".to_owned(),
         });
@@ -4564,12 +4588,14 @@ producer = "liquidsoap"
     fn adr_0110_go_on_air_attach_step_refuses_a_different_event() {
         let input = |target_event: &str, targets: Option<EventTargetListInput>| {
             let mut input = EventSectionInput {
+                publisher_instance: String::new(),
                 liveness_confirmed: true,
                 registry: EventRegistryInput::default(),
                 context: String::new(),
                 request: 0,
                 feedback: EventCommandFeedback::default(),
                 selected_event: Some(EventSelectionInput {
+                    live_item_guid: None,
                     kind: EventKind::Created,
                     created_at: 0,
                     last_checked_at: None,
@@ -4582,6 +4608,7 @@ producer = "liquidsoap"
                 }),
                 targets: EventTargetListInput::Loaded {
                     targets: vec![EventTargetInput {
+                        studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                         name: "default".to_owned(),
                         event_id: target_event.to_owned(),
                     }],

@@ -1,77 +1,195 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Waiting - 2026-12-07. The operator accepted [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) on 2026-12-07. ADR 0122 replaces packet a. Packets b and c are written again after the orchestrator sends the exact publisher ADR 0020 output forms and the state directory of an instance. Do not write code before that.
+Status: Ready - 2026-12-07. The operator accepted [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md) on 2026-12-07. ADR 0122 replaces packet a. Packets b and c use the publisher facts of `musicindex-live-publisher` `f9c9d53`. Packet b is implemented. Do packet c next.
 
 ## Goal
 
-The operator can connect a local publisher to Studio from the Show section. The operator can also see the Studio state of each publisher in the rig health layer. This app does not connect to Studio. It holds no Studio key, no pairing text and no grant.
+The operator connects a local publisher to Studio from the Show page. The operator gives the `guid` of the Studio live item to an event. Attach gives that `guid` to the publisher. "End show" and "End show in Studio" end the Studio show. The Live Metadata card shows the Studio state of the publisher target. This app does not connect to Studio, and it keeps no Studio secret.
 
 ## Authority
 
-- [ADR 0059](../adr/archive/0059-broadcast-control-surface.md): §This App Is A Control Surface, §Observation Has Two Layers and §Attachment Names The Configured Target. Also §The Publisher Owns Its Configuration and §Remote Control Uses SSH First.
-- Studio ADR 0110 (`~/build/musicindex-studio/docs/adr/0110-a-connected-app-signs-each-request-with-its-own-key.md`) owns the interface between Studio and an app. This app cites it and does not restate it.
-- `musicindex-live-publisher` ADR 0018, written by its Studio client task 001, owns the pairing command, the configuration and the status file of the publisher.
-- The Studio handoff note (`~/build/musicindex-studio/docs/notes/2026-11-01-live-publisher-studio-client.md`) lists the open points of this app. It is advisory.
-- [AGENTS.md](../../AGENTS.md): "Typed action state", "Write reports for the operator", "An acceptance criterion states how it is checked" and "Visual proof".
+- [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md), Decisions 1 to 7. It owns each rule of this task.
+- [ADR 0113](../adr/0113-broadcast-control-surface.md): §This App Is A Control Surface, §This App Owns The Event Registry, §Attachment Names The Configured Target, §Remote Control Uses SSH and §The Service Watch Reads At The Pace Of Its Viewer.
+- [ADR 0105](../adr/0105-go-on-air-and-end-show.md) Decision 5, with the changes of ADR 0107, ADR 0111 and ADR 0122.
+- [AGENTS.md](../../AGENTS.md): "Typed action state", "Write reports for the operator" and "Visual proof".
 
-## Recorded Facts - 2026-11-01
+## Publisher Facts
 
-- On 2026-11-01, the operator said that `musicindex-live-publisher` is the only app that connects to Studio. This app manages the publisher and does not connect.
-- In Studio, the user makes a pairing text and selects Copy. The publisher reads that text from the clipboard of its own computer, or from a prompt with no echo. The publisher refuses the text in a command argument or an environment variable (Studio ADR 0110).
-- A Studio grant names one copy of the publisher, one feed and the `guid` of one live item.
-- Studio refuses the writes of the publisher when the feed has a draft with changes. Studio shows a notice on each editor page of that feed before the show.
-- The publisher corrects a clock difference of 5 minutes or less, and gives a warning above 30 seconds. Above 5 minutes, it gives `ClockWrong`.
+The orchestrator relayed these facts from `musicindex-live-publisher` `f9c9d53`, the configuration runbook, section "Studio", on 2026-12-07. Do not read the publisher repository.
+
+### Paths Of An Instance
+
+| Item | Path |
+|---|---|
+| Configuration | `~/.config/musicindex-live-publisher/INSTANCE/config.toml` |
+| State folder | `~/.local/state/musicindex-live-publisher/INSTANCE`. The systemd user unit gives `--state-dir %S/musicindex-live-publisher/%i`. Locally, `%S` is `$XDG_STATE_HOME`, else `~/.local/state`. |
+| Status file | `STATE_FOLDER/studio.json` |
+
+The configuration has no key for the state folder. The publisher writes `studio.json` through a temporary file and a rename, so a read at any time is safe. The file does not exist before the first Studio write.
+
+### The Status File
+
+```json
+{"version":1,"clock_warning_secs":null,"targets":{"NAME":{"item_guid":"GUID","state":"live","code":null,"message":null,"updated_at":"2026-12-07T20:00:00.000Z"}}}
+```
+
+- Each field is always present. `clock_warning_secs`, `code` and `message` can be `null`.
+- `updated_at` is UTC in the form `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+- `clock_warning_secs` is whole seconds, Studio time minus local time. The publisher gives it above 30 seconds.
+- States: `not_paired`, `no_grant`, `starting`, `waiting`, `live`, `failed`, `stopped`, `ending`, `ended`.
+
+### The Codes Of The Status File
+
+| Code | State | Operator action |
+|---|---|---|
+| `draft_open` | `waiting` | Write or discard the draft of this feed in Studio. The publisher tries again each 30 seconds. |
+| `stream_not_live` | `waiting` | Start the stream of this show. The publisher tries again each 30 seconds. |
+| `network`, `too_many_attempts` | `failed` | Restart the publisher service. The publisher stopped after 10 minutes of attempts. |
+| `clock_wrong` | `stopped` | Correct the clock of the publisher computer, then restart the service. |
+| `not_granted`, `grant_ended` | `stopped` | Approve the show again in Studio. |
+| `vault_locked` | `stopped` | Unlock the vault in Studio. |
+| `live_value_invalid` | `stopped` | Pair again with the correct endpoint. |
+| `app_signature_invalid` | `stopped` | Correct the clock of the publisher computer. |
+| `app_key_required` | `stopped` | Pair again. |
+| `app_not_active` | `stopped` | Turn on the app in Studio. |
+| `bad_status` | `stopped` | Read the message of the publisher. |
+| `no_grant` | `no_grant` | Approve the show in Studio. The publisher reads the shows each 60 seconds. |
+| Other text | `stopped` | Read the message of the publisher. |
+
+Operator choice, 2026-12-07 (publisher ADR 0020 Open Point): on `stream_not_live`, the publisher waits and tries again each 30 seconds with no limit. This app keeps the report "Start the stream of this show" while the publisher tries again.
+
+### The Commands
+
+| Command | Result |
+|---|---|
+| `musicindex-live-publisher studio connect --config PATH --json` | Exit 0: `{"ok":true,"studio_origin":…,"short_key":…,"live_value_origin":…}`. Exit 1: `{"ok":false,"error":…,"code":…}`. Codes: `usage`, `clipboard_unavailable`, `no_terminal`, `input_failed`, `pairing_text_invalid`, `origin_invalid`, `app_code_invalid`, `app_code_used`, `app_key_in_use`, `clock_wrong`, `app_signature_invalid`, `too_many_attempts`, `network`, `signer_failed`, `studio_connect_failed`. |
+| `musicindex-live-publisher target studio --config PATH --target NAME --live-item-guid GUID` | No `--json` and no stdout. One log line on stderr. Exit 0: done. Exit 3: unknown target. Exit 1: other error, for example a blank `guid`, a `guid` that a sibling instance holds, or a value with more than one line. |
+| `musicindex-live-publisher target studio --config PATH --target NAME --clear` | The same exit codes. |
+| `musicindex-live-publisher studio end --config PATH --state-dir PATH --target NAME --json` | Exit 0: `{"ok":true,"state":"ended"}`. Exit 1: `{"ok":false,"state":STATE_OR_NULL,"code":…,"error":…}`. Codes: `usage`, `target_not_found`, `no_live_item_guid`, `not_paired`, `no_grant`, the codes of the status file, and `studio_end_failed`. |
+
+- Pairing is for each instance, not for each target.
+- `studio connect` reads the X11 clipboard. It needs `DISPLAY`. With no display it gives `clipboard_unavailable`. It needs no terminal. This app never gives `--prompt`.
+- The service reads the configuration only at start. Restart the service after `target studio`.
+- `target add --replace` keeps the live item `guid` of the target. Thus Attach with no `guid` must run `target studio --clear`.
+- The publisher accepts as a `guid` any text that is not blank and has one line.
+- `studio end` can wait for 10 minutes of attempts and 30 seconds more. A `draft_open` or `stream_not_live` wait has no limit. SIGTERM or SIGINT stops it, and the state stays `waiting` or `ending`.
+- `studio end` for a `guid` that is already ended sends nothing and exits with 0.
+- Stop the service before `studio end` (ADR 0122 Decision 5).
+
+## Base components
+
+| Component | Status | Location | Reason |
+|---|---|---|---|
+| Publisher command boundary | extend | src/broadcast/publisher_targets.rs | It gets the state folder path, `target studio` in Attach, and the shared path helpers for the Studio commands. |
+| Command transport | reuse | src/broadcast/transport.rs | It runs each command locally or over SSH. |
+| Service control | reuse | src/broadcast/control.rs | It stops and restarts the publisher unit. |
+| Event registry | extend | src/db.rs | It gets the optional column `live_item_guid` and one update function. |
+| Show view model | extend | src/view_models/show.rs | It gets the Studio state, the Studio actions and the End show step. |
+| Event reports | extend | src/view_models/show/event_report.rs | It gets the report lines of the Studio actions. |
+| Confirmation dialog with a text field | reuse | src/ui/composites/confirmation_dialog.rs | It gives the `guid` field and the confirmations. |
+| Show detail panel | extend | src/ui/composites/show_detail_panel.rs | It renders the Studio state and actions in the Live Metadata card. |
+| Service watch | extend | src/runtime/broadcast_service_watch.rs | It reads `studio.json` at the pace of its viewer. |
+| Show dispatch | extend | src/app/show.rs | It runs the Studio commands off the UI thread. |
 
 ## Packets
 
-### a: The Amendment Of ADR 0059
+### b: The Commands, The Registry And The View Model
 
-Write a dated amendment of ADR 0059, and get the operator's decision on each point. The recommendation of this task is in parentheses.
+1. Add the module `src/broadcast/publisher_studio.rs`. It uses `PublisherTargetControl`, `CommandRunner` and `Transport`. Move no code out of `publisher_targets.rs`. Make its path helpers `pub(crate)` when the new module needs them.
+2. The state folder: a local instance uses `BaseDirs::state_dir()`, else `~/.local/state`. A remote instance uses the text `~/.local/state/musicindex-live-publisher/INSTANCE`.
+3. `read_studio_status(transport, instance)`. A local instance reads the file. A remote instance runs `cat` with the remote path. A missing file gives the typed value "not available". A file that does not parse gives the typed value "not readable", with the detail.
+4. The typed state:
+   - `StudioState` has one variant for each state of the status file, and `Unknown(String)`.
+   - `StudioCode` has one variant for each code of the code table, and `Other(String)`.
+   - One target row keeps `item_guid`, the state, the code, the message and `updated_at`.
+   - The file keeps `clock_warning_secs`.
+5. `connect(transport, instance)`. A `Transport::Ssh` gives the typed error "remote target" and runs no command. A local instance runs `studio connect --config PATH --json`, with no other argument. Parse each exit 0 and exit 1 result into a typed result with the code.
+6. `end_show(transport, instance, target)` runs `studio end --config PATH --state-dir PATH --target NAME --json`, and parses each result into a typed result. It does not stop the service. The caller does that first.
+7. Attach: `PublisherTargetControl::attach_event` gets the argument `live_item_guid: Option<&str>`. It runs `target add … --replace`, then `target studio --live-item-guid GUID`, or `target studio --clear` when the value is `None`. Then it restarts the service one time. Exit 3 of `target studio` gives the existing "target not found" error.
+8. The registry: a migration adds the column `live_item_guid TEXT` with no default value to `broadcast_events`. `BroadcastEventRow` gets `live_item_guid: Option<String>`. Add `update_broadcast_event_live_item_guid(id, Option<&str>)`. It trims the value, stores `NULL` for a blank value, and refuses a value with a line break.
+9. The view model:
+   - Each publisher target row of the Live Metadata section gets a `StudioStatusDisplay`. It has the typed state, the shared badge, and one report line. The report line gives the action from the code table. A `draft_open` code gives the publisher message with no change.
+   - A `clock_warning_secs` that is not `null` gives a clock warning line with the seconds.
+   - "Studio state not available" and "Studio state not readable" are typed values with their own report text.
+   - The action "Connect to Studio" is available for a local instance. For a remote instance it is not available, with the reason "The publisher reads the clipboard of its own computer". The report gives the full command: `musicindex-live-publisher studio connect --config ~/.config/musicindex-live-publisher/INSTANCE/config.toml`.
+   - The action "End show in Studio" is available when the attached event has a live item `guid`. Its confirmation has the line "The show ends in Studio. This live item cannot go live again."
+   - The Event section gets the action "Studio live item". It opens a field with the current `guid`.
+   - `EndShowSequence` gets the step `EndStudioShow` after the step that stops the publisher service, only when the attached event has a `guid`. The End show confirmation adds the line of item 9, only in that case.
+   - After Detach, Replace or a service Stop of a target whose event has a `guid`, the report adds the line "The Studio feed stays live until End show or End show in Studio."
+10. Write each report as AGENTS.md "Write reports for the operator" tells: the publisher target, the action, the result and the recorded time.
 
-1. This app does not connect to Studio, and keeps no Studio secret. (Accept.)
-2. The pairing control: a "Connect to Studio" action for a local publisher target. It runs the pairing command of publisher ADR 0018. The publisher reads the clipboard itself, so this app never reads or holds the pairing text. (Accept.)
-3. A remote publisher: the clipboard of the remote computer is not the clipboard of the operator. (The action is not available for a remote target. Its typed state gives the reason, and the report gives the command that the operator runs at that computer.)
-4. The live item of a show: where this app gets the `guid` of the Studio live item, and how it gives the `guid` to the publisher. (At the attach of an event, the operator selects or pastes the live item `guid`. This app runs the command of publisher ADR 0018 item 5.)
-5. The Studio state in the rig health layer. This app reads the status file of publisher ADR 0018 item 8. (These states: not paired, connected, clock warning, clock wrong, show not granted, write refused with its cause, and Studio does not answer.)
-6. The reports: each state names the publisher target, the Studio origin, the action and the result, with the recorded time (AGENTS.md "Write reports for the operator").
+### c: The Show Page
 
-### b: The View Model And The Commands
+1. The Event section renders "Studio live item". It opens the confirmation dialog with one text field and the current value. Save writes the registry and gives a report.
+2. Attach reads the `guid` of the event and passes it to `attach_event`.
+3. The service watch reads `studio.json` of each watched publisher instance at its current pace. A read error gives the typed value of packet b, not a failure of the watch.
+4. The Live Metadata card renders the Studio state of each target with the shared badge and report components, then "Connect to Studio" and "End show in Studio" from their typed state.
+5. "Connect to Studio" runs off the UI thread. While it runs, the action shows its running state. The result is a report.
+6. "End show in Studio" stops the publisher service, then runs `end_show` off the UI thread. The row shows `ending` until the command exits.
+7. The End show step `EndStudioShow` starts `end_show` off the UI thread and does not wait for its exit. The sequence ends. The Studio state and the report give the result later.
+8. Use only the existing badge, report and button components. Add no new marker, color or badge.
+9. When the attached event has a `guid` and the publisher service is already off, "End show" adds `EndStudioShow` with no stop step. When the publisher service is on but this app did not start it, "End show" does not stop it (ADR 0107), and the Studio step does not run. Then the report of "End show" adds the line of packet b item 9 for Detach. Pass this fact to `EndShowSequence` as an argument. Add a view model test for each case.
 
-1. A typed Studio state for each publisher target, from the status file, with each state of item 5.
-2. A typed action "Connect to Studio", with its availability and its accessibility label. A remote target gives the action as not available, with the reason of item 3.
-3. The command runner calls the pairing command of the publisher with `--json`, and reads its result. It passes no pairing text.
-4. The attach of an event passes the live item `guid` to the publisher command of item 4.
+## Review Findings Of Packet b
 
-### c: The Show Section
+The Astra review of packet b on 2026-12-07 gave six findings. The main session corrected three of them in packet b:
 
-1. The Event section or the service panel shows the Studio state of the publisher with the shared badge and report components.
-2. The "Connect to Studio" action renders from its typed state.
-3. A refused write and a clock warning show a report that tells the operator what to do. Use the texts of the error table of the Studio handoff note as the source of the meaning.
-4. Before a new marker, color or badge, follow the cohesion steps of the project baseline. Compare Studio and musicindex.org, and find the musicindex ADR that owns the element.
+- A failed publisher stop removes the step `EndStudioShow`.
+- The Studio row of a target uses the `guid` of the event that the target holds, not of the selected event.
+- The remote read of `studio.json` uses `env LC_ALL=C cat`, so a missing file gives the English text on each host.
+
+Three findings stay open:
+
+- A publisher that is already off prevents the Studio step. Packet c item 9 owns it.
+- Over SSH, a target name goes to the remote shell with no quotes. Each target command before this task does the same. A target name with a space or a shell character is not known in use. This finding has no owner yet.
+- The guard T20-12 does not find `["studio", "connect"]` as two arguments. No incident is known. Thus the guard stays as it is (Prefer Guards To Prose).
 
 ## Constraints
 
-- This app reads no clipboard for the pairing, and passes no pairing text in an argument, an environment variable or a pipe.
+- This app reads no clipboard for the pairing. It passes no pairing text in an argument, an environment variable or a pipe. It never gives `--prompt`.
 - This app writes nothing to Studio, and keeps no Studio key, pairing text, grant or grant vault key.
-- The broadcast chain operates when this app is closed (ADR 0059).
-- No test sends a request to a public Studio or a public relay.
+- No test runs a real publisher, and no test sends a request to Studio or a relay.
+- The broadcast chain operates when this app is closed (ADR 0113).
 
-## Acceptance Criteria
+## Mechanical Acceptance Criteria
 
-Mechanical:
+| Case | Packet | Required proof |
+|---|---|---|
+| T20-01 | b | A unit test parses the status file example of this task. Another test maps each state of the status file to one `StudioState`, and an unknown state to `Unknown`. |
+| T20-02 | b | A unit test maps each code of the code table to one `StudioCode`, and an unknown code to `Other`. |
+| T20-03 | b | A stub runner test: `connect` on a local instance runs `studio connect --config PATH --json` with no other argument, and parses a success, `app_code_used` and `clipboard_unavailable`. |
+| T20-04 | b | A stub runner test: `connect` on an SSH transport gives the "remote target" error and runs no command. |
+| T20-05 | b | A stub runner test: `attach_event` with a `guid` runs `target add`, `target studio --live-item-guid GUID` and one restart, in this order. With `None`, it runs `target studio --clear`. |
+| T20-06 | b | A stub runner test: `end_show` runs `studio end` with `--state-dir` and `--json` for a local and an SSH instance, and parses a success, `no_live_item_guid` and `draft_open`. |
+| T20-07 | b | A stub runner test: `read_studio_status` over SSH runs `cat` with the remote path. A missing file gives "not available". |
+| T20-08 | b | A database test: the migration adds `live_item_guid`, an old row reads as `None`, and the update stores, clears and refuses a line break. |
+| T20-09 | b | A view model test: "Connect to Studio" is available for a local instance and not available for a remote instance, with the reason and the full command. |
+| T20-10 | b | A view model test: `EndShowSequence` has `EndStudioShow` after the publisher stop only when the event has a `guid`. The confirmation has the Studio line only in that case. |
+| T20-11 | b | A view model test: `draft_open` gives the publisher message with no change, and a clock warning gives its line. |
+| T20-12 | b | An architecture guard in `tests/architecture_tests.rs`: no file of `src/` outside `src/broadcast/` names `studio connect` or `studio end`, and no file of `src/` gives `--prompt` to the publisher or reads a clipboard in a Studio path. The failure message names ADR 0122 Decision 1. |
+| T20-13 | c | A test of `src/app/show.rs`: the Attach command gives the stored `guid` of the event to `attach_event`. |
+| T20-14 | c | A test: the End show sequence with a `guid` starts `EndStudioShow` and ends without a wait for its result. |
+| T20-15 | b, c | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo build --bin hitit` pass. |
 
-- A view model test: the Studio state maps each status file value of publisher ADR 0018 item 8 to one typed state. It maps an unknown value to a typed unknown state.
-- A view model test: "Connect to Studio" is available for a local target and not available for a remote target, with the reason.
-- A command test with a stub publisher: the pairing action calls the command with `--json` and no pairing text, and reads a success and a `CodeUsed` result.
-- A command test: the attach of an event passes the live item `guid` to the publisher command.
-- A guard: no function of this app reads the clipboard for the pairing, and no command line of the pairing holds a pairing text.
-- The commit checks of AGENTS.md pass.
+## Visual Acceptance Criteria
 
-Visual, listed apart, for the operator to walk:
+These are for the operator. No test proves them.
 
-- V1: the Studio state of a connected publisher in the Show section.
-- V2: the report of a refused write, with the cause and the action.
-- V3: the clock warning report.
-- V4: "Connect to Studio" on a local target, and its reason on a remote target.
+- V1: the Live Metadata card shows the Studio state of a publisher target with the shared badge, and the report has the target, the action, the result and the time.
+- V2: a stopped or waiting state, for example `draft_open` or `not_granted`, shows the action that the operator must do.
+- V3: a clock difference above 30 seconds shows the clock warning line.
+- V4: "Connect to Studio" works on a local target. On a remote target it is not available, and the reason and the full command show.
+- V5: "Studio live item" in the Event section saves a `guid`. The End show confirmation then has the Studio line.
 
-Human: the operator pairs a local publisher with a real Studio from this app, and attaches an event with a live item `guid`. Then the operator runs a show, and sees the Studio state change. This check needs Studio task 073 and publisher task 001.
+Human check: the operator pairs a local publisher with a real Studio, gives an event a live item `guid`, attaches it and runs a show. The Studio state changes to `live`. "End show" then changes it to `ended`.
+
+## Delegate Rules
+
+- The delegate does not commit. It leaves the change in the working tree and reports it.
+- The delegate does not make an architecture decision. It stops and reports.
+- The delegate writes comments and reports in Simplified Technical English. Use the skill at `/home/citizen/.agents/skills/asd-ste100/SKILL.md`.
+- The delegate does not read or change another repository.
+
+## Rollback
+
+Revert the commits of the packets. The registry column stays and is ignored by an older build.

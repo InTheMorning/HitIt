@@ -25173,3 +25173,46 @@ fn musicindex_adr_0119_contract_guard_checks_flattened_feed_fields() {
     let declared = named_schema_properties(&contract, "PlaylistPublisherRow");
     assert_eq!(undeclared_fields(&decoded, &declared), ["extra"]);
 }
+
+/// Studio pairing and ending commands stay at the publisher boundary.
+#[test]
+fn t20_12_adr_0122_studio_commands_and_clipboard_stay_in_publisher() {
+    for path in rust_files_under("src") {
+        let source = fs::read_to_string(&path).unwrap();
+        let relative = path.strip_prefix(manifest_path("")).unwrap();
+        let outside_broadcast = !relative.starts_with("src/broadcast");
+        if outside_broadcast {
+            for command in ["studio connect", "studio end"] {
+                assert!(
+                    !source.contains(command),
+                    "ADR 0122 Decision 1: {} names {command} outside src/broadcast/. \
+                     Call the function of src/broadcast/publisher_studio.rs instead.",
+                    relative.display()
+                );
+            }
+        }
+        assert!(
+            !source.contains("--prompt"),
+            "ADR 0122 Decision 1: {} gives a publisher prompt argument. \
+             The publisher reads the clipboard itself. Remove --prompt.",
+            relative.display()
+        );
+        let studio_path = source.to_ascii_lowercase().contains("studio");
+        if studio_path {
+            for forbidden in [
+                "read_from_clipboard(",
+                "read_clipboard(",
+                "Clipboard::",
+                "get_contents(",
+                "get_text(",
+            ] {
+                assert!(
+                    !source.contains(forbidden),
+                    "ADR 0122 Decision 1: {} uses {forbidden} in a Studio path. \
+                     This app reads no clipboard for the pairing. Remove the read.",
+                    relative.display()
+                );
+            }
+        }
+    }
+}

@@ -9,7 +9,9 @@
 #![warn(clippy::pedantic)]
 
 mod event_report;
+mod studio;
 pub(crate) use event_report::{EventCheckResponse, EventReportOperation};
+use studio::StudioTargetDisplay;
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -829,7 +831,16 @@ pub(crate) struct OnAirBandDisplay {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EndShowConfirmation {
     pub(crate) parts: Vec<&'static str>,
-    pub(crate) notes: [&'static str; 2],
+    pub(crate) notes: Vec<&'static str>,
+}
+
+impl EndShowConfirmation {
+    pub(crate) fn with_studio_event(mut self, live_item_guid: Option<&str>) -> Self {
+        if live_item_guid.is_some_and(|guid| !guid.trim().is_empty()) {
+            self.notes.push(studio::STUDIO_END_CONFIRMATION);
+        }
+        self
+    }
 }
 
 /// Text and countdown state for the last-track end band (ADR 0105 Decision 6).
@@ -850,6 +861,7 @@ pub(crate) enum EndShowAction {
 /// Inputs from current playback and broadcast observations for the on-air band.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EndShowFacts<'a> {
+    pub(crate) live_item_guid: Option<&'a str>,
     pub(crate) music_is_on: bool,
     pub(crate) stream_is_on: bool,
     pub(crate) started: &'a StartedParts,
@@ -955,6 +967,8 @@ pub(crate) enum EndShowStep {
     StopShowProducer,
     /// Mixxx show: stop the publisher of the show instance.
     StopShowPublisher,
+    /// End the Studio show after the publisher stops (ADR 0122 Decision 5).
+    EndStudioShow,
     /// Mixxx show: start the producer of the private instance.
     StartPrivateProducer,
 }
@@ -989,6 +1003,7 @@ impl EndShowSequence {
         music_is_on: bool,
         stream_is_on: bool,
         services_that_are_on: Vec<PublisherServiceRole>,
+        live_item_guid: Option<&str>,
     ) -> Self {
         let mut steps = Vec::new();
         if music_is_on {
@@ -1007,12 +1022,17 @@ impl EndShowSequence {
             next: 0,
             failures: Vec::new(),
         }
+        .with_studio_event(live_item_guid)
     }
 
     /// Build the sequence of a show that Mixxx plays (ADR 0111 Decision 7). A step is in the
     /// sequence only for a part that `HitIt` started.
     #[must_use]
-    pub(crate) fn for_mixxx(started: &StartedParts, stream_is_on: bool) -> Self {
+    pub(crate) fn for_mixxx(
+        started: &StartedParts,
+        stream_is_on: bool,
+        live_item_guid: Option<&str>,
+    ) -> Self {
         let mut steps = Vec::new();
         if started.recording {
             steps.push(EndShowStep::StopRecording);
@@ -1032,6 +1052,23 @@ impl EndShowSequence {
             next: 0,
             failures: Vec::new(),
         }
+        .with_studio_event(live_item_guid)
+    }
+
+    /// Add the Studio step only after a publisher stop (ADR 0122 Decision 5).
+    pub(crate) fn with_studio_event(mut self, live_item_guid: Option<&str>) -> Self {
+        if live_item_guid.is_some_and(|guid| !guid.trim().is_empty()) {
+            if let Some(index) = self.steps.iter().position(|step| {
+                matches!(
+                    step,
+                    EndShowStep::StopShowPublisher
+                        | EndShowStep::StopService(PublisherServiceRole::Publisher)
+                )
+            }) {
+                self.steps.insert(index + 1, EndShowStep::EndStudioShow);
+            }
+        }
+        self
     }
 
     /// Return the command that must run next.
@@ -1052,9 +1089,20 @@ impl EndShowSequence {
                 EndShowStep::StopService(_)
                 | EndShowStep::StopShowProducer
                 | EndShowStep::StopShowPublisher
-                | EndShowStep::StartPrivateProducer => EndShowPart::ShowInformation,
+                | EndShowStep::StartPrivateProducer
+                | EndShowStep::EndStudioShow => EndShowPart::ShowInformation,
             };
             self.failures.push(EndShowFailure { part, error });
+            // A publisher that did not stop can send a start request after the
+            // Studio end. Thus the Studio step does not run (ADR 0122 Decision 5).
+            if matches!(
+                step,
+                EndShowStep::StopShowPublisher
+                    | EndShowStep::StopService(PublisherServiceRole::Publisher)
+            ) {
+                self.steps
+                    .retain(|next| *next != EndShowStep::EndStudioShow);
+            }
         }
         self.next += 1;
     }
@@ -1606,6 +1654,9 @@ impl ShowInstanceLine {
 /// Display-ready Event section for the `Show` screen mount.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventSectionDisplay {
+    pub(crate) studio_targets: Vec<StudioTargetDisplay>,
+    pub(crate) studio_live_item: EventActionDisplay,
+    pub(crate) live_item_guid: Option<String>,
     pub(crate) badge: ShowItemBadge,
     pub(crate) activity: Option<&'static str>,
     pub(crate) picker: EventPickerDisplay,
@@ -1884,6 +1935,7 @@ impl EventActionsDisplay {
 /// Input for projecting an Event section.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventSectionInput {
+    pub(crate) publisher_instance: String,
     pub(crate) liveness_confirmed: bool,
     pub(crate) registry: EventRegistryInput,
     pub(crate) context: String,
@@ -1903,6 +1955,7 @@ pub(crate) struct EventSectionInput {
 /// Input for projecting a selected broadcast event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventSelectionInput {
+    pub(crate) live_item_guid: Option<String>,
     pub(crate) created_at: i64,
     pub(crate) last_checked_at: Option<i64>,
     /// Optional operator label.
@@ -1945,6 +1998,7 @@ pub(crate) enum EventTargetListInput {
 /// Input target row from the publisher target list.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventTargetInput {
+    pub(crate) studio: crate::broadcast::publisher_studio::StudioStatusRead,
     /// Configured target name.
     pub(crate) name: String,
     /// Event identifier currently attached to the target.
@@ -2940,12 +2994,12 @@ impl ShowPageVm {
                 .into_iter()
                 .flatten()
                 .collect(),
-                notes: [
+                notes: vec![
                     "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.",
                     "The Show cue stays as it is.",
                 ],
             }
-            },
+            }.with_studio_event(facts.end.live_item_guid),
             end_band: facts.end.end_band.and_then(|band| {
                 band.seconds_left(facts.end.now)
                     .map(|seconds_left| EndBandDisplay {
@@ -3494,6 +3548,41 @@ impl EventSectionDisplay {
         };
 
         Self {
+            studio_targets: match &input.targets {
+                EventTargetListInput::Loaded { targets } => targets
+                    .iter()
+                    .map(|target| {
+                        StudioTargetDisplay::from_input(
+                            target,
+                            input.remote_host,
+                            &input.publisher_instance,
+                            // The guid of the event that this target holds, not of
+                            // the selected event (ADR 0122 Decision 5).
+                            input
+                                .registry
+                                .events
+                                .iter()
+                                .find(|event| event.event_id == target.event_id)
+                                .and_then(|event| event.live_item_guid.as_deref()),
+                        )
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
+            studio_live_item: EventActionDisplay {
+                id: "show-event-studio-live-item",
+                label: "Studio live item",
+                a11y_label: "Edit the Studio live item of this event".into(),
+                availability: if input.selected_event.is_some() {
+                    EventActionAvailability::Available
+                } else {
+                    EventActionAvailability::Unavailable
+                },
+            },
+            live_item_guid: input
+                .selected_event
+                .as_ref()
+                .and_then(|event| event.live_item_guid.clone()),
             badge: event_badge(input, &target),
             activity: (input.feedback.check == EventCommandState::Working
                 || input.feedback.target_read == EventCommandState::Working)
@@ -3824,7 +3913,7 @@ fn mixxx_end_confirmation(facts: &EndShowFacts<'_>) -> EndShowConfirmation {
         .into_iter()
         .flatten()
         .collect(),
-        notes: [
+        notes: vec![
             "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.",
             "Mixxx keeps running. HitIt does not stop it.",
         ],
@@ -3843,6 +3932,7 @@ impl PublisherSectionDisplay {
         let event = event.or_else(|| {
             Some(EventSectionDisplay::from_input(
                 &EventSectionInput {
+                    publisher_instance: String::new(),
                     liveness_confirmed: true,
                     registry: EventRegistryInput {
                         status: EventRegistryStatus::Loading,
@@ -4410,6 +4500,7 @@ mod tests {
             sequence: None,
             run_active: false,
             end: EndShowFacts {
+                live_item_guid: None,
                 music_is_on: false,
                 stream_is_on: false,
                 services_that_are_on: &[],
@@ -4663,17 +4754,17 @@ mod tests {
     fn adr_0107_end_failures_mark_the_card_for_each_part() {
         let cases = [
             (
-                EndShowSequence::new(true, false, Vec::new()),
+                EndShowSequence::new(true, false, Vec::new(), None),
                 EndShowPart::Music,
                 ShowCardKind::Source,
             ),
             (
-                EndShowSequence::new(false, true, Vec::new()),
+                EndShowSequence::new(false, true, Vec::new(), None),
                 EndShowPart::Stream,
                 ShowCardKind::Stream,
             ),
             (
-                EndShowSequence::new(false, false, vec![PublisherServiceRole::Publisher]),
+                EndShowSequence::new(false, false, vec![PublisherServiceRole::Publisher], None),
                 EndShowPart::ShowInformation,
                 ShowCardKind::LiveMetadata,
             ),
@@ -4890,7 +4981,7 @@ mod tests {
             .unwrap();
         assert_eq!(stream.state_label, "Connected outside HitIt");
         assert!(!page.on_air.as_ref().unwrap().end_show_available);
-        let sequence = EndShowSequence::new(false, false, vec![]);
+        let sequence = EndShowSequence::new(false, false, vec![], None);
         assert_eq!(sequence.next_step(), None);
         assert!(!page
             .on_air
@@ -4911,6 +5002,7 @@ mod tests {
         ];
         let facts = OnAirFacts {
             end: EndShowFacts {
+                live_item_guid: None,
                 music_is_on: false,
                 stream_is_on: true,
                 services_that_are_on: &services,
@@ -4938,7 +5030,7 @@ mod tests {
             .filter(|role| started.services.contains(role))
             .collect();
         let mut sequence =
-            EndShowSequence::new(false, started.stream, recorded_services_that_are_on);
+            EndShowSequence::new(false, started.stream, recorded_services_that_are_on, None);
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Ok(()));
         assert_eq!(sequence.next_step(), None);
@@ -5044,6 +5136,7 @@ mod tests {
         };
         let facts = OnAirFacts {
             end: EndShowFacts {
+                live_item_guid: None,
                 music_is_on: true,
                 stream_is_on: false,
                 services_that_are_on: &services,
@@ -5077,7 +5170,7 @@ mod tests {
 
     #[test]
     fn end_show_sequence_keeps_order_and_continues_after_failure() {
-        let mut sequence = EndShowSequence::new(false, true, vec![]);
+        let mut sequence = EndShowSequence::new(false, true, vec![], None);
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Err("disconnect failed".into()));
         assert_eq!(sequence.next_step(), None);
@@ -5744,6 +5837,7 @@ mod tests {
         ] {
             let selected_event =
                 (!matches!(state, EventState::None)).then(|| EventSelectionInput {
+                    live_item_guid: None,
                     kind: EventKind::Created,
                     created_at: 0,
                     last_checked_at: None,
@@ -5842,6 +5936,7 @@ mod tests {
         ]);
         let input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6299,6 +6394,7 @@ mod tests {
         )]);
         let mut input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6311,6 +6407,7 @@ mod tests {
             }),
             EventTargetListInput::Loaded {
                 targets: vec![EventTargetInput {
+                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "late-night".to_owned(),
                     event_id: "event&one".to_owned(),
                 }],
@@ -6357,6 +6454,7 @@ mod tests {
         )]);
         let input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6369,6 +6467,7 @@ mod tests {
             }),
             EventTargetListInput::Loaded {
                 targets: vec![EventTargetInput {
+                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "default".to_owned(),
                     event_id: "event-two".to_owned(),
                 }],
@@ -6413,6 +6512,7 @@ mod tests {
         );
         let input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6436,7 +6536,9 @@ mod tests {
             Some(&input),
         );
         let live_input = EventSectionInput {
+            publisher_instance: String::new(),
             selected_event: Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 state: EventState::Live,
                 ..input.selected_event.clone().expect("event")
@@ -6478,6 +6580,7 @@ mod tests {
         )]);
         let input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6525,6 +6628,7 @@ mod tests {
         );
         let mut input = event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -7062,6 +7166,7 @@ mod tests {
     fn ready_event_input() -> EventSectionInput {
         event_input(
             Some(EventSelectionInput {
+                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -7074,6 +7179,7 @@ mod tests {
             }),
             EventTargetListInput::Loaded {
                 targets: vec![EventTargetInput {
+                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "default".to_owned(),
                     event_id: "event-one".to_owned(),
                 }],
@@ -7083,6 +7189,7 @@ mod tests {
 
     fn adr_0110_event(kind: EventKind, state: EventState) -> EventSelectionInput {
         EventSelectionInput {
+            live_item_guid: None,
             kind,
             state,
             event_id: "event-one".to_owned(),
@@ -7111,6 +7218,7 @@ mod tests {
     fn adr_0110_targets(event_id: &str) -> EventTargetListInput {
         EventTargetListInput::Loaded {
             targets: vec![EventTargetInput {
+                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                 name: "default".to_owned(),
                 event_id: event_id.to_owned(),
             }],
@@ -7156,6 +7264,7 @@ mod tests {
         input.registry.events = vec![
             adr_0110_event(EventKind::Reserved, EventState::Live),
             EventSelectionInput {
+                live_item_guid: None,
                 event_id: "event-two".to_owned(),
                 ..adr_0110_event(EventKind::Created, EventState::Live)
             },
@@ -7550,6 +7659,7 @@ mod tests {
         targets: EventTargetListInput,
     ) -> EventSectionInput {
         EventSectionInput {
+            publisher_instance: String::new(),
             liveness_confirmed: true,
             registry: EventRegistryInput::default(),
             context: String::new(),
@@ -7625,6 +7735,7 @@ mod tests {
             unreachable!()
         };
         targets.push(EventTargetInput {
+            studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
             name: "default".to_owned(),
             event_id: "event-one".to_owned(),
         });
@@ -8063,7 +8174,7 @@ mod tests {
             private_stopped: Some("mixxx".to_owned()),
             ..StartedParts::default()
         };
-        let mut sequence = EndShowSequence::for_mixxx(&all, true);
+        let mut sequence = EndShowSequence::for_mixxx(&all, true, None);
         assert_eq!(
             sequence.steps,
             [
@@ -8085,15 +8196,17 @@ mod tests {
             ..StartedParts::default()
         };
         assert_eq!(
-            EndShowSequence::for_mixxx(&started_show_only, true).steps,
+            EndShowSequence::for_mixxx(&started_show_only, true, None).steps,
             [
                 EndShowStep::StopShowProducer,
                 EndShowStep::StopShowPublisher
             ]
         );
-        assert!(EndShowSequence::for_mixxx(&StartedParts::default(), true)
-            .steps
-            .is_empty());
+        assert!(
+            EndShowSequence::for_mixxx(&StartedParts::default(), true, None)
+                .steps
+                .is_empty()
+        );
     }
 
     /// ADR 0111 criteria 5 and 12: with `HitIt` the sequences are as before. "Go
@@ -8981,5 +9094,83 @@ mod log_refresh_tests {
         assert!(!pane.apply_result(first, Ok("wrong source\n".into())));
         assert!(pane.apply_result(second, Ok("current\n".into())));
         assert_eq!(pane.text, "current\n");
+    }
+}
+
+#[cfg(test)]
+mod studio_sequence_tests {
+    use super::*;
+
+    #[test]
+    fn t20_10_studio_step_follows_publisher_stop_only_with_guid() {
+        for guid in [None, Some("guid")] {
+            let sequence = EndShowSequence::new(
+                false,
+                false,
+                vec![
+                    PublisherServiceRole::Producer,
+                    PublisherServiceRole::Publisher,
+                ],
+                guid,
+            );
+            let mut expected = vec![
+                EndShowStep::StopService(PublisherServiceRole::Producer),
+                EndShowStep::StopService(PublisherServiceRole::Publisher),
+            ];
+            if guid.is_some() {
+                expected.push(EndShowStep::EndStudioShow);
+            }
+            assert_eq!(sequence.steps, expected);
+            let started = StartedParts {
+                show_instance: Some("show-1".into()),
+                private_stopped: Some("private".into()),
+                ..StartedParts::default()
+            };
+            let sequence = EndShowSequence::for_mixxx(&started, false, guid);
+            let mut expected = vec![
+                EndShowStep::StopShowProducer,
+                EndShowStep::StopShowPublisher,
+            ];
+            if guid.is_some() {
+                expected.push(EndShowStep::EndStudioShow);
+            }
+            expected.push(EndShowStep::StartPrivateProducer);
+            assert_eq!(sequence.steps, expected);
+            let confirmation = EndShowConfirmation {
+                parts: vec![],
+                notes: vec!["Existing note."],
+            }
+            .with_studio_event(guid);
+            assert_eq!(
+                confirmation
+                    .notes
+                    .contains(&studio::STUDIO_END_CONFIRMATION),
+                guid.is_some()
+            );
+        }
+        assert!(EndShowSequence::new(false, false, vec![], Some("guid"))
+            .steps
+            .is_empty());
+        let mut failed = EndShowSequence::new(
+            false,
+            false,
+            vec![PublisherServiceRole::Publisher],
+            Some("guid"),
+        );
+        failed.complete(Err("permission denied".into()));
+        assert_eq!(failed.next_step(), None);
+        assert_eq!(failed.failures.len(), 1);
+        let mut failed = EndShowSequence::for_mixxx(
+            &StartedParts {
+                show_instance: Some("show-1".into()),
+                private_stopped: Some("private".into()),
+                ..StartedParts::default()
+            },
+            false,
+            Some("guid"),
+        );
+        failed.complete(Ok(()));
+        failed.complete(Err("permission denied".into()));
+        assert_eq!(failed.next_step(), Some(EndShowStep::StartPrivateProducer));
     }
 }
