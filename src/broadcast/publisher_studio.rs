@@ -12,8 +12,8 @@ use serde::Deserialize;
 
 use super::control::{CommandRunner, ProcessCommandRunner};
 use super::publisher_targets::{
-    publisher_config_path_arg, remote_publisher_config_path, PublisherTargetCommandError,
-    PublisherTargetControl,
+    operator_text_arg, operator_text_value, publisher_config_path_arg,
+    remote_publisher_config_path, PublisherTargetCommandError, PublisherTargetControl,
 };
 use super::transport::{Reachability, Transport};
 
@@ -170,7 +170,12 @@ impl<R: CommandRunner> CommandRunner for CancellableStudioRunner<R> {
         self.runner
             .run_cancellable(program, args, &|| self.cancellation.is_cancelled(), &|| {
                 if program == "ssh" {
-                    let line = args[5..].join(" ");
+                    // The process on the host has the values without the shell quotes.
+                    let line = args[5..]
+                        .iter()
+                        .map(|arg| operator_text_value(arg))
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     let pattern = line.chars().fold(String::from("^"), |mut pattern, ch| {
                         if ".[]\\*^$()+?{}|".contains(ch) {
                             pattern.push('\\');
@@ -246,7 +251,7 @@ impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
             "--state-dir".into(),
             publisher_state_dir(transport, instance)?,
             "--target".into(),
-            target.into(),
+            operator_text_arg(transport, target),
             "--json".into(),
         ];
         let result: Ended = self.studio_command(transport, "studio end", &args)?;
@@ -464,6 +469,69 @@ mod tests {
         );
     }
 
+    /// ADR 0113 §Remote Control Uses SSH First and ADR 0122 Decision 5: a remote
+    /// `studio end` gets the target name as one argument, and the cancel pattern
+    /// matches the command line of that process.
+    #[test]
+    fn adr_0122_ssh_cancel_matches_a_target_name_with_a_space_and_a_metacharacter() {
+        type Calls = std::rc::Rc<std::cell::RefCell<Vec<(String, Vec<String>)>>>;
+        #[derive(Clone, Default)]
+        struct CancelRunner(Calls);
+        impl CommandRunner for CancelRunner {
+            fn run(
+                &self,
+                program: &str,
+                args: &[String],
+            ) -> anyhow::Result<super::super::control::CommandOutput> {
+                self.0.borrow_mut().push((program.into(), args.to_vec()));
+                Ok(super::super::control::CommandOutput::success(""))
+            }
+            fn run_cancellable(
+                &self,
+                program: &str,
+                args: &[String],
+                _: &dyn Fn() -> bool,
+                before_terminate: &dyn Fn() -> anyhow::Result<()>,
+            ) -> anyhow::Result<super::super::control::CommandOutput> {
+                self.0.borrow_mut().push((program.into(), args.to_vec()));
+                before_terminate()?;
+                anyhow::bail!("Command cancelled.")
+            }
+        }
+        let name = "late show; echo $(id) 'x'";
+        let runner = CancelRunner::default();
+        let publisher = PublisherTargetControl::new(CancellableStudioRunner {
+            runner: runner.clone(),
+            cancellation: crate::application::CancellationToken::new(),
+        });
+        assert!(publisher
+            .end_show(&Transport::ssh("fixture-host").unwrap(), "show-1", name)
+            .is_err());
+        let calls = runner.0.borrow();
+        assert_eq!(calls.len(), 2);
+        let end = &calls[0].1;
+        let target = end.iter().position(|arg| arg == "--target").unwrap() + 1;
+        assert_eq!(end[target], r"'late show; echo $(id) '\''x'\'''");
+        // The process on the host has this command line after the shell removes the quotes.
+        let process = format!(
+            "musicindex-live-publisher studio end --config /home/op/.config/musicindex-live-publisher/show-1/config.toml --state-dir /home/op/.local/state/musicindex-live-publisher/show-1 --target {name} --json"
+        );
+        let stop = calls[1].1.last().unwrap();
+        let pattern = stop.strip_prefix("pkill -TERM -f -- ").unwrap();
+        let output = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("printf '%s\\n' \"$1\" | grep -E -x -- {pattern}"))
+            .arg("sh")
+            .arg(&process)
+            .output()
+            .expect("sh runs");
+        assert!(
+            output.status.success(),
+            "ADR 0122 Decision 5: the cancel pattern {pattern} does not match `{process}`. \
+             Build the pattern from operator_text_value of each argument."
+        );
+    }
+
     #[test]
     fn t20_01_status_example_preserves_target_and_time() {
         let file: StudioStatusFile = serde_json::from_str(EXAMPLE).unwrap();
@@ -607,7 +675,7 @@ mod tests {
                     "--state-dir".into(),
                     publisher_state_dir(&transport, "show-1").unwrap(),
                     "--target".into(),
-                    "NAME".into(),
+                    operator_text_arg(&transport, "NAME"),
                     "--json".into()
                 ]
             );

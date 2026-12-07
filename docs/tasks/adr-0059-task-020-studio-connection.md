@@ -141,11 +141,12 @@ The Astra review of packet b on 2026-12-07 gave six findings. The main session c
 - The Studio row of a target uses the `guid` of the event that the target holds, not of the selected event.
 - The remote read of `studio.json` uses `env LC_ALL=C cat`, so a missing file gives the English text on each host.
 
-Three findings stay open:
+Packet c item 9 owns the finding that a publisher that is already off prevents the Studio step.
 
-- A publisher that is already off prevents the Studio step. Packet c item 9 owns it.
-- Over SSH, a target name goes to the remote shell with no quotes. Each target command before this task does the same. A target name with a space or a shell character is not known in use. This finding has no owner yet.
-- The guard T20-12 does not find `["studio", "connect"]` as two arguments. No incident is known. Thus the guard stays as it is (Prefer Guards To Prose).
+On 2026-12-07 the orchestrator gave the two other findings to the main session. The main session corrected them in one commit after the agent walk:
+
+- Over SSH, each target command puts the target name in single quotes: `target add --name`, `target remove --name`, `target studio --target` and `studio end --target`. The cancel pattern of `studio end` uses the values without the quotes, because the process on the host has those values. A test sends a name with a space, `;`, `$` and `'` through a POSIX shell and gets the same name as one argument.
+- The guard T20-12 also finds `"studio", "connect"` and `"studio", "end"` as two string arguments. The guard examines only the code before `#[cfg(test)]`, because a test stub that compares arguments runs no command. A guard test covers the two forms.
 
 ## Review Findings Of Packet c
 

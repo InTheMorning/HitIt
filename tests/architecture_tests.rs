@@ -25174,6 +25174,61 @@ fn musicindex_adr_0119_contract_guard_checks_flattened_feed_fields() {
     assert_eq!(undeclared_fields(&decoded, &declared), ["extra"]);
 }
 
+/// Give the first Studio pairing or ending command in `source`, as one string
+/// ("studio connect") or as two string arguments (`"studio", "connect"`).
+fn studio_command_in(source: &str) -> Option<String> {
+    for command in ["studio connect", "studio end"] {
+        if source.contains(command) {
+            return Some(command.to_owned());
+        }
+    }
+    let mut rest = source;
+    while let Some(start) = rest.find("\"studio\"") {
+        rest = &rest[start + "\"studio\"".len()..];
+        let mut tail = rest.trim_start();
+        for conversion in [".into()", ".to_owned()", ".to_string()"] {
+            if let Some(after) = tail.strip_prefix(conversion) {
+                tail = after.trim_start();
+            }
+        }
+        let Some(tail) = tail.strip_prefix(',') else {
+            continue;
+        };
+        let tail = tail.trim_start();
+        for subcommand in ["connect", "end"] {
+            if tail.starts_with(&format!("\"{subcommand}\"")) {
+                return Some(format!("\"studio\", \"{subcommand}\""));
+            }
+        }
+    }
+    None
+}
+
+/// ADR 0122 Decision 1: the guard finds a Studio command in both of its forms.
+#[test]
+fn t20_12_adr_0122_guard_finds_studio_command_as_two_arguments() {
+    let two_arguments = r#"let args = ["studio", "connect", "--config"];"#;
+    assert_eq!(
+        studio_command_in(two_arguments).as_deref(),
+        Some("\"studio\", \"connect\"")
+    );
+    let converted = "vec![\"studio\".into(),\n    \"end\".to_owned()]";
+    assert_eq!(
+        studio_command_in(converted).as_deref(),
+        Some("\"studio\", \"end\"")
+    );
+    assert_eq!(
+        studio_command_in("run(\"studio connect\")").as_deref(),
+        Some("studio connect")
+    );
+    for allowed in [
+        r#"["studio", "status"]"#,
+        r#"let label = "studio"; "connect""#,
+    ] {
+        assert_eq!(studio_command_in(allowed), None, "{allowed}");
+    }
+}
+
 /// Studio pairing and ending commands stay at the publisher boundary.
 #[test]
 fn t20_12_adr_0122_studio_commands_and_clipboard_stay_in_publisher() {
@@ -25182,10 +25237,9 @@ fn t20_12_adr_0122_studio_commands_and_clipboard_stay_in_publisher() {
         let relative = path.strip_prefix(manifest_path("")).unwrap();
         let outside_broadcast = !relative.starts_with("src/broadcast");
         if outside_broadcast {
-            for command in ["studio connect", "studio end"] {
-                assert!(
-                    !source.contains(command),
-                    "ADR 0122 Decision 1: {} names {command} outside src/broadcast/. \
+            if let Some(command) = studio_command_in(production_source(&source)) {
+                panic!(
+                    "ADR 0122 Decision 1: {} names `{command}` outside src/broadcast/. \
                      Call the function of src/broadcast/publisher_studio.rs instead.",
                     relative.display()
                 );

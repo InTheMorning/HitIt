@@ -219,7 +219,7 @@ impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
             "--config".to_owned(),
             publisher_config_path_arg(transport, instance)?,
             "--target".to_owned(),
-            target_name.clone(),
+            operator_text_arg(transport, &target_name),
         ];
         match live_item_guid {
             Some(guid) => studio_args.extend([
@@ -395,7 +395,7 @@ fn target_add_args(
         "--config".to_owned(),
         config_path,
         "--name".to_owned(),
-        target_name.to_owned(),
+        operator_text_arg(transport, target_name),
         "--event-id".to_owned(),
         event_id,
         "--token-file".to_owned(),
@@ -416,7 +416,7 @@ fn target_remove_args(
         "--config".to_owned(),
         config_path,
         "--name".to_owned(),
-        target_name.to_owned(),
+        operator_text_arg(transport, target_name),
     ])
 }
 
@@ -455,12 +455,25 @@ fn local_publisher_config_path(instance: &str) -> TargetResult<String> {
 /// Give operator text as one argument on the publisher host.
 ///
 /// SSH joins its arguments into one remote shell line. Thus a remote value
-/// gets single quotes, so that a space or a `;` in a Studio live item `guid`
-/// stays in the value (ADR 0122 Decision 4).
-fn operator_text_arg(transport: &Transport, value: &str) -> String {
+/// gets single quotes, so that a space or a `;` in a target name or in a
+/// Studio live item `guid` stays in the value (ADR 0113 §Remote Control Uses
+/// SSH First, ADR 0122 Decision 4).
+pub(crate) fn operator_text_arg(transport: &Transport, value: &str) -> String {
     match transport {
         Transport::Local => value.to_owned(),
         Transport::Ssh { .. } => format!("'{}'", value.replace('\'', "'\\''")),
+    }
+}
+
+/// Give the value that the remote shell makes from one argument of
+/// [`operator_text_arg`]. Other arguments stay as they are.
+pub(crate) fn operator_text_value(arg: &str) -> String {
+    match arg
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+    {
+        Some(inner) if arg.len() >= 2 => inner.replace("'\\''", "'"),
+        _ => arg.to_owned(),
     }
 }
 
@@ -966,6 +979,84 @@ mod studio_attach_tests {
             })
         );
         assert_eq!(runner.calls.borrow().len(), 2);
+    }
+
+    /// Give the arguments that a POSIX shell makes from one SSH command line.
+    fn remote_shell_words(line: &str) -> Vec<String> {
+        let output = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "for word in {line}; do printf '%s\\0' \"$word\"; done"
+            ))
+            .output()
+            .expect("sh runs");
+        assert!(output.status.success(), "sh failed: {output:?}");
+        String::from_utf8(output.stdout)
+            .expect("UTF-8")
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// ADR 0113 §Remote Control Uses SSH First: SSH gives one shell line to the host.
+    /// Each target command gives the target name to that shell as one argument.
+    #[test]
+    fn adr_0113_ssh_target_name_with_a_space_and_a_metacharacter_is_one_argument() {
+        let name = "late show; echo $HOME 'x'";
+        let runner = Runner::default();
+        let control = PublisherTargetControl::new(&runner);
+        let ssh = Transport::ssh("publisher-host").unwrap();
+
+        control
+            .attach_event(
+                &ssh,
+                "mixxx",
+                "show-1",
+                name,
+                "event-one",
+                Path::new("/srv/t.token"),
+                None,
+            )
+            .unwrap();
+        control
+            .detach_target(&ssh, "mixxx", "show-1", name)
+            .unwrap();
+
+        let calls = runner.calls.borrow();
+        let mut checked = Vec::new();
+        for (program, args) in calls.iter() {
+            assert_eq!(program, "ssh");
+            let Some(index) = args
+                .iter()
+                .position(|arg| arg == "--name" || arg == "--target")
+            else {
+                continue;
+            };
+            let line = args[5..].join(" ");
+            let words = remote_shell_words(&line);
+            let value = words
+                .iter()
+                .position(|word| word == &args[index])
+                .and_then(|position| words.get(position + 1));
+            assert_eq!(
+                value.map(String::as_str),
+                Some(name),
+                "ADR 0113 §Remote Control Uses SSH First: the remote shell split or changed the \
+                 target name in `{line}`. Pass the name through operator_text_arg."
+            );
+            checked.push(args[7].clone());
+        }
+        assert_eq!(checked, ["add", "studio", "remove"]);
+        assert_eq!(calls.len(), 5);
+    }
+
+    #[test]
+    fn adr_0113_operator_text_value_gives_the_value_of_the_remote_shell() {
+        let ssh = Transport::ssh("publisher-host").expect("ssh transport");
+        for value in ["late show; echo $HOME 'x'", "it's", "plain", "''"] {
+            assert_eq!(operator_text_value(&operator_text_arg(&ssh, value)), value);
+        }
+        assert_eq!(operator_text_value("--json"), "--json");
     }
 
     #[test]
