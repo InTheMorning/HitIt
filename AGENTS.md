@@ -151,15 +151,13 @@ The app name is HitIt, with the machine name `hitit`
 - [ADR 0113](docs/adr/0113-broadcast-control-surface.md) is the current record
   of the broadcast control surface. A guard test can keep the prefix `adr_0059_`
   in its name.
-- [ADR 0122](docs/adr/0122-the-studio-connection-of-a-publisher.md), the
-  Studio connection of a publisher, is Accepted.
-  [ADR 0059 task 020](docs/tasks/adr-0059-task-020-studio-connection.md)
-  packets b and c are implemented. The operator stopped its human check at
-  step 13. Do no more work on task 020.
 - [ADR 0123](docs/adr/0123-hitit-manages-the-live-items-of-a-studio-feed.md)
-  is Proposed. HitIt pairs with Studio and manages the live items of a granted
-  feed (Studio ADR 0328). It replaces ADR 0122 at the acceptance. Its open
-  points wait for the operator. No code starts before the acceptance.
+  is Accepted. HitIt pairs with Studio and manages the live items of a granted
+  feed (Studio ADR 0328). The publisher makes no Studio call. Open points 2
+  and 6 stay open for the operator. The code waits for the commit of the
+  stable `studio-app-client` API from the orchestrator. Until the build task,
+  the code of the archived ADR 0122 stays in `src/broadcast/publisher_studio.rs`
+  and `src/view_models/show/studio.rs`.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and

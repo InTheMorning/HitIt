@@ -10,7 +10,7 @@ Accepted - 2026-11-19. The orchestrator session relayed the operator choice of 2
 - Changes: [ADR 0068](0068-show-cue-and-audition-isolation.md) §Show Owns Its Transport. After the last entry ends while the stream is connected, the Show page shows the end band of Decision 6.
 - Changed by: [ADR 0107](0107-the-cards-hold-the-on-air-status.md), 2026-11-19. Decisions 1, 2, 4 and 5: the band has no status text, the cards and their inspectors show the status, and "End show" stops only the parts that HitIt started.
 - Changed by: [ADR 0111](0111-show-instances-and-the-producer-switch.md), 2026-11-21. Decisions 3 and 5: a show that Mixxx plays has its own "Go on air" and "End show" steps.
-- Changed by: [ADR 0122](0122-the-studio-connection-of-a-publisher.md), 2026-12-07. Decision 5: when the publisher target has a Studio live item `guid`, "End show" ends the Studio show after the publisher service stops, and the confirmation says so.
+- Changed by: [ADR 0123](0123-hitit-manages-the-live-items-of-a-studio-feed.md), 2026-12-08. Decisions 2, 3 and 5: row 4 needs a current live item when the event has a show feed. "Go on air" sets the live item to `live` after the stream connects, and a failure of that step does not stop the music. "End show" and the end band set it to `ended` after the services stop. This line replaces the line of the archived ADR 0122.
 
 Uses:
 

@@ -2,14 +2,16 @@
 
 ## Status
 
+Superseded by ADR 0123 - 2026-12-08. [ADR 0123](../0123-hitit-manages-the-live-items-of-a-studio-feed.md) moves each Studio call from the publisher to HitIt. Its line in ADR 0113 and ADR 0105 replaces the line of this record.
+
 Accepted - 2026-12-07. The orchestrator relayed the operator choice of 2026-12-07: the operator accepts the
 recommendation of each of the seven decisions. The orchestrator sent the publisher interface of publisher ADR
-0020 on 2026-12-07, with the request to start [ADR 0059 task 020](../tasks/adr-0059-task-020-studio-connection.md).
+0020 on 2026-12-07, with the request to start [ADR 0059 task 020](../../tasks/archive/adr-0059-task-020-studio-connection.md).
 
 - Bar: crosses repositories. `musicindex-live-publisher` owns the Studio client, and Studio owns the grant. An
   agent can also make the opposite choice by mistake: it can read the clipboard in this app, or end the Studio
   show at each Detach.
-- Uses: [ADR 0113](0113-broadcast-control-surface.md), §This App Is A Control Surface, §Observation Has Two
+- Uses: [ADR 0113](../0113-broadcast-control-surface.md), §This App Is A Control Surface, §Observation Has Two
   Layers, §Attachment Names The Configured Target and §Remote Control Uses SSH First. This record does not
   change those rules.
 - Uses: publisher ADR 0020 for the commands, the key file, the state directory and the status file. This record
@@ -83,7 +85,7 @@ Recommendation: keep the `guid` with the event.
 
 ### 5. "End Show" Ends The Studio Show
 
-"End show" of [ADR 0105](0105-go-on-air-and-end-show.md) Decision 5 has a confirmation, and it stops the
+"End show" of [ADR 0105](../0105-go-on-air-and-end-show.md) Decision 5 has a confirmation, and it stops the
 Live Metadata services. When the publisher target has a live item `guid`, "End show" runs `studio end --json`
 for the target after the publisher service stops. The confirmation adds the line "The show ends in Studio. This
 live item cannot go live again." The row shows `ending` until the command exits.

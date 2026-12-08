@@ -2,24 +2,28 @@
 
 ## Status
 
+Accepted - 2026-12-08. The orchestrator session relayed the operator answers
+of 2026-12-08. The operator selected option A of open points 1, 3, 4 and 5. The
+orchestrator selected option A of open points 2 and 6, and these two answers
+stay open for the operator. The section "Answers Of The Operator" gives each
+answer.
+
 Proposed - 2026-12-08. The orchestrator session asked for this record on
-2026-12-08, as step 2 of the feed grant brief. The section "Open Points For The
-Operator" gives the questions that the operator must answer before the
-acceptance.
+2026-12-08, as step 2 of the feed grant brief.
 
 - Bar: crosses repositories. Studio owns the feed grant and its routes, and
   `musicindex-live-publisher` stops its Studio work. An agent can also make the
   opposite choice by mistake: it can keep a live item `guid` with the event, or
   let the publisher make the Studio calls of ADR 0122.
-- Supersedes: [ADR 0122](0122-the-studio-connection-of-a-publisher.md), the
-  Studio connection of a publisher, at the acceptance of this record.
-- Changes at the acceptance: [ADR 0113](0113-broadcast-control-surface.md) §This App Owns The
+- Supersedes: [ADR 0122](archive/0122-the-studio-connection-of-a-publisher.md),
+  the Studio connection of a publisher.
+- Changes: [ADR 0113](0113-broadcast-control-surface.md) §This App Owns The
   Event Registry and §Attachment Names The Configured Target, in the place of
   the change of ADR 0122.
-- Changes at the acceptance: [ADR 0105](0105-go-on-air-and-end-show.md) Decisions 2, 3 and 5, in
+- Changes: [ADR 0105](0105-go-on-air-and-end-show.md) Decisions 2, 3 and 5, in
   the place of the change of ADR 0122. Open point 6 gives the count of the
   "Changed by" lines of ADR 0105.
-- Changes at the acceptance: [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md)
+- Changes: [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md)
   Decision 1. Settings gets the tab Studio.
 - Uses: Studio ADR 0328 (musicindex-studio `9ac56a9`) for the feed grant, its
   routes, its refusal codes and the fields that an app can set.
@@ -359,10 +363,28 @@ The migration registry of ADR 0016 owns it.
   publisher.
 - HitIt sets only the fields of Studio ADR 0328 item 6.
 
+## Answers Of The Operator
+
+The orchestrator session relayed these answers on 2026-12-08. The decisions
+above use option A of each point.
+
+1. Where HitIt keeps the Studio key: A, a file with the mode `0600`. Operator
+   choice.
+2. The place of the pairing and the granted feeds: A, the tab Studio in
+   Settings. Choice of the orchestrator, open for the operator.
+3. How an event finds its live item: A, the live values of the live item name
+   the event. Operator choice.
+4. A failed Studio step at "Go on air": A, the music plays, and the row shows
+   **Try again**. Operator choice.
+5. The default payments: A, the values of the latest live item of the feed,
+   and **Feed payments** for the first live item. Operator choice.
+6. The "Changed by" lines of ADR 0105: A, the line of this record replaces the
+   line of ADR 0122. Choice of the orchestrator, open for the operator.
+
 ## Open Points For The Operator
 
-Each point gives the options, the good and bad points and a recommendation.
-The decisions above use the recommendation.
+Each point gives the options, the good and bad points and the recommendation
+of the proposal. The section "Answers Of The Operator" gives the answer.
 
 ### 1. Where HitIt Keeps The Studio Key
 
@@ -454,11 +476,12 @@ The orchestrator read these facts in musicindex-studio on 2026-12-08:
 
 - The operator pastes one pairing text one time. Each show then needs no copy
   of a `guid` or a command.
-- At the acceptance, one commit does these changes:
-  - It archives ADR 0122 and closes ADR 0059 task 020 with its open checks.
-  - It adds the "Changed by" lines of this record to ADR 0113, ADR 0105 and
-    ADR 0118.
-  - It updates the index and AGENTS.md.
+- The acceptance commit archives ADR 0122 and ADR 0059 task 020. The open
+  checks of task 020 close with no result. ADR 0113, ADR 0105 and ADR 0118 get
+  the "Changed by" lines of this record.
+- The code of ADR 0122 and its guards stay until the build task removes them
+  (Decision 13). Their comments and failure messages then cite an archived
+  record.
 - `Cargo.toml` gets the git dependency `studio-app-client`.
 - The publisher record that replaces publisher ADR 0020 removes the Studio code
   of the publisher. HitIt no longer needs it.

@@ -1,6 +1,6 @@
 # ADR 0059 Task 020: The Studio Connection Of A Publisher
 
-Status: Implemented - 2026-12-07. Packet b is commit `13fa6da`, and packet c is commit `643bb08`. The mechanical criteria pass, and the agent walk on Xvfb passed V1 to V6 with stub publishers. The operator check of V1 to V6 and the human check are open. ADR 0122 replaces packet a. The packets use the publisher facts of `musicindex-live-publisher` `f9c9d53`.
+Status: Superseded by ADR 0123 - 2026-12-08. The operator stopped the human check at step 13 on 2026-12-08. [ADR 0123](../../adr/0123-hitit-manages-the-live-items-of-a-studio-feed.md) removes the Studio path of the publisher, and its open checks close with no result. Earlier status: Implemented - 2026-12-07. Packet b is commit `13fa6da`, and packet c is commit `643bb08`. The mechanical criteria pass, and the agent walk on Xvfb passed V1 to V6 with stub publishers. The operator check of V1 to V6 and the human check are open. ADR 0122 replaces packet a. The packets use the publisher facts of `musicindex-live-publisher` `f9c9d53`.
 
 ## Goal
 
@@ -8,10 +8,10 @@ The operator connects a local publisher to Studio from the Show page. The operat
 
 ## Authority
 
-- [ADR 0122](../adr/0122-the-studio-connection-of-a-publisher.md), Decisions 1 to 7. It owns each rule of this task.
-- [ADR 0113](../adr/0113-broadcast-control-surface.md): §This App Is A Control Surface, §This App Owns The Event Registry, §Attachment Names The Configured Target, §Remote Control Uses SSH and §The Service Watch Reads At The Pace Of Its Viewer.
-- [ADR 0105](../adr/0105-go-on-air-and-end-show.md) Decision 5, with the changes of ADR 0107, ADR 0111 and ADR 0122.
-- [AGENTS.md](../../AGENTS.md): "Typed action state", "Write reports for the operator" and "Visual proof".
+- [ADR 0122](../../adr/archive/0122-the-studio-connection-of-a-publisher.md), Decisions 1 to 7. It owns each rule of this task.
+- [ADR 0113](../../adr/0113-broadcast-control-surface.md): §This App Is A Control Surface, §This App Owns The Event Registry, §Attachment Names The Configured Target, §Remote Control Uses SSH and §The Service Watch Reads At The Pace Of Its Viewer.
+- [ADR 0105](../../adr/0105-go-on-air-and-end-show.md) Decision 5, with the changes of ADR 0107, ADR 0111 and ADR 0122.
+- [AGENTS.md](../../../AGENTS.md): "Typed action state", "Write reports for the operator" and "Visual proof".
 
 ## Publisher Facts
 

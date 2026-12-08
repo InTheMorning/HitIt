@@ -14,11 +14,13 @@ ADR 0112.
   accepted by the operator on 2026-12-07. "Copy feed tag" gives two
   `podcast:liveValue` tags, Socket.IO first (§The Broadcast Sections Live In
   Show).
-- Changed by: [ADR 0122](0122-the-studio-connection-of-a-publisher.md),
-  2026-12-07. Decisions 4 and 5: an event keeps the `guid` of its Studio live
-  item, Attach gives that `guid` to the publisher, and Detach, Replace and Stop
-  do not end the Studio show (§This App Owns The Event Registry and
-  §Attachment Names The Configured Target).
+- Changed by: [ADR 0123](0123-hitit-manages-the-live-items-of-a-studio-feed.md),
+  2026-12-08. ADR 0123 Decisions 4, 5 and 13: an event keeps the feed GUID of its show
+  feed and no live item `guid`. `Replace` sets the new live values on the live
+  items of the old event. Attach runs no Studio command, and Detach, Replace
+  and Stop do not end the live item (§This App Owns The Event Registry and
+  §Attachment Names The Configured Target). This line replaces the line of the
+  archived ADR 0122.
 
 Uses:
 
