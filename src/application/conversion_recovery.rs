@@ -81,14 +81,6 @@ impl ConversionRecovery {
         self.updates.subscribe()
     }
 
-    pub(crate) fn subscribe_track(
-        &self,
-        conn: Arc<Mutex<Connection>>,
-        request: SubscribeTrackRequest,
-    ) -> Result<SubscribeTrackOutcome> {
-        self.subscribe_to(conn, request, None)
-    }
-
     pub(crate) fn subscribe_to(
         &self,
         conn: Arc<Mutex<Connection>>,
@@ -105,6 +97,24 @@ impl ConversionRecovery {
         playlist: Option<i64>,
         config_path: &Path,
     ) -> Result<SubscribeTrackOutcome> {
+        self.subscribe_to_at_observed(
+            conn,
+            request,
+            playlist,
+            config_path,
+            &crate::track_compare::DownloadControl::default(),
+        )
+    }
+
+    pub(crate) fn subscribe_to_at_observed(
+        &self,
+        conn: Arc<Mutex<Connection>>,
+        request: SubscribeTrackRequest,
+        playlist: Option<i64>,
+        config_path: &Path,
+        control: &crate::track_compare::DownloadControl,
+    ) -> Result<SubscribeTrackOutcome> {
+        control.check()?;
         let key = request_key(&request);
         {
             let mut state = self
@@ -132,13 +142,30 @@ impl ConversionRecovery {
             let snapshot = snapshot.as_ref().map_err(|error| anyhow!("{error:#}"))?;
             let cfg = snapshot.downloads()?;
             crate::config::prepare_artists_directory(&cfg.music_dir)?;
-            subscribe_service::subscribe_track_retaining(conn, &cfg, request, &mut retained)
+            subscribe_service::subscribe_track_retaining_observed(
+                conn,
+                &cfg,
+                request,
+                &mut retained,
+                control,
+            )
         })();
         self.state
             .lock()
             .map_err(|_| anyhow!("conversion owner unavailable"))?
             .running
             .remove(&key);
+        if control.claim_ending().is_err()
+            || result
+                .as_ref()
+                .err()
+                .is_some_and(crate::track_compare::download_stopped)
+        {
+            if let Some(mut operation) = retained {
+                operation.cleanup()?;
+            }
+            return Err(musicindex_fetch::DownloadError::Stopped.into());
+        }
         if let (Some(operation), Ok(snapshot)) = (retained, snapshot) {
             self.record_entry(
                 Entry {
@@ -198,29 +225,35 @@ impl ConversionRecovery {
         Ok(())
     }
 
-    pub(crate) fn subscribe_feed(
-        &self,
-        conn: Arc<Mutex<Connection>>,
-        request: subscribe_service::SubscribeFeedRequest,
-    ) -> Result<subscribe_service::SubscribeFeedOutcome> {
-        self.subscribe_feed_at(conn, request, &crate::config::config_path()?)
-    }
-
-    fn subscribe_feed_at(
+    pub(crate) fn subscribe_feed_at_observed(
         &self,
         conn: Arc<Mutex<Connection>>,
         request: subscribe_service::SubscribeFeedRequest,
         config_path: &Path,
+        control: &crate::track_compare::DownloadControl,
     ) -> Result<subscribe_service::SubscribeFeedOutcome> {
+        control.check()?;
         let snapshot = ConfigSnapshot::read_existing(config_path)?;
         let cfg = snapshot.downloads()?;
         crate::config::prepare_artists_directory(&cfg.music_dir)?;
         let db_path = snapshot.db_path?;
-        subscribe_service::subscribe_feed_retaining(
+        subscribe_service::subscribe_feed_retaining_observed(
             conn,
             &cfg,
             request,
+            control,
             |original_request, retained, result| {
+                if control.claim_ending().is_err()
+                    || result
+                        .as_ref()
+                        .err()
+                        .is_some_and(crate::track_compare::download_stopped)
+                {
+                    if let Some(mut operation) = retained {
+                        operation.cleanup()?;
+                    }
+                    return Err(musicindex_fetch::DownloadError::Stopped.into());
+                }
                 if let Some(operation) = retained {
                     let key = request_key(&original_request);
                     self.record_entry(
@@ -533,6 +566,23 @@ fn update_report(state: &mut State, id: u64, status: ConversionState, message: S
         row.state = status;
         row.message = message;
         row.recorded_at = SystemTime::now();
+    }
+}
+
+#[cfg(test)]
+impl ConversionRecovery {
+    fn subscribe_feed_at(
+        &self,
+        conn: Arc<Mutex<Connection>>,
+        request: subscribe_service::SubscribeFeedRequest,
+        config_path: &Path,
+    ) -> Result<subscribe_service::SubscribeFeedOutcome> {
+        self.subscribe_feed_at_observed(
+            conn,
+            request,
+            config_path,
+            &crate::track_compare::DownloadControl::default(),
+        )
     }
 }
 

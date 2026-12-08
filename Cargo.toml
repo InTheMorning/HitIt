@@ -30,7 +30,7 @@ musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev 
 stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b", default-features = false }
 # musicindex ADR 0092 R-STATION-1 item 5: the feed read of the playlist copy
 # and the enclosure download come from the shared crate.
-musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17" }
+musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0094 R-CONVERT-1: the WAV-to-FLAC conversion and the
 # converter probe come from the shared crate.
 musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17" }

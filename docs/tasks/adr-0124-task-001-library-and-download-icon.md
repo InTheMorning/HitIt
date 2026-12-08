@@ -1,6 +1,6 @@
 # ADR 0124 Task 001: One Icon Gives The Library And Download State
 
-Status: Part 1 implemented, part 2 Ready - 2026-12-08. The checks V1 to V3 are open.
+Status: Part 1 and part 2 implemented. The checks V1 to V3 are open.
 
 ## Goal
 
@@ -70,22 +70,20 @@ Made on 2026-12-08 after the inspection of part 1. They resolve small points in 
 
 ## Parts
 
-The crate `musicindex-fetch` (musicindex-lib `7d44025`, `fetch/src/download.rs:79` and `:122`) gives no byte progress
-and no stop during a download. HitIt calls it at `src/track_compare.rs:316` and must not copy it. The orchestrator has
-the request for a crate change since 2026-12-08.
+- Part 1 is implemented: the seven states, the icons, the words, the taps, the retry and the failed track fact.
+  The release ring uses the complete track count.
+- Part 2 is implemented with `musicindex-fetch` at `fd5b0d3add1e82f73c25ce23a614f28475c3721f`.
+  Each running job has a stop signal and a byte progress sink.
+  A tap removes the downloading state immediately. The worker stops between reads and removes its staging folder.
 
-- Part 1, now: the seven states, the icons, the words, the taps, the stop of a queued job of the item, the retry
-  command, the failed track fact and the release ring by track count. A tap on "Downloading" removes each waiting
-  job of the item from the queue. The file that downloads now finishes. A track ring has the fraction 0 with the
-  square until the file is complete. Do not do M8 in part 1.
-- Part 2, with musicindex-lib `fd5b0d3`: move the pin of `musicindex-fetch` to `fd5b0d3add1e82f73c25ce23a614f28475c3721f` after the operator pushes musicindex-lib. At
-  `src/track_compare.rs:316`, call `download_enclosure_observed(&enclosure_client(USER_AGENT)?, url, path, &mut
-  observe)`. `observe` gets `Progress { received, length }` and gives `ControlFlow::Break(())` to stop. A stop gives
-  `DownloadError::Stopped`: the crate removes the temporary file. The view removes the "Downloading" state at the
-  tap, and the worker ends the job in the background. `Stopped` is not a failure: it records no failed fact and
-  no failure event.
-- Part 2, after the crate change: the stop of a running write with the removal of the partial file, the byte
-  fraction of a track ring and M8.
+  A stopped job records no failure and no downloaded track. Complete tracks stay in the Library.
+  Each track claims its end once, just before its publish or its failure record. A stop during the end of the
+  last track is refused, and the icon keeps its phase. A stop during the end of another track of a release
+  keeps that track and stops the job before its next track.
+  The track ring uses received bytes divided by response length. With no length, the fraction stays zero.
+
+  Progress updates require a change of 1 % or 250 ms. The worker also sends the last byte progress.
+  The M8 guards cover the stop, cleanup, failure facts, byte fraction and update limit.
 
 ## Base Components
 
@@ -133,3 +131,35 @@ For the operator. The main session walks them on Xvfb first.
 - Do not commit. Leave the change in the working tree and report it. The main session reviews and commits.
 - Do not make an architecture decision. Stop and report a conflict with ADR 0124.
 - The screen starts no request. Each download goes through the download queue.
+
+## Agent check
+
+Recorded: 2026-12-08 21:10:58 UTC.
+
+The agent inspected the track ring and its stop on Xvfb with a local HTTP fixture.
+The window used Dark at 1120 px on a 1440 × 900 display.
+Two captures showed a larger arc with the same start. A tap restored the add icon.
+The report counted one stopped job and zero downloaded tracks. The Inbox count did not increase.
+
+The scratch database kept the two track flags at zero. The staging folder was empty.
+The operator checks V1 to V3 remain open.
+
+## Operator visual check
+
+The checks V1 to V3 remain open. Use a desktop session with access to MusicIndex and the enclosure hosts.
+A slow enclosure host makes the changing ring and the stop easier to examine.
+
+1. Use `cargo build --bin hitit`.
+2. Use `export HITIT_VISUAL_ROOT=$(mktemp -d /tmp/hitit-library-visual.XXXXXX)`.
+3. Use `mkdir -p "$HITIT_VISUAL_ROOT"/{config,data,cache,music}`.
+4. Use `XDG_CONFIG_HOME="$HITIT_VISUAL_ROOT/config" XDG_DATA_HOME="$HITIT_VISUAL_ROOT/data" XDG_CACHE_HOME="$HITIT_VISUAL_ROOT/cache" target/debug/hitit`.
+5. Select the scratch music folder during setup. Search for a release with three or more tracks.
+6. Start one track download. Examine the ring as its byte fraction changes. The ring must not turn (V3).
+7. Select its square before the download ends. The view must immediately remove the downloading state (V2).
+8. Wait for the worker to stop. No partial file or failure report must stay.
+9. Download a release. Stop after one track finishes. Its complete tracks must stay in the Library.
+10. Examine the icons at 390 px and 1440 px in Dark and Light (V1).
+11. Temporarily disconnect the network. Start a download and wait for its failure icon.
+12. Connect the network again. Select the failure icon. The download must start again (V2).
+13. Close HitIt. Connect the network again if necessary.
+14. Use `rm -rf -- "$HITIT_VISUAL_ROOT"` to remove this scratch Library.

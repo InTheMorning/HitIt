@@ -1698,7 +1698,7 @@ impl LibraryApp {
         self.start_async_reload_with_mode(LibraryReloadMode::ResetDetail, cx);
     }
 
-    fn start_async_reload_preserving_detail(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_async_reload_preserving_detail(&mut self, cx: &mut Context<Self>) {
         self.start_async_reload_with_mode(LibraryReloadMode::PreserveDetail, cx);
     }
 
@@ -3580,7 +3580,7 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, _result, cx| {
                 if let Some(feed_guid) = hydrate_feed_guid {
@@ -3596,6 +3596,10 @@ impl LibraryApp {
                 this.finish_download(&identity, DownloadOutcome::Succeeded, cx);
             },
             move |this, error, cx| {
+                if error == CommandError::Cancelled {
+                    this.finish_download(&failed_identity, DownloadOutcome::Stopped, cx);
+                    return;
+                }
                 if let CommandError::HostThrottled { host, retry_after } = &error {
                     let job = DownloadJob::LibraryFeed { feed_id };
                     this.finish_host_throttled(&failed_identity, job, host, *retry_after, cx);
@@ -3813,7 +3817,7 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, result, cx| {
                 if let (feed_id, Some(feed_guid)) = hydrate_feed {
@@ -3860,6 +3864,10 @@ impl LibraryApp {
                 this.finish_download(&identity, DownloadOutcome::Succeeded, cx);
             },
             move |this, error, cx| {
+                if error == CommandError::Cancelled {
+                    this.finish_download(&failed_identity, DownloadOutcome::Stopped, cx);
+                    return;
+                }
                 if let CommandError::HostThrottled { host, retry_after } = &error {
                     let job = DownloadJob::LibraryTrack { track_id };
                     this.finish_host_throttled(&failed_identity, job, host, *retry_after, cx);
@@ -3890,7 +3898,7 @@ impl LibraryApp {
         self.finish_download(identity, DownloadOutcome::Failed { error }, cx);
     }
 
-    fn selected_track_frame_mut(&mut self) -> Option<&mut InspectorFrame> {
+    pub(super) fn selected_track_frame_mut(&mut self) -> Option<&mut InspectorFrame> {
         match &mut self.detail {
             LibraryDetail::Track(frame) => Some(frame),
             LibraryDetail::None

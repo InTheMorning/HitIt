@@ -3419,8 +3419,8 @@ dependencies = [
  "musicindex-convert",
  "musicindex-fetch",
  "musicindex-search",
- "musicindex-tags",
- "musicindex-value",
+ "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
+ "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
  "open",
  "quick-xml 0.37.5",
  "reqwest",
@@ -3430,7 +3430,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "stophammer-parser",
+ "stophammer-parser 0.22.0",
  "studio-app-client",
  "sys-locale",
  "tempfile",
@@ -4699,21 +4699,30 @@ version = "0.1.0"
 source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
 dependencies = [
  "chrono",
- "musicindex-tags",
+ "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
+]
+
+[[package]]
+name = "musicindex-feed"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+dependencies = [
+ "stophammer-parser 0.26.0",
 ]
 
 [[package]]
 name = "musicindex-fetch"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 dependencies = [
  "chrono",
- "musicindex-tags",
- "musicindex-value",
+ "musicindex-feed",
+ "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f)",
+ "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f)",
  "reqwest",
  "serde_json",
  "sha2 0.10.9",
- "stophammer-parser",
+ "stophammer-parser 0.26.0",
  "tempfile",
 ]
 
@@ -4740,9 +4749,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "musicindex-tags"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+dependencies = [
+ "anyhow",
+ "id3",
+ "lofty",
+ "musicindex-transcript",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "musicindex-transcript"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "musicindex-value"
 version = "0.1.0"
 source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
+
+[[package]]
+name = "musicindex-value"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 
 [[package]]
 name = "naga"
@@ -7251,6 +7287,17 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "stophammer-parser"
 version = "0.22.0"
 source = "git+https://github.com/InTheMorning/stophammer-parser?rev=81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b#81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b"
+dependencies = [
+ "chrono",
+ "regex",
+ "roxmltree 0.21.1",
+ "url",
+]
+
+[[package]]
+name = "stophammer-parser"
+version = "0.26.0"
+source = "git+https://github.com/InTheMorning/stophammer-parser?rev=f3de2e2a08ee34f3d9264c2d3a1900bc2788751e#f3de2e2a08ee34f3d9264c2d3a1900bc2788751e"
 dependencies = [
  "chrono",
  "regex",

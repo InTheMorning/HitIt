@@ -21,7 +21,7 @@ use crate::metadata_service::{
     id3_edits_for_track_context, with_stored_route_frame, RouteFrameWrite,
 };
 use crate::track_compare::retained::{stage_existing, RetainedArtifact};
-use crate::track_compare::{download_track, select_audio_enclosure, SelectedEnclosure};
+use crate::track_compare::{select_audio_enclosure, SelectedEnclosure};
 use musicindex_convert::ConversionOutcome;
 
 /// The class of a materialization failure. The step that fails sets it (ADR 0066 task 014).
@@ -53,6 +53,7 @@ pub(crate) struct Materialization {
     failure: Option<FailureClass>,
     pub(super) return_tag_compare: bool,
     pub(super) reconcile_feed: Option<String>,
+    control: crate::track_compare::DownloadControl,
     cache_restore: Option<(crate::audio_cache::PreparedMove, i64, PathBuf)>,
 }
 
@@ -84,6 +85,7 @@ impl Materialization {
             return_tag_compare: false,
             reconcile_feed: None,
             cache_restore: None,
+            control: crate::track_compare::DownloadControl::default(),
         }
     }
 
@@ -162,6 +164,24 @@ impl Materialization {
         matches!(self.prepared, Some(PreparedTrack::Downloaded(_)))
     }
 
+    /// Runs a queue job with its stop and progress sink (ADR 0124 Decision 6).
+    pub(crate) fn run_observed(
+        &mut self,
+        conn: &Arc<Mutex<Connection>>,
+        cfg: &DownloadConfig,
+        control: &crate::track_compare::DownloadControl,
+    ) -> Result<SubscribeTrackOutcome> {
+        control.set_current_track(self.row.id, self.context.track.track_guid.clone());
+        self.control = control.clone();
+        let result = self.run(conn, cfg, false, false);
+        self.control = crate::track_compare::DownloadControl::default();
+        if result.is_err() && control.claim_ending().is_err() {
+            self.cleanup()?;
+            return Err(musicindex_fetch::DownloadError::Stopped.into());
+        }
+        result
+    }
+
     /// Retry passes retained input explicitly. Source lookup does not run
     /// again. Each run reads the stored values again for its tag edits.
     pub(crate) fn run(
@@ -186,6 +206,7 @@ impl Materialization {
         redownload: bool,
         class: &mut FailureClass,
     ) -> Result<SubscribeTrackOutcome> {
+        self.control.check()?;
         const DATABASE: FailureClass = FailureClass::Storage(StorageOperation::Database);
         const FILE: FailureClass = FailureClass::Storage(StorageOperation::File);
         *class = DATABASE;
@@ -215,10 +236,13 @@ impl Materialization {
             self.cleanup()?;
             self.binding = None;
             *class = FailureClass::Download;
-            self.prepared = Some(PreparedTrack::Downloaded(Box::new(download_track(
-                cfg,
-                &self.context.track,
-            )?)));
+            self.prepared = Some(PreparedTrack::Downloaded(Box::new(
+                crate::track_compare::download_track_observed(
+                    cfg,
+                    &self.context.track,
+                    &self.control,
+                )?,
+            )));
         } else if let Some(PreparedTrack::Downloaded(download)) = &mut self.prepared {
             *class = FailureClass::Conversion;
             download.retry_conversion(cfg)?;
@@ -231,10 +255,11 @@ impl Materialization {
                     .as_ref()
                     .map(|path| path.resolve(&cfg.music_dir))
             });
-            self.prepared = Some(super::prepare_track_for_subscription_internal(
+            self.prepared = Some(super::prepare_track_for_subscription_observed(
                 cfg,
                 &self.context.track,
                 existing.as_deref(),
+                &self.control,
             )?);
             if let Some(PreparedTrack::Existing { path }) = &self.prepared {
                 *class = FILE;
@@ -251,6 +276,7 @@ impl Materialization {
             }
         }
 
+        self.control.check()?;
         let prepared = self.prepared.as_ref().expect("prepared materialization");
         let conversion = match prepared {
             PreparedTrack::Existing { .. } => ConversionOutcome::NotRequired,
@@ -341,6 +367,7 @@ impl Materialization {
         if let Some(binding) = &self.binding {
             binding.validate()?;
         }
+        self.control.claim_ending()?;
         let prepared = self.prepared.as_mut().expect("prepared materialization");
         let path = match prepared {
             PreparedTrack::Existing { path } => path.clone(),
@@ -529,6 +556,85 @@ mod tests {
             temp.path().join("audio"),
         );
         (temp, cfg, Arc::new(Mutex::new(conn)), operation)
+    }
+
+    #[test]
+    fn adr_0124_stop_before_ending_discards_staging_without_publication() {
+        let (temp, cfg, conn, mut operation) = fixture();
+        let binding =
+            RetainedArtifact::capture(&cfg.music_dir, &temp.path().join("original.wav")).unwrap();
+        let download =
+            stage_existing(&cfg, &binding, operation.enclosure.clone().unwrap()).unwrap();
+        let staged = download.path.clone();
+        operation.prepared = Some(PreparedTrack::Downloaded(Box::new(download)));
+        {
+            let db = conn.lock().unwrap();
+            db.execute("DELETE FROM local_files", []).unwrap();
+            db.execute("UPDATE tracks SET is_in_library = 0", [])
+                .unwrap();
+            operation.row = db::track_row_by_id(&db, 1).unwrap().unwrap();
+        }
+        let control = crate::track_compare::DownloadControl::default();
+        assert!(control.stop());
+        assert!(control.claim_ending().is_err());
+        let error = operation
+            .run_observed(&conn, &cfg, &control)
+            .err()
+            .expect("stopped materialization");
+        assert!(crate::track_compare::download_stopped(&error));
+        assert!(!staged.exists());
+        assert!(temp.path().join("original.wav").exists());
+        assert!(!operation.has_owned_staging());
+        let db = conn.lock().unwrap();
+        let row = db::track_row_by_id(&db, 1).unwrap().unwrap();
+        assert!(!row.is_in_library);
+        assert!(row.local_path.is_none());
+    }
+
+    #[test]
+    fn adr_0124_release_stop_keeps_the_published_track_of_three() {
+        let (temp, cfg, conn, mut operation) = fixture();
+        fs::write(
+            temp.path().join("original.wav"),
+            include_bytes!("../../docs/runbooks/fixtures/conversion.flac"),
+        )
+        .unwrap();
+        let control = crate::track_compare::DownloadControl::default();
+        control.set_more_tracks(true);
+        let outcome = operation.run_observed(&conn, &cfg, &control).unwrap();
+        assert!(outcome.marked_downloaded);
+        assert!(control.stop());
+        assert!(crate::track_compare::download_stopped(
+            &control.finish_track().unwrap_err()
+        ));
+        assert!(control.claim_ending().is_err());
+        let db = conn.lock().unwrap();
+        assert!(db::track_row_by_id(&db, 1).unwrap().unwrap().is_in_library);
+        assert!(outcome.path.exists());
+    }
+
+    #[test]
+    fn adr_0124_m8_stopped_materialization_records_no_download() {
+        let (_temp, cfg, conn, mut operation) = fixture();
+        {
+            let db = conn.lock().unwrap();
+            db.execute("DELETE FROM local_files", []).unwrap();
+            db.execute("UPDATE tracks SET is_in_library = 0", [])
+                .unwrap();
+            operation.row = db::track_row_by_id(&db, 1).unwrap().unwrap();
+        }
+        let control = crate::track_compare::DownloadControl::default();
+        control.stop();
+        let error = operation
+            .run_observed(&conn, &cfg, &control)
+            .err()
+            .expect("stopped materialization");
+        assert!(crate::track_compare::download_stopped(&error));
+        let db = conn.lock().unwrap();
+        let row = db::track_row_by_id(&db, 1).unwrap().unwrap();
+        assert!(!row.is_in_library);
+        assert!(row.local_path.is_none());
+        assert!(!operation.has_owned_staging());
     }
 
     #[test]

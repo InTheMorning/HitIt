@@ -133,7 +133,7 @@ impl LibraryApp {
         self.pump_downloads(cx);
     }
 
-    /// Stops waiting release jobs through their canonical key (ADR 0124 Decision 6).
+    /// Stops release jobs through their canonical key (ADR 0124 Decision 6).
     pub(crate) fn stop_release_download(
         &mut self,
         key: &crate::view_models::workspace::ReleaseKey,
@@ -168,11 +168,41 @@ impl LibraryApp {
             self.emit_app_event(AppEventOwner::Download, failure.words(), cx);
         }
         while let Some(job) = self.download_queue.start_next() {
+            let identity = job.identity.clone();
             self.run_download_job(job, cx);
+            self.watch_download_progress(identity, cx);
         }
         self.vm
             .set_download_activity(self.download_queue.activity());
         cx.notify();
+    }
+
+    /// Refreshes mounted views from the worker progress (ADR 0124 Decision 6).
+    fn watch_download_progress(&mut self, identity: JobIdentity, cx: &mut Context<Self>) {
+        let Some(control) = self.download_queue.control(&identity) else {
+            return;
+        };
+        present_after(Duration::from_millis(250), cx, move |this, cx| {
+            if this
+                .download_queue
+                .control(&identity)
+                .is_some_and(|current| current.same_job(&control) && !current.is_stopped())
+            {
+                let activity = this.download_queue.activity();
+                if &activity != this.vm.busy_items().download_activity() {
+                    this.vm.set_download_activity(activity);
+                    cx.notify();
+                }
+                this.watch_download_progress(identity, cx);
+            }
+        });
+    }
+
+    /// Passes the queue job control through the command (ADR 0124 Decision 6).
+    pub(super) fn download_context(&self, identity: &JobIdentity) -> CommandContext {
+        let mut context = CommandContext::next();
+        context.download = self.download_queue.control(identity);
+        context
     }
 
     /// Asks the queue for the RSS host of the job `identity` before the job
@@ -187,6 +217,14 @@ impl LibraryApp {
         resume: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self
+            .download_queue
+            .control(identity)
+            .is_none_or(|control| control.is_stopped())
+        {
+            self.finish_download(identity, DownloadOutcome::Stopped, cx);
+            return false;
+        }
         let host = feed_url.and_then(crate::rss::host::feed_host);
         match self
             .download_queue
@@ -243,9 +281,34 @@ impl LibraryApp {
         retry_after: Option<Duration>,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .download_queue
+            .control(identity)
+            .is_some_and(|control| control.is_stopped())
+        {
+            self.finish_download(identity, DownloadOutcome::Stopped, cx);
+            return;
+        }
         self.download_queue
             .host_throttled(identity, job, host, retry_after, Local::now());
         self.pump_downloads(cx);
+    }
+
+    fn download_outcome(
+        &self,
+        identity: &JobIdentity,
+        outcome: DownloadOutcome,
+    ) -> DownloadOutcome {
+        if matches!(outcome, DownloadOutcome::Failed { .. })
+            && self
+                .download_queue
+                .control(identity)
+                .is_some_and(|control| control.claim_ending().is_err())
+        {
+            DownloadOutcome::Stopped
+        } else {
+            outcome
+        }
     }
 
     /// Records the result of the job `identity` with the time of this
@@ -256,6 +319,17 @@ impl LibraryApp {
         outcome: DownloadOutcome,
         cx: &mut Context<Self>,
     ) {
+        let outcome = self.download_outcome(identity, outcome);
+        if outcome == DownloadOutcome::Stopped {
+            if let JobIdentity::LibraryTrack(id) = identity {
+                if let Some(frame) = self.selected_track_frame_mut() {
+                    if frame.entity_id == *id {
+                        frame.subscription_busy = false;
+                    }
+                }
+            }
+            self.start_async_reload_preserving_detail(cx);
+        }
         if outcome == DownloadOutcome::Succeeded {
             if let JobIdentity::LibraryTrack(id) = identity {
                 if let Some(key) = self.vm.library_track_key(*id) {
@@ -494,13 +568,22 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, _result, cx| {
                 this.hydrate_album_identity_by_feed_guid(hydrate_feed_guid, cx);
                 this.finish_index_download(&identity, finished_job, DownloadOutcome::Succeeded, cx);
             },
             move |this, error, cx| {
+                if error == CommandError::Cancelled {
+                    this.finish_index_download(
+                        &failed_identity,
+                        failed_job,
+                        DownloadOutcome::Stopped,
+                        cx,
+                    );
+                    return;
+                }
                 if let CommandError::HostThrottled { host, retry_after } = &error {
                     this.finish_host_throttled(&failed_identity, retry_job, host, *retry_after, cx);
                     return;
@@ -571,13 +654,22 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, _result, cx| {
                 this.hydrate_album_identity_by_feed_guid(hydrate_feed_guid, cx);
                 this.finish_index_download(&identity, finished_job, DownloadOutcome::Succeeded, cx);
             },
             move |this, error, cx| {
+                if error == CommandError::Cancelled {
+                    this.finish_index_download(
+                        &failed_identity,
+                        failed_job,
+                        DownloadOutcome::Stopped,
+                        cx,
+                    );
+                    return;
+                }
                 if let CommandError::HostThrottled { host, retry_after } = &error {
                     this.finish_host_throttled(&failed_identity, retry_job, host, *retry_after, cx);
                     return;
@@ -610,7 +702,7 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, feed, cx| {
                 if let Some(title) = feed.title.as_deref() {
@@ -652,7 +744,7 @@ impl LibraryApp {
         present_command(
             &self.command_runner,
             command,
-            CommandContext::next(),
+            self.download_context(&identity),
             cx,
             move |this, feed, cx| {
                 let Some(track) = feed
@@ -698,6 +790,7 @@ impl LibraryApp {
         outcome: DownloadOutcome,
         cx: &mut Context<Self>,
     ) {
+        let outcome = self.download_outcome(identity, outcome);
         self.finish_download(identity, outcome.clone(), cx);
         cx.emit(LibraryAppEvent::IndexDownloadFinished { job, outcome });
     }

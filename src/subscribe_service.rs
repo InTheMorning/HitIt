@@ -19,7 +19,7 @@ use crate::metadata::{
     source_text_missing, TagCompareResult, TrackContext,
 };
 use crate::rss;
-use crate::track_compare::{download_track, local_track_path, select_audio_enclosure};
+use crate::track_compare::{local_track_path, select_audio_enclosure};
 
 const MUSICINDEX_TRACK_PERSISTENCE_INCLUDE: &str =
     "source_enclosures,source_links,source_ids,source_contributors,payment_routes";
@@ -87,15 +87,32 @@ impl PreparedTrack {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn subscribe_track_retaining(
     conn: Arc<Mutex<Connection>>,
     cfg: &config::DownloadConfig,
     request: SubscribeTrackRequest,
     retained: &mut Option<materialization::Materialization>,
 ) -> Result<SubscribeTrackOutcome> {
+    subscribe_track_retaining_observed(
+        conn,
+        cfg,
+        request,
+        retained,
+        &crate::track_compare::DownloadControl::default(),
+    )
+}
+
+pub(crate) fn subscribe_track_retaining_observed(
+    conn: Arc<Mutex<Connection>>,
+    cfg: &config::DownloadConfig,
+    request: SubscribeTrackRequest,
+    retained: &mut Option<materialization::Materialization>,
+    control: &crate::track_compare::DownloadControl,
+) -> Result<SubscribeTrackOutcome> {
     match request {
         SubscribeTrackRequest::LibraryTrack { track } => {
-            subscribe_library_track_internal(conn, cfg, *track, retained)
+            subscribe_library_track_internal(conn, cfg, *track, retained, control)
         }
         SubscribeTrackRequest::SearchTrack {
             track_context,
@@ -113,14 +130,36 @@ pub(crate) fn subscribe_track_retaining(
                 return_tag_compare,
             },
             retained,
+            control,
         ),
     }
 }
 
+#[cfg(test)]
 pub(crate) fn subscribe_feed_retaining(
     conn: Arc<Mutex<Connection>>,
     cfg: &config::DownloadConfig,
     request: SubscribeFeedRequest,
+    retain: impl FnMut(
+        SubscribeTrackRequest,
+        Option<materialization::Materialization>,
+        &Result<SubscribeTrackOutcome>,
+    ) -> Result<()>,
+) -> Result<SubscribeFeedOutcome> {
+    subscribe_feed_retaining_observed(
+        conn,
+        cfg,
+        request,
+        &crate::track_compare::DownloadControl::default(),
+        retain,
+    )
+}
+
+pub(crate) fn subscribe_feed_retaining_observed(
+    conn: Arc<Mutex<Connection>>,
+    cfg: &config::DownloadConfig,
+    request: SubscribeFeedRequest,
+    control: &crate::track_compare::DownloadControl,
     mut retain: impl FnMut(
         SubscribeTrackRequest,
         Option<materialization::Materialization>,
@@ -162,6 +201,8 @@ pub(crate) fn subscribe_feed_retaining(
     let track_count = tracks.len();
 
     for (index, track) in tracks.into_iter().enumerate() {
+        control.check()?;
+        control.set_more_tracks(index + 1 < track_count);
         let mut original_track = track;
         let local_track =
             local_track_for_feed_download(&original_track, &local_tracks, index, track_count);
@@ -221,8 +262,10 @@ pub(crate) fn subscribe_feed_retaining(
                 return_tag_compare: false,
             },
             &mut retained,
+            control,
         );
         retain(original_request, retained, &result)?;
+        control.finish_track()?;
         match result {
             Ok(outcome) => {
                 if outcome.marked_downloaded {
@@ -233,6 +276,9 @@ pub(crate) fn subscribe_feed_retaining(
                 applied_edits += outcome.applied_edits;
             }
             Err(err) => {
+                if crate::track_compare::download_stopped(&err) {
+                    return Err(err);
+                }
                 eprintln!("skip {}: {err:#}", error_title);
                 skipped += 1;
             }
@@ -337,6 +383,7 @@ fn subscribe_library_track_internal(
     cfg: &config::DownloadConfig,
     track: TrackRow,
     retained: &mut Option<materialization::Materialization>,
+    control: &crate::track_compare::DownloadControl,
 ) -> Result<SubscribeTrackOutcome> {
     let track_context = TrackContext::new(track_row_to_api_track(&track), None);
     *retained = Some(materialization::Materialization::new(
@@ -348,7 +395,7 @@ fn subscribe_library_track_internal(
     retained
         .as_mut()
         .expect("created materialization")
-        .run(&conn, cfg, false, false)
+        .run_observed(&conn, cfg, control)
 }
 
 fn subscribe_track_from_search_internal(
@@ -356,6 +403,7 @@ fn subscribe_track_from_search_internal(
     cfg: &config::DownloadConfig,
     input: SearchTrackSubscription,
     retained: &mut Option<materialization::Materialization>,
+    control: &crate::track_compare::DownloadControl,
 ) -> Result<SubscribeTrackOutcome> {
     let SearchTrackSubscription {
         track_context,
@@ -437,7 +485,7 @@ fn subscribe_track_from_search_internal(
     retained
         .as_mut()
         .expect("created materialization")
-        .run(&conn, cfg, false, false)
+        .run_observed(&conn, cfg, control)
         .inspect_err(|_| {
             if mark_feed_subscribed && !prior_subscribed {
                 if let Ok(db) = conn.lock() {
@@ -565,10 +613,25 @@ pub(crate) fn enrich_track_context_from_rss_with_recorder(
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn prepare_track_for_subscription_internal(
     cfg: &config::DownloadConfig,
     track: &Track,
     local_path: Option<&Path>,
+) -> Result<PreparedTrack> {
+    prepare_track_for_subscription_observed(
+        cfg,
+        track,
+        local_path,
+        &crate::track_compare::DownloadControl::default(),
+    )
+}
+
+pub(crate) fn prepare_track_for_subscription_observed(
+    cfg: &config::DownloadConfig,
+    track: &Track,
+    local_path: Option<&Path>,
+    control: &crate::track_compare::DownloadControl,
 ) -> Result<PreparedTrack> {
     if let Some(path) = local_path {
         if path.exists() {
@@ -584,9 +647,9 @@ pub(crate) fn prepare_track_for_subscription_internal(
         }
     }
 
-    Ok(PreparedTrack::Downloaded(Box::new(download_track(
-        cfg, track,
-    )?)))
+    Ok(PreparedTrack::Downloaded(Box::new(
+        crate::track_compare::download_track_observed(cfg, track, control)?,
+    )))
 }
 
 pub fn download_image(url: &str) -> Option<crate::metadata::ImageBytes> {

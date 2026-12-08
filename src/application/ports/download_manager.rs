@@ -184,9 +184,16 @@ impl DownloadManager for ServiceDownloadManager {
         if context.cancellation().is_cancelled() {
             return Err(DownloadError::Cancelled);
         }
-        self.recovery
-            .subscribe_track(conn, request)
-            .map_err(|error| download_failed(&error))
+        let result = (|| {
+            self.recovery.subscribe_to_at_observed(
+                conn,
+                request,
+                None,
+                &crate::config::config_path()?,
+                &context.download.clone().unwrap_or_default(),
+            )
+        })();
+        result.map_err(|error| download_failed(&error))
     }
 
     fn subscribe_feed(
@@ -198,9 +205,15 @@ impl DownloadManager for ServiceDownloadManager {
         if context.cancellation().is_cancelled() {
             return Err(DownloadError::Cancelled);
         }
-        self.recovery
-            .subscribe_feed(conn, request)
-            .map_err(|error| download_failed(&error))
+        let result = (|| {
+            self.recovery.subscribe_feed_at_observed(
+                conn,
+                request,
+                &crate::config::config_path()?,
+                &context.download.clone().unwrap_or_default(),
+            )
+        })();
+        result.map_err(|error| download_failed(&error))
     }
 
     fn subscribe_then_append_to_playlist(
@@ -285,6 +298,9 @@ impl DownloadManager for UnavailableDownloadManager {
 /// Keeps a typed HTTP 429 of the feed host (ADR 0084 Decision 10 as amended
 /// 2026-10-24, task 039). Each other error becomes text.
 fn download_failed(error: &anyhow::Error) -> DownloadError {
+    if crate::track_compare::download_stopped(error) {
+        return DownloadError::Cancelled;
+    }
     if let Some(throttled) = error.downcast_ref::<crate::rss::HostThrottled>() {
         return DownloadError::HostThrottled {
             host: throttled.host.clone(),
@@ -363,5 +379,50 @@ mod tests {
         );
         let other = anyhow::anyhow!("HTTP error for https://example.test/feed.xml");
         assert!(matches!(download_failed(&other), DownloadError::Failed(_)));
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0124_m8_stopped_error_keeps_its_type_through_context() {
+        let error = anyhow::Error::new(musicindex_fetch::DownloadError::Stopped)
+            .context("download enclosure")
+            .context("materialize track");
+        assert_eq!(download_failed(&error), DownloadError::Cancelled);
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_command_tests {
+    use super::*;
+    use crate::application::command_bus::ApplicationCommand;
+    use crate::application::commands::download::SubscribeTrack;
+    use crate::application::errors::command::CommandError;
+
+    #[test]
+    fn adr_0124_m8_stopped_command_has_no_download_or_conversion_failure() {
+        let conn = Arc::new(Mutex::new(Connection::open_in_memory().unwrap()));
+        let manager = Arc::new(ServiceDownloadManager::new());
+        let reports = manager.recovery.subscribe();
+        let control = crate::track_compare::DownloadControl::default();
+        control.stop();
+        let mut context = CommandContext::next();
+        context.download = Some(control);
+        let request = SubscribeTrackRequest::SearchTrack {
+            track_context: Box::new(crate::metadata::TrackContext::new(
+                crate::api::Track::default(),
+                None,
+            )),
+            musicindex_endpoint: "https://example.test".into(),
+            mark_feed_subscribed: false,
+            return_tag_compare: false,
+        };
+        let result =
+            SubscribeTrack::new(conn, manager, request, "Downloaded track").execute(&context);
+        assert_eq!(result.unwrap_err(), CommandError::Cancelled);
+        assert!(reports.borrow().is_empty());
     }
 }

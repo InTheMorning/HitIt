@@ -90,6 +90,7 @@ pub(crate) struct LibraryTrackFacts {
     work: TrackRowWork,
     download_work: TrackRowWork,
     stop_target: Option<crate::view_models::download_progress::JobIdentity>,
+    bytes: Option<crate::track_compare::DownloadBytes>,
 }
 
 /// The origin-neutral input of a release page.
@@ -111,6 +112,7 @@ pub(crate) struct ReleasePageFacts {
     /// The work in progress on each Index track row, in row order (ADR
     /// 0083 task 006, decision D8). Empty for the Library origin. A row
     /// with no entry is `Idle`.
+    index_bytes: Vec<Option<crate::track_compare::DownloadBytes>>,
     index_works: Vec<(
         TrackRowWork,
         Option<crate::view_models::download_progress::JobIdentity>,
@@ -266,6 +268,7 @@ impl ReleasePageFacts {
                 work: busy.track_row_work(album, track),
                 download_work: busy.track_row_download(album, track).0,
                 stop_target: busy.track_row_download(album, track).1,
+                bytes: busy.library_track_bytes(track.id),
             })
             .collect();
         let release_key = album.release_key();
@@ -320,6 +323,7 @@ impl ReleasePageFacts {
                 )
             }),
             index_works: Vec::new(),
+            index_bytes: Vec::new(),
             feed,
         }
     }
@@ -353,6 +357,7 @@ impl ReleasePageFacts {
             playlists: Vec::new(),
             download_state: None,
             index_works: Vec::new(),
+            index_bytes: Vec::new(),
             feed,
         }
     }
@@ -426,6 +431,12 @@ impl ReleasePageFacts {
                 };
                 busy.index_track_download(key, guid.trim())
             })
+            .collect();
+        self.index_bytes = self
+            .feed
+            .tracks
+            .iter()
+            .map(|track| busy.index_track_bytes(key.as_ref()?, index_track_guid(track)?.trim()))
             .collect();
         self
     }
@@ -695,6 +706,13 @@ impl DownloadSlotVm {
             DownloadTap::Stop => ReleasePageCommand::StopTrackDownload(index),
             DownloadTap::Menu => return None,
         })
+    }
+
+    pub(crate) fn with_bytes(mut self, bytes: Option<crate::track_compare::DownloadBytes>) -> Self {
+        if let Some(shared) = &mut self.shared {
+            shared.bytes = bytes;
+        }
+        self
     }
 
     pub(crate) fn with_stop_target(
@@ -1352,12 +1370,17 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
                         track.track.is_in_library,
                         track.download_work,
                     )
+                    .with_bytes(track.bytes)
                     .with_stop_target(track.stop_target.clone());
                 }
             }
             ReleasePageOrigin::Index { .. } => {
                 let target = input.index_works.get(index).and_then(|work| work.1.clone());
-                row.download = row.download.clone().with_stop_target(target);
+                row.download = row
+                    .download
+                    .clone()
+                    .with_bytes(input.index_bytes.get(index).copied().flatten())
+                    .with_stop_target(target);
             }
         }
     }
@@ -2389,6 +2412,44 @@ mod tests {
                 DownloadSlotState::Download,
             ]
         );
+    }
+
+    #[test]
+    fn adr_0124_m8_index_track_ring_uses_queue_bytes() {
+        use crate::view_models::download_progress::{
+            DownloadActivity, IndexTrackIdentity, JobIdentity,
+        };
+        use std::collections::BTreeSet;
+        let key = FeedKey::Guid("index-feed".into());
+        let identity = JobIdentity::IndexTrack {
+            feed_key: key.clone(),
+            track: IndexTrackIdentity::Guid("track".into()),
+        };
+        let activity = DownloadActivity {
+            index_tracks: BTreeSet::from([(key.clone(), "track".into())]),
+            in_flight_index_tracks: BTreeSet::from([(key, "track".into())]),
+            bytes: std::collections::BTreeMap::from([(
+                identity,
+                crate::track_compare::DownloadBytes {
+                    received: 25,
+                    length: Some(100),
+                },
+            )]),
+            ..DownloadActivity::default()
+        };
+        let busy = BusyItems::new(activity, BTreeSet::new());
+        let facts = ReleasePageFacts::from_index_feed(
+            index_feed(vec![index_track(Some("Track"), Some("track"))]),
+            None,
+        )
+        .with_index_track_work(&busy);
+        let page = release_page_vm(&facts);
+        let shared = page.rows[0].download.shared.as_ref().unwrap();
+        assert_eq!(
+            shared.state,
+            crate::view_models::release_download_state::ReleaseDownloadState::Downloading
+        );
+        assert!((shared.ring_fraction() - 0.25).abs() < f32::EPSILON);
     }
 
     /// R83-6-07 (decision D9): in `Selecting`, the row has no menu and the

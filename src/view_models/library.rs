@@ -6375,6 +6375,41 @@ pub(crate) struct BusyItems {
 }
 
 impl BusyItems {
+    pub(crate) fn download_activity(&self) -> &DownloadActivity {
+        &self.downloads
+    }
+
+    pub(crate) fn download_bytes(
+        &self,
+        target: Option<&crate::view_models::download_progress::JobIdentity>,
+    ) -> Option<crate::track_compare::DownloadBytes> {
+        self.downloads.bytes.get(target?).copied()
+    }
+
+    pub(crate) fn library_track_bytes(
+        &self,
+        id: i64,
+    ) -> Option<crate::track_compare::DownloadBytes> {
+        self.download_bytes(Some(
+            &crate::view_models::download_progress::JobIdentity::LibraryTrack(id),
+        ))
+    }
+
+    pub(crate) fn index_track_bytes(
+        &self,
+        key: &FeedKey,
+        guid: &str,
+    ) -> Option<crate::track_compare::DownloadBytes> {
+        self.download_bytes(Some(
+            &crate::view_models::download_progress::JobIdentity::IndexTrack {
+                feed_key: key.clone(),
+                track: crate::view_models::download_progress::IndexTrackIdentity::Guid(
+                    guid.to_owned(),
+                ),
+            },
+        ))
+    }
+
     /// The busy state of `downloads` and `removing_feeds`. Only tests
     /// build it directly. The view model changes each part in place.
     #[cfg(test)]
@@ -6755,6 +6790,11 @@ impl SearchLibraryLookup for LibrarySearchLookup<'_> {
                     false,
                     work,
                 )
+                .with_bytes(key.index_feed_guid().and_then(|guid| {
+                    self.vm
+                        .busy
+                        .index_track_bytes(&FeedKey::Guid(guid.to_owned()), &key.item_guid)
+                }))
                 .with_stop_target(target)
                 .shared
             }
@@ -6800,6 +6840,7 @@ impl SearchLibraryLookup for LibrarySearchLookup<'_> {
                     track.is_in_library,
                     work,
                 )
+                .with_bytes(self.vm.busy.library_track_bytes(track.id))
                 .with_stop_target(target)
                 .shared
             },

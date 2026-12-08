@@ -3,9 +3,11 @@
 pub(crate) mod retained;
 
 use std::fs;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context, Result};
 
@@ -287,7 +289,194 @@ pub fn ensure_taggable_local_path(cfg: &DownloadConfig, path: &Path) -> PathBuf 
     }
 }
 
+/// Stop and byte progress of one queue job (ADR 0124 Decision 6).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DownloadControl {
+    state: Arc<AtomicU8>,
+    more_tracks: Arc<AtomicBool>,
+    current_track: Arc<Mutex<Option<DownloadTrackIdentity>>>,
+    progress: Arc<Mutex<Option<(DownloadBytes, Instant)>>>,
+}
+
+#[derive(Clone, Debug)]
+struct DownloadTrackIdentity {
+    id: i64,
+    guid: Option<String>,
+}
+
+/// The received bytes and the response length (ADR 0124 Decision 6).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct DownloadBytes {
+    pub(crate) received: u64,
+    pub(crate) length: Option<u64>,
+}
+
+impl DownloadBytes {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the ring uses display precision"
+    )]
+    pub(crate) fn fraction(self) -> f32 {
+        self.length
+            .filter(|length| *length > 0)
+            .map_or(0.0, |length| {
+                (self.received as f32 / length as f32).clamp(0.0, 1.0)
+            })
+    }
+}
+
+impl DownloadControl {
+    // ADR 0124 Decision 6: one worker owns each track's ending claim.
+    const RUNNING: u8 = 0;
+    const ENDING: u8 = 1;
+    const LAST_ENDING: u8 = 2;
+    const STOP_AFTER_ENDING: u8 = 3;
+    const STOPPED: u8 = 4;
+
+    pub(crate) fn stop(&self) -> bool {
+        self.state
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| match state {
+                Self::RUNNING => Some(Self::STOPPED),
+                Self::ENDING => Some(Self::STOP_AFTER_ENDING),
+                _ => None,
+            })
+            .is_ok()
+    }
+
+    pub(crate) fn same_job(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
+    }
+
+    pub(crate) fn is_stopped(&self) -> bool {
+        matches!(
+            self.state.load(Ordering::Acquire),
+            Self::STOPPED | Self::STOP_AFTER_ENDING
+        )
+    }
+
+    pub(crate) fn set_more_tracks(&self, more: bool) {
+        self.more_tracks.store(more, Ordering::Release);
+    }
+
+    /// Claims publication or failure recording for this track (ADR 0124 Decision 6).
+    pub(crate) fn claim_ending(&self) -> Result<()> {
+        let ending = if self.more_tracks.load(Ordering::Acquire) {
+            Self::ENDING
+        } else {
+            Self::LAST_ENDING
+        };
+        match self.state.compare_exchange(
+            Self::RUNNING,
+            ending,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) | Err(Self::ENDING | Self::LAST_ENDING | Self::STOP_AFTER_ENDING) => Ok(()),
+            Err(_) => Err(musicindex_fetch::DownloadError::Stopped.into()),
+        }
+    }
+
+    /// Releases a completed track before the next release track (ADR 0124 Decision 6).
+    pub(crate) fn finish_track(&self) -> Result<()> {
+        let _ = self
+            .state
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |state| match state {
+                Self::ENDING => Some(Self::RUNNING),
+                Self::STOP_AFTER_ENDING => Some(Self::STOPPED),
+                _ => None,
+            });
+        self.check()
+    }
+
+    pub(crate) fn set_current_track(&self, id: i64, guid: Option<String>) {
+        if let Ok(mut track) = self.current_track.lock() {
+            if let Ok(mut progress) = self.progress.lock() {
+                *progress = None;
+            }
+            *track = Some(DownloadTrackIdentity { id, guid });
+        }
+    }
+
+    pub(crate) fn current_track_bytes(&self) -> Option<(i64, Option<String>, DownloadBytes)> {
+        let track = self.current_track.lock().ok()?;
+        let track = track.as_ref()?;
+        Some((track.id, track.guid.clone(), self.bytes()?))
+    }
+
+    pub(crate) fn check(&self) -> Result<()> {
+        if self.is_stopped() {
+            return Err(musicindex_fetch::DownloadError::Stopped.into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn bytes(&self) -> Option<DownloadBytes> {
+        self.progress.lock().ok()?.as_ref().map(|(bytes, _)| *bytes)
+    }
+
+    pub(crate) fn report(&self, bytes: DownloadBytes, now: Instant, finished: bool) {
+        if let Ok(mut progress) = self.progress.lock() {
+            let send = finished
+                || progress.as_ref().is_none_or(|(last, at)| {
+                    bytes.length != last.length
+                        || bytes.length.is_some_and(|length| {
+                            length > 0
+                                && u128::from(bytes.received.abs_diff(last.received)) * 100
+                                    >= u128::from(length)
+                        })
+                        || now.duration_since(*at) >= Duration::from_millis(250)
+                        || bytes.received < last.received
+                });
+            if send {
+                *progress = Some((bytes, now));
+            }
+        }
+    }
+}
+
+/// Finds a stopped download through service error context (ADR 0124 Decision 6).
+pub(crate) fn download_stopped(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<musicindex_fetch::DownloadError>(),
+            Some(musicindex_fetch::DownloadError::Stopped)
+        )
+    })
+}
+
 pub fn download_track(cfg: &DownloadConfig, track: &Track) -> Result<DownloadedTrack> {
+    download_track_observed(cfg, track, &DownloadControl::default())
+}
+
+pub(crate) fn download_track_observed(
+    cfg: &DownloadConfig,
+    track: &Track,
+    control: &DownloadControl,
+) -> Result<DownloadedTrack> {
+    download_track_with(cfg, track, control, |url, path, observe| {
+        musicindex_fetch::download_enclosure_observed(
+            &musicindex_fetch::enclosure_client(crate::http_client::USER_AGENT)?,
+            url,
+            path,
+            observe,
+        )
+    })
+}
+
+fn download_track_with(
+    cfg: &DownloadConfig,
+    track: &Track,
+    control: &DownloadControl,
+    download: impl FnOnce(
+        &str,
+        &Path,
+        &mut dyn FnMut(musicindex_fetch::Progress) -> ControlFlow<()>,
+    ) -> std::result::Result<
+        musicindex_fetch::Download,
+        musicindex_fetch::DownloadError,
+    >,
+) -> Result<DownloadedTrack> {
+    control.check()?;
     let enclosure =
         select_audio_enclosure(track).ok_or_else(|| anyhow!("no supported audio enclosure"))?;
     let declared_format = enclosure.format;
@@ -314,11 +503,26 @@ pub fn download_track(cfg: &DownloadConfig, track: &Track) -> Result<DownloadedT
 
     // musicindex ADR 0092 R-STATION-1 item 5: the download comes from the
     // shared crate. It leaves no file at `staged` when it fails.
-    if let Err(err) = musicindex_fetch::download_enclosure(
-        &enclosure.url,
-        &staged,
-        crate::http_client::USER_AGENT,
-    ) {
+    let mut latest = DownloadBytes::default();
+    let result = download(&enclosure.url, &staged, &mut |progress| {
+        latest = DownloadBytes {
+            received: progress.received,
+            length: progress.length,
+        };
+        control.report(latest, Instant::now(), false);
+        if control.is_stopped() {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    control.report(latest, Instant::now(), true);
+    if let Err(err) = result {
+        let err = if control.is_stopped() {
+            musicindex_fetch::DownloadError::Stopped
+        } else {
+            err
+        };
         return Err(cleanup_on_err(
             anyhow::Error::new(err).context(format!("download enclosure {}", enclosure.url)),
         ));
@@ -1126,5 +1330,105 @@ mod tests {
             "ADR 0056 removed enclosure length check left a trace:\n{}",
             violations.join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0124_ending_claim_refuses_a_final_stop() {
+        let control = DownloadControl::default();
+        control.claim_ending().unwrap();
+        assert!(!control.stop());
+        assert!(!control.is_stopped());
+        control.check().unwrap();
+    }
+
+    #[test]
+    fn adr_0124_stopped_control_refuses_an_ending_claim() {
+        let control = DownloadControl::default();
+        assert!(control.stop());
+        assert!(download_stopped(&control.claim_ending().unwrap_err()));
+        assert!(download_stopped(&control.check().unwrap_err()));
+    }
+
+    #[test]
+    fn adr_0124_release_stop_during_ending_prevents_the_next_track() {
+        let control = DownloadControl::default();
+        control.set_more_tracks(true);
+        control.claim_ending().unwrap();
+        assert!(control.stop());
+        assert!(control.is_stopped());
+        assert!(!control.stop());
+        control.claim_ending().unwrap();
+        assert!(download_stopped(&control.finish_track().unwrap_err()));
+        assert!(download_stopped(&control.claim_ending().unwrap_err()));
+    }
+
+    #[test]
+    fn adr_0124_m8_byte_fraction_and_update_limit() {
+        let control = DownloadControl::default();
+        let at = Instant::now();
+        let bytes = |received, length| DownloadBytes { received, length };
+        assert_eq!(bytes(50, Some(100)).fraction(), 0.5);
+        assert_eq!(bytes(150, Some(100)).fraction(), 1.0);
+        assert_eq!(bytes(50, None).fraction(), 0.0);
+        assert_eq!(bytes(50, Some(0)).fraction(), 0.0);
+        control.report(bytes(0, Some(1000)), at, false);
+        control.report(bytes(5, Some(1000)), at + Duration::from_millis(100), false);
+        assert_eq!(control.bytes(), Some(bytes(0, Some(1000))));
+        control.report(
+            bytes(10, Some(1000)),
+            at + Duration::from_millis(101),
+            false,
+        );
+        assert_eq!(control.bytes(), Some(bytes(10, Some(1000))));
+        control.report(
+            bytes(11, Some(1000)),
+            at + Duration::from_millis(351),
+            false,
+        );
+        assert_eq!(control.bytes(), Some(bytes(11, Some(1000))));
+        control.report(bytes(12, Some(1000)), at + Duration::from_millis(352), true);
+        assert_eq!(control.bytes(), Some(bytes(12, Some(1000))));
+    }
+
+    #[test]
+    fn adr_0124_m8_stopped_download_removes_staging_without_network() {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = DownloadConfig {
+            music_dir: root.path().to_owned(),
+            flac_path: Ok(None),
+        };
+        let track = Track {
+            enclosure_url: Some("https://example.test/track.mp3".into()),
+            enclosure_type: Some("audio/mpeg".into()),
+            ..Track::default()
+        };
+        let control = DownloadControl::default();
+        let mut folder = None;
+        let error = download_track_with(&cfg, &track, &control, |_, path, observe| {
+            folder = path.parent().map(Path::to_owned);
+            fs::write(path, b"partial audio").unwrap();
+            control.stop();
+            assert_eq!(
+                observe(musicindex_fetch::Progress {
+                    received: 13,
+                    length: Some(100)
+                }),
+                ControlFlow::Break(())
+            );
+            Err(musicindex_fetch::DownloadError::Io(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "stopped read timed out",
+            )))
+        })
+        .unwrap_err()
+        .context("queue worker");
+        assert!(download_stopped(&error));
+        assert!(!folder.unwrap().exists());
+        assert!(!local_track_path(&cfg, &track, "mp3").exists());
     }
 }

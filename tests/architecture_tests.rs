@@ -17380,7 +17380,7 @@ fn adr_0066_conversion_retry_uses_existing_materialization() {
         );
     }
     assert!(subscription.contains("materialization::Materialization::new("));
-    assert!(materialization.contains("super::prepare_track_for_subscription_internal("));
+    assert!(materialization.contains("super::prepare_track_for_subscription_observed("));
     assert!(materialization.contains("download.promote()?"));
     assert!(materialization.contains("download.undo_promotion(&working_path)?"));
     assert!(materialization.contains("db::delete_local_file(&transaction, previous)?"));

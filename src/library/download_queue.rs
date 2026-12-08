@@ -283,6 +283,7 @@ impl QueuedJob {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum DownloadOutcome {
     Succeeded,
+    Stopped,
     Failed { error: String },
 }
 
@@ -341,6 +342,7 @@ struct HostState {
 /// A job that runs. The runner holds the job data.
 #[derive(Clone, Debug)]
 struct InFlight {
+    control: crate::track_compare::DownloadControl,
     identity: JobIdentity,
     feed_key: FeedKey,
     label: String,
@@ -437,6 +439,7 @@ impl DownloadQueue {
         let index = self.next_startable_index()?;
         let job = self.queued.remove(index)?;
         self.in_flight.push(InFlight {
+            control: crate::track_compare::DownloadControl::default(),
             identity: job.identity.clone(),
             feed_key: job.feed_key.clone(),
             label: job.label.clone(),
@@ -467,6 +470,7 @@ impl DownloadQueue {
         let job = self.in_flight.remove(position);
         self.end_host_request(job.host.as_deref(), now + host_interval());
         match &outcome {
+            DownloadOutcome::Stopped => {}
             DownloadOutcome::Succeeded => {
                 self.failed_keys.remove(&job.feed_key);
             }
@@ -482,11 +486,12 @@ impl DownloadQueue {
                 self.failed_tracks
                     .insert(identity.clone(), job.feed_key.clone());
             }
-            DownloadOutcome::Failed { .. } => {}
+            DownloadOutcome::Failed { .. } | DownloadOutcome::Stopped => {}
         }
         if let Some(batch) = self.batch.as_mut() {
             match outcome {
                 DownloadOutcome::Succeeded => batch.done += 1,
+                DownloadOutcome::Stopped => batch.stopped += 1,
                 DownloadOutcome::Failed { error } => {
                     let failure = DownloadFailure {
                         label: job.label,
@@ -571,16 +576,40 @@ impl DownloadQueue {
                 false,
             )
         });
-        let in_flight = self.in_flight.iter().map(|job| {
-            (
-                &job.identity,
-                &job.feed_key,
-                job.release,
-                job.library_track_id,
-                true,
-            )
-        });
-        for job in &self.in_flight {
+        let in_flight = self
+            .in_flight
+            .iter()
+            .filter(|job| !job.control.is_stopped())
+            .map(|job| {
+                (
+                    &job.identity,
+                    &job.feed_key,
+                    job.release,
+                    job.library_track_id,
+                    true,
+                )
+            });
+        for job in self
+            .in_flight
+            .iter()
+            .filter(|job| !job.control.is_stopped())
+        {
+            if job.release {
+                if let Some((id, guid, bytes)) = job.control.current_track_bytes() {
+                    activity.bytes.insert(JobIdentity::LibraryTrack(id), bytes);
+                    if let Some(guid) = guid {
+                        activity.bytes.insert(
+                            JobIdentity::IndexTrack {
+                                feed_key: job.feed_key.clone(),
+                                track: IndexTrackIdentity::Guid(guid),
+                            },
+                            bytes,
+                        );
+                    }
+                }
+            } else if let Some(bytes) = job.control.bytes() {
+                activity.bytes.insert(job.identity.clone(), bytes);
+            }
             if let (Some(track_id), Some(wait)) = (job.library_track_id, job.wait.as_ref()) {
                 activity.waiting_tracks.insert(track_id, wait.until);
             }
@@ -672,7 +701,18 @@ impl DownloadQueue {
         stopped
     }
 
-    /// Removes waiting jobs of one item (ADR 0124 Decision 6, Part 1).
+    /// The stop and progress sink of a running job (ADR 0124 Decision 6).
+    pub(crate) fn control(
+        &self,
+        identity: &JobIdentity,
+    ) -> Option<crate::track_compare::DownloadControl> {
+        self.in_flight
+            .iter()
+            .find(|job| &job.identity == identity)
+            .map(|job| job.control.clone())
+    }
+
+    /// Stops waiting and running jobs of one item (ADR 0124 Decision 6).
     pub(crate) fn stop_item(&mut self, identity: &JobIdentity, now: DateTime<Local>) -> usize {
         let matches = |candidate: &JobIdentity, key: &FeedKey| match identity {
             JobIdentity::Release(release) => key == release,
@@ -681,14 +721,23 @@ impl DownloadQueue {
         let before = self.queued.len() + self.in_flight.len();
         self.queued
             .retain(|job| !matches(&job.identity, &job.feed_key));
-        self.in_flight
-            .retain(|job| job.wait.is_none() || !matches(&job.identity, &job.feed_key));
-        let stopped = before - self.queued.len() - self.in_flight.len();
+        self.in_flight.retain(|job| {
+            let remove =
+                job.wait.is_some() && matches(&job.identity, &job.feed_key) && job.control.stop();
+            !remove
+        });
+        let removed = before - self.queued.len() - self.in_flight.len();
+        let mut stopping = 0;
+        for job in &self.in_flight {
+            if matches(&job.identity, &job.feed_key) && job.control.stop() {
+                stopping += 1;
+            }
+        }
         if let Some(batch) = self.batch.as_mut() {
-            batch.stopped += stopped;
+            batch.stopped += removed;
         }
         self.close_batch_when_idle(now);
-        stopped
+        removed + stopping
     }
 
     /// Queues a new try of the item (ADR 0124 Decision 6).
@@ -1699,7 +1748,7 @@ mod adr_0124_tests {
     use super::*;
 
     #[test]
-    fn adr_0124_m6_stop_one_item_keeps_running_and_other_jobs() {
+    fn adr_0124_m6_stop_one_item_keeps_other_jobs() {
         let mut queue = DownloadQueue::default();
         let key = FeedKey::Guid("release".into());
         let other = FeedKey::Guid("other".into());
@@ -1711,7 +1760,7 @@ mod adr_0124_tests {
         queue.start_next().unwrap();
         assert_eq!(
             queue.stop_item(&JobIdentity::Release(key.clone()), Local::now()),
-            1
+            2
         );
         assert!(queue.holds_identity(&identity));
         assert!(queue.is_active(&other));
@@ -1807,5 +1856,82 @@ mod adr_0124_failure_alias_tests {
         queue.finish(&job.identity, DownloadOutcome::Succeeded, Local::now());
         assert!(queue.activity().failed_tracks.contains(&1));
         assert!(queue.activity().failed_keys.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_stop_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0124_final_ending_keeps_its_queue_phase() {
+        let mut queue = DownloadQueue::default();
+        queue.enqueue(QueuedJob::library_track(
+            1,
+            FeedKey::Guid("release".into()),
+            "Track".into(),
+        ));
+        let job = queue.start_next().unwrap();
+        let control = queue.control(&job.identity).unwrap();
+        control.claim_ending().unwrap();
+        let phase = queue.activity().track_phase(1);
+        assert!(phase.is_some());
+        assert_eq!(queue.stop_item(&job.identity, Local::now()), 0);
+        assert_eq!(queue.activity().track_phase(1), phase);
+    }
+
+    #[test]
+    fn adr_0124_release_bytes_belong_only_to_the_current_track() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        queue.enqueue(QueuedJob::library_feed(7, key.clone(), "Release".into()));
+        let job = queue.start_next().unwrap();
+        let control = queue.control(&job.identity).unwrap();
+        control.set_current_track(1, Some("first".into()));
+        control.report(
+            crate::track_compare::DownloadBytes {
+                received: 25,
+                length: Some(100),
+            },
+            std::time::Instant::now(),
+            false,
+        );
+        let busy = crate::view_models::library::BusyItems::new(
+            queue.activity(),
+            std::collections::BTreeSet::new(),
+        );
+        assert!((busy.library_track_bytes(1).unwrap().fraction() - 0.25).abs() < f32::EPSILON);
+        assert!(
+            (busy.index_track_bytes(&key, "first").unwrap().fraction() - 0.25).abs() < f32::EPSILON
+        );
+        assert!(busy.library_track_bytes(2).is_none());
+        assert!(busy.index_track_bytes(&key, "second").is_none());
+        assert!(!queue.activity().bytes.contains_key(&job.identity));
+        control.set_current_track(2, Some("second".into()));
+        assert!(queue.activity().bytes.is_empty());
+    }
+
+    #[test]
+    fn adr_0124_m8_running_stop_is_immediate_and_records_no_failure() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        queue.enqueue(QueuedJob::library_track(1, key.clone(), "Track".into()));
+        let job = queue.start_next().unwrap();
+        let control = queue.control(&job.identity).unwrap();
+        assert!(queue.activity().track_phase(1).is_some());
+        assert_eq!(queue.stop_item(&job.identity, Local::now()), 1);
+        assert!(control.is_stopped());
+        assert_eq!(queue.activity().track_phase(1), None);
+        assert_eq!(queue.stop_item(&job.identity, Local::now()), 0);
+        queue.finish(&job.identity, DownloadOutcome::Stopped, Local::now());
+        let activity = queue.activity();
+        assert!(activity.failed_keys.is_empty());
+        assert!(activity.failed_tracks.is_empty());
+        assert!(activity.failed_index_tracks.is_empty());
+        assert!(queue.take_new_failures().is_empty());
+        let batch = queue.batch().unwrap();
+        assert!(batch.failures.is_empty());
+        assert_eq!(batch.done, 0);
+        assert_eq!(batch.stopped, 1);
     }
 }

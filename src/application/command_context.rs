@@ -69,6 +69,7 @@ impl CancellationToken {
 /// Context passed to every command execution.
 #[derive(Clone, Debug)]
 pub struct CommandContext {
+    pub(crate) download: Option<crate::track_compare::DownloadControl>,
     operation_id: OperationId,
     cancellation: CancellationToken,
     trace_id: TraceId,
@@ -99,6 +100,7 @@ impl CommandContext {
             cancellation,
             trace_id,
             retry_subject: None,
+            download: None,
         }
     }
 

@@ -1360,3 +1360,9 @@ The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check-of
 V5 and the Studio start, retry, end and end band checks are open for both show players.
 The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check-of-packet-e) gives the commands, Studio needs, expected results and cleanup.
 The shared dialog cuts its left edge at 390 px. ADR 0097 task 011 owns this defect.
+
+## 64. ADR 0124 Task 001 Library And Download Icon - 2026-12-08
+
+Parts 1 and 2 are implemented. The operator checks V1 to V3 remain open.
+The [task](tasks/adr-0124-task-001-library-and-download-icon.md#operator-visual-check) gives the commands, network needs, expected results and cleanup.
+Examine the icons, the stop and retry actions, and the ring during the download. The ring must not turn.

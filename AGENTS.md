@@ -58,9 +58,8 @@ The app name is HitIt, with the machine name `hitit`
   [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) is Ready.
   ADR 0097 task 011 also records the faults of its scope.
 - [ADR 0124 task 001](docs/tasks/adr-0124-task-001-library-and-download-icon.md)
-  gives one Library and download icon (musicindex ADR 0126). Part 1 is
-  implemented. Part 2, the stop of a running write and the byte ring, is Ready.
-  Its checks V1 to V3 are open in the task file.
+  gives one Library and download icon (musicindex ADR 0126). Part 1 and part 2
+  are implemented. The checks V1 to V3 are open in the task file.
 - The destructive button of musicindex ADR 0064 is implemented. ADR 0124
   Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.

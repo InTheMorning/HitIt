@@ -108,6 +108,7 @@ impl DownloadPhase {
 /// prefix.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct DownloadActivity {
+    pub(crate) bytes: BTreeMap<JobIdentity, crate::track_compare::DownloadBytes>,
     /// The Library track ids of each queued or running track job.
     pub(crate) tracks: BTreeSet<i64>,
     /// The key of each queued or running job.

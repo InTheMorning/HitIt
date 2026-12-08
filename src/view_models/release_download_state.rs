@@ -119,6 +119,7 @@ pub(crate) struct ReleaseDownloadStateVm {
     pub(crate) color: LibraryIconColor,
     pub(crate) tap: DownloadTap,
     pub(crate) ring_count: (usize, usize),
+    pub(crate) bytes: Option<crate::track_compare::DownloadBytes>,
     pub(crate) count_text: Option<String>,
     pub(crate) tooltip: &'static str,
     pub(crate) a11y_label: String,
@@ -152,6 +153,9 @@ impl ReleaseDownloadStateVm {
         reason = "the ring uses display precision"
     )]
     pub(crate) fn ring_fraction(&self) -> f32 {
+        if let Some(bytes) = self.bytes {
+            return bytes.fraction();
+        }
         let (done, total) = self.ring_count;
         if total == 0 {
             0.0
@@ -300,6 +304,7 @@ impl ReleaseDownloadStateVm {
             color,
             tap,
             ring_count,
+            bytes: None,
             count_text,
             tooltip: word,
             a11y_label,
