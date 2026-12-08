@@ -9,6 +9,7 @@
 #![warn(clippy::pedantic)]
 
 mod event_report;
+pub mod studio;
 pub(crate) use event_report::{EventCheckResponse, EventReportOperation};
 
 use std::collections::HashMap;

@@ -7,6 +7,8 @@ license = "AGPL-3.0-only"
 description = "Desktop app for MusicIndex music feeds, a local audio library and live value broadcasts"
 
 [dependencies]
+# ADR 0123 Decision 12: Studio owns the client protocol.
+studio-app-client = { git = "https://github.com/InTheMorning/musicindex-studio", rev = "ac63c5d8bf49f96640a3cdcf197ca6a60127be65" }
 toml  = "1.0"
 rusqlite = { version = "0.38", features = ["bundled", "backup", "hooks"] }
 reqwest = { version = "0.13", features = ["blocking", "json"] }

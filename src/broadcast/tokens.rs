@@ -32,6 +32,47 @@ pub fn default_token_directory() -> Result<PathBuf> {
     Ok(config_dir.join("broadcast").join("tokens"))
 }
 
+/// Check existing private folder and file modes without reading the file (ADR 0123 Decision 1).
+///
+/// Missing entries are allowed before the file signer creates them.
+/// The result names an unsafe entry and its required mode.
+///
+/// # Errors
+/// Returns an error if metadata cannot be read or the platform cannot check modes.
+pub fn private_file_mode_problem(path: &Path) -> std::io::Result<Option<(PathBuf, u32)>> {
+    #[cfg(unix)]
+    {
+        let parent = path.parent().ok_or_else(|| {
+            std::io::Error::new(ErrorKind::InvalidInput, "The key path has no folder.")
+        })?;
+        for (entry, mode, directory) in [(parent, DIRECTORY_MODE, true), (path, FILE_MODE, false)] {
+            match fs::symlink_metadata(entry) {
+                Ok(metadata) => {
+                    let correct_type = if directory {
+                        metadata.is_dir()
+                    } else {
+                        metadata.is_file()
+                    };
+                    if !correct_type || metadata.permissions().mode() & 0o7777 != mode {
+                        return Ok(Some((entry.to_owned(), mode)));
+                    }
+                }
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Err(std::io::Error::new(
+            ErrorKind::Unsupported,
+            "The system cannot check private file modes.",
+        ))
+    }
+}
+
 /// Return the default token file path for one event identifier.
 ///
 /// # Errors

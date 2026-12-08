@@ -13,3 +13,5 @@ pub mod registry;
 pub mod setup_helper;
 pub mod tokens;
 pub mod transport;
+
+pub mod studio;

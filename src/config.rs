@@ -1097,6 +1097,42 @@ fn publish_default_with(
     result
 }
 
+/// The Studio address and app ID are not secrets (ADR 0123 Decision 1).
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StudioConfig {
+    pub address: Option<String>,
+    pub app_id: Option<i64>,
+}
+
+/// Read the connection to Studio without changing other settings.
+///
+/// # Errors
+/// Returns an error if the configuration or Studio section is invalid.
+pub fn load_studio_config(path: &Path) -> Result<StudioConfig> {
+    let snapshot = ConfigSnapshot::read_existing(path)?;
+    snapshot.document.get("studio").map_or_else(
+        || Ok(StudioConfig::default()),
+        |value| {
+            value
+                .clone()
+                .try_into()
+                .map_err(|_| anyhow!("App could not read the Studio settings."))
+        },
+    )
+}
+
+/// Save the connection to Studio and preserve other settings.
+///
+/// # Errors
+/// Returns an error if the configuration cannot be read or saved.
+pub fn save_studio_config(path: &Path, studio: &StudioConfig) -> Result<()> {
+    let _write = ConfigWriteLease::acquire(path)?;
+    let mut table = read_config_for_save(path)?.document;
+    table.insert("studio".into(), toml::Value::try_from(studio)?);
+    write_existing_config(path, &table)
+}
+
 pub fn load_musicindex_endpoint(cfg_path: &Path) -> Result<String> {
     load_config_snapshot(cfg_path)?
         .musicindex_endpoint

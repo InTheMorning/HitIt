@@ -1,0 +1,300 @@
+//! Blocking Studio operations on the session runtime (ADR 0040 and ADR 0123 Decision 12).
+
+#![warn(clippy::pedantic)]
+
+use std::time::SystemTime;
+
+use tokio::sync::{mpsc, oneshot, watch};
+
+use crate::application::session_lifecycle::SessionLifecycle;
+use crate::broadcast::studio::{StudioCommand, StudioFailure, StudioPort, StudioReply};
+
+pub type StudioResult = Result<StudioReply, StudioFailure>;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StudioSnapshot {
+    pub running: bool,
+    pub completed_at: Option<SystemTime>,
+    pub result: Option<StudioResult>,
+}
+
+struct Request {
+    command: StudioCommand,
+    reply: oneshot::Sender<StudioResult>,
+}
+
+#[derive(Clone, Debug)]
+pub struct StudioLiveItemsHandle {
+    inbox: mpsc::Sender<Request>,
+    snapshot: watch::Receiver<StudioSnapshot>,
+}
+
+impl StudioLiveItemsHandle {
+    /// Queue an operation without running it on the window thread.
+    ///
+    /// # Errors
+    /// Returns a local failure if the worker stopped.
+    pub async fn request(&self, command: StudioCommand) -> StudioResult {
+        let (reply, result) = oneshot::channel();
+        self.inbox
+            .send(Request { command, reply })
+            .await
+            .map_err(|_| worker_stopped())?;
+        result.await.map_err(|_| worker_stopped())?
+    }
+
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<StudioSnapshot> {
+        self.snapshot.clone()
+    }
+}
+
+fn worker_stopped() -> StudioFailure {
+    StudioFailure::LocalFailure {
+        message: "The Studio worker stopped. Open HitIt again.".into(),
+    }
+}
+
+/// Start a session worker with a bounded inbox and a typed result for each request.
+#[must_use]
+pub fn spawn<P: StudioPort>(mut port: P, session: &SessionLifecycle) -> StudioLiveItemsHandle {
+    let (inbox, mut requests) = mpsc::channel::<Request>(16);
+    let (snapshot_tx, snapshot) = watch::channel(StudioSnapshot::default());
+    let stop = session.stop_token();
+    session.spawn_actor("Studio live item requests", async move {
+        loop {
+            let request = tokio::select! {
+                biased;
+                () = stop.cancelled() => break,
+                request = requests.recv() => {
+                    let Some(request) = request else { break };
+                    request
+                }
+            };
+            snapshot_tx.send_replace(StudioSnapshot {
+                running: true,
+                ..StudioSnapshot::default()
+            });
+            // Complete an admitted write after its sheet closes or the session stops.
+            let work = tokio::task::spawn_blocking(move || {
+                let result = port.execute(request.command);
+                (port, result, request.reply)
+            })
+            .await;
+            let Ok((returned_port, result, reply)) = work else {
+                snapshot_tx.send_replace(StudioSnapshot {
+                    running: false,
+                    completed_at: Some(SystemTime::now()),
+                    result: Some(Err(worker_stopped())),
+                });
+                break;
+            };
+            port = returned_port;
+            snapshot_tx.send_replace(StudioSnapshot {
+                running: false,
+                completed_at: Some(SystemTime::now()),
+                result: Some(result.clone()),
+            });
+            let _ = reply.send(result);
+        }
+    });
+    StudioLiveItemsHandle { inbox, snapshot }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::broadcast::studio::{
+        Created, FeedList, LiveItemList, LiveValue, Paired, PairingText, ShowStatus, StudioRefusal,
+        WriteResult,
+    };
+
+    struct Stub {
+        window_thread: std::thread::ThreadId,
+        calls: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl StudioPort for Stub {
+        fn execute(&mut self, command: StudioCommand) -> StudioResult {
+            assert_ne!(std::thread::current().id(), self.window_thread);
+            self.calls.lock().unwrap().push(format!("{command:?}"));
+            match command {
+                StudioCommand::Pair { .. } => Ok(StudioReply::Paired(Paired {
+                    app_id: 7,
+                    ..Paired::default()
+                })),
+                StudioCommand::RefreshFeeds => Ok(StudioReply::Feeds(FeedList::default())),
+                StudioCommand::ListLiveItems { grant_id } => {
+                    assert_eq!(grant_id, 42);
+                    Ok(StudioReply::LiveItems(LiveItemList::default()))
+                }
+                StudioCommand::Create { grant_id, fields } => {
+                    assert_eq!(grant_id, 42);
+                    assert_eq!(fields.title.as_deref(), Some("Title"));
+                    Ok(StudioReply::Created(Created {
+                        guid: "new-guid".into(),
+                        ..Created::default()
+                    }))
+                }
+                StudioCommand::Change {
+                    grant_id,
+                    guid,
+                    fields,
+                } => {
+                    assert_eq!((grant_id, guid.as_str()), (42, "guid"));
+                    assert!(fields.title.is_none());
+                    Err(StudioFailure::Refused(StudioRefusal {
+                        code: "draft_open".into(),
+                        message: "Draft exists".into(),
+                        field: None,
+                    }))
+                }
+                StudioCommand::SetStatus {
+                    status: ShowStatus::Ended,
+                    ..
+                } => Err(StudioFailure::NoAnswer {
+                    host: "studio.example".into(),
+                }),
+                StudioCommand::Disconnect => Ok(StudioReply::Disconnected),
+                _ => Ok(StudioReply::Written(WriteResult::default())),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn adr_0123_worker_runs_each_command_off_the_window_thread_with_typed_results() {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let session = SessionLifecycle::new();
+        let handle = spawn(
+            Stub {
+                window_thread: std::thread::current().id(),
+                calls: calls.clone(),
+            },
+            &session,
+        );
+        let snapshot = handle.subscribe();
+        assert!(!snapshot.borrow().running);
+        let fields = crate::broadcast::studio::LiveItemFields {
+            title: Some("Title".into()),
+            ..Default::default()
+        };
+        let commands = [
+            StudioCommand::Pair {
+                text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
+                connect_again: false,
+            },
+            StudioCommand::RefreshFeeds,
+            StudioCommand::ListLiveItems { grant_id: 42 },
+            StudioCommand::Create {
+                grant_id: 42,
+                fields: Box::new(fields),
+            },
+            StudioCommand::Change {
+                grant_id: 42,
+                guid: "guid".into(),
+                fields: Box::default(),
+            },
+            StudioCommand::SetStatus {
+                grant_id: 42,
+                guid: "guid".into(),
+                status: ShowStatus::Live,
+            },
+            StudioCommand::SetStatus {
+                grant_id: 42,
+                guid: "guid".into(),
+                status: ShowStatus::Ended,
+            },
+            StudioCommand::SetLiveValue {
+                grant_id: 42,
+                guid: "guid".into(),
+                value: LiveValue {
+                    uri: "https://relay.example/event".into(),
+                    protocol: "socket.io".into(),
+                },
+            },
+            StudioCommand::RemoveLiveValue {
+                grant_id: 42,
+                guid: "guid".into(),
+                protocol: Some("socket.io".into()),
+            },
+            StudioCommand::RemoveLiveValue {
+                grant_id: 42,
+                guid: "guid".into(),
+                protocol: None,
+            },
+            StudioCommand::Delete {
+                grant_id: 42,
+                guid: "guid".into(),
+            },
+            StudioCommand::Disconnect,
+        ];
+        for (index, command) in commands.into_iter().enumerate() {
+            let result = handle.request(command).await;
+            match index {
+                0 => assert!(matches!(
+                    result,
+                    Ok(StudioReply::Paired(Paired { app_id: 7, .. }))
+                )),
+                1 => assert!(matches!(result, Ok(StudioReply::Feeds(_)))),
+                2 => assert!(matches!(result, Ok(StudioReply::LiveItems(_)))),
+                3 => assert!(
+                    matches!(&result, Ok(StudioReply::Created(created)) if created.guid == "new-guid")
+                ),
+                4 => assert!(
+                    matches!(&result, Err(StudioFailure::Refused(refusal)) if refusal.code == "draft_open")
+                ),
+                6 => assert!(matches!(result, Err(StudioFailure::NoAnswer { .. }))),
+                11 => assert_eq!(result, Ok(StudioReply::Disconnected)),
+                _ => assert!(matches!(result, Ok(StudioReply::Written(_)))),
+            }
+            assert_eq!(snapshot.borrow().result.as_ref(), Some(&result));
+            assert!(!snapshot.borrow().running);
+            assert!(snapshot.borrow().completed_at.is_some());
+        }
+        assert_eq!(calls.lock().unwrap().len(), 12);
+        assert!(!calls.lock().unwrap()[0].contains("K7M2"));
+    }
+
+    #[tokio::test]
+    async fn adr_0123_closing_a_sheet_does_not_discard_the_worker_result() {
+        let session = SessionLifecycle::new();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let handle = spawn(
+            Stub {
+                window_thread: std::thread::current().id(),
+                calls: calls.clone(),
+            },
+            &session,
+        );
+        let mut snapshot = handle.subscribe();
+        let (reply, receiver) = oneshot::channel();
+        handle
+            .inbox
+            .send(Request {
+                command: StudioCommand::Pair {
+                    text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
+                    connect_again: false,
+                },
+                reply,
+            })
+            .await
+            .unwrap();
+        drop(receiver);
+        loop {
+            snapshot.changed().await.unwrap();
+            if snapshot.borrow().completed_at.is_some() {
+                break;
+            }
+        }
+        assert_eq!(
+            snapshot.borrow().result,
+            Some(Ok(StudioReply::Paired(Paired {
+                app_id: 7,
+                ..Paired::default()
+            })))
+        );
+        assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+}
