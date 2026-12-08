@@ -93,6 +93,9 @@ small defects:
    file `$XDG_CONFIG_HOME/hitit/studio/studio.key`. The folder has the mode
    `0700`, and the file has the mode `0600`. This follows ADR 0113 §Tokens Are
    Files.
+   The key is a secp256k1 key, and each request is a signed Nostr event
+   (Studio ADR 0110). The file signer of the client crate makes and reads the
+   file (`load_or_create`). HitIt sets and checks the modes.
 2. HitIt keeps the Studio address and the app ID in `config.toml`. They are
    not secret.
 3. The Studio key is never in the database, a log line, a report, a command
@@ -141,10 +144,17 @@ Save bar. Each control is an action outside Save (ADR 0118 Decision 5).
    - The steps: "In Studio, open Connected apps and add an app. Copy the
      pairing text."
    - The field **Pairing text**. It hides its text. The user pastes the text
-     into it. HitIt does not read the clipboard by itself.
+     into it. HitIt does not read the clipboard by itself, and it does not use
+     the clipboard and prompt functions of the client crate.
+   - The pairing text is the `https` origin of Studio and a code of 8
+     characters, for example `https://studio.musicindex.org#pair=K7M2-Q9XD`
+     (Studio ADR 0110 item 6). The parser of the client crate checks it. A
+     text that does not parse shows its error below the field, with no
+     request.
    - The main button **Connect**, and **Cancel**.
-2. During the pairing, the button shows **Connecting…**, and **Cancel** stops
-   the request.
+2. During the pairing, the button shows **Connecting…**. **Cancel** closes the
+   sheet. The blocking request cannot stop. A late success thus still saves
+   the key, and the tab then shows the connected state.
 3. After a success, the sheet closes. The tab shows the connected state and the
    next step: "Next: in Studio, let HitIt manage the live shows of a feed."
 4. A failure stays in the sheet, below the field. It gives the cause and the
@@ -291,6 +301,7 @@ thus be connected before the status change.
    | 409 `grant_key_stale` | The client crate tries again one time. A second refusal: Studio changed the access of HitIt. Select Try again. |
    | 422 `live_item_invalid` | The field that Studio names shows the error (Decision 7). |
    | 423 `grant_vault_incomplete` | Open the vault in Studio one time. Studio then completes the access of HitIt. |
+   | 401 `app_signature_invalid` | Studio did not accept the HitIt key. Studio removed the app, or the clock of this computer differs from Studio by more than 60 seconds. Correct the clock and select Try again. If that fails, connect again. |
    | No answer | HitIt could not reach Studio at HOST. The live item did not change. |
 
 3. A code that this table does not name shows the code and the Studio message
@@ -300,9 +311,13 @@ thus be connected before the status change.
 
 1. HitIt uses the crate `studio-app-client` for each Studio request. HitIt
    makes no copy of its signing, its wrapper logic or its routes.
-2. The Studio requests run on the runtime of ADR 0040. A screen starts no
-   request.
-3. The view models get typed results: a live item list, a write result, or a
+2. The client crate is blocking and uses `ureq`. The Studio requests thus
+   run on a worker of the runtime of ADR 0040, never on the thread of the
+   window. A screen starts no request.
+3. The client crate makes its own `ureq` client. The AGENTS.md rule for
+   `src/http_client.rs` covers the clients that HitIt makes. It does not
+   require a copy of the client crate.
+4. The view models get typed results: a live item list, a write result, or a
    refusal with its code. A view model never gets a transport error (AGENTS.md
    "Errors").
 
@@ -421,16 +436,19 @@ ADR 0105 has three "Changed by" lines, and one is from ADR 0122.
 
 Recommendation: A.
 
-## Facts That The Build Task Confirms
+## Facts From Studio
 
-These facts come from Studio ADR 0110 and the client crate. This record does
-not restate them. The build task confirms each one through the orchestrator
-before the code:
+The orchestrator read these facts in musicindex-studio on 2026-12-08:
 
-- The API of `studio-app-client`: blocking or async, its HTTP library and its
-  key format.
-- The format of the pairing text, and the code that Studio gives for a key of
-  a removed app.
+- `studio-app-client` is blocking and uses `ureq` 3.5. The app makes the key
+  pair (`MemorySigner::generate`, or the file signer `load_or_create`).
+  `Client::pair` sends the public key.
+- `PairingText::parse` refuses an origin that is not `https`.
+- Studio gives 401 `app_signature_invalid` for a removed app, a bad signature,
+  a clock difference of more than 60 seconds and a replay. The client cannot
+  tell these causes apart by the code.
+- The client crate has no feed grant operation yet. The code of this record
+  waits for the commit of the stable client API, which the orchestrator sends.
 
 ## Consequences
 
