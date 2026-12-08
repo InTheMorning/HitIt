@@ -1318,6 +1318,7 @@ pub(crate) fn render_studio_show(
     slots: &ShowDetailPanelSlots,
     cx: &App,
 ) -> impl IntoElement {
+    let information_state = display.information_state();
     let mut menu = ContextMenu::new(
         "studio-show-feed",
         ContextMenuScope::WorkspaceFrame,
@@ -1361,6 +1362,19 @@ pub(crate) fn render_studio_show(
     if display.feed_guid.is_none() {
         return row;
     }
+    row = row
+        .child(render_detail_row(
+            StudioShowDisplay::SHOW_INFORMATION,
+            information_state,
+            display.information_error,
+            cx,
+        ))
+        .child(studio_action_controls(
+            display.information_actions,
+            None,
+            slots,
+            cx,
+        ));
     row = row.child(render_detail_row(
         StudioShowDisplay::LIVE_ITEM,
         display.feed,

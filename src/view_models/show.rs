@@ -557,6 +557,7 @@ pub(crate) enum OnAirStep {
     StartService(PublisherServiceRole),
     AttachEvent,
     ConnectStream,
+    StartStudioLiveItem,
     PlayCue,
     /// Mixxx show: stop the private producer and start the show producer (ADR 0111 Decision 6).
     SwitchProducer,
@@ -714,6 +715,8 @@ pub(crate) struct OnAirFacts<'a> {
     pub(crate) player_is_mpv: bool,
     pub(crate) mpv_ping_succeeded: bool,
     pub(crate) show_information: ShowInformationSwitch,
+    pub(crate) studio_feed_guid: Option<&'a str>,
+    pub(crate) studio: Option<&'a studio::StudioShowDisplay>,
     pub(crate) sequence: Option<&'a OnAirSequence>,
     pub(crate) run_active: bool,
     pub(crate) end: EndShowFacts<'a>,
@@ -834,7 +837,7 @@ pub(crate) struct OnAirBandDisplay {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EndShowConfirmation {
     pub(crate) parts: Vec<&'static str>,
-    pub(crate) notes: Vec<&'static str>,
+    pub(crate) notes: Vec<String>,
 }
 
 /// Text and countdown state for the last-track end band (ADR 0105 Decision 6).
@@ -888,7 +891,11 @@ impl OnAirSequence {
         if event_is_on {
             steps.push(OnAirStep::AttachEvent);
         }
-        steps.extend([OnAirStep::ConnectStream, OnAirStep::PlayCue]);
+        steps.extend([
+            OnAirStep::ConnectStream,
+            OnAirStep::StartStudioLiveItem,
+            OnAirStep::PlayCue,
+        ]);
         Self {
             steps,
             next: 0,
@@ -905,6 +912,7 @@ impl OnAirSequence {
                 OnAirStep::SwitchProducer,
                 OnAirStep::CheckEvent,
                 OnAirStep::ConnectStream,
+                OnAirStep::StartStudioLiveItem,
                 OnAirStep::StartRecording,
             ],
             next: 0,
@@ -928,17 +936,19 @@ impl OnAirSequence {
         }
     }
 
-    /// Record one result and stop on its first error.
+    /// Record one result. A Studio failure does not stop the music (ADR 0123 Decision 8).
     pub(crate) fn complete(&mut self, result: Result<(), String>) {
         let Some(step) = self.next_step() else { return };
         match result {
             Ok(()) => self.next += 1,
+            Err(_) if step == OnAirStep::StartStudioLiveItem => self.next += 1,
             Err(error) => {
                 let row = match step {
                     OnAirStep::StartService(_)
                     | OnAirStep::AttachEvent
                     | OnAirStep::SwitchProducer
-                    | OnAirStep::CheckEvent => OnAirRow::ShowInformation,
+                    | OnAirStep::CheckEvent
+                    | OnAirStep::StartStudioLiveItem => OnAirRow::ShowInformation,
                     OnAirStep::ConnectStream | OnAirStep::StartRecording => OnAirRow::Stream,
                     OnAirStep::PlayCue => OnAirRow::ShowCue,
                 };
@@ -954,6 +964,7 @@ pub(crate) enum EndShowStep {
     StopMusic,
     DisconnectStream,
     StopService(PublisherServiceRole),
+    EndStudioLiveItem,
     /// Mixxx show: stop the recording of the encoder (ADR 0111 Decision 7).
     StopRecording,
     /// Mixxx show: stop the producer of the show instance.
@@ -1007,6 +1018,7 @@ impl EndShowSequence {
                 .into_iter()
                 .map(EndShowStep::StopService),
         );
+        steps.push(EndShowStep::EndStudioLiveItem);
         Self {
             steps,
             next: 0,
@@ -1014,8 +1026,8 @@ impl EndShowSequence {
         }
     }
 
-    /// Build the sequence of a show that Mixxx plays (ADR 0111 Decision 7). A step is in the
-    /// sequence only for a part that `HitIt` started.
+    /// Build the Mixxx end sequence from the parts that `HitIt` started (ADR 0111 Decision 7).
+    /// Studio follows those parts (ADR 0123 Decision 9).
     #[must_use]
     pub(crate) fn for_mixxx(started: &StartedParts, stream_is_on: bool) -> Self {
         let mut steps = Vec::new();
@@ -1032,6 +1044,7 @@ impl EndShowSequence {
         if started.private_stopped.is_some() {
             steps.push(EndShowStep::StartPrivateProducer);
         }
+        steps.push(EndShowStep::EndStudioLiveItem);
         Self {
             steps,
             next: 0,
@@ -1057,7 +1070,8 @@ impl EndShowSequence {
                 EndShowStep::StopService(_)
                 | EndShowStep::StopShowProducer
                 | EndShowStep::StopShowPublisher
-                | EndShowStep::StartPrivateProducer => EndShowPart::ShowInformation,
+                | EndShowStep::StartPrivateProducer
+                | EndShowStep::EndStudioLiveItem => EndShowPart::ShowInformation,
             };
             self.failures.push(EndShowFailure { part, error });
         }
@@ -2718,6 +2732,11 @@ impl ShowPageVm {
             .as_ref()
             .and_then(|publisher| publisher.event.as_ref())
             .is_some_and(|event| event.event.event_id.is_some());
+        let information_ready = if facts.studio_feed_guid.is_some() {
+            facts.studio.is_some_and(|studio| studio.information_ready)
+        } else {
+            event_live
+        };
         let mixxx = facts.show_player.player == ShowPlayer::Mixxx;
         let sound_ready = facts.player_is_mpv && facts.mpv_ping_succeeded;
         let failure = facts
@@ -2735,6 +2754,8 @@ impl ShowPageVm {
                 Some("Stream is not ready".to_owned())
             } else if !event_selected {
                 Some("No event is selected".to_owned())
+            } else if facts.studio_feed_guid.is_some() && !information_ready {
+                Some("Live Metadata is not ready".to_owned())
             } else {
                 None
             }
@@ -2742,7 +2763,7 @@ impl ShowPageVm {
             Some("Source is not ready".to_owned())
         } else if !stream_ready {
             Some("Stream is not ready".to_owned())
-        } else if !event_live && facts.show_information.is_on() {
+        } else if !information_ready && facts.show_information.is_on() {
             Some("Live Metadata is not ready".to_owned())
         } else {
             None
@@ -2783,11 +2804,15 @@ impl ShowPageVm {
                     }
                 }
                 ShowCardKind::LiveMetadata
-                    if !mixxx && !event_live && facts.show_information.is_on() =>
+                    if !mixxx && !information_ready && facts.show_information.is_on() =>
                 {
                     card.state = ShowCardStateKind::Attention;
                     "Attention".clone_into(&mut card.state_label);
-                    "No live event is selected".clone_into(&mut card.primary);
+                    card.primary = if event_live {
+                        studio::StudioShowAction::Prepare.label().into()
+                    } else {
+                        "No live event is selected".into()
+                    };
                 }
                 ShowCardKind::Stream => {
                     if !stream_ready {
@@ -2817,6 +2842,16 @@ impl ShowPageVm {
                     }
                 }
                 _ => {}
+            }
+            if card.kind == ShowCardKind::LiveMetadata {
+                if let Some(error) = facts
+                    .studio
+                    .and_then(|studio| studio.information_error.as_ref())
+                {
+                    card.state = ShowCardStateKind::Failed;
+                    "Failed".clone_into(&mut card.state_label);
+                    card.primary.clone_from(error);
+                }
             }
             card.a11y_label = show_card_a11y_label(
                 card.title,
@@ -2893,12 +2928,14 @@ impl ShowPageVm {
         self.on_air = Some(OnAirBandDisplay {
             go_available: instance_cause.is_none()
                 && if mixxx {
-                    stream_ready && event_selected
+                    stream_ready
+                        && event_selected
+                        && (facts.studio_feed_guid.is_none() || information_ready)
                 } else {
                     sound_ready
                         && cue_ready
                         && stream_ready
-                        && (event_live || !facts.show_information.is_on())
+                        && (information_ready || !facts.show_information.is_on())
                 }
                 && (!facts.run_active || failure.is_some())
                 && facts
@@ -2950,8 +2987,8 @@ impl ShowPageVm {
                 .flatten()
                 .collect(),
                 notes: vec![
-                    "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.",
-                    "The Show cue stays as it is.",
+                    "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.".into(),
+                    "The Show cue stays as it is.".into(),
                 ],
             }
             },
@@ -2984,6 +3021,20 @@ impl ShowPageVm {
                 .map(|failure| failure.error.clone())
                 .or_else(|| end_failure.map(|failure| failure.error.clone())),
         });
+        if let Some(item) = facts.studio.and_then(|studio| studio.current.as_ref()) {
+            if let Some(band) = &mut self.on_air {
+                band.confirmation_message = format!(
+                    "{}\nStudio announces \"{}\" as live to podcast apps.",
+                    band.confirmation_message, item.title
+                );
+                band.end_confirmation.notes[0] =
+                    "Podcast apps get the end of the show from the feed.".into();
+                band.end_confirmation.notes.push(format!(
+                    "\"{}\" ends in Studio. It cannot go live again.",
+                    item.title
+                ));
+            }
+        }
         self
     }
 
@@ -3835,8 +3886,8 @@ fn mixxx_end_confirmation(facts: &EndShowFacts<'_>) -> EndShowConfirmation {
         .flatten()
         .collect(),
         notes: vec![
-            "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.",
-            "Mixxx keeps running. HitIt does not stop it.",
+            "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.".into(),
+            "Mixxx keeps running. HitIt does not stop it.".into(),
         ],
     }
 }
@@ -4396,6 +4447,176 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn adr_0123_t1_12_studio_refusal_does_not_stop_either_player() {
+        use crate::broadcast::studio::{
+            StudioCommand, StudioFailure, StudioPort, StudioRefusal, StudioReply,
+        };
+        struct Refuse;
+        impl StudioPort for Refuse {
+            fn execute(&mut self, command: StudioCommand) -> Result<StudioReply, StudioFailure> {
+                assert!(matches!(
+                    command,
+                    StudioCommand::SetStatus {
+                        status: crate::broadcast::studio::ShowStatus::Live,
+                        ..
+                    }
+                ));
+                Err(StudioFailure::Refused(StudioRefusal {
+                    code: "draft_open".into(),
+                    message: String::new(),
+                    field: None,
+                }))
+            }
+        }
+        for mut sequence in [OnAirSequence::new(vec![], true), OnAirSequence::for_mixxx()] {
+            let stream = sequence
+                .steps
+                .iter()
+                .position(|step| *step == OnAirStep::ConnectStream)
+                .unwrap();
+            assert_eq!(sequence.steps[stream + 1], OnAirStep::StartStudioLiveItem);
+            while sequence.next_step() != Some(OnAirStep::StartStudioLiveItem) {
+                sequence.complete(Ok(()));
+            }
+            let change = studio::StudioStatusChange {
+                grant_id: 7,
+                feed_guid: "feed".into(),
+                event_id: "event".into(),
+                feed: "Feed".into(),
+                guid: "item".into(),
+                title: "Show".into(),
+                status: crate::broadcast::studio::ShowStatus::Live,
+            };
+            let result = Refuse.execute(change.command());
+            let mut vm = studio::StudioShowVm::default();
+            vm.record_status_result(&change, &result);
+            let (retry, error) = vm.status_retry.as_ref().unwrap();
+            assert_eq!(retry.guid, "item");
+            assert!(error.contains("has a draft in Studio"));
+            sequence.complete(Err(error.clone()));
+            assert!(sequence.failure.is_none());
+            assert!(matches!(
+                sequence.next_step(),
+                Some(OnAirStep::PlayCue | OnAirStep::StartRecording)
+            ));
+            vm.record_status_result(
+                &change,
+                &Ok(StudioReply::Written(
+                    crate::broadcast::studio::WriteResult::default(),
+                )),
+            );
+            assert!(vm.status_retry.is_none());
+        }
+    }
+
+    #[test]
+    fn adr_0123_t1_13_end_show_and_end_band_end_studio_after_services() {
+        let started = StartedParts {
+            show_instance: Some("show".into()),
+            private_stopped: Some("private".into()),
+            recording: true,
+            stream: true,
+            ..Default::default()
+        };
+        let band = EndBand {
+            started_at: std::time::Instant::now(),
+        };
+        assert!(band
+            .seconds_left(band.started_at + END_BAND_DELAY)
+            .is_none());
+        for mut sequence in [
+            EndShowSequence::new(
+                true,
+                true,
+                vec![
+                    PublisherServiceRole::Producer,
+                    PublisherServiceRole::Publisher,
+                ],
+            ),
+            EndShowSequence::for_mixxx(&started, true),
+        ] {
+            assert_eq!(sequence.steps.last(), Some(&EndShowStep::EndStudioLiveItem));
+            while sequence.next_step() != Some(EndShowStep::EndStudioLiveItem) {
+                sequence.complete(Err("The service did not stop.".into()));
+            }
+            sequence.complete(Err("Studio did not answer.".into()));
+            assert!(sequence.next_step().is_none());
+            assert_eq!(
+                sequence.failures.last().unwrap().part,
+                EndShowPart::ShowInformation
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0123_confirmations_name_the_current_studio_item() {
+        let mut settings = studio::StudioSettingsVm::default();
+        settings.connection = studio::StudioConnectionState::Connected {
+            host: "studio.example".into(),
+            app_name: "HitIt".into(),
+        };
+        settings.feeds.push(crate::broadcast::studio::FeedGrant {
+            grant_id: 7,
+            feed_guid: Some("feed".into()),
+            ..Default::default()
+        });
+        let mut event = ready_event_input().selected_event.unwrap();
+        event.show_feed_guid = Some("feed".into());
+        let mut vm = studio::StudioShowVm {
+            grant_id: Some(7),
+            ..Default::default()
+        };
+        vm.items.push(crate::broadcast::studio::LiveItem {
+            guid: "item".into(),
+            status: "pending".into(),
+            fields: crate::broadcast::studio::LiveItemFields {
+                title: Some("Evening show".into()),
+                ..Default::default()
+            },
+            live_values: super::studio_edit::event_values(&event).unwrap(),
+        });
+        let display = vm.display(&settings, &event, &[]).unwrap();
+        for player in [ShowPlayer::HitIt, ShowPlayer::Mixxx] {
+            let mut facts = on_air_facts(
+                crate::view_models::audio_setup::TestSoundOutcome::NotTested,
+                true,
+            );
+            facts.show_player.player = player;
+            facts.studio_feed_guid = Some("feed");
+            facts.studio = Some(&display);
+            let band = ready_page(true, AudioSignalState::Present)
+                .with_on_air_band(facts)
+                .on_air
+                .unwrap();
+            assert!(band.go_available);
+            assert!(band
+                .confirmation_message
+                .contains("Studio announces \"Evening show\" as live to podcast apps."));
+            assert!(band
+                .end_confirmation
+                .notes
+                .iter()
+                .any(|line| line == "\"Evening show\" ends in Studio. It cannot go live again."));
+            assert_eq!(
+                band.end_confirmation.notes[0],
+                "Podcast apps get the end of the show from the feed."
+            );
+            facts.studio = None;
+            let band = ready_page(true, AudioSignalState::Present)
+                .with_on_air_band(facts)
+                .on_air
+                .unwrap();
+            assert!(!band.go_available);
+            assert!(!band.confirmation_message.contains("Studio announces"));
+            assert!(!band
+                .end_confirmation
+                .notes
+                .iter()
+                .any(|line| line.contains("ends in Studio")));
+        }
+    }
+
     fn on_air_facts(
         _test_sound: crate::view_models::audio_setup::TestSoundOutcome,
         show_information_on: bool,
@@ -4412,6 +4633,8 @@ mod tests {
             private_stopped: None,
         };
         OnAirFacts {
+            studio_feed_guid: None,
+            studio: None,
             player_is_mpv: true,
             mpv_ping_succeeded: true,
             show_information: if show_information_on {
@@ -4903,7 +5126,7 @@ mod tests {
         assert_eq!(stream.state_label, "Connected outside HitIt");
         assert!(!page.on_air.as_ref().unwrap().end_show_available);
         let sequence = EndShowSequence::new(false, false, vec![]);
-        assert_eq!(sequence.next_step(), None);
+        assert_eq!(sequence.next_step(), Some(EndShowStep::EndStudioLiveItem));
         assert!(!page
             .on_air
             .unwrap()
@@ -4953,6 +5176,8 @@ mod tests {
             EndShowSequence::new(false, started.stream, recorded_services_that_are_on);
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Ok(()));
+        assert_eq!(sequence.next_step(), Some(EndShowStep::EndStudioLiveItem));
+        sequence.complete(Ok(()));
         assert_eq!(sequence.next_step(), None);
         assert!(sequence
             .failures
@@ -4990,6 +5215,7 @@ mod tests {
             OnAirStep::StartService(PublisherServiceRole::Publisher),
             OnAirStep::AttachEvent,
             OnAirStep::ConnectStream,
+            OnAirStep::StartStudioLiveItem,
             OnAirStep::PlayCue,
         ] {
             assert_eq!(sequence.next_step(), Some(expected));
@@ -5036,6 +5262,8 @@ mod tests {
     #[test]
     fn on_air_sequence_fail_names_the_row() {
         let mut sequence = OnAirSequence::new(Vec::new(), false);
+        sequence.complete(Ok(()));
+        assert_eq!(sequence.next_step(), Some(OnAirStep::StartStudioLiveItem));
         sequence.complete(Ok(()));
         assert_eq!(sequence.next_step(), Some(OnAirStep::PlayCue));
         sequence.fail(OnAirRow::Sound, "mpv is not installed.".to_owned());
@@ -5092,6 +5320,8 @@ mod tests {
         let mut sequence = EndShowSequence::new(false, true, vec![]);
         assert_eq!(sequence.next_step(), Some(EndShowStep::DisconnectStream));
         sequence.complete(Err("disconnect failed".into()));
+        assert_eq!(sequence.next_step(), Some(EndShowStep::EndStudioLiveItem));
+        sequence.complete(Ok(()));
         assert_eq!(sequence.next_step(), None);
         assert_eq!(sequence.failures.len(), 1);
         assert_eq!(sequence.failures[0].part, EndShowPart::Stream);
@@ -8051,6 +8281,7 @@ mod tests {
                 OnAirStep::SwitchProducer,
                 OnAirStep::CheckEvent,
                 OnAirStep::ConnectStream,
+                OnAirStep::StartStudioLiveItem,
                 OnAirStep::StartRecording,
             ]
         );
@@ -8096,6 +8327,7 @@ mod tests {
                 EndShowStep::StopShowProducer,
                 EndShowStep::StopShowPublisher,
                 EndShowStep::StartPrivateProducer,
+                EndShowStep::EndStudioLiveItem,
             ]
         );
         sequence.complete(Err("no encoder".to_owned()));
@@ -8112,12 +8344,14 @@ mod tests {
             EndShowSequence::for_mixxx(&started_show_only, true).steps,
             [
                 EndShowStep::StopShowProducer,
-                EndShowStep::StopShowPublisher
+                EndShowStep::StopShowPublisher,
+                EndShowStep::EndStudioLiveItem
             ]
         );
-        assert!(EndShowSequence::for_mixxx(&StartedParts::default(), true)
-            .steps
-            .is_empty());
+        assert_eq!(
+            EndShowSequence::for_mixxx(&StartedParts::default(), true).steps,
+            [EndShowStep::EndStudioLiveItem]
+        );
     }
 
     /// ADR 0111 criteria 5 and 12: with `HitIt` the sequences are as before. "Go
@@ -8129,6 +8363,7 @@ mod tests {
             [
                 OnAirStep::AttachEvent,
                 OnAirStep::ConnectStream,
+                OnAirStep::StartStudioLiveItem,
                 OnAirStep::PlayCue
             ]
         );

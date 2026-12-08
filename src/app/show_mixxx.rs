@@ -450,6 +450,7 @@ mod tests {
                 EndShowStep::StopShowProducer,
                 EndShowStep::StopShowPublisher,
                 EndShowStep::StartPrivateProducer,
+                EndShowStep::EndStudioLiveItem,
             ]
         );
         let (runner, calls) = Fake::new(None);

@@ -237,6 +237,10 @@ impl TopApp {
             return;
         };
         match step {
+            EndShowStep::EndStudioLiveItem => {
+                self.run_studio_status_step(crate::broadcast::studio::ShowStatus::Ended, cx);
+                return;
+            }
             EndShowStep::StopMusic => {
                 self.end_show_stop_started.set(false);
                 self.end_show_stop_pending.set(true);
@@ -543,6 +547,10 @@ impl TopApp {
                     return;
                 }
                 self.run_stream_encoder_command(StreamEncoderOperation::Connect, cx);
+            }
+            OnAirStep::StartStudioLiveItem => {
+                self.run_studio_status_step(crate::broadcast::studio::ShowStatus::Live, cx);
+                return;
             }
             OnAirStep::PlayCue => {
                 self.start_on_air_cue(cx);
@@ -1386,18 +1394,8 @@ impl TopApp {
             .broadcast
             .show_drop_problem(config::runtime_dir_from_env().as_deref());
         let music_is_on = queue.transport.play_pause_state.is_active();
-        let services_that_are_on = self
-            .publisher_service_snapshot
-            .as_ref()
-            .map(|snapshot| {
-                snapshot
-                    .units
-                    .iter()
-                    .filter(|unit| unit.state == ServiceState::Active)
-                    .map(|unit| unit.role)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let services_that_are_on = self.running_show_services();
+        let studio = self.studio_show_display();
         self.show_page = ShowPageVm::from_queue_publisher_readiness_and_event(
             queue,
             self.publisher_service_snapshot.as_ref(),
@@ -1417,6 +1415,12 @@ impl TopApp {
             &self.show_playlists,
         ))
         .with_on_air_band(crate::view_models::show::OnAirFacts {
+            studio_feed_guid: self
+                .event_section_input
+                .as_ref()
+                .and_then(|input| input.selected_event.as_ref())
+                .and_then(|event| event.show_feed_guid.as_deref()),
+            studio: studio.as_ref(),
             player_is_mpv: self.audio_driver == config::PlaybackDriver::Mpv,
             mpv_ping_succeeded: matches!(
                 self.mpv_status,
@@ -1452,6 +1456,20 @@ impl TopApp {
                 selected_event_on_station: self.selected_event_on_station(),
             },
         });
+    }
+
+    fn running_show_services(&self) -> Vec<PublisherServiceRole> {
+        self.publisher_service_snapshot
+            .as_ref()
+            .map(|snapshot| {
+                snapshot
+                    .units
+                    .iter()
+                    .filter(|unit| unit.state == ServiceState::Active)
+                    .map(|unit| unit.role)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn reproject_show_page_from_current_queue(&mut self) {

@@ -283,6 +283,7 @@ impl TopApp {
             action: "Save",
             write: true,
             editor: Some(editor.clone()),
+            status: None,
         };
         let command = editor.update(cx, |editor, _| editor.vm.command(editor.grant_id));
         if let Some(command) = command {

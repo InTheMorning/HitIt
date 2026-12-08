@@ -1,8 +1,7 @@
 # ADR 0123 Task 001: HitIt Manages The Live Items Of A Studio Feed
 
-Status: In progress - 2026-12-08. The orchestrator released the packets with
-`studio-app-client` at musicindex-studio `edbe213`. Packets a, b and c are
-done. Packet d parts 1 and 2 are done. The visual checks of packets c and d are open.
+Status: Implemented - 2026-12-08, with `studio-app-client` at musicindex-studio
+`edbe213`. The visual checks of packets c, d and e are open.
 
 ## Goal
 
@@ -424,3 +423,75 @@ Replace also needs a disposable created event that the relay reports as Dead.
    python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"
    unset studio_fixture
    ```
+
+## Packet e Results
+
+Packet e extends the Show sequences, the Studio view model, the worker dispatch and the shared Show detail panel.
+It adds no new base component. Each status result uses the existing Inbox report path.
+
+The Studio start follows the stream connection. A refusal lets the music sequence continue and gives a retry for the same item.
+The Studio end follows the service steps in each player path and the end band.
+The Show information row reads the current item. Each confirmation names its title.
+
+T1-12, T1-13, readiness and confirmation tests pass. The five mechanical checks are Green.
+The agent inspected the confirmations, refusal, retry and Inbox on Xvfb with a Studio stub.
+At 390 px, the shared dialog cuts its left edge. ADR 0097 task 011 owns this defect. The operator checks remain open.
+
+### Operator Visual Check Of Packet e
+
+Use a desktop session, a disposable Studio feed grant, a disposable relay event, and a test stream encoder.
+Use a show instance that can stop without damage. The Mixxx check needs Mixxx and its configured encoder.
+
+The HitIt player check needs mpv and a working sound output.
+The encoder needs a reachable test stream server.
+Use the isolated fixture for each check. Do not select a private instance.
+
+1. Make the desktop binary:
+
+   ```sh
+   cargo build --bin hitit
+   ```
+
+2. Make an isolated fixture:
+
+   ```sh
+   studio_fixture=$(python3 docs/runbooks/startup-recovery-fixture.py setup)
+   ```
+
+3. Open the fixture:
+
+   ```sh
+   python3 docs/runbooks/startup-recovery-fixture.py run "$studio_fixture"
+   ```
+
+4. In Settings Library, set Music Index endpoint to `https://api.musicindex.org` and save.
+5. In Settings Audio, select Speakers of this computer (mpv) as the Show player.
+6. Make a playlist with a downloaded track through the [playlist workflow](../runbooks/workflows.md#make-and-order-a-playlist).
+7. In Show, select Load into Show cue for that playlist.
+8. Configure the disposable Studio grant, relay event, show instance and test encoder through Settings and Show.
+9. Select the show feed with no current live item. Examine Show information and Prepare Live Item….
+   Incorrect: the row says Ready or its action does not open the edit sheet.
+10. Prepare a pending live item for the event. Examine the row after the event becomes Live.
+   Incorrect: the row stays Not ready or needs navigation to update.
+11. Open Go on air. Examine the Studio announcement with the live item title, then cancel.
+12. Open a draft of the feed in Studio. Select Go on air in HitIt and confirm.
+   Incorrect: the Studio refusal stops the music, hides Try again, or gives no Inbox report.
+13. Discard the draft in Studio. Select Try again in Show information.
+   Incorrect: a different item starts, the music starts again, or the refusal stays after success.
+14. Open End show. Examine the item title, permanent end warning and feed announcement, then select End show.
+    Incorrect: the item stays live after success, or a Studio refusal leaves HitIt waiting for the end.
+15. Prepare a different item. Let the last cue track finish during a test show without answering the end band.
+    Incorrect: the item stays live after the countdown or the Inbox has no status result.
+16. Do the start and end checks again with the Mixxx show player.
+17. Examine the confirmations and Show information at 1440 px and 390 px, in Light and Dark.
+    Incorrect: text is cut, controls overlap, or an action is hidden.
+18. End each disposable live item in Studio if a test left it live.
+19. Stop each test stream and show service that the test started.
+20. Remove the disposable Studio app, feed grant and test items in Studio.
+21. Close HitIt.
+22. Remove the isolated fixture:
+
+    ```sh
+    python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"
+    unset studio_fixture
+    ```

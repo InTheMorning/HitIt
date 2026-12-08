@@ -26,10 +26,60 @@ pub(super) struct StudioShowRequest {
     pub(super) title: String,
     pub(super) action: &'static str,
     pub(super) write: bool,
+    pub(super) status: Option<(crate::view_models::show::studio::StudioStatusChange, bool)>,
     pub(super) editor: Option<gpui::Entity<super::studio_edit::StudioEditDialog>>,
 }
 
 impl TopApp {
+    pub(super) fn run_studio_status_step(&mut self, status: ShowStatus, cx: &mut Context<Self>) {
+        let change = self
+            .event_section_input
+            .as_ref()
+            .and_then(|input| input.selected_event.as_ref())
+            .and_then(|event| {
+                self.studio_show
+                    .status_change(&self.studio_settings, event, status)
+            });
+        let Some(change) = change else {
+            self.advance_on_air(None, Ok(()), cx);
+            return;
+        };
+        let owner = cx.weak_entity();
+        cx.defer(move |cx| {
+            if let Some(handle) = cx.windows().first().copied() {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = owner.update(cx, |this, cx| {
+                        this.submit_studio_status(change, true, window, cx);
+                    });
+                });
+            }
+        });
+    }
+
+    fn submit_studio_status(
+        &mut self,
+        change: crate::view_models::show::studio::StudioStatusChange,
+        sequence: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let command = change.command();
+        let request = StudioShowRequest {
+            grant_id: change.grant_id,
+            feed: change.feed.clone(),
+            title: change.title.clone(),
+            action: if change.status == ShowStatus::Live {
+                "Start in Studio"
+            } else {
+                "End in Studio"
+            },
+            write: true,
+            editor: None,
+            status: Some((change, sequence)),
+        };
+        self.submit_studio_request(command, Some(request), window, cx);
+    }
+
     pub(super) fn schedule_studio_replace(
         &mut self,
         old: &crate::view_models::show::EventSelectionInput,
@@ -67,6 +117,7 @@ impl TopApp {
             action: "Replace",
             write: true,
             editor: None,
+            status: None,
         };
         let owner = cx.weak_entity();
         cx.defer(move |cx| {
@@ -135,6 +186,7 @@ impl TopApp {
                     }
                 }
                 this.studio_show = StudioShowVm::default();
+                this.reproject_show_page_from_current_queue();
                 this.schedule_studio_show_read(cx);
                 cx.notify();
             },
@@ -199,6 +251,7 @@ impl TopApp {
             action: "Refresh",
             write: false,
             editor: None,
+            status: None,
         };
         self.submit_studio_request(
             StudioCommand::ListLiveItems {
@@ -276,6 +329,7 @@ impl TopApp {
             self.studio_show.items.clone_from(&list.items);
             self.studio_show.read_at = Some(at);
         }
+        let status = request.status.clone();
         let read_grant = request.grant_id;
         if request.write {
             // Read the same feed after each write, even if the selected event changed.
@@ -284,6 +338,7 @@ impl TopApp {
                 action: "Refresh",
                 write: false,
                 editor: None,
+                status: None,
                 ..request
             };
             self.submit_studio_request(
@@ -305,8 +360,49 @@ impl TopApp {
         {
             self.read_studio_show_items(window, cx);
         }
+        self.finish_studio_status(status, result, cx);
+        self.reproject_show_page_from_current_queue();
         self.sync_studio_all(cx);
         cx.refresh_windows();
+    }
+
+    fn finish_studio_status(
+        &mut self,
+        status: Option<(crate::view_models::show::studio::StudioStatusChange, bool)>,
+        result: &StudioResult,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((change, _)) = &status {
+            self.studio_show.record_status_result(change, result);
+        }
+        if let Some((change, sequence)) = status {
+            if sequence {
+                let expected = if change.status == ShowStatus::Live {
+                    self.on_air_sequence
+                        .as_ref()
+                        .and_then(crate::view_models::show::OnAirSequence::next_step)
+                        == Some(crate::view_models::show::OnAirStep::StartStudioLiveItem)
+                } else {
+                    self.end_show_sequence
+                        .as_ref()
+                        .and_then(crate::view_models::show::EndShowSequence::next_step)
+                        == Some(crate::view_models::show::EndShowStep::EndStudioLiveItem)
+                };
+                if expected {
+                    self.advance_on_air(
+                        None,
+                        result.as_ref().map(|_| ()).map_err(|failure| {
+                            crate::view_models::show::studio::failure_words(
+                                failure,
+                                &change.feed,
+                                &change.title,
+                            )
+                        }),
+                        cx,
+                    );
+                }
+            }
+        }
     }
 
     pub(super) fn sync_studio_all(&self, cx: &mut Context<Self>) {
@@ -359,10 +455,24 @@ impl TopApp {
         } else {
             item.map_or(&display.actions, |item| &item.actions)
         };
-        if !actions.contains(&(action, StartupAvailability::Available)) {
+        if action != StudioShowAction::RetryStatus
+            && !actions.contains(&(action, StartupAvailability::Available))
+        {
+            return;
+        }
+        if action == StudioShowAction::RetryStatus {
+            if display
+                .information_actions
+                .contains(&(action, StartupAvailability::Available))
+            {
+                if let Some((change, _)) = &self.studio_show.status_retry {
+                    self.submit_studio_status(change.clone(), false, window, cx);
+                }
+            }
             return;
         }
         match action {
+            StudioShowAction::RetryStatus => unreachable!(),
             StudioShowAction::Prepare | StudioShowAction::Edit => {
                 self.open_studio_edit(
                     if action == StudioShowAction::Edit {
@@ -407,6 +517,7 @@ impl TopApp {
             action: action.label(),
             write: true,
             editor: None,
+            status: None,
         };
         let guid = item.guid.clone();
         let message = show_confirmation(action, &display.feed, item);

@@ -1354,3 +1354,9 @@ The fit test records 24 faults of the shared dialog and menu. ADR 0097 task 011 
 
 V4 and the Replace check are open.
 The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check-of-packet-d-part-2) gives the commands, the Studio needs, the expected results and the cleanup.
+
+## 63. ADR 0123 Task 001 Packet e Show Status - 2026-12-08
+
+V5 and the Studio start, retry, end and end band checks are open for both show players.
+The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check-of-packet-e) gives the commands, Studio needs, expected results and cleanup.
+The shared dialog cuts its left edge at 390 px. ADR 0097 task 011 owns this defect.

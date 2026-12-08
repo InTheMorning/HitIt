@@ -523,6 +523,7 @@ pub(crate) enum StudioShowAction {
     Delete,
     All,
     Refresh,
+    RetryStatus,
 }
 
 impl StudioShowAction {
@@ -535,6 +536,7 @@ impl StudioShowAction {
             Self::Delete => "Delete…",
             Self::All => "All Live Items…",
             Self::Refresh => "Refresh",
+            Self::RetryStatus => "Try again",
         }
     }
 }
@@ -567,6 +569,10 @@ pub(crate) struct StudioItemDisplay {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct StudioShowDisplay {
     pub(crate) working: bool,
+    pub(crate) information_ready: bool,
+    pub(crate) information_error: Option<String>,
+    pub(crate) information_actions:
+        Vec<(StudioShowAction, super::super::startup::StartupAvailability)>,
     pub(crate) feeds: Vec<(Option<String>, String)>,
     pub(crate) feed: String,
     pub(crate) feed_label: String,
@@ -580,6 +586,16 @@ pub(crate) struct StudioShowDisplay {
 }
 
 impl StudioShowDisplay {
+    pub(crate) const SHOW_INFORMATION: &'static str = "Show information";
+
+    pub(crate) const fn information_state(&self) -> &'static str {
+        if self.information_ready {
+            "Ready"
+        } else {
+            "Not ready"
+        }
+    }
+
     pub(crate) const SHOW_FEED: &'static str = "Show feed";
     pub(crate) const LIVE_ITEM: &'static str = "Live item";
     pub(crate) const ALL_TITLE: &'static str = "All Live Items";
@@ -590,6 +606,29 @@ pub(crate) struct StudioShowVm {
     pub(crate) grant_id: Option<i64>,
     pub(crate) items: Vec<crate::broadcast::studio::LiveItem>,
     pub(crate) read_at: Option<std::time::SystemTime>,
+    pub(crate) status_retry: Option<(StudioStatusChange, String)>,
+}
+
+/// A status change keeps its item for a retry (ADR 0123 Decision 8).
+#[derive(Clone, Debug)]
+pub(crate) struct StudioStatusChange {
+    pub(crate) grant_id: i64,
+    pub(crate) feed_guid: String,
+    pub(crate) event_id: String,
+    pub(crate) feed: String,
+    pub(crate) guid: String,
+    pub(crate) title: String,
+    pub(crate) status: crate::broadcast::studio::ShowStatus,
+}
+
+impl StudioStatusChange {
+    pub(crate) fn command(&self) -> crate::broadcast::studio::StudioCommand {
+        crate::broadcast::studio::StudioCommand::SetStatus {
+            grant_id: self.grant_id,
+            guid: self.guid.clone(),
+            status: self.status,
+        }
+    }
 }
 
 pub(crate) fn feed_name(feed: &crate::broadcast::studio::FeedGrant) -> String {
@@ -711,6 +750,52 @@ fn project_item(
 }
 
 impl StudioShowVm {
+    pub(crate) fn record_status_result(
+        &mut self,
+        change: &StudioStatusChange,
+        result: &crate::runtime::studio_live_items::StudioResult,
+    ) {
+        match result {
+            Err(failure) if change.status == crate::broadcast::studio::ShowStatus::Live => {
+                self.status_retry = Some((
+                    change.clone(),
+                    failure_words(failure, &change.feed, &change.title),
+                ));
+            }
+            Ok(_) => self.status_retry = None,
+            Err(_) => {}
+        }
+    }
+
+    pub(crate) fn status_change(
+        &self,
+        settings: &StudioSettingsVm,
+        event: &super::EventSelectionInput,
+        status: crate::broadcast::studio::ShowStatus,
+    ) -> Option<StudioStatusChange> {
+        let feed_guid = event.show_feed_guid.as_ref()?;
+        let grant = settings.feeds.iter().find(|feed| {
+            feed.feed_guid.as_ref() == Some(feed_guid) && Some(feed.grant_id) == self.grant_id
+        })?;
+        let item = current_live_item(&self.items, event)?;
+        if status == crate::broadcast::studio::ShowStatus::Live && item.status == "live" {
+            return None;
+        }
+        Some(StudioStatusChange {
+            grant_id: grant.grant_id,
+            feed_guid: feed_guid.clone(),
+            event_id: event.event_id.clone(),
+            feed: feed_name(grant),
+            guid: item.guid.clone(),
+            title: item
+                .fields
+                .title
+                .clone()
+                .unwrap_or_else(|| item.guid.clone()),
+            status,
+        })
+    }
+
     pub(crate) fn display(
         &self,
         settings: &StudioSettingsVm,
@@ -718,14 +803,19 @@ impl StudioShowVm {
         events: &[super::EventSelectionInput],
     ) -> Option<StudioShowDisplay> {
         use super::super::startup::StartupAvailability::{Available, Unavailable};
-        if !matches!(settings.connection, StudioConnectionState::Connected { .. }) {
+        let connected = matches!(settings.connection, StudioConnectionState::Connected { .. });
+        let retry_for_event = self.status_retry.as_ref().filter(|(change, _)| {
+            event.show_feed_guid.as_ref() == Some(&change.feed_guid)
+                && event.event_id == change.event_id
+        });
+        if !connected && retry_for_event.is_none() {
             return None;
         }
         let grant = settings
             .feeds
             .iter()
             .find(|feed| feed.feed_guid == event.show_feed_guid && event.show_feed_guid.is_some());
-        let available = if grant.is_some() && !settings.running {
+        let available = if connected && grant.is_some() && !settings.running {
             Available
         } else {
             Unavailable
@@ -754,7 +844,25 @@ impl StudioShowVm {
             (StudioShowAction::All, available),
             (StudioShowAction::Refresh, available),
         ]);
+        let retry = retry_for_event
+            .filter(|(change, _)| grant.is_some_and(|grant| grant.grant_id == change.grant_id));
         Some(StudioShowDisplay {
+            information_ready: event.state == super::EventState::Live && current.is_some(),
+            information_error: retry.map(|(_, error)| error.clone()),
+            information_actions: if retry.is_some() {
+                vec![(
+                    StudioShowAction::RetryStatus,
+                    if settings.running {
+                        Unavailable
+                    } else {
+                        Available
+                    },
+                )]
+            } else if current.is_none() {
+                vec![(StudioShowAction::Prepare, available)]
+            } else {
+                vec![]
+            },
             working: settings.running,
             feeds: std::iter::once((None, "None".into()))
                 .chain(
@@ -783,23 +891,24 @@ impl StudioShowVm {
                 .map(|item| project_item(item, events, true, available))
                 .collect(),
             actions,
-            read_time: self
-                .read_at
-                .filter(|_| {
-                    !items.is_empty()
-                        || grant.is_some_and(|grant| Some(grant.grant_id) == self.grant_id)
-                })
-                .and_then(|at| {
-                    crate::view_models::format::fmt_date_time_zone(
-                        chrono::DateTime::<chrono::Utc>::from(at).timestamp(),
-                    )
-                })
-                .map_or_else(
-                    || "Live item list not read yet.".into(),
-                    |time| format!("Studio live item list read at {time}."),
-                ),
+            read_time: live_items_read_time(
+                self.read_at
+                    .filter(|_| grant.is_some_and(|grant| Some(grant.grant_id) == self.grant_id)),
+            ),
         })
     }
+}
+
+fn live_items_read_time(at: Option<std::time::SystemTime>) -> String {
+    at.and_then(|at| {
+        crate::view_models::format::fmt_date_time_zone(
+            chrono::DateTime::<chrono::Utc>::from(at).timestamp(),
+        )
+    })
+    .map_or_else(
+        || "Live item list not read yet.".into(),
+        |time| format!("Studio live item list read at {time}."),
+    )
 }
 
 pub(crate) fn show_confirmation(
@@ -910,6 +1019,106 @@ mod show_tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn adr_0123_status_retry_keeps_its_item_and_survives_an_unsafe_key() {
+        use crate::broadcast::studio::ShowStatus;
+        let mut settings = settings();
+        let event = event();
+        let mut vm = StudioShowVm {
+            grant_id: Some(7),
+            items: vec![item("pending", "2026-12-08T12:00:00Z")],
+            ..Default::default()
+        };
+        let change = vm
+            .status_change(&settings, &event, ShowStatus::Live)
+            .unwrap();
+        let failure = StudioFailure::KeyFileNotSafe(UnsafeKeyFile {
+            path: "/fixture/studio.key".into(),
+            chmod_command: "chmod 0600 /fixture/studio.key".into(),
+        });
+        vm.record_status_result(&change, &Err(failure));
+        vm.items = vec![item("pending", "2026-12-08T13:00:00Z")];
+        settings.connection = StudioConnectionState::KeyFileNotSafe(UnsafeKeyFile {
+            path: "/fixture/studio.key".into(),
+            chmod_command: "chmod 0600 /fixture/studio.key".into(),
+        });
+        let display = vm.display(&settings, &event, &[]).unwrap();
+        assert!(display.information_error.unwrap().contains("chmod 0600"));
+        assert_eq!(
+            display.information_actions,
+            [(StudioShowAction::RetryStatus, Available)]
+        );
+        assert_eq!(vm.status_retry.as_ref().unwrap().0.guid, change.guid);
+        let mut other = event;
+        other.event_id = "other".into();
+        assert!(vm.display(&settings, &other, &[]).is_none());
+    }
+
+    #[test]
+    fn adr_0123_row_four_requires_live_event_and_current_item() {
+        let settings = settings();
+        let mut event = event();
+        let mut vm = StudioShowVm {
+            grant_id: Some(7),
+            ..Default::default()
+        };
+        let display = vm.display(&settings, &event, &[]).unwrap();
+        assert!(!display.information_ready);
+        assert_eq!(
+            display.information_actions,
+            [(StudioShowAction::Prepare, Available)]
+        );
+        for status in ["pending", "live"] {
+            vm.items = vec![item(status, "2026-12-08T12:00:00Z")];
+            assert!(
+                vm.display(&settings, &event, &[])
+                    .unwrap()
+                    .information_ready
+            );
+            let change = vm.status_change(
+                &settings,
+                &event,
+                crate::broadcast::studio::ShowStatus::Live,
+            );
+            assert_eq!(change.is_some(), status == "pending");
+            assert!(vm
+                .status_change(
+                    &settings,
+                    &event,
+                    crate::broadcast::studio::ShowStatus::Ended
+                )
+                .is_some());
+            event.state = EventState::Unknown;
+            assert!(
+                !vm.display(&settings, &event, &[])
+                    .unwrap()
+                    .information_ready
+            );
+            event.state = EventState::Live;
+        }
+        vm.items[0].live_values.clear();
+        assert!(
+            !vm.display(&settings, &event, &[])
+                .unwrap()
+                .information_ready
+        );
+        assert!(vm
+            .status_change(
+                &settings,
+                &event,
+                crate::broadcast::studio::ShowStatus::Live
+            )
+            .is_none());
+        event.show_feed_guid = None;
+        assert!(vm
+            .status_change(
+                &settings,
+                &event,
+                crate::broadcast::studio::ShowStatus::Ended
+            )
+            .is_none());
     }
 
     #[test]

@@ -155,11 +155,11 @@ The app name is HitIt, with the machine name `hitit`
   is Accepted. HitIt pairs with Studio and manages the live items of a granted
   feed (Studio ADR 0328). The publisher makes no Studio call. Open points 2
   and 6 stay open for the operator.
-  [Task 001](docs/tasks/adr-0123-task-001-studio-live-items.md) is Blocked. It
-  waits for the commit of the stable `studio-app-client` API from the
-  orchestrator. Until the build task,
-  the code of the archived ADR 0122 stays in `src/broadcast/publisher_studio.rs`
-  and `src/view_models/show/studio.rs`.
+  [Task 001](docs/tasks/adr-0123-task-001-studio-live-items.md) is
+  Implemented, with `studio-app-client` at musicindex-studio `edbe213`. Its
+  visual checks are open in sections 60 to 63 of
+  `docs/pending-human-checks.md`. Only `src/broadcast/studio.rs` uses the
+  client crate.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and
