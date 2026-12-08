@@ -146,7 +146,8 @@ Packet c item 9 owns the finding that a publisher that is already off prevents t
 On 2026-12-07 the orchestrator gave the two other findings to the main session. The main session corrected them in one commit after the agent walk:
 
 - Over SSH, each target command puts the target name in single quotes: `target add --name`, `target remove --name`, `target studio --target` and `studio end --target`. The cancel pattern of `studio end` uses the values without the quotes, because the process on the host has those values. A test sends a name with a space, `;`, `$` and `'` through a POSIX shell and gets the same name as one argument.
-- On 2026-12-07 the orchestrator also gave the event id and the token path of `target add` to the main session. Over SSH, the event id gets single quotes. A token path that starts with `~/` goes as `~/` and then the rest in single quotes, so the remote shell expands `~` to the remote home folder. A token path of `~` alone goes with no change. Each other token path gets single quotes in full. A test sends an event id and token paths with a space, `;`, `$` and `'` through a POSIX shell, and gets each value as one argument.
+- On 2026-12-07 the orchestrator also gave the event id and the token path of `target add` to the main session. Over SSH, the event id gets single quotes. A token path that starts with `~/` goes as `~/` and then the remaining part in single quotes. Thus the remote shell expands `~` to the remote home folder. A token path of `~` alone goes with no change. Each other token path gets single quotes in full.
+- A test sends an event id and four token paths of `target add` through a POSIX shell. The values have a space, `;`, `$` and `'`, and the shell gives each value as one argument.
 - Orchestrator choice, 2026-12-07: a token path of the form `~user` gets single quotes in full. Thus the remote shell does not expand it.
 - The guard T20-12 also finds `"studio", "connect"` and `"studio", "end"` as two string arguments. The guard examines only the code before `#[cfg(test)]`, because a test stub that compares arguments runs no command. A guard test covers the two forms.
 
@@ -215,6 +216,51 @@ These are for the operator. No test proves them.
 - V6: while "End show in Studio" waits on `draft_open`, "Cancel End show in Studio" stops the wait. The report says that the state stays `waiting` or `ending`, and "End show in Studio" is available again.
 
 Human check: the operator pairs a local publisher with a real Studio, gives an event a live item `guid`, attaches it and runs a show. The Studio state changes to `live`. "End show" then changes it to `ended`.
+
+## Operator Steps For The Human Check
+
+The main session wrote these steps from the code at `f7ec20a` on 2026-12-07. The start state is: `hitit-git` at `f7ec20a` and `musicindex-live-publisher` `8e70035` are installed, and `~/.config/musicindex-live-publisher` does not exist. Studio is `https://studio.musicindex.org`.
+
+Values that the operator supplies:
+
+- A show name, for example `studio-check`. Use only letters, digits, `-` and `_`.
+- A reserved relay event: its event ID and its token file. The relay command of step 3 makes them.
+- An instance name, for example `studio-check`, and a target name. The dialog gives `default`.
+- The `guid` of the Studio live item. Studio gives it in step 9.
+
+Open values: the code of HitIt does not show these facts. The orchestrator confirms them before the operator starts.
+
+- O1: the folder of `tools/relay-event`. HitIt gives the command `tools/relay-event reserve SHOW_NAME TOKEN_PATH` and expects the operator to run it from that folder.
+- O2: the setup helper `setup-mixxx-musicindex` is installed. "Make show instance" runs it.
+- O3: the place in Studio that shows the `guid` of a live item.
+- O4: the stream that Studio examines before the state changes to `live`. The publisher reports `stream_not_live` until that stream runs.
+
+Steps:
+
+1. Start HitIt from a terminal of the desktop session. `studio connect` reads the X11 clipboard. Make sure that `DISPLAY` has a value. Click Show in the sidebar. The page shows the three cards Source, Live Metadata and Stream.
+2. Click the Live Metadata card. The inspector at the right shows the Event row. Click "Add reserved event". The dialog "Add reserved event" opens with the fields Show name, Event ID, Token file path and Label (optional).
+3. Type the show name. The dialog shows the relay command with a token path in the HitIt token folder. Click Copy, and run the command in the folder of O1. Type the event ID from the command output in Event ID, and keep the token file path. Click Add. The event list shows the event with the kind Reserved.
+4. Click the Source card. Make sure that the inspector shows "Player: Mixxx". Click the Live Metadata card, then click "Make show instance". Type the instance name, keep the target name `default`, and select the reserved event. Click Make. The dialog shows "Instance NAME is made and selected. Close the dialog." Click Close.
+5. The Studio row of the target shows "Studio state not available". The publisher writes no status file before its first Studio write.
+6. In Studio, open Settings > Connected apps > Connect an App, and click Make Pairing Text. Copy the pairing text.
+7. V4 local: in the Studio row of the target, click "Connect to Studio". The button shows "Connecting to Studio…". Then the report shows the time, the target, "Connect to Studio" and "connected to" with the Studio address. If the report shows `clipboard_unavailable`, `DISPLAY` has no value. Do step 6 again, then this step.
+8. V4 remote: this check needs an SSH host in the HitIt configuration. If you have none, the agent walk covers this part.
+9. In Studio, write the feed of the show and add a pending live item. In the review sheet, set the check box that gives the grant to the connected app of step 7. Write the change. Get the `guid` of the live item (O3).
+10. V5, part 1: in the Event row, select the reserved event, then click "Studio live item". The dialog "Studio live item" opens with the field "Studio live item guid". Paste the `guid` and click Save. The status bar shows "App saved the Studio live item of event EVENT_ID". "Go on air" stays on the page.
+11. Click Attach. HitIt runs `target add`, then `target studio` with the `guid`, then a restart of the publisher service. The Event row reports the result.
+12. V1 and V2: wait for the first Studio write of the publisher, which can take 30 seconds. The Studio row shows the Studio state with the badge. The report has the time, the target and the state.
+    - When the state is `waiting` with `stream_not_live`, the report says "Start the stream of this show".
+    - When the state is `no_grant`, the report says to approve the show in Studio. The publisher reads the shows each 60 seconds.
+13. V3: the clock warning line shows only when the publisher clock and the Studio clock differ by more than 30 seconds. Do not change the clock. The agent walk covers V3.
+14. Make the Stream card ready, as the runbook `docs/runbooks/broadcast-operations.md` section "Stream" tells. Start Mixxx. "Go on air" is available when the band shows no cause.
+15. Click "Go on air", read the confirmation and confirm. When the stream of O4 runs, the Studio row changes to `live` within 30 seconds. This is the first result of the human check.
+16. V6: in Studio, open a draft of the feed of the show. In HitIt, click "End show in Studio" and confirm "End show in Studio?". The row shows "Cancel End show in Studio" and the badge "Ending".
+    - Click "Cancel End show in Studio". The report says "Cancelled. The Studio state stays waiting or ending. You can do End show in Studio again." in the normal text color, and "End show in Studio" is available again.
+    - Discard the draft in Studio.
+17. V5, part 2: click "End show". The confirmation "End show?" has the line "The show ends in Studio. This live item cannot go live again." Confirm. HitIt stops the publisher service and runs `studio end`.
+18. The Studio row changes to `ended`. This is the second result of the human check. In Studio, the live item shows that it ended.
+
+Send the result of each step with the step number. A screenshot of steps 7, 12, 15, 16 and 18 is sufficient for the record.
 
 ## Delegate Rules
 
