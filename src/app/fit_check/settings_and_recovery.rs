@@ -472,3 +472,192 @@ fn adr_0123_five_settings_tabs_fit_at_xl_and_the_narrow_width() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
     cx.quit();
 }
+
+/// ADR 0123 Decision 6: each live item state uses the mounted Show panel.
+#[test]
+fn adr_0123_live_item_controls_record_fit_probes_at_both_widths() {
+    for width in WIDTHS {
+        for status in ["", "pending", "live"] {
+            let mut cx = fit_probe::figtree_test_context();
+            cx.update(init);
+            let (_, window) = cx.add_window_view(move |window, cx| {
+                let app = cx.new(|cx| {
+                    let mut app = top_app(window, cx);
+                    super::overlays::put_studio_show(&mut app, status);
+                    app
+                });
+                gpui_component::Root::new(app, window, cx)
+            });
+            window.simulate_resize(size(width, crate::ui::layouts::WINDOW_HEIGHT));
+            window.run_until_parked();
+            let (count, faults) = draw_and_read(window);
+            assert!(count > 0);
+            let studio_faults: Vec<_> = faults
+                .into_iter()
+                .filter(|fault| {
+                    [
+                        "Show feed:",
+                        "Prepare Live Item",
+                        "All Live Items",
+                        "Start in Studio",
+                        "End in Studio",
+                    ]
+                    .iter()
+                    .any(|label| fault.contains(label))
+                })
+                .collect();
+            assert!(
+                studio_faults.is_empty(),
+                "{status}, {width:?}: {studio_faults:?}"
+            );
+            cx.quit();
+        }
+    }
+}
+
+struct StudioShowStub {
+    items: Vec<crate::broadcast::studio::LiveItem>,
+    calls: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
+    window_thread: std::thread::ThreadId,
+}
+
+impl crate::broadcast::studio::StudioPort for StudioShowStub {
+    fn execute(
+        &mut self,
+        command: crate::broadcast::studio::StudioCommand,
+    ) -> crate::runtime::studio_live_items::StudioResult {
+        use crate::broadcast::studio::{
+            LiveItemList, ShowStatus, StudioCommand, StudioReply, WriteResult,
+        };
+        assert_ne!(self.window_thread, std::thread::current().id());
+        match command {
+            StudioCommand::ListLiveItems { grant_id } => {
+                assert_eq!(grant_id, 7);
+                self.calls.lock().unwrap().push("list");
+                Ok(StudioReply::LiveItems(LiveItemList {
+                    items: self.items.clone(),
+                }))
+            }
+            StudioCommand::SetStatus {
+                grant_id,
+                guid,
+                status,
+            } => {
+                assert_eq!(grant_id, 7);
+                assert_eq!(guid, "item-0");
+                self.calls.lock().unwrap().push("status");
+                self.items[0].status = match status {
+                    ShowStatus::Live => "live",
+                    ShowStatus::Ended => "ended",
+                }
+                .into();
+                Ok(StudioReply::Written(WriteResult::default()))
+            }
+            StudioCommand::Delete { grant_id, guid } => {
+                assert_eq!(grant_id, 7);
+                self.calls.lock().unwrap().push("delete");
+                self.items.retain(|item| item.guid != guid);
+                Ok(StudioReply::Written(WriteResult::default()))
+            }
+            other => panic!("Unexpected Studio command: {other:?}"),
+        }
+    }
+}
+
+fn wait_studio_show(app: &Entity<TopApp>, window: &mut gpui::VisualTestContext) {
+    for _ in 0..500 {
+        window.run_until_parked();
+        if !app.read_with(window, |app, _| app.studio_settings.running) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("The Studio stub did not finish.");
+}
+
+#[test]
+fn adr_0123_confirmed_writes_read_the_list_and_report_each_worker_result() {
+    use crate::view_models::show::studio::StudioShowAction;
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(|cx| {
+        init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let app: Rc<RefCell<Option<Entity<TopApp>>>> = Rc::default();
+    let slot = Rc::clone(&app);
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let stub_calls = std::sync::Arc::clone(&calls);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let entity = cx.new(|cx| {
+            let mut app = top_app(window, cx);
+            super::overlays::put_studio_show(&mut app, "pending");
+            let host = crate::presentation::RuntimeHost::new().unwrap();
+            {
+                let _enter = host.handle().enter();
+                app.studio_worker = Some(crate::runtime::studio_live_items::spawn(
+                    StudioShowStub {
+                        items: app.studio_show.items.clone(),
+                        calls: stub_calls,
+                        window_thread: std::thread::current().id(),
+                    },
+                    app.command_runner.session(),
+                ));
+            }
+            app.runtime_host = Some(host);
+            app
+        });
+        *slot.borrow_mut() = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    let app = app.borrow().clone().unwrap();
+    window.run_until_parked();
+    for action in [
+        StudioShowAction::Start,
+        StudioShowAction::End,
+        StudioShowAction::Delete,
+    ] {
+        window.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                app.studio_show_action(action, Some("item-0"), window, cx);
+            });
+        });
+        window.run_until_parked();
+        let cancel = window.debug_bounds("studio-cancel").expect("Cancel draws");
+        window.simulate_click(cancel.center(), gpui::Modifiers::default());
+        window.run_until_parked();
+        let before = calls.lock().unwrap().len();
+        window.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                app.studio_show_action(action, Some("item-0"), window, cx);
+            });
+        });
+        window.run_until_parked();
+        assert_eq!(calls.lock().unwrap().len(), before);
+        let confirm = window
+            .debug_bounds("studio-confirm")
+            .expect("Confirm draws");
+        window.simulate_click(confirm.center(), gpui::Modifiers::default());
+        wait_studio_show(&app, window);
+        assert_eq!(calls.lock().unwrap().len(), before + 2);
+        assert_eq!(calls.lock().unwrap().last(), Some(&"list"));
+    }
+    app.read_with(window, |app, _| {
+        assert!(app
+            .studio_show
+            .items
+            .iter()
+            .all(|item| item.guid != "item-0"));
+        let reports: Vec<_> = app
+            .app_events
+            .iter()
+            .filter(|event| event.owner == crate::view_models::app_events::AppEventOwner::Studio)
+            .collect();
+        assert_eq!(reports.len(), 6);
+        assert!(reports.iter().all(
+            |event| event.words.contains("Studio completed the request.")
+                && event.words.contains(LONG_TITLE)
+        ));
+        assert!(app.studio_show.read_at.is_some());
+    });
+    cx.quit();
+}

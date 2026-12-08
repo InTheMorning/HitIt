@@ -49,6 +49,8 @@ enum Surface {
     PageMenu(Page),
     Menu(Menu),
     MusicBrainz,
+    StudioAll,
+    StudioConfirm(crate::view_models::show::studio::StudioShowAction),
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +71,7 @@ enum Menu {
     Track,
     Event,
     More,
+    StudioFeeds,
     Remove,
     Copy,
 }
@@ -109,6 +112,19 @@ const SHEETS: &[SheetCase] = &[
     sheet!("Delete Saved Search, page", Surface::DeleteSearch),
     sheet!("Use Defaults", Surface::Defaults),
     sheet!("Clear the Show Cue", Surface::ClearCue),
+    sheet!("All Live Items", Surface::StudioAll),
+    sheet!(
+        "Start in Studio",
+        Surface::StudioConfirm(crate::view_models::show::studio::StudioShowAction::Start)
+    ),
+    sheet!(
+        "End in Studio",
+        Surface::StudioConfirm(crate::view_models::show::studio::StudioShowAction::End)
+    ),
+    sheet!(
+        "Delete live item",
+        Surface::StudioConfirm(crate::view_models::show::studio::StudioShowAction::Delete)
+    ),
     sheet!("Copy Public Playlist", Surface::CopyPlaylist),
     sheet!("Search field list, fields", Surface::Search("")),
     sheet!("Search field list, matching fields", Surface::Search("art")),
@@ -176,6 +192,11 @@ const SHEETS: &[SheetCase] = &[
         "Menu, Show event picker",
         Surface::Menu(Menu::Event),
         "show-event-picker-trigger"
+    ),
+    sheet!(
+        "Menu, Show feed",
+        Surface::Menu(Menu::StudioFeeds),
+        "studio-show-feed-trigger"
     ),
     sheet!(
         "Menu, Show More",
@@ -303,6 +324,15 @@ impl Host {
             Surface::CopyPlaylist => self.app.update(cx, |app, cx| app.library.update(cx, |library, cx| {
                 library.open_public_playlist_copy_dialog("fit-public-playlist", LONG_TITLE, window, cx);
             })),
+            Surface::StudioAll => self.app.update(cx, |app, cx| {
+                put_studio_show(app, "pending");
+                app.open_studio_all(window, cx);
+            }),
+            Surface::StudioConfirm(action) => self.app.update(cx, |app, cx| {
+                put_studio_show(app, if action == crate::view_models::show::studio::StudioShowAction::End { "live" } else { "pending" });
+                let guid = app.studio_show.items[0].guid.clone();
+                app.studio_show_action(action, Some(&guid), window, cx);
+            }),
             Surface::MusicBrainz => {
                 self.native_menu = Some(PopupMenu::build(window, cx, |menu, _, _| {
                     crate::ui::composites::musicbrainz_panel::release_picker_menu(menu, &(0..3).map(|_| {
@@ -421,6 +451,18 @@ impl Host {
                     destructive: false,
                     disabled: action.availability.disabled(),
                 }))
+                .into_any_element()
+            }
+            Menu::StudioFeeds => {
+                let display = self.app.update(cx, |app, _| {
+                    put_studio_show(app, "pending");
+                    app.studio_show_display().unwrap()
+                });
+                crate::ui::composites::show_detail_panel::render_studio_show(
+                    display,
+                    &crate::ui::composites::show_detail_panel::ShowDetailPanelSlots::new(),
+                    cx,
+                )
                 .into_any_element()
             }
             Menu::Event | Menu::More => {
@@ -556,13 +598,14 @@ impl Host {
     }
 }
 
-fn event_section() -> crate::view_models::show::EventSectionDisplay {
+fn event_input() -> crate::view_models::show::EventSectionInput {
     use crate::view_models::show::{
         EventCommandFeedback, EventRegistryInput, EventSectionInput, EventSelectionInput,
-        EventState, EventTargetListInput, ShowLogPaneDisplay, ShowPageVm,
+        EventState, EventTargetListInput,
     };
     let events: Vec<_> = (0..3)
         .map(|index| EventSelectionInput {
+            show_feed_guid: None,
             kind: crate::view_models::show::EventKind::Created,
             created_at: 0,
             last_checked_at: None,
@@ -574,7 +617,7 @@ fn event_section() -> crate::view_models::show::EventSectionDisplay {
             token_file_missing: false,
         })
         .collect();
-    let input = EventSectionInput {
+    EventSectionInput {
         publisher_instance: String::new(),
         liveness_confirmed: false,
         registry: EventRegistryInput {
@@ -589,7 +632,12 @@ fn event_section() -> crate::view_models::show::EventSectionDisplay {
         targets: EventTargetListInput::Unknown,
         attach_target_name: LONG_TITLE.into(),
         remote_host: false,
-    };
+    }
+}
+
+fn event_section() -> crate::view_models::show::EventSectionDisplay {
+    use crate::view_models::show::{ShowLogPaneDisplay, ShowPageVm};
+    let input = event_input();
     ShowPageVm::from_queue_publisher_readiness_and_event(
         crate::view_models::queue_now_playing::QueueNowPlayingPageVm::builder().build(),
         None,
@@ -779,6 +827,43 @@ fn known_faults() -> Vec<KnownFault> {
 }
 
 const KNOWN_FAULTS: &[(&str, &[&str])] = &[
+    ("All Live Items, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px \"Supercalifragilisticexpialidociousness40\" overflows its area",
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete…\"",
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Edit…\"",
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Refresh\"",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete…\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Edit…\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Refresh\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" is 448 px wide, and the window allows 358 px.",
+    ]),
+    ("Start in Studio, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Studio announces \"Supercalifragilisticexpialidociousness40\" as live to podcast apps.\"",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Studio announces \"Supercalifragilisticexpialidociousness40\" as live to podcast apps.\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Start in Studio\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Start in Studio\" is 448 px wide, and the window allows 358 px.",
+    ]),
+    ("End in Studio, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"\"Supercalifragilisticexpialidociousness40\" ends in Studio. It cannot go live again.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"\"Supercalifragilisticexpialidociousness40\" ends in Studio. It cannot go live again.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"End in Studio\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"End in Studio\" is 448 px wide, and the window allows 358 px.",
+    ]),
+    ("Delete live item, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete the live item \"Supercalifragilisticexpialidociousness40\" from Supercalifragilisticexpialidociousness40? Studio deletes it from the feed. You cannot undo this.\"",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete the live item \"Supercalifragilisticexpialidociousness40\" from Supercalifragilisticexpialidociousness40? Studio deletes it from the feed. You cannot undo this.\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete live item\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete live item\" is 448 px wide, and the window allows 358 px.",
+    ]),
+    ("Menu, Show feed, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40\" overflows the control box",
+    ]),
+    ("Menu, Show feed, 940 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40\" overflows the control box",
+    ]),
+
         ("Inspect Sources, 390 px", &[
             "musicindex ADR 0065 R-FIT-3: at 390 px \"Compare ID3\" overflows its area",
             "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Inspect Sources\" enters the window margin of 16 px.",
@@ -982,3 +1067,74 @@ const KNOWN_FAULTS: &[(&str, &[&str])] = &[
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 2\" overflows the control box",
         ]),
     ];
+
+/// The same event and Studio list serve the row and sheet checks (ADR 0123 Decision 6).
+pub(super) fn put_studio_show(app: &mut TopApp, status: &str) {
+    use crate::broadcast::studio::{
+        FeedGrant, FeedList, LiveItem, LiveItemFields, LiveValue, Paired, StudioReply,
+    };
+    use crate::view_models::show::{ShowCardKind, ShowLogPaneDisplay, ShowPageVm};
+    let mut input = event_input();
+    input.selected_event.as_mut().unwrap().show_feed_guid = Some("show-feed".into());
+    input.registry.events[0].show_feed_guid = Some("show-feed".into());
+    app.studio_settings.apply(
+        &Ok(StudioReply::Feeds(FeedList {
+            connection: Paired {
+                address: "https://studio.example".into(),
+                app_name: "HitIt".into(),
+                ..Paired::default()
+            },
+            feeds: vec![FeedGrant {
+                grant_id: 7,
+                feed_guid: Some("show-feed".into()),
+                feed_title: Some(LONG_TITLE.into()),
+                live_value_origin: "https://example.invalid".into(),
+                ..FeedGrant::default()
+            }],
+        })),
+        std::time::UNIX_EPOCH,
+    );
+    app.studio_show.grant_id = Some(7);
+    app.studio_show.read_at = Some(std::time::UNIX_EPOCH);
+    app.studio_show.items = if status.is_empty() {
+        vec![]
+    } else {
+        [status, "ended"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, status)| LiveItem {
+                guid: format!("item-{index}"),
+                status: status.into(),
+                fields: LiveItemFields {
+                    title: Some(LONG_TITLE.into()),
+                    start: Some("2026-12-08T12:00:00Z".into()),
+                    ..LiveItemFields::default()
+                },
+                live_values: if index == 0 {
+                    vec![
+                        LiveValue {
+                            protocol: "socket.io".into(),
+                            uri: "https://example.invalid/event?event_id=fit-event-0".into(),
+                        },
+                        LiveValue {
+                            protocol: "musicindex".into(),
+                            uri: "https://example.invalid/v1/liveitems/fit-event-0".into(),
+                        },
+                    ]
+                } else {
+                    vec![]
+                },
+            })
+            .collect()
+    };
+    app.show_page = ShowPageVm::from_queue_publisher_readiness_and_event(
+        crate::view_models::queue_now_playing::QueueNowPlayingPageVm::builder().build(),
+        None,
+        ShowLogPaneDisplay::closed(),
+        None,
+        Some(&input),
+    )
+    .show_card_detail(ShowCardKind::LiveMetadata);
+    app.event_section_input = Some(input);
+    app.tab = crate::app::AppTab::Show;
+}

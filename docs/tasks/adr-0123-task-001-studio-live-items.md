@@ -2,7 +2,7 @@
 
 Status: In progress - 2026-12-08. The orchestrator released the packets with
 `studio-app-client` at musicindex-studio `ac63c5d`. Packets a, b and c are
-done. The visual checks of packet c are open.
+done. Packet d part 1 is done. The visual checks of packets c and d are open.
 
 ## Goal
 
@@ -285,6 +285,79 @@ The cancellation check needs a slow connection or a delayed Studio answer.
    Select Library, then Studio. Examine the unsafe-key words, file path and chmod command.
    Incorrect: HitIt uses the file or hides its correction command. Disconnect again to remove the empty file.
 9. Close HitIt. Remove each disposable app in Studio Connected apps. Remove the disposable feed grant.
+   Remove the isolated fixture:
+
+   ```sh
+   python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"
+   unset studio_fixture
+   ```
+
+## Packet d Part 1 Results
+
+Migration 36 removes `live_item_guid` and adds `show_feed_guid` with no
+default value. Each event row stays. The Show feed menu stores or clears the
+feed GUID.
+
+The row Live item and the sheet All Live Items show the last list read and its
+recorded time. Start, End and Delete use the shared confirmation dialog. Each
+list read and each write goes to the Studio worker. Each result is a report in
+the Inbox. A write report stays after the next list read. **Prepare Live Item…**
+and **Edit…** have their typed availability. Part 2 connects them to the edit
+sheet.
+
+T1-07, T1-08 and T1-09 pass. The agent did an Xvfb walk with a stub of Studio.
+The overlay fit test records 24 faults of the shared dialog and menu at 390 px
+and with a long feed name.
+[ADR 0097 task 011](adr-0097-task-011-overlay-content-and-window-margins-fit.md#studio-controls-of-adr-0123---2026-12-08)
+owns these corrections.
+
+### Operator Visual Check Of Packet d Part 1
+
+These checks are open. Use a desktop session, a Studio account, and a disposable feed with two pending live items.
+The feed must let HitIt manage its live items. Use an existing disposable relay event and its token file. No radio host is needed.
+
+The edit sheet is not available in this part. Make the test items in Studio.
+
+1. Compile the desktop binary and create an isolated fixture:
+
+   ```sh
+   cargo build --bin hitit
+   studio_fixture=$(python3 docs/runbooks/startup-recovery-fixture.py setup)
+   python3 docs/runbooks/startup-recovery-fixture.py run "$studio_fixture"
+   ```
+
+2. In Settings Library, set the Music Index endpoint to `https://api.musicindex.org` and save.
+   In Settings Studio, connect HitIt to Studio. Allow HitIt to manage the disposable feed in Studio, then select Refresh.
+3. Open Show, then Live Metadata. Add the existing relay event as a reserved event.
+   Select the disposable feed in Show feed. Close and open HitIt with the same fixture.
+
+   Open Show again. Examine the stored feed selection, the Live item row, and the recorded list time.
+   Incorrect: a feed change needs navigation, None selects a feed, or an event GUID changes during feed selection.
+4. In Studio, give the two pending items the two live values of the disposable event.
+   Use the socket.io and musicindex addresses from the event report.
+   Select Refresh in HitIt. Examine the item with the earliest start, its title, status and start time.
+   Open All Live Items. Examine the two items and their event labels.
+
+   Change one address in Studio, then select Refresh in HitIt.
+   Incorrect: the changed item stays current, or its list row does not say "Not for this event".
+5. On the remaining pending item, select Start in Studio. Examine the announcement text, then cancel.
+   Confirm Start in Studio. Examine Live, the new list time, and the report in Inbox.
+
+   Go to Show, then Live Metadata. Select End in Studio. Examine the end text. Select End in Studio in the confirmation.
+
+   Open All Live Items. Examine Ended and Delete. Cancel one deletion. Open Delete again and select Delete in the confirmation.
+
+   In Inbox, examine the write reports and the list read reports. Select Dismiss reports.
+
+   Incorrect: Cancel changes Studio, an ended item becomes current, or a completed write leaves the mounted list unchanged.
+6. Remove the feed grant in Studio. In Settings Studio, select Refresh. Go to Show.
+   Examine the refusal on the row and the report with the steps in Studio.
+
+   Allow HitIt to manage the feed again. Refresh Settings Studio, then go to Show.
+   Select None. Examine that the Live item row disappears.
+7. Examine the menu, row, sheet and confirmations at 390 px and 940 px, in Light, Dark and XL.
+   Incorrect: text overlaps, an action disappears, or a status needs color to show its meaning.
+8. In HitIt, forget the reserved event. Close HitIt. Remove the disposable live items, feed grant and connected app in Studio.
    Remove the isolated fixture:
 
    ```sh

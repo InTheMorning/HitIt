@@ -30,7 +30,7 @@ pub(super) struct StudioPairingDialog {
     _subscription: gpui::Subscription,
 }
 
-fn dialog_display(
+pub(super) fn dialog_display(
     title: &str,
     message: &str,
     confirm: &str,
@@ -67,6 +67,16 @@ impl TopApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.submit_studio_request(command, None, window, cx);
+    }
+
+    pub(super) fn submit_studio_request(
+        &mut self,
+        command: StudioCommand,
+        show: Option<super::studio_show::StudioShowRequest>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let pairing = matches!(command, StudioCommand::Pair { .. });
         let receiver = (|| {
             if self.studio_worker.is_none() {
@@ -99,17 +109,22 @@ impl TopApp {
                     cx,
                     move |this, result, at, window, cx| {
                         this.apply_studio_result(&result, at, pairing, window, cx);
+                        if let Some(show) = show {
+                            this.apply_studio_show_result(show, &result, at, window, cx);
+                        }
                     },
                 );
             }
-            Err(failure) => self.apply_studio_result(
-                &Err(failure),
-                std::time::SystemTime::now(),
-                pairing,
-                window,
-                cx,
-            ),
+            Err(failure) => {
+                let at = std::time::SystemTime::now();
+                let result = Err(failure);
+                self.apply_studio_result(&result, at, pairing, window, cx);
+                if let Some(show) = show {
+                    self.apply_studio_show_result(show, &result, at, window, cx);
+                }
+            }
         }
+        self.sync_studio_all(cx);
         cx.notify();
     }
 
@@ -122,6 +137,12 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         self.studio_settings.apply(result, at);
+        if matches!(
+            result,
+            Ok(StudioReply::Paired(_) | StudioReply::Disconnected)
+        ) {
+            self.studio_show = crate::view_models::show::studio::StudioShowVm::default();
+        }
         if pairing {
             if let Err(failure) = result {
                 self.studio_settings.pairing_error = Some(failure_words(failure, "", ""));
@@ -141,6 +162,9 @@ impl TopApp {
         }
         if matches!(result, Ok(StudioReply::Paired(_))) {
             self.read_studio_feeds(window, cx);
+        }
+        if matches!(result, Ok(StudioReply::Feeds(_))) && self.tab == super::AppTab::Show {
+            self.read_studio_show_items(window, cx);
         }
         self.sync_studio_pairing_display(cx);
         cx.refresh_windows();

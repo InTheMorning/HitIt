@@ -1343,3 +1343,9 @@ The visual checks of packet c are open.
 The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check) gives the commands, the Studio needs, the expected results and the cleanup.
 Examine the pairing, the cancel step, the feed refresh, the connection states and the disconnect report in the Inbox.
 At 390 px and XL, the shared dialog cuts the left edge of the pairing sheet. ADR 0097 task 011 owns that correction.
+
+## 61. ADR 0123 Task 001 Packet d Part 1 Show Live Items - 2026-12-08
+
+The Show feed menu, the row Live item, the sheet All Live Items and the status confirmations need an operator check (V3).
+The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check-of-packet-d-part-1) gives the commands, the Studio needs, the expected results and the cleanup.
+The fit test records 24 faults of the shared dialog and menu. ADR 0097 task 011 owns their corrections.

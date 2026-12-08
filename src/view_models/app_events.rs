@@ -46,17 +46,18 @@ pub(crate) struct AppEvent {
 impl AppEvent {
     /// The Studio report in the Inbox (ADR 0123 Decision 2).
     pub(crate) fn studio_inbox_item(&self) -> Option<super::inbox::InboxUpdateItem> {
+        let time = crate::view_models::format::fmt_date_time_zone(self.at.timestamp())
+            .unwrap_or_else(|| self.at.to_rfc3339());
         (self.owner == AppEventOwner::Studio).then(|| super::inbox::InboxUpdateItem {
             kind: super::inbox::InboxUpdateKind::StudioReport,
-            text: format!(
-                "{} {}",
-                crate::view_models::format::fmt_date_time_zone(self.at.timestamp())
-                    .unwrap_or_else(|| self.at.to_rfc3339()),
-                self.words
-            ),
+            text: if self.words.starts_with(&time) {
+                self.words.clone()
+            } else {
+                format!("{time} {}", self.words)
+            },
             count: 1,
             button_label: "Dismiss".into(),
-            a11y_label: "Dismiss the Studio connection report".into(),
+            a11y_label: "Dismiss the Studio report".into(),
             disabled: false,
             report: None,
         })
@@ -90,6 +91,27 @@ pub(crate) struct AppEventList {
 }
 
 impl AppEventList {
+    /// Keep the write result after the next list read (ADR 0123 Decision 11).
+    pub(crate) fn studio_inbox_item(&self) -> Option<super::inbox::InboxUpdateItem> {
+        let items: Vec<_> = self
+            .events
+            .iter()
+            .filter_map(AppEvent::studio_inbox_item)
+            .collect();
+        let mut item = items.first()?.clone();
+        item.text = items
+            .iter()
+            .map(|item| item.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        item.count = items.len();
+        if items.len() > 1 {
+            item.button_label = "Dismiss reports".into();
+            item.a11y_label = "Dismiss the Studio reports".into();
+        }
+        Some(item)
+    }
+
     /// Puts `event` first. A list of [`APP_EVENT_LIMIT`] events drops its
     /// oldest event.
     pub(crate) fn record(&mut self, event: AppEvent) {
@@ -263,6 +285,59 @@ mod tests {
 #[cfg(test)]
 mod studio_tests {
     use super::*;
+
+    #[test]
+    fn adr_0123_inbox_shows_the_recorded_time_once() {
+        let at = DateTime::from_timestamp(1234, 0).unwrap();
+        let time = crate::view_models::format::fmt_date_time_zone(at.timestamp()).unwrap();
+        let event = AppEvent::at(
+            AppEventOwner::Studio,
+            format!("{time}: FEED — TITLE. Refresh: Studio completed the request."),
+            at,
+        );
+        assert_eq!(
+            event
+                .studio_inbox_item()
+                .unwrap()
+                .text
+                .matches(&time)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn adr_0123_inbox_keeps_a_failed_write_after_a_successful_list_read() {
+        let write = AppEvent::at(
+            AppEventOwner::Studio,
+            "FEED — TITLE. Delete: Studio refused the change.",
+            DateTime::from_timestamp(1234, 0).unwrap(),
+        );
+        let read = AppEvent::at(
+            AppEventOwner::Studio,
+            "FEED — Live item list. Refresh: Studio completed the request.",
+            DateTime::from_timestamp(5678, 0).unwrap(),
+        );
+        let mut reports = AppEventList::default();
+        reports.record(write.clone());
+        assert_eq!(reports.studio_inbox_item(), write.studio_inbox_item());
+        reports.record(read.clone());
+        let item = reports.studio_inbox_item().unwrap();
+        assert_eq!(item.count, 2);
+        assert!(item.text.contains(&write.words));
+        assert!(item.text.contains(&read.words));
+        for at in [1234, 5678] {
+            assert!(item
+                .text
+                .contains(&crate::view_models::format::fmt_date_time_zone(at).unwrap()));
+        }
+        assert!(item.text.find(&read.words).unwrap() < item.text.find(&write.words).unwrap());
+        assert_eq!(item.button_label, "Dismiss reports");
+        let mut library = crate::view_models::library::LibraryViewModel::new();
+        library.studio_reports = reports;
+        let inbox = library.inbox_page(None, None);
+        assert!(inbox.updates().iter().any(|update| update == &item));
+    }
 
     #[test]
     fn adr_0123_disconnect_report_keeps_its_words_and_time_in_the_inbox() {

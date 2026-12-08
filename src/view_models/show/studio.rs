@@ -267,13 +267,7 @@ impl StudioSettingsVm {
         }
         self.feeds
             .iter()
-            .map(|feed| {
-                format!(
-                    "{} — {}",
-                    feed.feed_title.as_deref().unwrap_or("Untitled feed"),
-                    feed.live_value_origin
-                )
-            })
+            .map(|feed| format!("{} — {}", feed_name(feed), feed.live_value_origin))
             .collect()
     }
 
@@ -515,6 +509,508 @@ mod settings_tests {
         assert_eq!(
             SettingsGroup::ALL.map(SettingsGroup::label),
             ["General", "Audio", "Library", "Studio", "Diagnostics"]
+        );
+    }
+}
+
+/// Studio controls of the event (ADR 0123 Decisions 4 to 6).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StudioShowAction {
+    Prepare,
+    Edit,
+    Start,
+    End,
+    Delete,
+    All,
+    Refresh,
+}
+
+impl StudioShowAction {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Prepare => "Prepare Live Item…",
+            Self::Edit => "Edit…",
+            Self::Start => "Start in Studio…",
+            Self::End => "End in Studio…",
+            Self::Delete => "Delete…",
+            Self::All => "All Live Items…",
+            Self::Refresh => "Refresh",
+        }
+    }
+}
+
+impl StudioShowAction {
+    pub(crate) const fn is_main(self) -> bool {
+        matches!(self, Self::Prepare | Self::Edit)
+    }
+
+    pub(crate) const fn confirm_label(self) -> &'static str {
+        match self {
+            Self::Start => "Start in Studio",
+            Self::End => "End in Studio",
+            Self::Delete => "Delete",
+            _ => self.label(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct StudioItemDisplay {
+    pub(crate) guid: String,
+    pub(crate) title: String,
+    pub(crate) status: String,
+    pub(crate) start: String,
+    pub(crate) event: String,
+    pub(crate) actions: Vec<(StudioShowAction, super::super::startup::StartupAvailability)>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct StudioShowDisplay {
+    pub(crate) working: bool,
+    pub(crate) feeds: Vec<(Option<String>, String)>,
+    pub(crate) feed: String,
+    pub(crate) feed_label: String,
+    pub(crate) feed_guid: Option<String>,
+    pub(crate) feed_available: super::super::startup::StartupAvailability,
+    pub(crate) refusal: Option<String>,
+    pub(crate) current: Option<StudioItemDisplay>,
+    pub(crate) items: Vec<StudioItemDisplay>,
+    pub(crate) actions: Vec<(StudioShowAction, super::super::startup::StartupAvailability)>,
+    pub(crate) read_time: String,
+}
+
+impl StudioShowDisplay {
+    pub(crate) const SHOW_FEED: &'static str = "Show feed";
+    pub(crate) const LIVE_ITEM: &'static str = "Live item";
+    pub(crate) const ALL_TITLE: &'static str = "All Live Items";
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StudioShowVm {
+    pub(crate) grant_id: Option<i64>,
+    pub(crate) items: Vec<crate::broadcast::studio::LiveItem>,
+    pub(crate) read_at: Option<std::time::SystemTime>,
+}
+
+pub(crate) fn feed_name(feed: &crate::broadcast::studio::FeedGrant) -> String {
+    feed.feed_title
+        .as_ref()
+        .filter(|title| !title.is_empty())
+        .or(feed.feed_guid.as_ref())
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The two addresses must name this event (ADR 0123 Decision 5).
+pub(crate) fn item_names_event(
+    item: &crate::broadcast::studio::LiveItem,
+    event: &super::EventSelectionInput,
+) -> bool {
+    use crate::broadcast::live_value::{live_item_uri, live_value_uri};
+    let (Ok(socket), Ok(index)) = (
+        live_value_uri(&event.endpoint, &event.event_id),
+        live_item_uri(&event.endpoint, &event.event_id),
+    ) else {
+        return false;
+    };
+    [("socket.io", socket), ("musicindex", index)]
+        .iter()
+        .all(|(protocol, uri)| {
+            item.live_values
+                .iter()
+                .any(|value| value.protocol == *protocol && value.uri == *uri)
+        })
+}
+
+pub(crate) fn current_live_item<'a>(
+    items: &'a [crate::broadcast::studio::LiveItem],
+    event: &super::EventSelectionInput,
+) -> Option<&'a crate::broadcast::studio::LiveItem> {
+    let matching = || items.iter().filter(|item| item_names_event(item, event));
+    matching().find(|item| item.status == "live").or_else(|| {
+        matching()
+            .filter(|item| item.status == "pending")
+            .min_by_key(|item| {
+                item.fields
+                    .start
+                    .as_deref()
+                    .and_then(|start| chrono::DateTime::parse_from_rfc3339(start).ok())
+                    .map_or(chrono::DateTime::<chrono::Utc>::MAX_UTC, |start| {
+                        start.to_utc()
+                    })
+            })
+    })
+}
+
+fn status_words(status: &str) -> String {
+    match status {
+        "pending" => "Pending",
+        "live" => "Live",
+        "ended" => "Ended",
+        other => other,
+    }
+    .into()
+}
+
+fn item_actions(
+    status: &str,
+    all: bool,
+    available: super::super::startup::StartupAvailability,
+) -> Vec<(StudioShowAction, super::super::startup::StartupAvailability)> {
+    use StudioShowAction::{Delete, Edit, End, Prepare, Start};
+    let actions = match (status, all) {
+        ("pending", false) => vec![Edit, Start, Delete],
+        ("live", false) => vec![Edit, End],
+        ("pending", true) => vec![Edit, Delete],
+        ("live", true) => vec![Edit],
+        ("ended", true) => vec![Delete],
+        (_, true) => vec![],
+        _ => vec![Prepare],
+    };
+    actions
+        .into_iter()
+        .map(|action| (action, available))
+        .collect()
+}
+
+fn project_item(
+    item: &crate::broadcast::studio::LiveItem,
+    events: &[super::EventSelectionInput],
+    all: bool,
+    available: super::super::startup::StartupAvailability,
+) -> StudioItemDisplay {
+    StudioItemDisplay {
+        guid: item.guid.clone(),
+        title: item
+            .fields
+            .title
+            .clone()
+            .unwrap_or_else(|| item.guid.clone()),
+        status: status_words(&item.status),
+        start: item
+            .fields
+            .start
+            .as_deref()
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+            .and_then(|time| crate::view_models::format::fmt_date_time_zone(time.timestamp()))
+            .unwrap_or_else(|| "Start time not available".into()),
+        event: events
+            .iter()
+            .find(|event| item_names_event(item, event))
+            .map_or_else(
+                || "Not for this event".into(),
+                |event| {
+                    event
+                        .label
+                        .clone()
+                        .unwrap_or_else(|| event.event_id.clone())
+                },
+            ),
+        actions: item_actions(&item.status, all, available),
+    }
+}
+
+impl StudioShowVm {
+    pub(crate) fn display(
+        &self,
+        settings: &StudioSettingsVm,
+        event: &super::EventSelectionInput,
+        events: &[super::EventSelectionInput],
+    ) -> Option<StudioShowDisplay> {
+        use super::super::startup::StartupAvailability::{Available, Unavailable};
+        if !matches!(settings.connection, StudioConnectionState::Connected { .. }) {
+            return None;
+        }
+        let grant = settings
+            .feeds
+            .iter()
+            .find(|feed| feed.feed_guid == event.show_feed_guid && event.show_feed_guid.is_some());
+        let available = if grant.is_some() && !settings.running {
+            Available
+        } else {
+            Unavailable
+        };
+        let feed = grant.map_or_else(
+            || {
+                event
+                    .show_feed_guid
+                    .clone()
+                    .unwrap_or_else(|| "None".into())
+            },
+            feed_name,
+        );
+        let items = if grant.is_some_and(|grant| Some(grant.grant_id) == self.grant_id) {
+            self.items.as_slice()
+        } else {
+            &[]
+        };
+        let current = current_live_item(items, event);
+        let mut actions = item_actions(
+            current.map_or("", |item| item.status.as_str()),
+            false,
+            available,
+        );
+        actions.extend([
+            (StudioShowAction::All, available),
+            (StudioShowAction::Refresh, available),
+        ]);
+        Some(StudioShowDisplay {
+            working: settings.running,
+            feeds: std::iter::once((None, "None".into()))
+                .chain(
+                    settings
+                        .feeds
+                        .iter()
+                        .filter_map(|feed| Some((Some(feed.feed_guid.clone()?), feed_name(feed)))),
+                )
+                .collect(),
+            feed_label: format!("Show feed: {feed}"),
+            feed,
+            feed_guid: event.show_feed_guid.clone(),
+            feed_available: if settings.running {
+                Unavailable
+            } else {
+                Available
+            },
+            refusal: event
+                .show_feed_guid
+                .as_ref()
+                .filter(|_| grant.is_none())
+                .map(|feed| format!("Studio does not let HitIt manage {feed} now.")),
+            current: current.map(|item| project_item(item, events, false, available)),
+            items: items
+                .iter()
+                .map(|item| project_item(item, events, true, available))
+                .collect(),
+            actions,
+            read_time: self
+                .read_at
+                .filter(|_| {
+                    !items.is_empty()
+                        || grant.is_some_and(|grant| Some(grant.grant_id) == self.grant_id)
+                })
+                .and_then(|at| {
+                    crate::view_models::format::fmt_date_time_zone(
+                        chrono::DateTime::<chrono::Utc>::from(at).timestamp(),
+                    )
+                })
+                .map_or_else(
+                    || "Live item list not read yet.".into(),
+                    |time| format!("Studio live item list read at {time}."),
+                ),
+        })
+    }
+}
+
+pub(crate) fn show_confirmation(
+    action: StudioShowAction,
+    feed: &str,
+    item: &StudioItemDisplay,
+) -> String {
+    match action {
+        StudioShowAction::Start => format!("Studio announces \"{}\" as live to podcast apps.", item.title),
+        StudioShowAction::End => format!("\"{}\" ends in Studio. It cannot go live again.\nPodcast apps get the end of the show from the feed.", item.title),
+        StudioShowAction::Delete => format!("Delete the live item \"{}\" from {feed}? Studio deletes it from the feed. You cannot undo this.", item.title),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn show_report(
+    feed: &str,
+    title: &str,
+    action: &str,
+    result: &crate::runtime::studio_live_items::StudioResult,
+    at: std::time::SystemTime,
+) -> String {
+    let time = crate::view_models::format::fmt_date_time_zone(
+        chrono::DateTime::<chrono::Utc>::from(at).timestamp(),
+    )
+    .unwrap_or_default();
+    let outcome = result.as_ref().map_or_else(
+        |failure| failure_words(failure, feed, title),
+        |_| "Studio completed the request.".into(),
+    );
+    format!("{time}: {feed} — {title}. {action}: {outcome}")
+}
+
+#[cfg(test)]
+mod show_tests {
+    use super::*;
+    use crate::broadcast::studio::{FeedGrant, LiveItem, LiveItemFields, LiveValue};
+    use crate::view_models::show::{EventKind, EventSelectionInput, EventState};
+    use crate::view_models::startup::StartupAvailability::{Available, Unavailable};
+
+    fn event() -> EventSelectionInput {
+        EventSelectionInput {
+            show_feed_guid: Some("feed".into()),
+            created_at: 0,
+            last_checked_at: None,
+            label: Some("Event".into()),
+            event_id: "event".into(),
+            endpoint: "https://relay.example".into(),
+            token_path: String::new(),
+            state: EventState::Live,
+            token_file_missing: false,
+            kind: EventKind::Created,
+        }
+    }
+
+    fn item(status: &str, start: &str) -> LiveItem {
+        LiveItem {
+            guid: format!("{status}-{start}"),
+            status: status.into(),
+            fields: LiveItemFields {
+                title: Some("Show title".into()),
+                start: Some(start.into()),
+                ..Default::default()
+            },
+            live_values: vec![
+                LiveValue {
+                    protocol: "socket.io".into(),
+                    uri: crate::broadcast::live_value::live_value_uri(
+                        &event().endpoint,
+                        &event().event_id,
+                    )
+                    .unwrap(),
+                },
+                LiveValue {
+                    protocol: "musicindex".into(),
+                    uri: crate::broadcast::live_value::live_item_uri(
+                        &event().endpoint,
+                        &event().event_id,
+                    )
+                    .unwrap(),
+                },
+            ],
+        }
+    }
+
+    fn settings() -> StudioSettingsVm {
+        StudioSettingsVm {
+            connection: StudioConnectionState::Connected {
+                host: "studio.example".into(),
+                app_name: "HitIt".into(),
+            },
+            feeds: vec![FeedGrant {
+                grant_id: 7,
+                feed_guid: Some("feed".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn adr_0123_t1_08_current_item_matches_both_values_and_orders_absolute_start_times() {
+        let later = item("pending", "2026-12-08T12:00:00Z");
+        let early = item("pending", "2026-12-08T12:30:00+01:00");
+        let live = item("live", "2026-12-08T13:00:00Z");
+        let ended = item("ended", "2026-12-08T10:00:00Z");
+        let mut other = live.clone();
+        other.live_values[1].uri.push_str("other");
+        let items = vec![
+            later.clone(),
+            ended.clone(),
+            early.clone(),
+            other.clone(),
+            live.clone(),
+        ];
+        assert_eq!(current_live_item(&items, &event()), Some(&live));
+        let items = vec![later, ended.clone(), other.clone(), early.clone()];
+        assert_eq!(current_live_item(&items, &event()), Some(&early));
+        assert!(current_live_item(&[ended, other], &event()).is_none());
+        let later_fraction = item("pending", "2026-12-08T12:00:00.2Z");
+        let early_fraction = item("pending", "2026-12-08T12:00:00.1Z");
+        assert_eq!(
+            current_live_item(&[later_fraction, early_fraction.clone()], &event()),
+            Some(&early_fraction)
+        );
+        let mut missing = live;
+        missing.live_values.pop();
+        assert!(current_live_item(&[missing], &event()).is_none());
+    }
+
+    #[test]
+    fn adr_0123_t1_09_row_actions_and_all_item_actions_follow_status() {
+        use StudioShowAction::{All, Delete, Edit, End, Prepare, Refresh, Start};
+        let mut vm = StudioShowVm {
+            grant_id: Some(7),
+            read_at: Some(std::time::UNIX_EPOCH),
+            ..Default::default()
+        };
+        let settings = settings();
+        for (status, expected) in [
+            ("", vec![Prepare, All, Refresh]),
+            ("pending", vec![Edit, Start, Delete, All, Refresh]),
+            ("live", vec![Edit, End, All, Refresh]),
+        ] {
+            vm.items = if status.is_empty() {
+                vec![]
+            } else {
+                vec![item(status, "2026-12-08T12:00:00Z")]
+            };
+            let display = vm.display(&settings, &event(), &[event()]).unwrap();
+            assert_eq!(
+                display.actions,
+                expected
+                    .into_iter()
+                    .map(|action| (action, Available))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(display.feed, "feed");
+            assert!(display.read_time.contains("Studio live item list read at"));
+        }
+        vm.items = vec![
+            item("pending", "2026-12-08T12:00:00Z"),
+            item("live", "2026-12-08T12:00:00Z"),
+            item("ended", "2026-12-08T12:00:00Z"),
+        ];
+        let display = vm.display(&settings, &event(), &[event()]).unwrap();
+        assert_eq!(
+            display
+                .items
+                .iter()
+                .map(|item| item.actions.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                vec![(Edit, Available), (Delete, Available)],
+                vec![(Edit, Available)],
+                vec![(Delete, Available)]
+            ]
+        );
+        let mut busy = settings.clone();
+        busy.running = true;
+        assert!(vm
+            .display(&busy, &event(), &[])
+            .unwrap()
+            .actions
+            .iter()
+            .all(|(_, availability)| *availability == Unavailable));
+        assert!(vm
+            .display(&StudioSettingsVm::default(), &event(), &[])
+            .is_none());
+        let mut no_feed = event();
+        no_feed.show_feed_guid = None;
+        assert!(vm
+            .display(&settings, &no_feed, &[])
+            .unwrap()
+            .feed_guid
+            .is_none());
+        let mut removed = settings;
+        removed.feeds.clear();
+        let display = vm.display(&removed, &event(), &[]).unwrap();
+        assert_eq!(
+            display.refusal.as_deref(),
+            Some("Studio does not let HitIt manage feed now.")
+        );
+        assert!(display
+            .actions
+            .iter()
+            .all(|(_, availability)| *availability == Unavailable));
+        vm.items[0].live_values.clear();
+        assert_eq!(
+            vm.display(&busy, &event(), &[]).unwrap().items[0].event,
+            "Not for this event"
         );
     }
 }

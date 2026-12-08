@@ -54,7 +54,7 @@ pub(crate) enum InboxUpdateKind {
     TagUpdates,
     /// The full report of the last tag write.
     TagWriteReport,
-    /// The last Studio connection report (ADR 0123 Decision 2).
+    /// The Studio result reports (ADR 0123 Decisions 2 and 11).
     StudioReport,
 }
 
@@ -68,14 +68,13 @@ impl InboxUpdateKind {
     }
 }
 
-/// One item of the Updates section. Its count is the number of feeds or
-/// files that it names.
+/// One item of the Updates section. Its count is the number of feeds, files or reports.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct InboxUpdateItem {
     pub(crate) kind: InboxUpdateKind,
     /// The visible sentence of the item.
     pub(crate) text: String,
-    /// The number of feeds or files of the item.
+    /// The number of feeds, files or reports of the item.
     pub(crate) count: usize,
     /// The label of the item's action button.
     pub(crate) button_label: String,

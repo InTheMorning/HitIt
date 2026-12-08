@@ -62,6 +62,7 @@ mod session;
 mod settings;
 mod startup;
 mod studio_settings;
+mod studio_show;
 
 mod bootstrap;
 mod detail_selection;
@@ -278,6 +279,8 @@ pub struct TopApp {
         crate::view_models::track_page::IndexFeedCopy,
     )>,
     settings: SettingsVm,
+    studio_all: Option<Entity<crate::view_models::show::studio::StudioShowDisplay>>,
+    studio_show: crate::view_models::show::studio::StudioShowVm,
     studio_settings: crate::view_models::show::studio::StudioSettingsVm,
     studio_worker: Option<crate::runtime::studio_live_items::StudioLiveItemsHandle>,
     studio_pairing: Option<studio_settings::StudioPairingDialog>,
@@ -683,6 +686,8 @@ impl TopApp {
             mpv_status: crate::view_models::audio_setup::MpvStatus::default(),
             index_track_copy: None,
             settings: SettingsVm::default(),
+            studio_all: None,
+            studio_show: crate::view_models::show::studio::StudioShowVm::default(),
             studio_settings: crate::view_models::show::studio::StudioSettingsVm::default(),
             studio_worker: None,
             studio_pairing: None,
@@ -974,6 +979,7 @@ impl TopApp {
         self.sync_broadcast_service_watch_pace();
 
         if matches!(tab, AppTab::Show) {
+            self.read_studio_feeds(window, cx);
             self.queue_text_filter = None;
             self.invalidate_broadcast_readiness_snapshot();
             self.refresh_show_page(cx);

@@ -30,6 +30,13 @@ The [run report](../reviews/adr-0097-task-005-fit-check.md) gives each full faul
 | 390 px and 940 px | The long playlist list | The window edge cuts a control when the list exceeds its height limit. | `src/ui/composites/playlist_popover.rs` |
 | 390 px and 940 px | The Show event picker | Long event names break in a word. | `src/ui/composites/show_detail_panel.rs` |
 
+### Studio Controls Of ADR 0123 - 2026-12-08
+
+The overlay fit test records 24 more faults from packet d part 1 of ADR 0123 task 001.
+The three confirmations and All Live Items use the 448 px dialog width. At 390 px, their content crosses the window edge and margin.
+The Show feed menu has text overflow with a long feed name at 390 px and 940 px.
+The shared dialog and menu corrections of this task own these faults. The test keeps each fault until its correction.
+
 ## Base components
 
 | Component | Status | Location | Reason |

@@ -69,6 +69,26 @@ struct ShowCardSlots {
 }
 
 impl ShowSlots {
+    pub(crate) fn on_studio_feed(
+        mut self,
+        handler: impl Fn(Option<String>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.panel = self.panel.on_studio_feed(handler);
+        self
+    }
+    pub(crate) fn on_studio_action(
+        mut self,
+        handler: impl Fn(
+                crate::view_models::show::studio::StudioShowAction,
+                Option<String>,
+                &mut Window,
+                &mut App,
+            ) + 'static,
+    ) -> Self {
+        self.panel = self.panel.on_studio_action(handler);
+        self
+    }
+
     pub(crate) fn log_frames(
         mut self,
         frames: crate::ui::composites::log_frame::LogFrames,

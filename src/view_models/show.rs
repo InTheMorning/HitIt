@@ -1514,6 +1514,7 @@ impl ShowLogPaneDisplay {
 /// Display-ready Publisher section for the `Show` screen mount.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PublisherSectionDisplay {
+    pub(crate) studio: Option<studio::StudioShowDisplay>,
     /// Stable section title.
     pub(crate) title: &'static str,
     /// Combined readiness of the event, attachment, and services.
@@ -1909,6 +1910,7 @@ pub(crate) struct EventSectionInput {
 /// Input for projecting a selected broadcast event.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct EventSelectionInput {
+    pub(crate) show_feed_guid: Option<String>,
     pub(crate) created_at: i64,
     pub(crate) last_checked_at: Option<i64>,
     /// Optional operator label.
@@ -3898,6 +3900,7 @@ impl PublisherSectionDisplay {
         })
         .collect();
         let mut section = Self {
+            studio: None,
             title: "Live Metadata",
             summary: String::new(),
             event,
@@ -5752,6 +5755,7 @@ mod tests {
         ] {
             let selected_event =
                 (!matches!(state, EventState::None)).then(|| EventSelectionInput {
+                    show_feed_guid: None,
                     kind: EventKind::Created,
                     created_at: 0,
                     last_checked_at: None,
@@ -5850,6 +5854,7 @@ mod tests {
         ]);
         let input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6307,6 +6312,7 @@ mod tests {
         )]);
         let mut input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6365,6 +6371,7 @@ mod tests {
         )]);
         let input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6421,6 +6428,7 @@ mod tests {
         );
         let input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6446,6 +6454,7 @@ mod tests {
         let live_input = EventSectionInput {
             publisher_instance: String::new(),
             selected_event: Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 state: EventState::Live,
                 ..input.selected_event.clone().expect("event")
@@ -6487,6 +6496,7 @@ mod tests {
         )]);
         let input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -6534,6 +6544,7 @@ mod tests {
         );
         let mut input = event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -7071,6 +7082,7 @@ mod tests {
     fn ready_event_input() -> EventSectionInput {
         event_input(
             Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 0,
                 last_checked_at: None,
@@ -7165,6 +7177,7 @@ mod tests {
         input.registry.events = vec![
             adr_0110_event(EventKind::Reserved, EventState::Live),
             EventSelectionInput {
+                show_feed_guid: None,
                 event_id: "event-two".to_owned(),
                 ..adr_0110_event(EventKind::Created, EventState::Live)
             },

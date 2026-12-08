@@ -341,6 +341,7 @@ mod tests {
             request: 0,
             feedback: EventCommandFeedback::default(),
             selected_event: Some(EventSelectionInput {
+                show_feed_guid: None,
                 kind: EventKind::Created,
                 created_at: 1,
                 last_checked_at: Some(2),

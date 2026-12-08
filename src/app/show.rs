@@ -879,9 +879,26 @@ pub(super) fn build_show_screen(
     let information_entity = entity.clone();
     let retry_entity = entity.clone();
     let slots = with_log_slots(ShowSlots::new().log_frames(app.log_frames.clone()), &entity);
-    let slots = with_event_registry_slots(slots, &entity);
+    let feed_entity = entity.clone();
+    let studio_entity = entity.clone();
+    let slots = with_event_registry_slots(slots, &entity)
+        .on_studio_feed(move |guid, window, cx| {
+            feed_entity.update(cx, |this, cx| {
+                this.select_studio_show_feed(guid, window, cx);
+            });
+        })
+        .on_studio_action(move |action, guid, window, cx| {
+            studio_entity.update(cx, |this, cx| {
+                this.studio_show_action(action, guid.as_deref(), window, cx);
+            });
+        });
+    let mut page = app.show_page.clone().with_window_width(window_width);
+    if let Some(publisher) = &mut page.publisher {
+        publisher.studio = app.studio_show_display();
+    }
+
     render_show(
-        app.show_page.clone().with_window_width(window_width),
+        page,
         slots
             .on_skip_previous(queue_transport_action(
                 entity.clone(),
@@ -1225,6 +1242,20 @@ impl TopApp {
                     requested_event_input.as_ref(),
                     projection.event_section_input,
                 );
+                let previous_feed = requested_event_input
+                    .as_ref()
+                    .and_then(|input| input.selected_event.as_ref())
+                    .and_then(|event| event.show_feed_guid.as_ref());
+                let current_feed = this
+                    .event_section_input
+                    .as_ref()
+                    .and_then(|input| input.selected_event.as_ref())
+                    .and_then(|event| event.show_feed_guid.as_ref());
+                if this.tab == AppTab::Show
+                    && (previous_feed != current_feed || this.studio_show.read_at.is_none())
+                {
+                    this.schedule_studio_show_read(cx);
+                }
                 this.show_playlists = projection.playlists;
                 this.reproject_show_page(projection.queue);
                 let selection_changed = requested_event_input.as_ref().map(event_input_identity)
@@ -3009,6 +3040,7 @@ const fn event_kind(kind: db::BroadcastEventKind) -> EventKind {
 
 fn event_selection_input(event: db::BroadcastEventRow) -> EventSelectionInput {
     EventSelectionInput {
+        show_feed_guid: event.show_feed_guid,
         kind: event_kind(event.kind),
         created_at: event.created_at,
         last_checked_at: event.last_checked_at,
@@ -3649,6 +3681,7 @@ producer = "liquidsoap"
         assert!(!selected_event_is_on_station(&station, None));
         assert!(!selected_event_is_on_station(&station, Some(&input)));
         input.selected_event = Some(EventSelectionInput {
+            show_feed_guid: None,
             kind: EventKind::Reserved,
             created_at: 0,
             last_checked_at: None,
@@ -4429,6 +4462,7 @@ producer = "liquidsoap"
         input.registry.selected_id = Some("a".to_owned());
         input.registry.revision = 3;
         input.selected_event = Some(EventSelectionInput {
+            show_feed_guid: None,
             kind: EventKind::Created,
             created_at: 1,
             last_checked_at: Some(2),
@@ -4601,6 +4635,7 @@ producer = "liquidsoap"
                 request: 0,
                 feedback: EventCommandFeedback::default(),
                 selected_event: Some(EventSelectionInput {
+                    show_feed_guid: None,
                     kind: EventKind::Created,
                     created_at: 0,
                     last_checked_at: None,
@@ -5240,6 +5275,7 @@ impl TopApp {
                 input.record_event_report(EventReportOperation::Selection, chrono::Utc::now());
                 input.request = request;
                 this.event_section_input = Some(input);
+                this.schedule_studio_show_read(cx);
                 this.reproject_show_page_from_current_queue();
                 this.run_event_registry_command(EventRegistryAction::Check, cx);
                 this.refresh_station_events(cx);

@@ -31,6 +31,11 @@ use crate::view_models::show::{
     SourceSectionDisplay, StreamActionDisplay, StreamSectionDisplay,
 };
 
+use crate::view_models::show::studio::{StudioItemDisplay, StudioShowAction, StudioShowDisplay};
+use crate::view_models::startup::StartupAvailability;
+type StudioFeedHandler = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
+type StudioActionHandler = Rc<dyn Fn(StudioShowAction, Option<String>, &mut Window, &mut App)>;
+
 type EventSelectHandler = Rc<dyn Fn(String, &mut Window, &mut App)>;
 type PlayerSelectHandler = Rc<dyn Fn(ShowPlayer, &mut Window, &mut App)>;
 
@@ -67,6 +72,8 @@ pub(crate) struct ShowDetailPanelDisplay {
 #[derive(Clone, Default)]
 #[must_use]
 pub(crate) struct ShowDetailPanelSlots {
+    studio_feed: Option<StudioFeedHandler>,
+    studio_action: Option<StudioActionHandler>,
     queue: QueueNowPlayingSlots,
     open_panel: Option<PanelClickHandler>,
     close_panel: Option<PanelClickHandler>,
@@ -90,6 +97,21 @@ pub(crate) struct ShowDetailPanelSlots {
 }
 
 impl ShowDetailPanelSlots {
+    pub(crate) fn on_studio_feed(
+        mut self,
+        handler: impl Fn(Option<String>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.studio_feed = Some(Rc::new(handler));
+        self
+    }
+    pub(crate) fn on_studio_action(
+        mut self,
+        handler: impl Fn(StudioShowAction, Option<String>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.studio_action = Some(Rc::new(handler));
+        self
+    }
+
     pub(crate) fn on_select_cue_entry(
         mut self,
         handler: impl Fn(i64, &ClickEvent, &mut Window, &mut App) + 'static,
@@ -748,6 +770,9 @@ fn render_publisher_detail(
     if let Some(event) = section.event {
         detail = detail.child(render_event_detail(event, slots, cx));
     }
+    if let Some(studio) = section.studio {
+        detail = detail.child(render_studio_show(studio, slots, cx));
+    }
     for service in section.services {
         detail = detail.child(render_publisher_service(service, slots, cx));
     }
@@ -1285,4 +1310,190 @@ fn detail_action_button(
     }
 
     button
+}
+
+/// The show feed and live item precede the services (ADR 0123 Decision 6).
+pub(crate) fn render_studio_show(
+    display: StudioShowDisplay,
+    slots: &ShowDetailPanelSlots,
+    cx: &App,
+) -> impl IntoElement {
+    let mut menu = ContextMenu::new(
+        "studio-show-feed",
+        ContextMenuScope::WorkspaceFrame,
+        StudioShowDisplay::SHOW_FEED,
+    )
+    .trigger_label(display.feed_label.clone())
+    .truncate_trigger_label()
+    .trigger_icon(IconName::ChevronDown);
+    for (guid, name) in display.feeds {
+        let handler = slots.studio_feed.clone();
+        menu = menu.item(
+            ContextMenuItem::new(ContextMenuItemDisplay {
+                id: format!("studio-feed-{}", guid.as_deref().unwrap_or("none")).into(),
+                label: name.clone().into(),
+                a11y_label: name.into(),
+                destructive: false,
+                disabled: display.feed_available != StartupAvailability::Available,
+            })
+            .on_select(move |window, cx| {
+                if let Some(handler) = &handler {
+                    handler(guid.clone(), window, cx);
+                }
+            }),
+        );
+    }
+    let mut row = div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .gap(Spacing::SM.scaled(cx))
+        .child(menu);
+    if let Some(refusal) = display.refusal {
+        row = row.child(compact_detail(refusal, cx));
+    }
+    if display.working {
+        row = row.child(compact_detail(
+            crate::view_models::show::studio::StudioSettingsVm::WORKING.into(),
+            cx,
+        ));
+    }
+    if display.feed_guid.is_none() {
+        return row;
+    }
+    row = row.child(render_detail_row(
+        StudioShowDisplay::LIVE_ITEM,
+        display.feed,
+        Some(display.read_time),
+        cx,
+    ));
+    let guid = display.current.as_ref().map(|item| item.guid.clone());
+    if let Some(item) = display.current {
+        row = row.child(studio_item_text(&item, cx));
+    }
+    row.child(studio_action_controls(
+        display.actions,
+        guid.as_deref(),
+        slots,
+        cx,
+    ))
+}
+
+fn studio_item_text(item: &StudioItemDisplay, cx: &App) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .gap(Spacing::XS.scaled(cx))
+        .child(Label::new(item.title.clone()).variant(LabelVariant::Body))
+        .child(compact_detail(
+            format!("{} · {}", item.status, item.start),
+            cx,
+        ))
+}
+
+fn studio_action_controls(
+    actions: Vec<(StudioShowAction, StartupAvailability)>,
+    guid: Option<&str>,
+    slots: &ShowDetailPanelSlots,
+    cx: &App,
+) -> impl IntoElement {
+    let controls = actions
+        .into_iter()
+        .map(|(action, available)| {
+            let handler = slots.studio_action.clone();
+            let guid = guid.map(str::to_owned);
+            Button::styled(
+                SharedString::from(format!(
+                    "studio-{:?}-{}",
+                    action,
+                    guid.as_deref().unwrap_or("current")
+                )),
+                if action == StudioShowAction::Delete {
+                    ControlStyle::Destructive
+                } else if action.is_main() {
+                    ControlStyle::Primary
+                } else {
+                    ControlStyle::Neutral
+                },
+            )
+            .label(action.label())
+            .a11y_label(action.label())
+            .disabled(available != StartupAvailability::Available)
+            .on_activate(move |window, cx| {
+                if let Some(handler) = &handler {
+                    handler(action, guid.clone(), window, cx);
+                }
+            })
+            .into_any_element()
+        })
+        .collect();
+    render_controls(controls, cx)
+}
+
+pub(crate) fn render_studio_all(
+    display: StudioShowDisplay,
+    slots: &ShowDetailPanelSlots,
+    cx: &App,
+) -> impl IntoElement {
+    let mut list = div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .gap(Spacing::MD.scaled(cx))
+        .child(compact_detail(display.feed, cx))
+        .child(compact_detail(display.read_time, cx))
+        .child(studio_action_controls(
+            vec![(StudioShowAction::Refresh, display.feed_available)],
+            None,
+            slots,
+            cx,
+        ));
+    if display.working {
+        list = list.child(compact_detail(
+            crate::view_models::show::studio::StudioSettingsVm::WORKING.into(),
+            cx,
+        ));
+    }
+    for item in display.items {
+        list = list.child(
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .gap(Spacing::SM.scaled(cx))
+                .child(studio_item_text(&item, cx))
+                .child(compact_detail(item.event.clone(), cx))
+                .child(studio_action_controls(
+                    item.actions,
+                    Some(&item.guid),
+                    slots,
+                    cx,
+                )),
+        );
+    }
+    list
+}
+
+/// The list sheet uses the same row controls as the Show panel (ADR 0123 Decision 6).
+pub(crate) fn studio_all_dialog(
+    dialog: gpui_component::dialog::Dialog,
+    display: StudioShowDisplay,
+    slots: &ShowDetailPanelSlots,
+    cx: &App,
+) -> gpui_component::dialog::Dialog {
+    #[cfg(test)]
+    let dialog = dialog.child(crate::ui::primitives::fit_probe::panel_probe(
+        "studio-all-panel",
+        crate::ui::primitives::fit_probe::PanelBorder::Dialog,
+    ));
+    let body = div()
+        .id("studio-all-items")
+        .max_h(Size::ColumnTall.scaled(cx))
+        .min_w_0()
+        .overflow_y_scroll()
+        .child(render_studio_all(display, slots, cx));
+    #[cfg(test)]
+    let body = crate::ui::primitives::fit_probe::overlay_layer("scope-dialog-studio-all", body);
+    dialog.title(StudioShowDisplay::ALL_TITLE).child(body)
 }

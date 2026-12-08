@@ -363,7 +363,7 @@ pub struct BroadcastEventRow {
     pub last_checked_at: Option<i64>,
     pub last_status: Option<BroadcastEventStatus>,
     pub kind: BroadcastEventKind,
-    pub live_item_guid: Option<String>,
+    pub show_feed_guid: Option<String>,
 }
 
 pub fn subscribed_feeds_for_stale_check(conn: &Connection) -> Result<Vec<FeedStaleCheckRow>> {
@@ -2060,7 +2060,7 @@ pub fn broadcast_events(conn: &Connection) -> Result<Vec<BroadcastEventRow>> {
     let mut stmt = conn
         .prepare(
             "SELECT id, event_id, label, endpoint, token_path, created_at,
-                    last_checked_at, last_status, kind, live_item_guid
+                    last_checked_at, last_status, kind, show_feed_guid
              FROM broadcast_events
              ORDER BY created_at DESC, id DESC",
         )
@@ -2128,7 +2128,7 @@ pub fn broadcast_event_by_id(
 ) -> Result<Option<BroadcastEventRow>> {
     conn.query_row(
         "SELECT id, event_id, label, endpoint, token_path, created_at,
-                last_checked_at, last_status, kind, live_item_guid
+                last_checked_at, last_status, kind, show_feed_guid
          FROM broadcast_events
          WHERE id = ?1",
         [event_record_id],
@@ -2145,7 +2145,7 @@ pub fn broadcast_event_by_event_id(
     let event_id = explicit_broadcast_event_id(event_id)?;
     conn.query_row(
         "SELECT id, event_id, label, endpoint, token_path, created_at,
-                last_checked_at, last_status, kind, live_item_guid
+                last_checked_at, last_status, kind, show_feed_guid
          FROM broadcast_events
          WHERE event_id = ?1",
         [event_id],
@@ -2221,7 +2221,7 @@ fn broadcast_event_row_from_sql(row: &rusqlite::Row) -> rusqlite::Result<Broadca
         last_checked_at: row.get(6)?,
         last_status,
         kind,
-        live_item_guid: row.get(9)?,
+        show_feed_guid: row.get(9)?,
     })
 }
 
@@ -3088,7 +3088,7 @@ struct Migration {
     apply: fn(&Connection) -> Result<()>,
 }
 
-pub(crate) const CURRENT_VERSION: i64 = 35;
+pub(crate) const CURRENT_VERSION: i64 = 36;
 
 const MIGRATIONS: &[Migration] = &[
     Migration {
@@ -3266,6 +3266,11 @@ const MIGRATIONS: &[Migration] = &[
         name: "broadcast_event_live_item_guid",
         apply: migration_broadcast_event_live_item_guid,
     },
+    Migration {
+        version: 36,
+        name: "broadcast_event_show_feed",
+        apply: migration_broadcast_event_show_feed,
+    },
 ];
 
 /// Read compatibility facts share the migration authority (ADRs 0016, 0066).
@@ -3424,6 +3429,23 @@ const BROADCAST_EVENT_COLUMNS_V35: &(&str, &[&str]) = &(
     ],
 );
 
+/// Registry read contract from migration 36 (ADR 0123 Decision 4).
+const BROADCAST_EVENT_COLUMNS_V36: &(&str, &[&str]) = &(
+    "broadcast_events",
+    &[
+        "id",
+        "event_id",
+        "label",
+        "endpoint",
+        "token_path",
+        "created_at",
+        "last_checked_at",
+        "last_status",
+        "kind",
+        "show_feed_guid",
+    ],
+);
+
 pub(crate) fn schema_contract(
     version: i64,
 ) -> impl Iterator<Item = &'static (&'static str, &'static [&'static str])> {
@@ -3431,6 +3453,9 @@ pub(crate) fn schema_contract(
         .iter()
         .filter(move |(table, _)| version < 13 || !ARTIST_STORAGE_TABLES.contains(table))
         .map(move |entry| {
+            if version >= 36 && entry.0 == "broadcast_events" {
+                return BROADCAST_EVENT_COLUMNS_V36;
+            }
             if version >= 35 && entry.0 == "broadcast_events" {
                 return BROADCAST_EVENT_COLUMNS_V35;
             }
@@ -4060,6 +4085,27 @@ fn migration_metadata_source_facts(conn: &Connection) -> Result<()> {
 
 fn migration_broadcast_events(conn: &Connection) -> Result<()> {
     create_broadcast_event_tables(conn)
+}
+
+/// ADR 0123 Decision 4: the event stores a show feed and keeps no live item GUID.
+fn migration_broadcast_event_show_feed(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "ALTER TABLE broadcast_events DROP COLUMN live_item_guid;
+        ALTER TABLE broadcast_events ADD COLUMN show_feed_guid TEXT;",
+    )?;
+    Ok(())
+}
+
+/// Store or clear the show feed of one event (ADR 0123 Decision 4).
+pub(crate) fn set_broadcast_event_show_feed(
+    conn: &Connection,
+    event_id: &str,
+    feed_guid: Option<&str>,
+) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE broadcast_events SET show_feed_guid = ?1 WHERE event_id = ?2",
+        rusqlite::params![feed_guid, event_id],
+    )? > 0)
 }
 
 /// ADR 0122 Decision 4: an existing event has no Studio live item.
@@ -4802,6 +4848,59 @@ mod tests {
             .collect::<std::result::Result<Vec<_>, _>>()
             .context("collect applied_migration_versions")?;
         Ok(versions)
+    }
+
+    #[test]
+    fn adr_0123_t1_07_migration_keeps_events_and_stores_and_clears_feed() -> Result<()> {
+        let conn = Connection::open_in_memory()?;
+        upgrades::create_fixture(&conn, 35)?;
+        let id = insert_broadcast_event(&conn, &test_broadcast_event("studio-event"))?;
+        let mut second = test_broadcast_event("second-event");
+        second.kind = BroadcastEventKind::Reserved;
+        second.label = Some("Reserved show".into());
+        let second_id = insert_broadcast_event(&conn, &second)?;
+        conn.execute(
+            "UPDATE broadcast_events SET live_item_guid = 'old-item'",
+            [],
+        )?;
+        migrate_schema_to(&conn, 36)?;
+        assert!(conn
+            .prepare("SELECT live_item_guid FROM broadcast_events")
+            .is_err());
+        let event = broadcast_event_by_id(&conn, id)?.expect("event stays");
+        assert_eq!(event.show_feed_guid, None);
+        assert_eq!(event.event_id, "studio-event");
+        let other = broadcast_event_by_id(&conn, second_id)?.unwrap();
+        assert_eq!(other.label, second.label);
+        assert_eq!(other.kind, BroadcastEventKind::Reserved);
+        assert_eq!(other.endpoint, second.endpoint);
+        assert_eq!(other.token_path, second.token_path);
+        assert_eq!(other.created_at, second.created_at);
+        assert_eq!(other.last_checked_at, second.last_checked_at);
+        assert_eq!(other.last_status, second.last_status);
+        assert_eq!(broadcast_events(&conn)?.len(), 2);
+        let default: Option<String> = conn.query_row("SELECT dflt_value FROM pragma_table_info('broadcast_events') WHERE name = 'show_feed_guid'", [], |row| row.get(0))?;
+        assert!(default.is_none());
+        migrate_schema_to(&conn, 36)?;
+        assert!(set_broadcast_event_show_feed(
+            &conn,
+            "studio-event",
+            Some("feed")
+        )?);
+        assert_eq!(
+            broadcast_event_by_id(&conn, id)?
+                .unwrap()
+                .show_feed_guid
+                .as_deref(),
+            Some("feed")
+        );
+        assert!(set_broadcast_event_show_feed(&conn, "studio-event", None)?);
+        assert_eq!(
+            broadcast_event_by_id(&conn, id)?.unwrap().show_feed_guid,
+            None
+        );
+        assert!(!set_broadcast_event_show_feed(&conn, "absent", None)?);
+        Ok(())
     }
 
     fn test_broadcast_event(event_id: &str) -> BroadcastEventInput {
@@ -5861,7 +5960,7 @@ mod tests {
             applied_migration_versions(&conn)?,
             vec![
                 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-                24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
+                24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36
             ],
             "cleanup migration should be recorded exactly once"
         );

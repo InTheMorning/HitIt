@@ -189,14 +189,14 @@ mod tests {
         crate::db::migrate_schema_to(&conn, 24).unwrap();
 
         assert_eq!(
-            CURRENT_VERSION, 35,
-            "Schema version 35 includes the broadcast event registry changes"
+            CURRENT_VERSION, 36,
+            "Schema version 36 includes the broadcast event registry changes"
         );
         assert_eq!(
             inspect_schema(&conn).unwrap(),
             SchemaCompatibility::UpgradeRequired {
                 applied: 24,
-                current: 35,
+                current: 36,
             }
         );
         upgrades::verify_target(&conn, 24).unwrap();

@@ -7061,9 +7061,13 @@ pub(crate) fn playlist_options(playlists: &[db::Playlist]) -> Vec<PlaylistOption
 }
 
 impl LibraryApp {
-    /// Update the Inbox after a Studio connection report (ADR 0123 Decision 2).
+    /// Keep each Studio result in the Inbox (ADR 0123 Decisions 2 and 11).
     pub(crate) fn set_studio_report(&mut self, report: Option<AppEvent>, cx: &mut Context<Self>) {
-        self.vm.studio_report = report;
+        if let Some(report) = report {
+            self.vm.studio_reports.record(report);
+        } else {
+            self.vm.studio_reports = crate::view_models::app_events::AppEventList::default();
+        }
         cx.notify();
     }
 }
