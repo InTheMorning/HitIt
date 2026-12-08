@@ -27,6 +27,33 @@ impl LibraryApp {
         cx: &mut Context<Self>,
     ) {
         match command {
+            ReleasePageCommand::StopTrackDownload(row) => {
+                let target = match &self.detail {
+                    LibraryDetail::Album(album) => self
+                        .shown_release_tracks(album)
+                        .get(row)
+                        .and_then(|track| self.vm.busy_items().track_row_download(album, track).1),
+                    _ => self.release_page_row(row).and_then(|(track, _)| {
+                        self.vm
+                            .tree()
+                            .artists
+                            .iter()
+                            .flat_map(|artist| &artist.albums)
+                            .find(|album| album.tracks.iter().any(|item| item.id == track.id))
+                            .and_then(|album| {
+                                self.vm.busy_items().track_row_download(album, &track).1
+                            })
+                    }),
+                };
+                if let Some(target) = target {
+                    self.stop_item_download(&target, cx);
+                }
+            }
+            ReleasePageCommand::RetryTrackDownload(row) => {
+                if let Some((track, _)) = self.release_page_row(row) {
+                    self.retry_track_download(track.id, cx);
+                }
+            }
             ReleasePageCommand::DownloadTrack(row) => {
                 if let Some((track, _)) = self.release_page_row(row) {
                     self.download_library_tracks(&[track.id], cx);
@@ -88,7 +115,20 @@ impl LibraryApp {
         };
         let album = album.clone();
         match command {
-            ReleasePageCommand::DownloadRelease => self.download_library_feeds(&[feed_id], cx),
+            ReleasePageCommand::DownloadRelease | ReleasePageCommand::RetryReleaseDownload => {
+                self.download_library_feeds(&[feed_id], cx);
+            }
+            ReleasePageCommand::StopReleaseDownload => {
+                let key = crate::view_models::download_progress::FeedKey::new(
+                    album.feed_guid.as_deref(),
+                    album.feed_url.as_deref(),
+                    Some(feed_id),
+                )
+                .unwrap_or(
+                    crate::view_models::download_progress::FeedKey::LibraryFeed(feed_id),
+                );
+                self.stop_item_download(&super::download_queue::JobIdentity::Release(key), cx);
+            }
             ReleasePageCommand::CopyFeedUrl => {
                 if let Some(url) = album.feed_url {
                     cx.write_to_clipboard(ClipboardItem::new_string(url));
@@ -111,6 +151,8 @@ impl LibraryApp {
                 return;
             }
             ReleasePageCommand::OpenNameLink(_)
+            | ReleasePageCommand::StopTrackDownload(_)
+            | ReleasePageCommand::RetryTrackDownload(_)
             | ReleasePageCommand::DownloadTrack(_)
             | ReleasePageCommand::RemoveTrack(_)
             | ReleasePageCommand::InspectSources(_)
@@ -167,7 +209,20 @@ impl LibraryApp {
         cx: &mut Context<Self>,
     ) {
         match command {
-            ReleasePageCommand::DownloadTrack(_) => {
+            ReleasePageCommand::StopTrackDownload(_) | ReleasePageCommand::StopReleaseDownload => {
+                if let ReleaseKey::FeedGuid(guid) = key {
+                    self.stop_item_download(
+                        &super::download_queue::JobIdentity::Release(
+                            crate::view_models::download_progress::FeedKey::Guid(guid.clone()),
+                        ),
+                        cx,
+                    );
+                }
+            }
+
+            ReleasePageCommand::DownloadTrack(_)
+            | ReleasePageCommand::RetryTrackDownload(_)
+            | ReleasePageCommand::RetryReleaseDownload => {
                 if let ReleaseKey::FeedGuid(feed_guid) = key {
                     self.download_release_plan(
                         ReleasesDownloadPlan {

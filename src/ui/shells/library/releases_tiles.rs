@@ -126,6 +126,7 @@ pub(crate) fn render_releases_list_tile(
     thumbnail: Option<Arc<Image>>,
     art: Option<CollectionArtImage>,
     actions: &IndexListActions,
+    menu: &crate::ui::composites::release_row_menu::ReleaseRowMenuContext,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
     match item {
@@ -133,7 +134,7 @@ pub(crate) fn render_releases_list_tile(
             render_index_list_status_row(row, actions, cx)
         }
         ReleasesListItemVm::Release(row) | ReleasesListItemVm::Single(row) => {
-            render_releases_row_tile(row, thumbnail, cx)
+            render_releases_row_tile(row, thumbnail, menu, cx)
         }
         ReleasesListItemVm::Group(group) => render_singles_group_tile(group, art, cx),
         ReleasesListItemVm::WindowGroup(tile) => render_releases_window_group_tile(
@@ -150,11 +151,13 @@ pub(crate) fn render_releases_list_tile(
 fn render_releases_row_tile(
     row: DestinationListRowVm,
     thumbnail: Option<Arc<Image>>,
+    menu: &crate::ui::composites::release_row_menu::ReleaseRowMenuContext,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
     let artwork_size = crate::ui::tokens::Size::ContentTileArtwork.scaled(cx);
     let artwork = render_content_list_tile_artwork(thumbnail, artwork_size, cx);
     let checkbox = render_release_tile_checkbox(&row, cx);
+    let library_target = row.library_icon_target();
     let target = row.open.clone();
     let download_state_id = format!("{}-download-state", row.element_id);
     let mut tile = SelectableTile::new(SharedString::from(row.element_id.clone()), artwork)
@@ -179,7 +182,19 @@ fn render_releases_row_tile(
         ));
     }
     if let Some(state) = &row.download_state {
-        tile = tile.child(render_release_download_state(state, download_state_id, cx));
+        if let Some(target) = &library_target {
+            tile = tile.child(
+                crate::ui::composites::release_download_state::render_release_library_control(
+                    state,
+                    download_state_id,
+                    target,
+                    row.menu.as_ref(),
+                    menu,
+                ),
+            );
+        } else {
+            tile = tile.child(render_release_download_state(state, download_state_id, cx));
+        }
     }
     tile.on_click(cx.listener(move |this, event: &ClickEvent, _window, cx| {
         this.click_release_row(&target, event.modifiers(), cx);

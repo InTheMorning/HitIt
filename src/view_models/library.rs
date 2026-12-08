@@ -17,6 +17,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::view_models::detail_selection::DetailRowKey;
+
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
@@ -2036,6 +2038,28 @@ pub(crate) fn singles_type_tag() -> RowTypeTag {
 }
 
 impl DestinationListRowVm {
+    /// The Library icon acts on a row with no menu items (ADR 0124 Decision 6).
+    pub(crate) fn library_icon_target(
+        &self,
+    ) -> Option<crate::view_models::release_row_actions::ReleaseRowTarget> {
+        self.menu
+            .as_ref()
+            .map(|menu| menu.target.clone())
+            .or_else(|| {
+                let DestinationListRowTarget::Release(key) = &self.open else {
+                    return None;
+                };
+                Some(crate::view_models::release_row_actions::ReleaseRowTarget {
+                    key: key.clone(),
+                    title: self.label.clone(),
+                    feed_id: match key {
+                        ReleaseKey::LibraryFeed(id) => Some(*id),
+                        ReleaseKey::FeedGuid(_) => None,
+                    },
+                })
+            })
+    }
+
     /// The type of the row. A release row has the word of its release kind,
     /// and `None` when the kind is not known. An artist row has the word
     /// "Artist", or the confirmed roles of its feed joined by " \u{b7} "
@@ -2546,7 +2570,9 @@ fn library_download_state(
         Some(DownloadPhase::Queued | DownloadPhase::WaitingForHost { .. }) => {
             ReleaseDownloadStateVm::queued()
         }
-        Some(DownloadPhase::InFlight) => ReleaseDownloadStateVm::downloading(),
+        Some(DownloadPhase::InFlight) => {
+            ReleaseDownloadStateVm::downloading().with_tracks(downloaded, album.tracks.len())
+        }
         None => ReleaseDownloadStateVm::of_tracks(downloaded, album.tracks.len()),
     }
     .with_failure(failed)
@@ -3289,6 +3315,23 @@ pub(crate) struct LibraryViewModel {
 }
 
 impl LibraryViewModel {
+    /// Uses the Releases projection for a section row (ADR 0124 Decision 6).
+    pub(crate) fn release_icon_state(&self, key: &ReleaseKey) -> ReleaseDownloadStateVm {
+        if let Some(album) = self.album_for_release_key(key) {
+            return library_download_state(
+                album,
+                self.busy.release_download_phase(album),
+                album
+                    .feed_key()
+                    .is_some_and(|key| self.busy.feed_key_failed(&key)),
+            );
+        }
+        let state = releases_everything::download_state_of_phase(
+            self.busy.index_release_download_phase(key),
+        );
+        state.with_failure(self.busy.index_release_failed(key))
+    }
+
     /// Construct a view-model with the legacy `LibraryApp::new`
     /// defaults: empty tree + snapshots, the sidebar auto-collapsing,
     /// sort by name, no selection, no operation in flight.
@@ -6303,8 +6346,8 @@ impl<'a> LibraryTrackRowVm<'a> {
             (_, TrackRowWork::Removing) => TrackMembershipState::Removing,
             (_, TrackRowWork::Queued) => TrackMembershipState::Queued,
             (_, TrackRowWork::Downloading) => TrackMembershipState::Downloading,
-            (true, TrackRowWork::Idle) => TrackMembershipState::InLibrary,
-            (false, TrackRowWork::Idle) => TrackMembershipState::RemoteOnly,
+            (true, TrackRowWork::Idle | TrackRowWork::Failed) => TrackMembershipState::InLibrary,
+            (false, TrackRowWork::Idle | TrackRowWork::Failed) => TrackMembershipState::RemoteOnly,
         };
         TrackActionState::new(membership)
     }
@@ -6348,6 +6391,10 @@ impl BusyItems {
     #[must_use]
     pub(crate) fn release_downloading(&self, album: &AlbumNode) -> bool {
         self.release_download_phase(album).is_some()
+    }
+
+    pub(crate) fn key_download_phase(&self, key: &FeedKey) -> Option<DownloadPhase> {
+        self.downloads.key_phase(key)
     }
 
     /// The phase of the jobs of the album key. `InFlight` when a job of the
@@ -6421,38 +6468,104 @@ impl BusyItems {
     /// - A removal of the album gives `Removing` to each track that the
     ///   removal changes.
     /// - A job of the track gives its own phase.
-    /// - A track that is not in the Library gives the phase of a release
-    ///   job of the album key.
-    /// - A track in the Library gives the phase of each job of the album
-    ///   key, so the row has no "Remove" while the key is active.
+    /// - The Library icon reads its own job or the release job through `track_row_download`.
+    /// - Other actions stay locked while a job of the Library track's release key is active.
     #[must_use]
     pub(crate) fn track_row_work(&self, album: &AlbumNode, track: &TrackRow) -> TrackRowWork {
-        let has_library_tracks = album.tracks.iter().any(|t| t.is_in_library);
-        if self.removing(album) && (!has_library_tracks || track.is_in_library) {
-            return TrackRowWork::Removing;
+        let work = self.track_row_download(album, track).0;
+        if track.is_in_library && work == TrackRowWork::Idle {
+            return TrackRowWork::from_phase(
+                album
+                    .feed_key()
+                    .and_then(|key| self.downloads.key_phase(&key)),
+            );
         }
-        let phase = self.downloads.track_phase(track.id).or_else(|| {
-            let key = album.feed_key()?;
-            if track.is_in_library {
-                self.downloads.key_phase(&key)
-            } else {
-                self.downloads.release_phase(&key)
-            }
-        });
-        TrackRowWork::from_phase(phase)
+        work
     }
 
-    /// The work in progress on the row of the Index track `track_guid` in
-    /// the release `key` (ADR 0083 task 006, decision D8). The row reads
-    /// the phase of its own job, then the phase of a release job of `key`.
-    /// A job of another track of the release does not change the row.
+    /// Gives the phase and its job target (ADR 0124 Decision 6).
+    pub(crate) fn track_row_download(
+        &self,
+        album: &AlbumNode,
+        track: &TrackRow,
+    ) -> (
+        TrackRowWork,
+        Option<crate::view_models::download_progress::JobIdentity>,
+    ) {
+        use crate::view_models::download_progress::JobIdentity;
+        let has_library_tracks = album.tracks.iter().any(|t| t.is_in_library);
+        if self.removing(album) && (!has_library_tracks || track.is_in_library) {
+            return (TrackRowWork::Removing, None);
+        }
+        let own = self.downloads.track_phase(track.id);
+        let release = album.feed_key().and_then(|key| {
+            self.downloads
+                .release_phase(&key)
+                .map(|phase| (phase, JobIdentity::Release(key)))
+        });
+        let (phase, target) = if let Some(phase) = own {
+            (Some(phase), Some(JobIdentity::LibraryTrack(track.id)))
+        } else if let Some((phase, target)) = release {
+            (Some(phase), Some(target))
+        } else {
+            (None, None)
+        };
+        let failed = !track.is_in_library
+            && (self.downloads.failed_tracks.contains(&track.id)
+                || album.feed_key().is_some_and(|key| {
+                    self.downloads
+                        .failed_index_tracks
+                        .contains(&(key, track.item_guid.clone()))
+                }));
+        let work = if phase.is_none() && failed {
+            TrackRowWork::Failed
+        } else {
+            TrackRowWork::from_phase(phase)
+        };
+        (work, target)
+    }
+
+    /// Gives the Index phase and its job target (ADR 0124 Decision 6).
+    pub(crate) fn index_track_download(
+        &self,
+        key: &FeedKey,
+        track_guid: &str,
+    ) -> (
+        TrackRowWork,
+        Option<crate::view_models::download_progress::JobIdentity>,
+    ) {
+        use crate::view_models::download_progress::{IndexTrackIdentity, JobIdentity};
+        let own = self.downloads.index_track_phase(key, track_guid);
+        let (phase, target) = if let Some(phase) = own {
+            (
+                Some(phase),
+                Some(JobIdentity::IndexTrack {
+                    feed_key: key.clone(),
+                    track: IndexTrackIdentity::Guid(track_guid.to_owned()),
+                }),
+            )
+        } else if let Some(phase) = self.downloads.release_phase(key) {
+            (Some(phase), Some(JobIdentity::Release(key.clone())))
+        } else {
+            (None, None)
+        };
+        let work = if phase.is_none()
+            && self
+                .downloads
+                .failed_index_tracks
+                .contains(&(key.clone(), track_guid.to_owned()))
+        {
+            TrackRowWork::Failed
+        } else {
+            TrackRowWork::from_phase(phase)
+        };
+        (work, target)
+    }
+
+    /// The Index track phase (ADR 0083 Decision 8).
     #[must_use]
     pub(crate) fn index_track_work(&self, key: &FeedKey, track_guid: &str) -> TrackRowWork {
-        TrackRowWork::from_phase(
-            self.downloads
-                .index_track_phase(key, track_guid)
-                .or_else(|| self.downloads.release_phase(key)),
-        )
+        self.index_track_download(key, track_guid).0
     }
 }
 
@@ -6467,6 +6580,8 @@ pub(crate) enum TrackRowWork {
     Queued,
     /// A download job runs.
     Downloading,
+    /// The latest track job failed (ADR 0124 Decision 6).
+    Failed,
     /// A removal runs.
     Removing,
 }
@@ -6480,7 +6595,7 @@ impl TrackRowWork {
         match self {
             Self::Queued => Some("Queued"),
             Self::Downloading => Some("Downloading..."),
-            Self::Idle | Self::Removing => None,
+            Self::Idle | Self::Failed | Self::Removing => None,
         }
     }
 
@@ -6614,26 +6729,51 @@ impl LibrarySearchLookup<'_> {
 }
 
 impl SearchLibraryLookup for LibrarySearchLookup<'_> {
+    fn library_icon(&self, key: &DetailRowKey) -> Option<ReleaseDownloadStateVm> {
+        match key {
+            DetailRowKey::Release(key) => {
+                if let Some(row) = self.release(key) {
+                    return (!row.facts.removing).then_some(row.download_state);
+                }
+                Some(self.vm.release_icon_state(key))
+            }
+            DetailRowKey::Track(key) => {
+                if let Some(row) = self.track(key) {
+                    return row.download_state;
+                }
+                let (work, target) =
+                    key.index_feed_guid()
+                        .map_or((TrackRowWork::Idle, None), |guid| {
+                            self.vm.busy.index_track_download(
+                                &FeedKey::Guid(guid.to_owned()),
+                                &key.item_guid,
+                            )
+                        });
+                crate::view_models::release_page::DownloadSlotVm::project(
+                    String::new(),
+                    "",
+                    false,
+                    work,
+                )
+                .with_stop_target(target)
+                .shared
+            }
+            _ => None,
+        }
+    }
     /// The download-state icon of the release (ADR 0101 Decision 6,
     /// amended 2026-10-22; ADR 0084 task 033): the queue state while a
     /// job of its key is queued or in flight, else its track count.
     fn release(&self, key: &ReleaseKey) -> Option<SearchLibraryRelease> {
         let album = self.vm.album_for_release_key(key)?;
         let facts = self.vm.library_release_facts(key)?;
-        let download_state = match self.vm.busy.release_download_phase(album) {
-            Some(DownloadPhase::Queued | DownloadPhase::WaitingForHost { .. }) => {
-                ReleaseDownloadStateVm::queued()
-            }
-            Some(DownloadPhase::InFlight) => ReleaseDownloadStateVm::downloading(),
-            None => {
-                let downloaded = album
-                    .tracks
-                    .iter()
-                    .filter(|track| track.is_in_library)
-                    .count();
-                ReleaseDownloadStateVm::of_tracks(downloaded, album.tracks.len())
-            }
-        };
+        let download_state = library_download_state(
+            album,
+            self.vm.busy.release_download_phase(album),
+            album
+                .feed_key()
+                .is_some_and(|key| self.vm.busy.feed_key_failed(&key)),
+        );
         Some(SearchLibraryRelease {
             facts,
             download_state,
@@ -6650,17 +6790,22 @@ impl SearchLibraryLookup for LibrarySearchLookup<'_> {
             .tracks
             .iter()
             .find(|track| track.item_guid == key.item_guid)?;
-        let state_word = match self.vm.busy.track_row_work(album, track) {
-            TrackRowWork::Queued => "Queued",
-            TrackRowWork::Downloading => "Downloading",
-            TrackRowWork::Idle | TrackRowWork::Removing if track.is_in_library => "In Library",
-            TrackRowWork::Idle | TrackRowWork::Removing => "Not downloaded",
-        };
+
         Some(SearchLibraryTrack {
+            download_state: {
+                let (work, target) = self.vm.busy.track_row_download(album, track);
+                crate::view_models::release_page::DownloadSlotVm::project(
+                    String::new(),
+                    "",
+                    track.is_in_library,
+                    work,
+                )
+                .with_stop_target(target)
+                .shared
+            },
             track_id: track.id,
             downloaded: track.is_in_library,
             download_active: self.vm.busy.release_downloading(album),
-            state_word: state_word.to_owned(),
         })
     }
 
@@ -14265,6 +14410,67 @@ mod tests {
             vm.membership(Some(DownloadPhase::Queued), false),
             ReleaseMembershipState::Queued
         );
+    }
+
+    #[test]
+    fn adr_0124_track_stop_targets_the_queued_release() {
+        let mut album = minimal_album("Release", 7);
+        album.tracks = vec![track_of(70, 7, false)];
+        let key = album.feed_key().unwrap();
+        let busy = BusyItems::new(
+            DownloadActivity {
+                keys: BTreeSet::from([key.clone()]),
+                release_keys: BTreeSet::from([key.clone()]),
+                ..Default::default()
+            },
+            BTreeSet::new(),
+        );
+        let (work, target) = busy.track_row_download(&album, &album.tracks[0]);
+        assert_eq!(work, TrackRowWork::Queued);
+        assert_eq!(
+            target,
+            Some(crate::view_models::download_progress::JobIdentity::Release(
+                key
+            ))
+        );
+    }
+
+    #[test]
+    fn adr_0124_library_track_failure_gives_downloaded_in_page_and_search() {
+        let mut album = minimal_album("Release", 7);
+        album.tracks = vec![track_of(70, 7, true)];
+        album.tracks[0].feed_guid.clone_from(&album.feed_guid);
+        album.tracks[0].item_guid = "track".into();
+        let mut vm = LibraryViewModel::new();
+        vm.replace_tree(LibraryTree {
+            artists: vec![ArtistNode {
+                albums: vec![album.clone()],
+                name: "Artist".into(),
+            }],
+        });
+        vm.set_download_activity(DownloadActivity {
+            failed_tracks: BTreeSet::from([70]),
+            ..DownloadActivity::default()
+        });
+        assert_eq!(
+            vm.busy_items().track_row_work(&album, &album.tracks[0]),
+            TrackRowWork::Idle
+        );
+        let facts = crate::view_models::release_page::ReleasePageFacts::from_library_album(
+            &album,
+            &BTreeMap::new(),
+            &vm,
+        );
+        let page = crate::view_models::release_page::release_page_vm(&facts);
+        assert_eq!(
+            page.rows[0].download.shared.as_ref().unwrap().tooltip,
+            "Downloaded"
+        );
+        let state = vm
+            .search_lookup()
+            .library_icon(&DetailRowKey::Track(album.tracks[0].track_key()))
+            .unwrap();
+        assert_eq!(state.tooltip, "Downloaded");
     }
 
     #[test]

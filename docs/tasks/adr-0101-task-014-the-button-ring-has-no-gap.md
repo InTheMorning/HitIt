@@ -8,7 +8,7 @@ The focus ring of a button touches the shown button. Today a dark space shows be
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 1: the focus ring is 2 px with no space between the ring and the control. musicindex ADR 0073 R-FOCUS-2 gives this ring to HitIt.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 1: the focus ring is 2 px with no space between the ring and the control. musicindex ADR 0073 R-FOCUS-2 gives this ring to HitIt.
 - ADR 0069 (situational guard `adr_0069_keyboard_buttons_show_focus_without_layout_shift`): the focus ring does not change the layout.
 - musicindex ADR 0026 R-FOCUS-1: only keyboard input shows the ring.
 - musicindex ADR 0073 R-FOCUS-2 item 6 (musicindex `804589b`): a control with an accent or focus fill has its ring outside the control, with a gap. The token is `focus-ring.hitit.filled-offset` (2) of musicindex-assets `c81e250`.

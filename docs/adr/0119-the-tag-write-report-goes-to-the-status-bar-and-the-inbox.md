@@ -6,7 +6,7 @@ Accepted - 2026-12-01. The operator chose the status bar and the Inbox on 2026-1
 
 - Bar: crosses modules, and an agent can make the opposite choice by mistake. The rule moves one report out of the sidebar. The report goes to the status bar of ADR 0101 Decision 7 and to the Inbox of ADR 0116 Decision 2. Without this record, an agent can read musicindex ADR 0026 R-NOTICE-1 item 1 and keep the report in the sidebar.
 - Changes: [ADR 0116](0116-the-music-shell-pages-lists-and-search.md) Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it.
-- Changes: [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) Decision 7. The app event list also holds each tag write that ends, not only a tag write that fails.
+- Changes: [ADR 0101](archive/0101-the-design-language-follows-the-shared-rules.md) Decision 7. The app event list also holds each tag write that ends, not only a tag write that fails. [ADR 0124](0124-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-12-08.
 - Applies: musicindex ADR 0026 R-NOTICE-1 items 2 and 3, as ADR 0101 Decision 7 cites them.
 
 ## Context

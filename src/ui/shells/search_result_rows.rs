@@ -16,7 +16,6 @@ use gpui::{
     SharedString, Styled, Window,
 };
 
-use crate::ui::composites::release_download_state::render_release_download_state;
 use crate::ui::composites::{
     CollectionArt, CollectionArtImage, EntityKind, ListRow, ListRowA11yLabel, TagBadge,
     TagBadgeDisplay, Thumbnail, ThumbnailSize,
@@ -30,6 +29,7 @@ use crate::ui::tokens::{FontSize, SemanticColor};
 use crate::view_models::collection_art::CollectionKind;
 use crate::view_models::detail_selection::DetailRowKey;
 use crate::view_models::list_selection::RowCheckState;
+use crate::view_models::search_results::SearchLibraryCommand;
 use crate::view_models::search_results::{
     SearchResultOrigin, SearchResultRowVm, SearchResultsTab, SearchRowBadge,
 };
@@ -46,11 +46,17 @@ pub(crate) type SearchResultSelectHandler = Rc<
 /// A click on the checkbox of a search row.
 pub(crate) type SearchResultToggleHandler = Rc<dyn Fn(DetailRowKey, &mut Window, &mut App)>;
 
+pub(crate) type SearchLibraryHandler =
+    Rc<dyn Fn(DetailRowKey, SearchLibraryCommand, &mut Window, &mut App)>;
+
 /// The callbacks of one search row.
 #[derive(Clone, Copy)]
 pub(crate) struct SearchResultRowHandlers<'a> {
     pub(crate) select: Option<&'a SearchResultSelectHandler>,
     pub(crate) toggle: Option<&'a SearchResultToggleHandler>,
+    pub(crate) library: Option<&'a SearchLibraryHandler>,
+    pub(crate) library_playlists: &'a Rc<Vec<crate::ui::composites::PlaylistOption>>,
+    pub(crate) library_focus: Option<&'a gpui::FocusHandle>,
 }
 
 /// The leading image of one search row: the thumbnail, or the logo frame of
@@ -72,7 +78,7 @@ pub(crate) fn render_result_row(
     row: SearchResultRowVm,
     leading: SearchRowLeading,
     handlers: SearchResultRowHandlers<'_>,
-    cx: &App,
+    _cx: &App,
 ) -> AnyElement {
     let tab = row.tab;
     let kind = entity_kind_for_tab(tab);
@@ -120,20 +126,7 @@ pub(crate) fn render_result_row(
     // of a Releases row. A search row has no duration.
     list_row = list_row
         .time_column(None)
-        .library_column(row.download_state.as_ref().map(|download_state| {
-            render_release_download_state(
-                download_state,
-                format!("{element_id}-download-state"),
-                cx,
-            )
-        }));
-    if let (None, Some(state_word)) = (&row.download_state, row.state_word.clone()) {
-        list_row = list_row.child(
-            Label::new(state_word)
-                .size(FontSize::Micro)
-                .color(SemanticColor::SecondaryLabel),
-        );
-    }
+        .library_column(search_library_cell(&row, &handlers, &element_id));
     if let Some(badge) = &row.badge {
         list_row = list_row.child(TagBadge::new(TagBadgeDisplay {
             kind: entity_kind_for_badge(badge),
@@ -156,6 +149,81 @@ pub(crate) fn render_result_row(
     }
 
     list_row.into_any_element()
+}
+
+/// The search row uses the shared icon and its typed menu (ADR 0124 Decision 6).
+fn search_library_cell(
+    row: &SearchResultRowVm,
+    handlers: &SearchResultRowHandlers<'_>,
+    element_id: &str,
+) -> Option<AnyElement> {
+    let state = row.download_state.as_ref()?;
+    Some({
+        let on_action = handlers
+            .library
+            .zip(row.key.as_ref())
+            .map(|(handler, key)| {
+                let handler = Rc::clone(handler);
+                let key = key.clone();
+                let tap = state.tap;
+                Rc::new(move |window: &mut Window, cx: &mut App| {
+                    handler(key.clone(), SearchLibraryCommand::Tap(tap), window, cx);
+                })
+                    as crate::ui::composites::release_download_state::LibraryControlHandler
+            })
+            .filter(|_| state.tap != crate::view_models::release_download_state::DownloadTap::Menu);
+        let menu = row
+            .library_menu
+            .as_ref()
+            .zip(row.key.as_ref())
+            .zip(handlers.library)
+            .zip(handlers.library_focus)
+            .map(|(((menu, key), handler), focus)| {
+                let action_key = key.clone();
+                let action_handler = Rc::clone(handler);
+                let select_key = key.clone();
+                let select_handler = Rc::clone(handler);
+                let create_key = key.clone();
+                let create_handler = Rc::clone(handler);
+                crate::ui::composites::list_row::RowMenu {
+                    menu: menu.clone(),
+                    playlists: Rc::clone(handlers.library_playlists),
+                    return_focus: focus.clone(),
+                    handlers: crate::ui::composites::TrackRowMenuHandlers {
+                        action: Rc::new(move |action, window, cx| {
+                            action_handler(
+                                action_key.clone(),
+                                SearchLibraryCommand::Menu(action),
+                                window,
+                                cx,
+                            );
+                        }),
+                        select_playlist: Rc::new(move |id, window, cx| {
+                            select_handler(
+                                select_key.clone(),
+                                SearchLibraryCommand::AddToPlaylist(*id),
+                                window,
+                                cx,
+                            );
+                        }),
+                        create_playlist: Rc::new(move |name, window, cx| {
+                            create_handler(
+                                create_key.clone(),
+                                SearchLibraryCommand::CreatePlaylist(name.clone()),
+                                window,
+                                cx,
+                            );
+                        }),
+                    },
+                }
+            });
+        crate::ui::composites::release_download_state::render_library_control(
+            state.clone(),
+            format!("{element_id}-download-state"),
+            menu,
+            on_action,
+        )
+    })
 }
 
 /// Renders one group row of a saved search (ADR 0086 Decision 6, packet

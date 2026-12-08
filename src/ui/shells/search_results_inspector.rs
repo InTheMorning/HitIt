@@ -12,8 +12,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    div, AnyElement, App, FontWeight, Image, InteractiveElement, IntoElement, ParentElement,
-    ScrollHandle, SharedString, Styled, Window,
+    div, AnyElement, App, FocusHandle, FontWeight, Image, InteractiveElement, IntoElement,
+    ParentElement, ScrollHandle, SharedString, Styled, Window,
 };
 
 use crate::ui::composites::list_page_head::{
@@ -61,6 +61,9 @@ pub(crate) struct SearchResultsInspectorSlots {
     scope_select: Option<ListScopeHandler>,
     sort_select: Option<ListSortHandler>,
     result_select: Option<SearchResultSelectHandler>,
+    library_action: Option<crate::ui::shells::search_result_rows::SearchLibraryHandler>,
+    library_playlists: Rc<Vec<crate::ui::composites::PlaylistOption>>,
+    library_focus: Option<FocusHandle>,
     row_toggle: Option<SearchResultToggleHandler>,
     failure_action: Option<FailureHandler>,
     header_actions: Vec<(SearchPageActionDisplay, HeaderActionHandler)>,
@@ -144,6 +147,24 @@ impl SearchResultsInspectorSlots {
                 handler(*sort, reversed, window, cx);
             },
         ));
+        self
+    }
+
+    /// Supplies the Library icon commands (ADR 0124 Decision 6).
+    pub(crate) fn on_library_action(
+        mut self,
+        playlists: Vec<crate::ui::composites::PlaylistOption>,
+        focus: FocusHandle,
+        handler: impl Fn(
+                crate::view_models::detail_selection::DetailRowKey,
+                crate::view_models::search_results::SearchLibraryCommand,
+                &mut Window,
+                &mut App,
+            ) + 'static,
+    ) -> Self {
+        self.library_action = Some(Rc::new(handler));
+        self.library_playlists = Rc::new(playlists);
+        self.library_focus = Some(focus);
         self
     }
 
@@ -588,6 +609,9 @@ fn render_active_result_list(
     let handlers = SearchResultRowHandlers {
         select: slots.result_select.as_ref(),
         toggle: slots.row_toggle.as_ref(),
+        library: slots.library_action.as_ref(),
+        library_playlists: &slots.library_playlists,
+        library_focus: slots.library_focus.as_ref(),
     };
     let children: Vec<AnyElement> = slots
         .items

@@ -8,7 +8,7 @@ Each sheet, dialog, menu and popover is not wider than the window less the windo
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
+- [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
 - musicindex ADR 0077 R-SHEET-1 (musicindex `d3db352`, orchestrator text of 2026-11-15). A "sheet" is a sheet, a dialog or a popover:
   1. A sheet is not wider than the window. Its width is the smaller of two values: its design width, and the window width less the window margin on each side.
   2. Each child of a sheet can become narrower than its content. A field, a select or a button row has no fixed width that is larger than the sheet.

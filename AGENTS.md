@@ -46,8 +46,10 @@ The app name is HitIt, with the machine name `hitit`
 
 ### Design Language
 
-- [ADR 0101](docs/adr/0101-the-design-language-follows-the-shared-rules.md) is
-  the design language. Tasks 001 to 003, 005 to 012 and 014 are implemented.
+- [ADR 0124](docs/adr/0124-the-design-language-follows-the-shared-rules.md) is
+  the design language. It restates ADR 0101 with the same decision numbers, so
+  a citation of "ADR 0101 Decision N" finds its rule in ADR 0124 Decision N. The
+  ADR 0101 tasks keep their names. Tasks 001 to 003, 005 to 012 and 014 are implemented.
   Their checks are open in sections 25 to 34 of the pending human checks. The
   checks of [task 008](docs/tasks/adr-0101-task-008-status-bar-and-notices.md)
   are open in its task file.
@@ -55,7 +57,11 @@ The app name is HitIt, with the machine name `hitit`
   is blocked until task 001 passes its checks.
   [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) is Ready.
   ADR 0097 task 011 also records the faults of its scope.
-- The destructive button of musicindex ADR 0064 is implemented. ADR 0101
+- [ADR 0124 task 001](docs/tasks/adr-0124-task-001-library-and-download-icon.md)
+  gives one Library and download icon (musicindex ADR 0126). Part 1 is
+  implemented. Part 2, the stop of a running write and the byte ring, is Ready.
+  Its checks V1 to V3 are open in the task file.
+- The destructive button of musicindex ADR 0064 is implemented. ADR 0124
   Decision 5 and ADR 0118 Decision 10 own its open items. Its
   checks are open in section 13.
 - [ADR 0120](docs/adr/0120-a-required-field-has-a-red-mark.md) applies
@@ -249,8 +255,8 @@ page, whatever its origin. The Library is a state that each page and list shows,
 with no word guard: musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7, and ADR 0116 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, confirmed or unverified.
 Each artist list shows the stated artists, then the inferred artists, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0116 Decision 11.8).
 
-**Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0101 Decision 11 own the interface rules that
-musicindex.org, Studio and HitIt share. ADR 0101 adopts them and gives the HitIt design language. A change to a
+**Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0124 Decision 11 own the interface rules that
+musicindex.org, Studio and HitIt share. ADR 0124 adopts them and gives the HitIt design language. A change to a
 shared rule needs a superseding record in `../musicindex`.
 
 **Provenance first.** Provenance is the element in the RSS document that

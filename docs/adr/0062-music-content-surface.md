@@ -8,7 +8,7 @@ Accepted - 2026-09-07.
 
 - Changed by: [ADR 0084](archive/0084-music-column-browser.md), 2026-10-08: the scope control has two states, "Library" and "Everything", and no control shows Index items only. The source tree and its invariant go. Music opens on Discover, which supersedes the home of the archived ADR 0083. Recency order and paging stay with this ADR. [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) restates ADR 0084.
 
-- Changed by: [ADR 0083](archive/0083-design-language.md) Decision 9, 2026-10-03: the tile view shows one tile for each release. Recency order and paging stay with this ADR. [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) Decision 9 restates this change since 2026-11-15.
+- Changed by: [ADR 0083](archive/0083-design-language.md) Decision 9, 2026-10-03: the tile view shows one tile for each release. Recency order and paging stay with this ADR. [ADR 0101](archive/0101-the-design-language-follows-the-shared-rules.md) Decision 9 restates this change since 2026-11-15. [ADR 0124](0124-the-design-language-follows-the-shared-rules.md) Decision 9 restates it since 2026-12-08.
 
 Reconciled 2026-09-18: the [delivery index](../plans/broadcast-chain-delivery-order.md#surface-rewrite--complete)
 records tasks 001–005 complete on 2026-09-07. Their stale Ready headers are corrected.

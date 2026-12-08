@@ -8,7 +8,7 @@ Each release page, track page and artist page of HitIt has a link that opens the
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 5, "Identity and provenance", and Decisions 11 and 12 own this packet.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 5, "Identity and provenance", and Decisions 11 and 12 own this packet.
 - musicindex ADR 0023 R-LINK-1 (`../musicindex/docs/adr/0023-cross-app-words-links-and-messages.md` lines 54 to 70, at musicindex `785ae28`):
   1. Each release, track and artist page in HitIt has a link that opens the same item on musicindex.org.
   2. The addresses: a feed `https://musicindex.org/#feed=GUID`, a track `https://musicindex.org/#track=GUID&in=FEED_GUID`, a name `https://musicindex.org/#name=KEY`.

@@ -8,7 +8,7 @@ A page or a list that loads shows a skeleton of its layout with a sheen. A short
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decisions 6, 11 and 12 own this packet.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decisions 6, 11 and 12 own this packet.
 - musicindex ADR 0026 R-LOADING-1 (`../musicindex/docs/adr/0026-cross-app-controls-and-feedback.md` lines 81 to 109, at musicindex `785ae28`):
   1. A page or a list that loads shows a skeleton of its layout at once. The content replaces the skeleton in the same places.
   2. A short action with no known length shows a spinner in its button or row, with a busy label, for example "Adding…".

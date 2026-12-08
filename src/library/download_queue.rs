@@ -24,10 +24,8 @@
 
 #![warn(clippy::pedantic)]
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-
-use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use chrono::{DateTime, Local};
@@ -99,36 +97,6 @@ impl DownloadJob {
     }
 }
 
-/// The identity of a job. The queue drops a job whose identity is
-/// already queued or in flight.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum JobIdentity {
-    /// A release job. A Library job and an Index job of one release have
-    /// one identity.
-    Release(FeedKey),
-    /// A Library track job.
-    LibraryTrack(i64),
-    /// An Index track job.
-    IndexTrack {
-        feed_key: FeedKey,
-        track: IndexTrackIdentity,
-    },
-}
-
-/// The identity of an Index track in its release (orchestrator correction
-/// of 2026-10-20). Two tracks of one release with no track GUID are two
-/// jobs.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum IndexTrackIdentity {
-    /// The track GUID.
-    Guid(String),
-    /// The enclosure URL, when the track has no track GUID.
-    EnclosureUrl(String),
-    /// A unique number, when the track has no track GUID and no enclosure
-    /// URL. The queue drops no such job as a duplicate.
-    Unique(u64),
-}
-
 impl IndexTrackIdentity {
     /// The identity of a track: the track GUID first, then the enclosure
     /// URL, then a new unique number.
@@ -144,6 +112,8 @@ impl IndexTrackIdentity {
             .unwrap_or_else(|| Self::Unique(NEXT_UNIQUE.fetch_add(1, Ordering::Relaxed)))
     }
 }
+
+pub(crate) use crate::view_models::download_progress::{IndexTrackIdentity, JobIdentity};
 
 /// A job with its identity, its release key and its item name.
 #[derive(Clone, Debug)]
@@ -415,6 +385,7 @@ pub(crate) struct DownloadQueue {
     /// Decision 5). A later successful job of the key removes it. The set
     /// is session state and is not saved.
     failed_keys: BTreeSet<FeedKey>,
+    failed_tracks: BTreeMap<JobIdentity, FeedKey>,
     /// Each failure that no reader took yet, oldest first. The status bar
     /// event list takes them (ADR 0101 Decision 7).
     new_failures: Vec<DownloadFailure>,
@@ -503,6 +474,16 @@ impl DownloadQueue {
                 self.failed_keys.insert(job.feed_key.clone());
             }
         }
+        match outcome {
+            DownloadOutcome::Succeeded => {
+                self.failed_tracks.remove(identity);
+            }
+            DownloadOutcome::Failed { .. } if !job.release => {
+                self.failed_tracks
+                    .insert(identity.clone(), job.feed_key.clone());
+            }
+            DownloadOutcome::Failed { .. } => {}
+        }
         if let Some(batch) = self.batch.as_mut() {
             match outcome {
                 DownloadOutcome::Succeeded => batch.done += 1,
@@ -517,6 +498,14 @@ impl DownloadQueue {
             }
         }
         self.close_batch_when_idle(now);
+    }
+
+    /// Clears the Index failure after a Library track succeeds (ADR 0124 Decision 6).
+    pub(crate) fn clear_index_track_failure(&mut self, key: FeedKey, guid: String) {
+        self.failed_tracks.remove(&JobIdentity::IndexTrack {
+            feed_key: key,
+            track: IndexTrackIdentity::Guid(guid),
+        });
     }
 
     /// Changes the item name of the job `identity`, for example after an
@@ -557,6 +546,22 @@ impl DownloadQueue {
             failed_keys: self.failed_keys.clone(),
             ..DownloadActivity::default()
         };
+        for identity in self.failed_tracks.keys() {
+            match identity {
+                JobIdentity::LibraryTrack(id) => {
+                    activity.failed_tracks.insert(*id);
+                }
+                JobIdentity::IndexTrack {
+                    feed_key,
+                    track: IndexTrackIdentity::Guid(guid),
+                } => {
+                    activity
+                        .failed_index_tracks
+                        .insert((feed_key.clone(), guid.clone()));
+                }
+                _ => {}
+            }
+        }
         let queued = self.queued.iter().map(|job| {
             (
                 &job.identity,
@@ -665,6 +670,31 @@ impl DownloadQueue {
         }
         self.close_batch_when_idle(now);
         stopped
+    }
+
+    /// Removes waiting jobs of one item (ADR 0124 Decision 6, Part 1).
+    pub(crate) fn stop_item(&mut self, identity: &JobIdentity, now: DateTime<Local>) -> usize {
+        let matches = |candidate: &JobIdentity, key: &FeedKey| match identity {
+            JobIdentity::Release(release) => key == release,
+            _ => candidate == identity,
+        };
+        let before = self.queued.len() + self.in_flight.len();
+        self.queued
+            .retain(|job| !matches(&job.identity, &job.feed_key));
+        self.in_flight
+            .retain(|job| job.wait.is_none() || !matches(&job.identity, &job.feed_key));
+        let stopped = before - self.queued.len() - self.in_flight.len();
+        if let Some(batch) = self.batch.as_mut() {
+            batch.stopped += stopped;
+        }
+        self.close_batch_when_idle(now);
+        stopped
+    }
+
+    /// Queues a new try of the item (ADR 0124 Decision 6).
+    pub(crate) fn retry(&mut self, mut job: QueuedJob) -> EnqueueResult {
+        job.tries = 1;
+        self.enqueue(job)
     }
 
     /// Asks the queue for the RSS host of the job `identity` before the
@@ -777,6 +807,13 @@ impl DownloadQueue {
         } else if running.tries < MAX_TRIES {
             let wait = retry_after.unwrap_or(HOST_WAIT_WITHOUT_RETRY_AFTER);
             state.not_before = Some(now + host_duration(wait));
+        }
+        if stop_reason.is_some() || running.tries >= MAX_TRIES {
+            self.failed_keys.insert(running.feed_key.clone());
+            if !running.release {
+                self.failed_tracks
+                    .insert(running.identity.clone(), running.feed_key.clone());
+            }
         }
         if let Some(reason) = stop_reason {
             self.fail_running(running.label, reason, now);
@@ -1654,5 +1691,121 @@ mod tests {
         assert_eq!(queue.batch().expect("batch").stopped, 2);
         assert_eq!(queue.activity().track_phase(40), None);
         assert!(!queue.is_waiting_for(&retry.identity, Some(at(30))));
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0124_m6_stop_one_item_keeps_running_and_other_jobs() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        let other = FeedKey::Guid("other".into());
+        let first = QueuedJob::library_track(1, key.clone(), "First".into());
+        let identity = first.identity.clone();
+        queue.enqueue(first);
+        queue.enqueue(QueuedJob::library_track(2, key.clone(), "Second".into()));
+        queue.enqueue(QueuedJob::library_track(3, other.clone(), "Other".into()));
+        queue.start_next().unwrap();
+        assert_eq!(
+            queue.stop_item(&JobIdentity::Release(key.clone()), Local::now()),
+            1
+        );
+        assert!(queue.holds_identity(&identity));
+        assert!(queue.is_active(&other));
+        assert!(!queue.activity().tracks.contains(&2));
+        assert_eq!(queue.batch().unwrap().stopped, 1);
+    }
+
+    #[test]
+    fn adr_0124_m6_track_stop_and_retry_clear_only_its_failure() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        let make_job = |id| QueuedJob::library_track(id, key.clone(), "Track".into());
+        queue.enqueue(make_job(1));
+        queue.enqueue(make_job(2));
+        assert_eq!(
+            queue.stop_item(&JobIdentity::LibraryTrack(2), Local::now()),
+            1
+        );
+        let job = queue.start_next().unwrap();
+        queue.finish(
+            &job.identity,
+            DownloadOutcome::Failed {
+                error: "Failed".into(),
+            },
+            Local::now(),
+        );
+        assert!(queue.activity().failed_tracks.contains(&1));
+        assert!(!queue.activity().failed_tracks.contains(&2));
+        assert_eq!(queue.retry(make_job(1)), EnqueueResult::Queued);
+        assert_eq!(
+            queue.activity().track_phase(1),
+            Some(crate::view_models::download_progress::DownloadPhase::Queued)
+        );
+        let retry = queue.start_next().unwrap();
+        queue.finish(&retry.identity, DownloadOutcome::Succeeded, Local::now());
+        assert!(!queue.activity().failed_tracks.contains(&1));
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_failure_alias_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0124_track_projection_stops_its_queued_release() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        let job = QueuedJob::library_feed(7, key.clone(), "Release".into());
+        let identity = job.identity.clone();
+        queue.enqueue(job);
+        let busy = crate::view_models::library::BusyItems::new(
+            queue.activity(),
+            std::collections::BTreeSet::new(),
+        );
+        let (work, target) = busy.index_track_download(&key, "track");
+        assert_eq!(work, crate::view_models::library::TrackRowWork::Queued);
+        assert_eq!(target, Some(identity));
+        assert_eq!(queue.stop_item(&target.unwrap(), Local::now()), 1);
+        assert!(queue.activity().release_keys.is_empty());
+    }
+
+    #[test]
+    fn adr_0124_release_success_keeps_track_failures() {
+        let mut queue = DownloadQueue::default();
+        let key = FeedKey::Guid("release".into());
+        let index = QueuedJob::index_track_by_guid("release", "track", "Track".into()).unwrap();
+        queue.enqueue(index);
+        let job = queue.start_next().unwrap();
+        queue.finish(
+            &job.identity,
+            DownloadOutcome::Failed {
+                error: "Failed".into(),
+            },
+            Local::now(),
+        );
+        assert!(queue
+            .activity()
+            .failed_index_tracks
+            .contains(&(key.clone(), "track".into())));
+        queue.clear_index_track_failure(key.clone(), "track".into());
+        assert!(queue.activity().failed_index_tracks.is_empty());
+        queue.enqueue(QueuedJob::library_track(1, key.clone(), "Track".into()));
+        let job = queue.start_next().unwrap();
+        queue.finish(
+            &job.identity,
+            DownloadOutcome::Failed {
+                error: "Failed".into(),
+            },
+            Local::now(),
+        );
+        queue.enqueue(QueuedJob::library_feed(1, key, "Release".into()));
+        let job = queue.start_next().unwrap();
+        queue.finish(&job.identity, DownloadOutcome::Succeeded, Local::now());
+        assert!(queue.activity().failed_tracks.contains(&1));
+        assert!(queue.activity().failed_keys.is_empty());
     }
 }

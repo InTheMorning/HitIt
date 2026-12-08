@@ -1571,7 +1571,35 @@ impl TopApp {
             })
         };
         match command {
-            ReleasePageCommand::DownloadRelease => self.download_index_feed(&feed, cx),
+            ReleasePageCommand::StopReleaseDownload | ReleasePageCommand::StopTrackDownload(_) => {
+                let target = if let ReleasePageCommand::StopTrackDownload(row) = command {
+                    let facts =
+                        crate::view_models::release_page::ReleasePageFacts::from_index_feed(
+                            feed.clone(),
+                            None,
+                        )
+                        .with_index_track_work(self.library.read(cx).busy_items());
+                    release_page_vm(&facts)
+                        .rows
+                        .get(row)
+                        .and_then(|row| row.download.stop_target.clone())
+                } else {
+                    crate::view_models::download_progress::FeedKey::new(
+                        index_feed_guid(&feed).as_deref(),
+                        feed.feed_url.as_deref(),
+                        None,
+                    )
+                    .map(crate::library::JobIdentity::Release)
+                };
+                if let Some(target) = target {
+                    self.library
+                        .update(cx, |library, cx| library.stop_item_download(&target, cx));
+                }
+            }
+
+            ReleasePageCommand::DownloadRelease | ReleasePageCommand::RetryReleaseDownload => {
+                self.download_index_feed(&feed, cx);
+            }
             ReleasePageCommand::CopyFeedUrl => {
                 if let Some(url) = feed.feed_url.clone() {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(url));
@@ -1589,7 +1617,8 @@ impl TopApp {
             ReleasePageCommand::OpenNameLink(target) => {
                 self.open_index_album_name_link(&target, cx);
             }
-            ReleasePageCommand::DownloadTrack(row) => {
+            ReleasePageCommand::DownloadTrack(row)
+            | ReleasePageCommand::RetryTrackDownload(row) => {
                 if let Some(track) = feed.tracks.get(row) {
                     self.download_index_track(&feed, track, cx);
                 }

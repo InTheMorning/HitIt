@@ -24,7 +24,7 @@ use crate::ui::composites::content_tile::{render_content_list_tile_artwork, tile
 use crate::ui::composites::list_page_head::{
     sort_menu_scoped, view_icons_scoped, ListSortHandler, ListViewHandler,
 };
-use crate::ui::composites::release_download_state::render_release_download_state;
+use crate::ui::composites::release_download_state::render_release_library_control;
 use crate::ui::composites::release_section_list::{
     checkbox_state_for, title_display_text, ReleaseSectionRows, SectionCommandCallback,
 };
@@ -181,11 +181,13 @@ fn render_release_tile(
     }
     // A playlist tile has no download state (musicindex ADR 0081
     // R-CURATOR-3).
-    if row.playlist_open.is_none() {
-        card = card.child(render_release_download_state(
+    if let Some(target) = row.library_icon_target() {
+        card = card.child(render_release_library_control(
             &row.download_state,
             format!("{row_id}-download-state"),
-            cx,
+            &target,
+            row.menu.as_ref(),
+            &rows.menu,
         ));
     }
     if let Some(open) = &row.open {

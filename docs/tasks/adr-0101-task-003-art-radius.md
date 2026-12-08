@@ -8,7 +8,7 @@ The corner radius of each image of art is 6 % of its edge, rounded to a full pix
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 4 owns this packet. Read Decisions 4 and 12 before the first edit.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 4 owns this packet. Read Decisions 4 and 12 before the first edit.
 - musicindex ADR 0021 R-ART-4 (`../musicindex/docs/adr/0021-cross-app-artwork-rules.md` lines 67 to 87, at musicindex `785ae28`):
   - Item 2: the radius is 6 % of the edge, rounded to a full pixel, with a minimum of 4 px. 40 px gets 4 px, 84 px gets 5 px, 152 px gets 9 px and 200 px gets 12 px.
   - Item 3: only artwork has a shadow. A larger image has a larger shadow.

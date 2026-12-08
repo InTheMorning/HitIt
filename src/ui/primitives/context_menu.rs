@@ -233,6 +233,7 @@ pub struct ContextMenu {
     trigger_label: SharedString,
     truncate_trigger_label: bool,
     trigger_icon: IconName,
+    custom_trigger: Option<AnyElement>,
     trigger_tooltip: Option<SharedString>,
     disabled: bool,
     trigger_a11y_label: SharedString,
@@ -510,6 +511,7 @@ impl ContextMenu {
             trigger_label: SharedString::from("Actions"),
             truncate_trigger_label: false,
             trigger_icon: IconName::More,
+            custom_trigger: None,
             trigger_tooltip: None,
             disabled: false,
             trigger_a11y_label: trigger_a11y_label.into(),
@@ -557,6 +559,12 @@ impl ContextMenu {
     /// keeps its open state at its own element position.
     pub(crate) fn handle(mut self, handle: ContextMenuHandle) -> Self {
         self.handle = Some(handle);
+        self
+    }
+
+    /// Uses a typed state control as the menu trigger (ADR 0124 Decision 6).
+    pub(crate) fn custom_trigger(mut self, trigger: AnyElement) -> Self {
+        self.custom_trigger = Some(trigger);
         self
     }
 
@@ -685,6 +693,37 @@ impl ContextMenu {
     }
 }
 
+/// A menu trigger can hold the shared Library state (ADR 0124 Decision 6).
+#[derive(IntoElement)]
+enum StateMenuTrigger {
+    Button(Box<Button>),
+    Library(AnyElement),
+}
+
+impl gpui_component::Selectable for StateMenuTrigger {
+    fn selected(self, selected: bool) -> Self {
+        match self {
+            Self::Button(button) => Self::Button(Box::new((*button).selected(selected))),
+            other @ Self::Library(_) => other,
+        }
+    }
+    fn is_selected(&self) -> bool {
+        match self {
+            Self::Button(button) => button.is_selected(),
+            Self::Library(_) => false,
+        }
+    }
+}
+
+impl RenderOnce for StateMenuTrigger {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        match self {
+            Self::Button(button) => (*button).into_any_element(),
+            Self::Library(content) => content,
+        }
+    }
+}
+
 impl RenderOnce for ContextMenu {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state: Entity<ContextMenuState> = match self.handle.take() {
@@ -694,7 +733,10 @@ impl RenderOnce for ContextMenu {
 
         let open = state.read(cx).open && !self.disabled;
         let on_open = self.on_open.clone();
-        let trigger = self.trigger(&state, cx);
+        let trigger = match self.custom_trigger.take() {
+            Some(trigger) => StateMenuTrigger::Library(trigger),
+            None => StateMenuTrigger::Button(Box::new(self.trigger(&state, cx))),
+        };
         let items = self.items;
 
         Popover::new(self.id)

@@ -30,7 +30,7 @@ The test also finds a sheet that is wider than the window less the window margin
   4. HitIt makes this check as GPUI layout tests.
   5. The failure message names this record, the sheet, the width and the fix.
 - musicindex ADR 0068 R-SPACE-1 item 2: the window margin is 16 px in a narrow window and 20 px in a wide window. For HitIt, narrow is below 940 px. This is an inference of the orchestrator. Thus a sheet is at most 358 px wide at 390 px, and at most 900 px wide at 940 px.
-- [ADR 0101](../../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
+- [ADR 0101](../../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 11 adopts musicindex ADR 0077.
 
 ## Recorded Facts
 

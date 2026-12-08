@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-11-15. This plan is advisory. It states no rule. [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) owns each rule of HitIt, and musicindex owns the text of each shared rule that ADR 0101 adopts.
+Active - 2026-11-15. This plan is advisory. It states no rule. [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) owns each rule of HitIt, and musicindex owns the text of each shared rule that ADR 0101 adopts.
 
 ## Goal
 

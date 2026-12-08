@@ -185,7 +185,7 @@ pub(crate) fn index_release_row(
 
 /// The download state of a row with the download `phase` of its own job
 /// (ADR 0084 task 033). No job gives the quiet `NotDownloaded` icon.
-fn download_state_of_phase(phase: Option<DownloadPhase>) -> ReleaseDownloadStateVm {
+pub(crate) fn download_state_of_phase(phase: Option<DownloadPhase>) -> ReleaseDownloadStateVm {
     match phase {
         Some(DownloadPhase::Queued | DownloadPhase::WaitingForHost { .. }) => {
             ReleaseDownloadStateVm::queued()

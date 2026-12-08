@@ -3439,7 +3439,21 @@ impl LibraryApp {
         cx: &mut Context<Self>,
     ) {
         match (command, target.feed_id) {
-            (ReleaseRowCommand::Download, _) => {
+            (ReleaseRowCommand::StopDownload, _) => {
+                let key = match (&target.key, target.feed_id) {
+                    (ReleaseKey::FeedGuid(guid), _) => Some(
+                        crate::view_models::download_progress::FeedKey::Guid(guid.clone()),
+                    ),
+                    (_, Some(id)) => self
+                        .album_for_detail_by_feed_id(id)
+                        .and_then(|album| album.feed_key()),
+                    _ => None,
+                };
+                if let Some(key) = key {
+                    self.stop_item_download(&super::download_queue::JobIdentity::Release(key), cx);
+                }
+            }
+            (ReleaseRowCommand::Download | ReleaseRowCommand::RetryDownload, _) => {
                 let plan = ReleasesDownloadPlan {
                     library_feed_ids: target.feed_id.into_iter().collect(),
                     index_releases: target
@@ -6694,6 +6708,8 @@ impl LibraryApp {
         rows: &ReleasesListRows,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let menu =
+            self.release_row_menu_context(cx.entity().downgrade(), self.list_column_focus.clone());
         let mut leading = Vec::new();
         let mut tiles = Vec::new();
         let mut trailing = Vec::new();
@@ -6706,6 +6722,7 @@ impl LibraryApp {
                 thumbnail,
                 art,
                 &self.releases_status_actions(),
+                &menu,
                 cx,
             );
             // The reveal target carries the probe, so the grid scrolls to it.

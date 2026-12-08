@@ -8,7 +8,7 @@ A selected sidebar item, a selected row in a list and a selected segment or tab 
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decisions 2, 11 and 12 own this packet.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decisions 2, 11 and 12 own this packet.
 - musicindex ADR 0051 R-SELECT-1 (`../musicindex/docs/adr/0051-one-segmented-control-and-one-selected-look.md` lines 55 to 67, at musicindex `785ae28`):
   1. The item has a gradient from `selected-top` to `selected-bottom`. It has a 1 px inner edge in `selected-edge`, and a 1 px inner highlight at the top in `selected-highlight`.
   2. The look has no other fill and no outer shadow.

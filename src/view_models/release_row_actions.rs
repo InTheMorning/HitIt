@@ -155,6 +155,8 @@ impl ReleaseRowTarget {
 pub(crate) enum ReleaseRowCommand {
     /// "Download <kind>": queue one job for the release.
     Download,
+    StopDownload,
+    RetryDownload,
     /// "Add to playlist", then the playlist with this id.
     AddToPlaylist(i64),
     /// "Add to playlist", then "New Playlist" with this name.

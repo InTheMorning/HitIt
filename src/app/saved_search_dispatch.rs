@@ -260,6 +260,18 @@ impl TopApp {
                 tab_entity.update(cx, |this, cx| this.set_saved_search_tab(tab, cx));
             })
             .on_sort_select(sort_handler(entity.clone(), SearchPageSlot::SavedSearch))
+            .on_library_action(
+                crate::library::playlist_options(self.library.read(cx).playlists()),
+                self.saved_search_focus.clone(),
+                {
+                    let entity = entity.clone();
+                    move |key, command, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            this.run_search_library_command(&key, command, window, cx);
+                        });
+                    }
+                },
+            )
             .on_result_select(
                 move |tab, result_id, key, modifiers, window, cx: &mut App| {
                     select_entity.update(cx, |this, cx| {

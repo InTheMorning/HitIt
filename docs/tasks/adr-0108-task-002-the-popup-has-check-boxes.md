@@ -10,7 +10,7 @@ The "Update n files" popup has a check box for each file and each change group. 
 
 ## Authority
 
-[ADR 0108](../adr/0108-the-tag-update-selects-each-change.md) Decisions 1, 2 and 4. [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) applies the check box rules R-CHECK-1 to R-CHECK-8 of musicindex ADR 0063. ADR 0084 Decision 10 gives the Mixed condition of the check box. [Task 001](adr-0108-task-001-the-scan-keeps-skips.md) gives the terms "change group" and "skip", `with_groups` and `skips_for_groups`.
+[ADR 0108](../adr/0108-the-tag-update-selects-each-change.md) Decisions 1, 2 and 4. [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) applies the check box rules R-CHECK-1 to R-CHECK-8 of musicindex ADR 0063. ADR 0084 Decision 10 gives the Mixed condition of the check box. [Task 001](adr-0108-task-001-the-scan-keeps-skips.md) gives the terms "change group" and "skip", `with_groups` and `skips_for_groups`.
 
 ## Change
 

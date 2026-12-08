@@ -8,7 +8,7 @@ An album page, a track page, an artist page and a label page show a blurred glow
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 4 owns this packet. Its last paragraph gives the method: the app prepares the glow image outside the renderer with the `image` crate, and GPUI draws it below a veil of two stacked gradients. Read Decisions 2 and 4 before the first edit.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 4 owns this packet. Its last paragraph gives the method: the app prepares the glow image outside the renderer with the `image` crate, and GPUI draws it below a veil of two stacked gradients. Read Decisions 2 and 4 before the first edit.
 - musicindex ADR 0021 R-ART-5 (`../musicindex/docs/adr/0021-cross-app-artwork-rules.md` lines 67 to 87, at musicindex `785ae28`). It gives a glow with grain on the album, track, artist and label page, and a veil at 4.5:1. An item with no image gets a glow in its entity color. An editor header gets no glow.
 - musicindex ADR 0028 R-ART-6 (`../musicindex/docs/adr/0028-cross-app-item-pages.md` lines 57 to 73). An animated cover moves in the glow. With Reduce Motion, the glow shows the first frame.
 - musicindex ADR 0068 R-A11Y-1 item 3: with Reduce Transparency, the grain and the glow blur are replaced with opaque fills.

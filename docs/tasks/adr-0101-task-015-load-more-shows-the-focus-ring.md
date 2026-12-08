@@ -8,7 +8,7 @@ When "Load more" has the keyboard focus, it shows the focus ring and it does not
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 1, focus ring: 2 px with no gap (musicindex ADR 0073 R-FOCUS-2).
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 1, focus ring: 2 px with no gap (musicindex ADR 0073 R-FOCUS-2).
 - [ADR 0092](../adr/0092-the-keys-of-a-list-row.md): Tab reaches the list, and the list is one Tab stop.
 - [ADR 0092 task 002](adr-0092-task-002-detail-list-follows-the-page-controls.md): the list comes after the controls of its page.
 

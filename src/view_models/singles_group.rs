@@ -1622,7 +1622,11 @@ mod tests {
             |key| *key == failed_key,
         );
         assert_eq!(row.download_state.state, ReleaseDownloadState::Failed);
-        assert!(row.a11y_label.contains("Failed"), "{}", row.a11y_label);
+        assert!(
+            row.a11y_label.contains("Download failed"),
+            "{}",
+            row.a11y_label
+        );
 
         let clean = SinglesGroupRowVm::new(&groups[0], false, |_, _| None, |_| None, |_| false);
         assert_eq!(clean.download_state.state, ReleaseDownloadState::Downloaded);
@@ -2560,7 +2564,7 @@ mod tests {
         assert_eq!(row.secondary_text, "38 singles \u{b7} Artist feed");
         assert_eq!(
             row.a11y_label,
-            "Haleen, 38 singles, Not downloaded, Artist feed"
+            "Haleen, 38 singles, Not in the Library, Artist feed"
         );
         assert_eq!(
             row.download_state.state,

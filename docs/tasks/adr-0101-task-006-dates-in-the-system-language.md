@@ -8,7 +8,7 @@ The date of an item shows in the language of the system, with the day, the short
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decisions 11 and 12 own this packet.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decisions 11 and 12 own this packet.
 - musicindex ADR 0023 R-DATE-1 (`../musicindex/docs/adr/0023-cross-app-words-links-and-messages.md` lines 101 to 109, at musicindex `785ae28`):
   1. A date is formatted in the language of the reader, which for HitIt is the language of the system. It shows the day, the short month name and the year.
   2. The duration of a track is `m:ss`, or `h:mm:ss` from one hour.

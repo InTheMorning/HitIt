@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use crate::ui::composites::music_column_scroll::ScrollReveal;
-use crate::ui::composites::release_download_state::render_release_download_state;
+use crate::ui::composites::release_download_state::render_release_library_control;
 use crate::ui::composites::release_row_menu::{release_row_menu, ReleaseRowMenuContext};
 use crate::ui::composites::release_section_controls::{
     render_release_tiles, render_section_heading_with_controls,
@@ -347,11 +347,13 @@ fn render_release_row(
         }));
     }
     // A playlist row has no download state.
-    if row.playlist_open.is_none() {
-        list_row = list_row.trailing(render_release_download_state(
+    if let Some(target) = row.library_icon_target() {
+        list_row = list_row.trailing(render_release_library_control(
             &row.download_state,
             format!("{row_id}-download-state"),
-            cx,
+            &target,
+            row.menu.as_ref(),
+            &rows.menu,
         ));
     }
 

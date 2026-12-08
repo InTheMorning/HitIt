@@ -59,14 +59,6 @@ const TRACK_MENU_BACK_A11Y_LABEL: &str = "Back to track actions";
 const TRACK_MENU_NEW_PLAYLIST_A11Y_LABEL: &str = "Create a new playlist";
 const TRACK_MENU_BACK_TO_CHOICES_A11Y_LABEL: &str = "Back to playlist choices";
 const TRACK_MENU_CREATE_A11Y_LABEL: &str = "Create playlist and add track";
-/// The tooltips of the download-state slot (decision D6, amended
-/// 2026-10-22 by ADR 0101 Decision 6: the four words "Download", "Queued",
-/// "Downloading" and "Downloaded" name every state, so color is never the
-/// only signal).
-const DOWNLOAD_SLOT_DOWNLOAD_TOOLTIP: &str = "Download";
-const DOWNLOAD_SLOT_QUEUED_TOOLTIP: &str = "Queued";
-const DOWNLOAD_SLOT_DOWNLOADING_TOOLTIP: &str = "Downloading";
-const DOWNLOAD_SLOT_DOWNLOADED_TOOLTIP: &str = "Downloaded";
 /// The badge words of a track row (decision D11).
 const TRACK_BADGE_NEW_LABEL: &str = "New";
 const TRACK_BADGE_REMOVING_LABEL: &str = "Removing";
@@ -96,6 +88,8 @@ pub(crate) struct LibraryTrackFacts {
     track: TrackRow,
     mb: Option<MbTrackStatus>,
     work: TrackRowWork,
+    download_work: TrackRowWork,
+    stop_target: Option<crate::view_models::download_progress::JobIdentity>,
 }
 
 /// The origin-neutral input of a release page.
@@ -117,7 +111,11 @@ pub(crate) struct ReleasePageFacts {
     /// The work in progress on each Index track row, in row order (ADR
     /// 0083 task 006, decision D8). Empty for the Library origin. A row
     /// with no entry is `Idle`.
-    index_works: Vec<TrackRowWork>,
+    index_works: Vec<(
+        TrackRowWork,
+        Option<crate::view_models::download_progress::JobIdentity>,
+    )>,
+    download_state: Option<crate::view_models::release_download_state::ReleaseDownloadStateVm>,
 }
 
 /// The title of the podroll section: the shown word of `podcast:podroll`
@@ -266,6 +264,8 @@ impl ReleasePageFacts {
                 track: track.clone(),
                 mb: mb_status.get(&track.id).cloned(),
                 work: busy.track_row_work(album, track),
+                download_work: busy.track_row_download(album, track).0,
+                stop_target: busy.track_row_download(album, track).1,
             })
             .collect();
         let release_key = album.release_key();
@@ -302,6 +302,23 @@ impl ReleasePageFacts {
             description,
             selections: Vec::new(),
             playlists: playlist_option_displays(library_vm.playlists()),
+            download_state: Some({
+                let downloaded = album
+                    .tracks
+                    .iter()
+                    .filter(|track| track.is_in_library)
+                    .count();
+                let base = match busy.release_download_phase(album) {
+                    Some(crate::view_models::download_progress::DownloadPhase::InFlight) => crate::view_models::release_download_state::ReleaseDownloadStateVm::downloading().with_tracks(downloaded, album.tracks.len()),
+                    Some(_) => crate::view_models::release_download_state::ReleaseDownloadStateVm::queued(),
+                    None => crate::view_models::release_download_state::ReleaseDownloadStateVm::of_tracks(downloaded, album.tracks.len()),
+                };
+                base.with_failure(
+                    album
+                        .feed_key()
+                        .is_some_and(|key| busy.feed_key_failed(&key)),
+                )
+            }),
             index_works: Vec::new(),
             feed,
         }
@@ -334,6 +351,7 @@ impl ReleasePageFacts {
             description,
             selections: Vec::new(),
             playlists: Vec::new(),
+            download_state: None,
             index_works: Vec::new(),
             feed,
         }
@@ -381,22 +399,41 @@ impl ReleasePageFacts {
             self.feed.feed_url.as_deref(),
             None,
         );
+        if let Some(key) = &key {
+            let state = match busy.key_download_phase(key) {
+                Some(crate::view_models::download_progress::DownloadPhase::InFlight) => {
+                    crate::view_models::release_download_state::ReleaseDownloadStateVm::downloading(
+                    )
+                }
+                Some(_) => {
+                    crate::view_models::release_download_state::ReleaseDownloadStateVm::queued()
+                }
+                None => {
+                    crate::view_models::release_download_state::ReleaseDownloadStateVm::in_library(
+                        false,
+                    )
+                }
+            };
+            self.download_state = Some(state.with_failure(busy.feed_key_failed(key)));
+        }
         self.index_works = self
             .feed
             .tracks
             .iter()
             .map(|track| {
                 let (Some(key), Some(guid)) = (key.as_ref(), index_track_guid(track)) else {
-                    return TrackRowWork::Idle;
+                    return (TrackRowWork::Idle, None);
                 };
-                busy.index_track_work(key, guid.trim())
+                busy.index_track_download(key, guid.trim())
             })
             .collect();
         self
     }
 
     fn index_work(&self, index: usize) -> TrackRowWork {
-        self.index_works.get(index).copied().unwrap_or_default()
+        self.index_works
+            .get(index)
+            .map_or(TrackRowWork::Idle, |work| work.0)
     }
 
     fn selection(&self, index: usize) -> RowSelectionVm {
@@ -467,6 +504,10 @@ pub(crate) enum ReleasePageCommand {
     OpenNameLink(AlbumNameLinkTarget),
     /// Download the track of the row at this index (ADR 0083 task 006).
     DownloadTrack(usize),
+    StopTrackDownload(usize),
+    RetryTrackDownload(usize),
+    StopReleaseDownload,
+    RetryReleaseDownload,
     /// Remove the track of the row at this index, after a confirmation.
     RemoveTrack(usize),
     /// Open the track page of the row at this index with its Inspect
@@ -614,9 +655,7 @@ impl TrackRowMbStatusVm {
     }
 }
 
-/// The state of the download-state slot of a track row (decision D6,
-/// amended 2026-10-22 by ADR 0101 Decision 6: a downloaded track shows the
-/// quiet `CloudCheck` icon instead of an empty column).
+/// The shared Library icon slot of a track row (ADR 0124 Decision 6).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DownloadSlotState {
     /// The track is not downloaded and no job runs: a download button.
@@ -625,8 +664,10 @@ pub(crate) enum DownloadSlotState {
     Queued,
     /// A download job runs.
     Downloading,
-    /// The track is downloaded: a quiet, non-interactive icon.
+    /// The track is downloaded. Its icon opens the row menu.
     Downloaded,
+    /// The latest track job failed (ADR 0124 Decision 6).
+    Failed,
     /// A removal runs: the slot is empty.
     Empty,
 }
@@ -634,15 +675,38 @@ pub(crate) enum DownloadSlotState {
 /// The download-state slot of a track row.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct DownloadSlotVm {
+    pub(crate) shared: Option<crate::view_models::release_download_state::ReleaseDownloadStateVm>,
+    pub(crate) stop_target: Option<crate::view_models::download_progress::JobIdentity>,
     pub(crate) state: DownloadSlotState,
     pub(crate) id: String,
     pub(crate) tooltip: Option<&'static str>,
     pub(crate) a11y_label: Option<String>,
-    /// `true` only for [`DownloadSlotState::Download`].
+    /// The add or retry command is available.
     pub(crate) available: bool,
 }
 
 impl DownloadSlotVm {
+    /// Gives the prepared track command (ADR 0124 Decision 6).
+    pub(crate) fn command(&self, index: usize) -> Option<ReleasePageCommand> {
+        use crate::view_models::release_download_state::DownloadTap;
+        Some(match self.shared.as_ref()?.tap {
+            DownloadTap::Add => ReleasePageCommand::DownloadTrack(index),
+            DownloadTap::Retry => ReleasePageCommand::RetryTrackDownload(index),
+            DownloadTap::Stop => ReleasePageCommand::StopTrackDownload(index),
+            DownloadTap::Menu => return None,
+        })
+    }
+
+    pub(crate) fn with_stop_target(
+        mut self,
+        target: Option<crate::view_models::download_progress::JobIdentity>,
+    ) -> Self {
+        self.stop_target.clone_from(&target);
+        if let Some(shared) = &mut self.shared {
+            shared.stop_target = target;
+        }
+        self
+    }
     /// The slot of a row that is in the Library or not, with the work in
     /// progress on it. `title` names the track in the accessibility label.
     #[must_use]
@@ -651,34 +715,26 @@ impl DownloadSlotVm {
             (_, TrackRowWork::Queued) => DownloadSlotState::Queued,
             (_, TrackRowWork::Downloading) => DownloadSlotState::Downloading,
             (false, TrackRowWork::Idle) => DownloadSlotState::Download,
-            (true, TrackRowWork::Idle) => DownloadSlotState::Downloaded,
+            (true, TrackRowWork::Idle | TrackRowWork::Failed) => DownloadSlotState::Downloaded,
             (_, TrackRowWork::Removing) => DownloadSlotState::Empty,
+            (false, TrackRowWork::Failed) => DownloadSlotState::Failed,
         };
-        let (tooltip, a11y_label) = match state {
-            DownloadSlotState::Download => (
-                Some(DOWNLOAD_SLOT_DOWNLOAD_TOOLTIP),
-                Some(format!("Download {title}")),
-            ),
-            DownloadSlotState::Queued => (
-                Some(DOWNLOAD_SLOT_QUEUED_TOOLTIP),
-                Some(format!("{title} is queued for download")),
-            ),
-            DownloadSlotState::Downloading => (
-                Some(DOWNLOAD_SLOT_DOWNLOADING_TOOLTIP),
-                Some(format!("{title} is downloading")),
-            ),
-            DownloadSlotState::Downloaded => (
-                Some(DOWNLOAD_SLOT_DOWNLOADED_TOOLTIP),
-                Some(format!("{title} is downloaded")),
-            ),
-            DownloadSlotState::Empty => (None, None),
-        };
+        let shared =
+            crate::view_models::release_download_state::ReleaseDownloadStateVm::of_slot(state)
+                .map(|vm| vm.with_title(title));
+        let tooltip = shared.as_ref().map(|vm| vm.tooltip);
+        let a11y_label = shared.as_ref().map(|vm| vm.a11y_label.clone());
         Self {
+            shared,
+            stop_target: None,
             state,
             id,
             tooltip,
             a11y_label,
-            available: state == DownloadSlotState::Download,
+            available: matches!(
+                state,
+                DownloadSlotState::Download | DownloadSlotState::Failed
+            ),
         }
     }
 }
@@ -1229,6 +1285,8 @@ pub(crate) struct ReleasePageVm<'a> {
     /// The action row. Each action id starts with the action id prefix
     /// of the origin.
     pub(crate) actions: ReleasePageActionsVm,
+    pub(crate) download_state: crate::view_models::release_download_state::ReleaseDownloadStateVm,
+    pub(crate) download_icon_visible: bool,
     pub(crate) description: Option<ReleaseDescriptionVm>,
     /// The page shows the contributors panel. Only the Library origin
     /// shows it today (orchestrator decision of 2026-10-20).
@@ -1250,7 +1308,7 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
     let detail = ReleaseDetailVm::new(&input.feed, EntitySurfaceContext::Library);
     let page = detail.page();
     let named_feed_rows = detail.named_feed_rows();
-    let rows = match &input.origin {
+    let mut rows = match &input.origin {
         ReleasePageOrigin::Library { .. } => {
             let mut rows: Vec<ReleaseTrackRowVm> = input
                 .library_tracks
@@ -1284,12 +1342,47 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
             })
             .collect(),
     };
+    for (index, row) in rows.iter_mut().enumerate() {
+        match &input.origin {
+            ReleasePageOrigin::Library { .. } => {
+                if let Some(track) = input.library_tracks.get(index) {
+                    row.download = DownloadSlotVm::project(
+                        row.download.id.clone(),
+                        &row.row.title,
+                        track.track.is_in_library,
+                        track.download_work,
+                    )
+                    .with_stop_target(track.stop_target.clone());
+                }
+            }
+            ReleasePageOrigin::Index { .. } => {
+                let target = input.index_works.get(index).and_then(|work| work.1.clone());
+                row.download = row.download.clone().with_stop_target(target);
+            }
+        }
+    }
     ReleasePageVm {
         detail,
         page,
         name_links: input.name_links.clone(),
         named_feed_rows,
         actions: release_page_actions(input),
+        download_state: input
+            .download_state
+            .clone()
+            .unwrap_or_else(|| {
+                crate::view_models::release_download_state::ReleaseDownloadStateVm::in_library(
+                    false,
+                )
+            })
+            .with_title(&input.feed.title.clone().unwrap_or_default()),
+        download_icon_visible: !matches!(
+            input.origin,
+            ReleasePageOrigin::Library {
+                membership: ReleaseMembershipState::Removing,
+                ..
+            }
+        ),
         description: release_page_description(input),
         contributors_panel: matches!(input.origin, ReleasePageOrigin::Library { .. }),
         rows,
@@ -2196,30 +2289,39 @@ mod tests {
                     (_, TrackRowWork::Queued) => DownloadSlotState::Queued,
                     (_, TrackRowWork::Downloading) => DownloadSlotState::Downloading,
                     (false, TrackRowWork::Idle) => DownloadSlotState::Download,
-                    (true, TrackRowWork::Idle) => DownloadSlotState::Downloaded,
+                    (true, TrackRowWork::Idle | TrackRowWork::Failed) => {
+                        DownloadSlotState::Downloaded
+                    }
                     (_, TrackRowWork::Removing) => DownloadSlotState::Empty,
+                    (false, TrackRowWork::Failed) => DownloadSlotState::Failed,
                 };
                 assert_eq!(slot.state, expected, "{in_library} {work:?}");
                 let filled = expected != DownloadSlotState::Empty;
                 assert_eq!(slot.tooltip.is_some(), filled);
                 assert_eq!(slot.a11y_label.is_some(), filled);
-                assert_eq!(slot.available, expected == DownloadSlotState::Download);
+                assert_eq!(
+                    slot.available,
+                    matches!(
+                        expected,
+                        DownloadSlotState::Download | DownloadSlotState::Failed
+                    )
+                );
             }
         }
         let slot = library_row(false, TrackRowWork::Queued).download;
         assert_eq!(slot.tooltip, Some("Queued"));
-        assert_eq!(
-            slot.a11y_label.as_deref(),
-            Some("Face Pale is queued for download")
-        );
+        assert_eq!(slot.a11y_label.as_deref(), Some("Queued, Face Pale"));
         let slot = library_row(false, TrackRowWork::Downloading).download;
         assert_eq!(slot.tooltip, Some("Downloading"));
         let slot = library_row(false, TrackRowWork::Idle).download;
-        assert_eq!(slot.tooltip, Some("Download"));
-        assert_eq!(slot.a11y_label.as_deref(), Some("Download Face Pale"));
+        assert_eq!(slot.tooltip, Some("Not in the Library"));
+        assert_eq!(
+            slot.a11y_label.as_deref(),
+            Some("Not in the Library, Face Pale")
+        );
         let slot = library_row(true, TrackRowWork::Idle).download;
         assert_eq!(slot.tooltip, Some("Downloaded"));
-        assert_eq!(slot.a11y_label.as_deref(), Some("Face Pale is downloaded"));
+        assert_eq!(slot.a11y_label.as_deref(), Some("Downloaded, Face Pale"));
     }
 
     /// R83-6-06 (decision D8): an Index row reads the phase of its own

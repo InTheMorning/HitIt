@@ -54,8 +54,8 @@ pub(crate) use results::{
     FeedResultDisplay, SearchResultTarget, TrackResultDisplay, INDEX_FEED_PAGE_RESULT_PREFIX,
 };
 pub(crate) use rows::{
-    ReleaseKindPlacement, SearchLibraryLookup, SearchLibraryRelease, SearchLibraryTrack,
-    SearchReleaseWindowFacts, SearchResultRowVm, SearchRowBadge,
+    ReleaseKindPlacement, SearchLibraryCommand, SearchLibraryLookup, SearchLibraryRelease,
+    SearchLibraryTrack, SearchReleaseWindowFacts, SearchResultRowVm, SearchRowBadge,
 };
 pub(crate) use saved_search::{
     delete_saved_search_confirmation, is_query_saved, location_after_saved_search_delete,

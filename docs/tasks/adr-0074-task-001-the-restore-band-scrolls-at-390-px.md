@@ -10,7 +10,7 @@ This packet applies to Settings, Diagnostics, Database, at a window width of 390
 
 - [ADR 0074](../adr/0074-repair-and-diagnostics-pages.md): at narrow widths, the actions occupy a scrollable band above the content.
 - [ADR 0097](../adr/0097-the-fit-check-at-two-widths.md): the narrowest window width is 390 px.
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 5 gives the sequence of the buttons in the band. This packet does not change the sequence.
+- [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) Decision 5 gives the sequence of the buttons in the band. This packet does not change the sequence.
 
 ## Defect
 

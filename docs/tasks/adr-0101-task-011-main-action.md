@@ -8,7 +8,7 @@ A page header fills no button for the next curation step. A track page fills onl
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 5 owns this packet. Read Decision 5 fully before the first edit. Its first row and its first item:
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 5 owns this packet. Read Decision 5 fully before the first edit. Its first row and its first item:
   - Main action: musicindex ADR 0045 R-ACT-7. A track page fills its audio action. A release page fills nothing until it has a main action of its own. The header button has the text color, not the accent.
   - A download action is a button of the role Secondary. Until a track page has an audio action, it has no primary button.
   - Buttons and menu items use title case (musicindex ADR 0023 R-CASE-1), for example "Add to Playlist" and "Download Album".

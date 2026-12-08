@@ -8,7 +8,7 @@ Each surface uses the level of its use. A group or a card has the group level. A
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 1, "Light levels" and "Light level values", owns this packet. Read Decisions 1 and 4 before the first edit:
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 1, "Light levels" and "Light level values", owns this packet. Read Decisions 1 and 4 before the first edit:
   - The light page is white. A group or a card is `#f2f2f7`. An open entry in a group is `#ffffff`.
   - In Light, a popover, a menu and a sheet have `#ffffff` with the shadow of R-ELEVATION-1.
   - The light raised surface `#ececef` is not a level.

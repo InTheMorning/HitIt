@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0101 - 2026-11-15. [ADR 0101](../0101-the-design-language-follows-the-shared-rules.md) restates each live rule of this ADR, keeps the numbers of Decisions 1 to 10, and gives an item map. The text below is the record of 2026-10-03 and its changes.
+Superseded by ADR 0101 - 2026-11-15. [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) restates each live rule of this ADR, keeps the numbers of Decisions 1 to 10, and gives an item map. The text below is the record of 2026-10-03 and its changes.
 
 Accepted - 2026-10-03. The operator chose the direction on 2026-10-03 from a private mockup canvas, and accepted this text on the same day. Phase 3 of the [overhaul plan](../../plans/design-and-cleanup-overhaul-plan.md) implements Decisions 1 to 4.
 

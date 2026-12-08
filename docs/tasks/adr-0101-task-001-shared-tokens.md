@@ -8,7 +8,7 @@ The base tokens of HitIt agree with the shared token file. This packet changes t
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decisions 1, 3, 11 and 12 own this packet. Read Decisions 1, 3 and 12 fully before the first edit.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decisions 1, 3, 11 and 12 own this packet. Read Decisions 1, 3 and 12 fully before the first edit.
 - musicindex owns the shared values. They are ADR 0069 R-TOKEN-1 (focus color) and ADR 0068 R-TYPE-1, R-TYPE-2, R-SPACE-1 and R-RADIUS-1. They are also ADR 0045 R-ELEVATION-2 (light levels) and ADR 0073 R-FOCUS-2 (the ring of Studio and HitIt, musicindex commit `785ae28`). `src/assets/tokens.json` is the HitIt copy of these values. Do not read a musicindex file. The copy gives each value that this packet needs.
 - ADR 0039 owns the UI scale. Each changed base value scales as before.
 - [AGENTS.md](../../AGENTS.md): the layers, the commit checks and the conventions.

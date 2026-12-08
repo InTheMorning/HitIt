@@ -8,7 +8,7 @@ HitIt reads three settings from the system: Reduce Motion, Increase Contrast and
 
 ## Authority
 
-- [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 1, "High contrast", and Decision 11 own this packet. Read Decisions 1, 11 and 12 before the first edit.
+- [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) Decision 1, "High contrast", and Decision 11 own this packet. Read Decisions 1, 11 and 12 before the first edit.
 - musicindex ADR 0068 R-A11Y-1 (`../musicindex/docs/adr/0068-the-foundations-of-the-three-apps.md` lines 216 to 228, at musicindex `785ae28`). HitIt reads the same three settings from the operating system:
   1. Reduce Motion. A movement becomes a fade or no change. The live pulse, the skeleton sheen and the turning icon stop. A turning icon then shows a static state with its word.
   2. Increase Contrast. Separators become opaque. Each control gets a 1 px outline. Secondary text uses the primary text color. HitIt completes its two high-contrast profiles for the same purpose.

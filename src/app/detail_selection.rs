@@ -36,6 +36,142 @@ use crate::view_models::workspace::{
 use crate::views::FeedView;
 
 impl TopApp {
+    /// Runs a search row icon or menu command (ADR 0124 Decision 6).
+    pub(super) fn run_search_library_command(
+        &mut self,
+        key: &DetailRowKey,
+        command: crate::view_models::search_results::SearchLibraryCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::view_models::release_download_state::DownloadTap;
+        use crate::view_models::release_page::TrackRowMenuAction;
+        use crate::view_models::search_results::{SearchLibraryCommand, SearchLibraryLookup};
+        let (track_id, feed_id) = {
+            let library = self.library.read(cx);
+            let lookup = library.search_lookup();
+            match key {
+                DetailRowKey::Track(key) => (lookup.track(key).map(|row| row.track_id), None),
+                DetailRowKey::Release(key) => {
+                    (None, lookup.release(key).map(|row| row.facts.feed_id))
+                }
+                _ => return,
+            }
+        };
+        match command {
+            SearchLibraryCommand::Tap(tap) => {
+                self.run_search_library_tap(key, tap, track_id, feed_id, cx);
+            }
+            SearchLibraryCommand::Menu(TrackRowMenuAction::Download) => {
+                self.run_search_library_tap(key, DownloadTap::Add, track_id, feed_id, cx);
+            }
+            SearchLibraryCommand::Menu(TrackRowMenuAction::Remove) => {
+                self.library.update(cx, |library, cx| {
+                    if let Some(id) = track_id {
+                        library.remove_track_after_confirmation(id, window, cx);
+                    }
+                    if let Some(id) = feed_id {
+                        library.remove_album_after_confirmation(id, window, cx);
+                    }
+                });
+            }
+            SearchLibraryCommand::Menu(TrackRowMenuAction::InspectSources) => {
+                if let (Some(id), DetailRowKey::Track(key)) = (track_id, key) {
+                    self.library.update(cx, |library, cx| {
+                        library.open_inspect_sources(
+                            id,
+                            FrameNavigationEntry::Track(key.clone()),
+                            cx,
+                        );
+                    });
+                }
+            }
+            SearchLibraryCommand::AddToPlaylist(playlist_id) => {
+                self.library.update(cx, |library, cx| {
+                    if let Some(id) = track_id {
+                        library.add_track_to_playlist(id, playlist_id, cx);
+                    }
+                    if let Some(id) = feed_id {
+                        library.add_album_to_playlist(id, playlist_id, cx);
+                    }
+                });
+            }
+            SearchLibraryCommand::CreatePlaylist(name) => {
+                self.library.update(cx, |library, cx| {
+                    if let Some(id) = track_id {
+                        library.create_playlist_and_add_track(&name, id, cx);
+                    }
+                    if let Some(id) = feed_id {
+                        library.create_playlist_and_add_album(&name, id, cx);
+                    }
+                });
+            }
+            SearchLibraryCommand::Menu(_) => {}
+        }
+    }
+
+    /// Queues or stops the item through the Library queue (ADR 0124 Decision 6).
+    fn run_search_library_tap(
+        &mut self,
+        key: &DetailRowKey,
+        tap: crate::view_models::release_download_state::DownloadTap,
+        track_id: Option<i64>,
+        feed_id: Option<i64>,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::view_models::release_download_state::DownloadTap;
+        use crate::view_models::workspace::ReleaseKey;
+        if tap == DownloadTap::Menu {
+            return;
+        }
+        self.library.update(cx, |library, cx| {
+            if tap == DownloadTap::Stop {
+                match key {
+                    DetailRowKey::Release(key) => library.stop_release_download(key, cx),
+                    DetailRowKey::Track(_) => {
+                        use crate::view_models::search_results::SearchLibraryLookup;
+                        let target = library
+                            .search_lookup()
+                            .library_icon(key)
+                            .and_then(|state| state.stop_target);
+                        if let Some(target) = target {
+                            library.stop_item_download(&target, cx);
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if let Some(id) = track_id {
+                if tap == DownloadTap::Retry {
+                    library.retry_track_download(id, cx);
+                } else {
+                    library.download_library_tracks(&[id], cx);
+                }
+                return;
+            }
+            if let Some(id) = feed_id {
+                library.download_library_feeds(&[id], cx);
+                return;
+            }
+            let job = match key {
+                DetailRowKey::Release(ReleaseKey::FeedGuid(guid)) => {
+                    crate::library::index_release_job_by_guid(guid.clone(), None)
+                }
+                DetailRowKey::Release(ReleaseKey::LibraryFeed(id)) => {
+                    library.download_library_feeds(&[*id], cx);
+                    return;
+                }
+                DetailRowKey::Track(key) => index_track_job_by_key(key, key.item_guid.clone()),
+                _ => return,
+            };
+            match job {
+                Ok(job) if tap == DownloadTap::Retry => library.retry_item_download(job, cx),
+                job => library.queue_downloads(vec![job], cx),
+            }
+        });
+    }
+
     /// The open Music page.
     pub(super) fn current_music_entry(&self) -> Option<FrameNavigationEntry> {
         let content_list_id = self.content_list_frame_id()?;

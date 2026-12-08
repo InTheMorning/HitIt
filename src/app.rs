@@ -1848,6 +1848,10 @@ impl TopApp {
     /// 2, packet 010). A result row opens its page in the detail column.
     /// The Releases tab and the Tracks tab have the "Select" button, the
     /// keyboard focus and the action bar of packet 018.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the search host connects the typed commands of the shared shell"
+    )]
     fn with_search_results_list(
         &mut self,
         slots: WorkspaceSlots,
@@ -1903,6 +1907,18 @@ impl TopApp {
                 });
             })
             .on_sort_select(sort_handler(entity.clone(), SearchPageSlot::ToolbarSearch))
+            .on_library_action(
+                crate::library::playlist_options(self.library.read(cx).playlists()),
+                self.search_list_focus.clone(),
+                {
+                    let entity = entity.clone();
+                    move |key, command, window, cx| {
+                        entity.update(cx, |this, cx| {
+                            this.run_search_library_command(&key, command, window, cx);
+                        });
+                    }
+                },
+            )
             .on_result_select(move |tab, result_id, key, modifiers, window, cx| {
                 select_entity.update(cx, |this, cx| {
                     this.click_search_result_row(

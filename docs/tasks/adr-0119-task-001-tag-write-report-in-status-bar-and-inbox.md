@@ -10,7 +10,7 @@ After a tag write, the sidebar shows no report. The status bar shows one event w
 
 ## Authority
 
-[ADR 0119](../adr/0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) Decisions 1 to 3. [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) Decision 7 owns the status bar. [ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 2 owns the Inbox. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0119](../adr/0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) Decisions 1 to 3. [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) Decision 7 owns the status bar. [ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 2 owns the Inbox. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. If a step needs a decision that this file and ADR 0119 do not give, the implementer stops and reports.
 

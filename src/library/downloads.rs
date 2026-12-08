@@ -107,6 +107,49 @@ impl LibraryApp {
         self.pump_downloads(cx);
     }
 
+    /// Stops waiting jobs of the item (ADR 0124 Decision 6, Part 1).
+    pub(crate) fn stop_item_download(&mut self, identity: &JobIdentity, cx: &mut Context<Self>) {
+        self.download_queue
+            .stop_item(identity, chrono::Local::now());
+        self.pump_downloads(cx);
+        cx.notify();
+    }
+
+    /// Queues a new track try (ADR 0124 Decision 6).
+    pub(crate) fn retry_track_download(&mut self, track_id: i64, cx: &mut Context<Self>) {
+        match self.library_track_job(track_id) {
+            Ok(job) => {
+                self.retry_item_download(job, cx);
+                return;
+            }
+            Err(refusal) => self.download_queue.refuse(refusal, chrono::Local::now()),
+        }
+        self.pump_downloads(cx);
+    }
+
+    /// Starts a new try through the queue (ADR 0124 Decision 6).
+    pub(crate) fn retry_item_download(&mut self, job: QueuedJob, cx: &mut Context<Self>) {
+        self.download_queue.retry(job);
+        self.pump_downloads(cx);
+    }
+
+    /// Stops waiting release jobs through their canonical key (ADR 0124 Decision 6).
+    pub(crate) fn stop_release_download(
+        &mut self,
+        key: &crate::view_models::workspace::ReleaseKey,
+        cx: &mut Context<Self>,
+    ) {
+        let key = match key {
+            crate::view_models::workspace::ReleaseKey::FeedGuid(guid) => {
+                FeedKey::Guid(guid.clone())
+            }
+            crate::view_models::workspace::ReleaseKey::LibraryFeed(id) => {
+                self.library_feed_job(*id).feed_key
+            }
+        };
+        self.stop_item_download(&JobIdentity::Release(key), cx);
+    }
+
     /// `true` while a job of the Library track `track_id` is queued or in
     /// flight.
     pub(crate) fn library_track_download_active(&self, track_id: i64) -> bool {
@@ -213,6 +256,25 @@ impl LibraryApp {
         outcome: DownloadOutcome,
         cx: &mut Context<Self>,
     ) {
+        if outcome == DownloadOutcome::Succeeded {
+            if let JobIdentity::LibraryTrack(id) = identity {
+                if let Some(key) = self.vm.library_track_key(*id) {
+                    let feed_key = match key.release {
+                        Some(crate::view_models::workspace::ReleaseKey::FeedGuid(guid)) => {
+                            Some(FeedKey::Guid(guid))
+                        }
+                        Some(crate::view_models::workspace::ReleaseKey::LibraryFeed(id)) => {
+                            Some(self.library_feed_job(id).feed_key)
+                        }
+                        None => None,
+                    };
+                    if let Some(feed_key) = feed_key {
+                        self.download_queue
+                            .clear_index_track_failure(feed_key, key.item_guid);
+                    }
+                }
+            }
+        }
         self.download_queue
             .finish(identity, outcome, chrono::Local::now());
         self.pump_downloads(cx);
@@ -779,5 +841,91 @@ pub(crate) fn api_track_from_view(feed: &FeedView, track: &TrackView) -> crate::
         publisher_text: track.publisher_text.clone(),
         payment_routes: Some(track.payment_routes.clone()),
         ..crate::api::Track::default()
+    }
+}
+
+#[cfg(test)]
+mod adr_0124_tests {
+    use super::*;
+    use crate::view_models::download_progress::{DownloadPhase, FeedKey};
+    use gpui::AppContext as _;
+
+    #[test]
+    fn adr_0124_index_stop_matches_add_with_musicindex_ids() {
+        use crate::views::{FeedRef, TrackRef};
+        let mut feed = crate::views::FeedView {
+            tracks: vec![crate::views::TrackView {
+                id: Some(TrackRef::Musicindex("track".into())),
+                ..crate::views::TrackView::default()
+            }],
+            ..crate::views::FeedView::default()
+        };
+        feed.feed_guid = None;
+        feed.id = Some(FeedRef::Musicindex("feed".into()));
+        let job = crate::library::index_track_job(&feed, &feed.tracks[0]).unwrap();
+        let identity = job.identity.clone();
+        let mut queue = crate::library::download_queue::DownloadQueue::default();
+        queue.enqueue(job);
+        let busy = crate::view_models::library::BusyItems::new(
+            queue.activity(),
+            std::collections::BTreeSet::new(),
+        );
+        let facts = crate::view_models::release_page::ReleasePageFacts::from_index_feed(feed, None)
+            .with_index_track_work(&busy);
+        let page = crate::view_models::release_page::release_page_vm(&facts);
+        assert_eq!(page.rows[0].download.stop_target, Some(identity));
+        assert_eq!(
+            page.rows[0].download.shared.as_ref().unwrap().tooltip,
+            "Queued"
+        );
+    }
+
+    #[gpui::test]
+    fn adr_0124_m6_library_handler_stops_and_retries_an_item(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::ui::focus_ring::init(cx);
+        });
+        let scratch = tempfile::tempdir().unwrap();
+        let (_library, cx) = cx.add_window_view(|window, cx| {
+            let conn = rusqlite::Connection::open_in_memory().unwrap();
+            crate::db::init_schema(&conn).unwrap();
+            crate::db::migrate_schema(&conn).unwrap();
+            let services =
+                crate::application::ApplicationServices::local_with_service_adapters().unwrap();
+            let _library = cx.new(|cx| {
+                let mut library = LibraryApp::new(
+                    std::sync::Arc::new(std::sync::Mutex::new(conn)),
+                    crate::media::ImageCache::new(scratch.path().join("cache")),
+                    "http://127.0.0.1:9".into(),
+                    scratch.path().into(),
+                    std::sync::Arc::new(services),
+                    None,
+                    window,
+                    cx,
+                );
+                for id in 1..=3 {
+                    library.download_queue.enqueue(QueuedJob::library_feed(
+                        id,
+                        FeedKey::LibraryFeed(id),
+                        "Running".into(),
+                    ));
+                    library.download_queue.start_next().unwrap();
+                }
+                let job = QueuedJob::library_track(4, FeedKey::LibraryFeed(4), "Waiting".into());
+                library.download_queue.enqueue(job.clone());
+                library.stop_item_download(&job.identity, cx);
+                assert_eq!(library.download_queue.activity().track_phase(4), None);
+                library.retry_item_download(job, cx);
+                assert_eq!(
+                    library.download_queue.activity().track_phase(4),
+                    Some(DownloadPhase::Queued)
+                );
+                assert_eq!(library.download_queue.batch().unwrap().stopped, 1);
+                library
+            });
+            gpui::Empty
+        });
+        cx.run_until_parked();
     }
 }

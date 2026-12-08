@@ -493,6 +493,7 @@ impl TopApp {
                     (None, Some(open)) => Some(DetailRowKey::FeedPlaylist(open.feed_guid.clone())),
                     (None, None) => None,
                 };
+                row.refresh_download_state(&library.search_lookup());
                 let title = match &row.title {
                     TitleDisplay::Stated(text) | TitleDisplay::Missing(text) => text.as_str(),
                 };

@@ -6,7 +6,7 @@ Superseded by ADR 0121 - 2026-12-06. [ADR 0121](../0121-configuration-and-startu
 
 Accepted - 2026-09-10.
 
-- Changed by: [ADR 0083](0083-design-language.md) Decision 7, 2026-10-03: the normal-shell notice opens from the reports item of the status bar. [ADR 0101](../0101-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-11-15. Its subjects, repair actions and retained actions stay reachable there and in Settings.
+- Changed by: [ADR 0083](0083-design-language.md) Decision 7, 2026-10-03: the normal-shell notice opens from the reports item of the status bar. [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) Decision 7 restates this change since 2026-11-15. Its subjects, repair actions and retained actions stay reachable there and in Settings.
 - Changed by: musicindex ADR 0094 R-CONVERT-1 (musicindex 84fab3c), 2026-11-23: the WAV-to-FLAC conversion and the converter probe come from the crate `musicindex-convert`. Musicindex ADR 0094 owns the conversion rules. This ADR keeps the HitIt recovery, the converter setup and the retry.
 
 Amended 2026-09-18: the operator rejected the inline repair/diagnostics layout

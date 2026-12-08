@@ -558,7 +558,7 @@ mod track_page;
 
 pub(crate) use app_impl::playlist_options;
 pub(crate) use column_view::{DownloadStatusView, LibraryColumn, LibraryColumnView};
-pub(crate) use download_queue::{DownloadJob, DownloadOutcome};
+pub(crate) use download_queue::{DownloadJob, DownloadOutcome, JobIdentity};
 pub(crate) use downloads::{
     api_track_from_view, index_release_job, index_release_job_by_guid, index_track_job,
     index_track_job_by_key,

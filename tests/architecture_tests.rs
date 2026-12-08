@@ -3238,7 +3238,7 @@ fn adr_0084_release_row_state_icon_is_the_last_column() {
         "src/ui/composites/release_section_list.rs",
     )));
     assert!(
-        section.contains(".trailing(render_release_download_state("),
+        section.contains(".trailing(render_release_library_control("),
         "ADR 0084 task 033: src/ui/composites/release_section_list.rs must put the release \
          download state icon in `ListRow::trailing`, after the menu cell."
     );
@@ -22976,33 +22976,39 @@ fn adr_0084_singles_group_rows_r32_17_one_match_function_for_singles_groups() {
     );
 }
 
-/// R33-xx (ADR 0101 Decision 6, amended 2026-10-22, ADR 0084 task 033).
-/// Situational: delete this guard when that decision is superseded. Each
-/// renderer that shows the download state of a release row — the
-/// Releases list, a singles group row, a group disclosure row, the feed
-/// page, the name page, the search list and the saved-search page — must
-/// route it through the one shared composite
-/// `render_release_download_state`, so no renderer invents its own icon
-/// or color for the same state.
+/// ADR 0084 task 033 and ADR 0124 Decision 6: each row uses the shared Library icon controls.
 #[test]
 fn adr_0084_task_033_release_rows_use_the_shared_download_state_composite() {
-    const FIX: &str = "ADR 0101 §6 Rows Show Information And Hide Most Actions, amended 2026-10-22: a release row must show its download state through the one shared composite.\nCall `render_release_download_state(` in this file.";
-    let renderers = [
-        "src/ui/shells/library/destination_lists.rs",
-        "src/ui/composites/release_section_list.rs",
-        "src/ui/shells/search_result_rows.rs",
-    ];
-    let mut violations = Vec::new();
-    for path in renderers {
+    const FIX: &str =
+        "ADR 0124 Decision 6: each renderer must use the shared Library icon control.";
+    for (path, control) in [
+        (
+            "src/ui/shells/library/destination_lists.rs",
+            "render_release_library_control(",
+        ),
+        (
+            "src/ui/composites/release_section_list.rs",
+            "render_release_library_control(",
+        ),
+        (
+            "src/ui/shells/search_result_rows.rs",
+            "render_library_control(",
+        ),
+    ] {
         let source = read_source(&manifest_path(path));
-        let code = code_only(production_source(&source));
-        if !code.contains("render_release_download_state(") {
-            violations.push(format!(
-                "{path} does not call `render_release_download_state(`"
-            ));
-        }
+        assert!(
+            code_only(production_source(&source)).contains(control),
+            "{FIX}\n{path}: {control}"
+        );
     }
-    assert!(violations.is_empty(), "{FIX}\n{}", violations.join("\n"));
+    let shared = read_source(&manifest_path(
+        "src/ui/composites/release_download_state.rs",
+    ));
+    assert!(
+        compact_source(&code_only(production_source(&shared)))
+            .contains("render_release_download_state(&self.vm"),
+        "{FIX}"
+    );
 }
 
 /// R33-xx (ADR 0101 Decision 6, amended 2026-10-22, ADR 0084 task 033).
@@ -25261,4 +25267,24 @@ fn adr_0123_t1_01_publisher_studio_commands_are_absent() {
          Make each Studio call through src/broadcast/studio.rs. Violations:\n{}",
         violations.join("\n")
     );
+}
+
+/// ADR 0124 Decision 6: Library icons do not turn or use cloud shapes.
+#[test]
+fn adr_0124_m5_library_icons_have_no_motion_or_old_shapes() {
+    for path in [
+        "src/ui/composites/release_download_state.rs",
+        "src/ui/composites/track_row.rs",
+    ] {
+        let source = read_source(&manifest_path(path));
+        for obsolete in [
+            "IconName::CloudDownload",
+            "IconName::CloudCheck",
+            "IconName::Queued",
+            "IconName::InProgress",
+            ".turning(true)",
+        ] {
+            assert!(!source.contains(obsolete), "ADR 0124 Decision 6: {path} uses {obsolete}. Draw the state with render_release_download_state and the circle icons of the state table.");
+        }
+    }
 }

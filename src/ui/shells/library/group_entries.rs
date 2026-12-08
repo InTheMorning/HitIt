@@ -9,6 +9,7 @@
 #![warn(clippy::pedantic)]
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -18,7 +19,7 @@ use gpui::{
 
 use crate::library::LibraryApp;
 use crate::ui::composites::content_tile::{render_content_list_tile_artwork, tile_text_line};
-use crate::ui::composites::release_download_state::render_release_download_state;
+use crate::ui::composites::release_download_state::render_library_control;
 use crate::ui::composites::selectable_tile::SelectableTile;
 use crate::ui::primitives::Checkbox;
 use crate::ui::shells::library::destination_lists::checkbox_state_for;
@@ -32,7 +33,6 @@ use crate::ui::style::spacing;
 use crate::ui::tokens::{FontSize, SemanticColor, Size, Spacing};
 use crate::view_models::library::MbTrackStatus;
 use crate::view_models::list_page::ListView;
-use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_page::{ReleasePageCommand, ReleaseTrackRowVm};
 use crate::view_models::singles_group::{MatchedByNameHeadingVm, SinglesGroupPageEntryVm};
 use crate::view_models::PlaylistOptionDisplayVm;
@@ -110,6 +110,8 @@ pub(super) fn render_group_entries(
                     entries.album_thumbs,
                     slot.probe,
                     entries.dispatch,
+                    entries.playlists,
+                    entries.detail_focus,
                     cx,
                 ));
             }
@@ -122,6 +124,8 @@ pub(super) fn render_group_entries(
                     entries.album_thumbs,
                     slot.probe,
                     &dispatch,
+                    entries.playlists,
+                    entries.detail_focus,
                     cx,
                 ));
             }
@@ -153,13 +157,19 @@ fn render_tile_part(tiles: Vec<AnyElement>, cx: &App) -> AnyElement {
 /// Releases tiles, with the selection mark and the open action of the row:
 /// a click sends `ClickRow`, and the checkbox sends `ToggleRow` (ADR 0084
 /// Decision 10). The tile shows the download state of the row, as a
-/// Releases tile does. It shows no row menu and no download button.
+/// Releases tile does. Its Library icon runs the prepared command or opens the row menu.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the tile uses the same resolved row facts as the list"
+)]
 fn render_single_tile(
     vm: &ReleaseTrackRowVm,
     index: usize,
     album_thumbs: &BTreeMap<String, Option<Arc<Image>>>,
     probe: Option<AnyElement>,
     dispatch: &ReleasePageDispatch,
+    playlists: &[PlaylistOptionDisplayVm],
+    focus: &gpui::FocusHandle,
     cx: &App,
 ) -> AnyElement {
     let thumbnail = vm
@@ -204,9 +214,22 @@ fn render_single_tile(
             artwork_size,
         ));
     }
-    if let Some(state) = ReleaseDownloadStateVm::of_slot(vm.download.state) {
-        let id = format!("{}-download-state", vm.row_id);
-        tile = tile.child(render_release_download_state(&state, id, cx));
+    if let Some(state) = vm.download.shared.clone() {
+        let command = vm.download.command(index);
+        let action = dispatch.clone();
+        let on_action = command.map(|command| {
+            Rc::new(move |window: &mut gpui::Window, cx: &mut App| {
+                action(command.clone(), window, cx);
+            }) as crate::ui::composites::release_download_state::LibraryControlHandler
+        });
+        tile = tile.child(render_library_control(
+            state,
+            format!("{}-download-state", vm.row_id),
+            crate::ui::shells::release_page::release_track_row_menu(
+                vm, index, playlists, focus, dispatch,
+            ),
+            on_action,
+        ));
     }
     tile.on_click(move |event: &ClickEvent, window, cx| {
         click(

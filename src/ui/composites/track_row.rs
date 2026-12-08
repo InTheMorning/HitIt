@@ -58,16 +58,14 @@ use crate::ui::composites::track_row_menu::{
 use crate::ui::composites::{
     EntityKind, ListRow, ListRowA11yLabel, PlaylistOption, Thumbnail, ThumbnailSize,
 };
-use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::{Icon, IconName};
 use crate::ui::primitives::status_badge::render_row_badge;
-use crate::ui::primitives::{Button, Checkbox, CheckboxState, Label, Tooltip};
+use crate::ui::primitives::{Checkbox, CheckboxState, Label, Tooltip};
 use crate::ui::tokens::{color, FontSize, SemanticColor, Size, Spacing, TrackRowColumn};
 use crate::view_models::library::TrackDragVm;
 use crate::view_models::list_selection::{RowCheckState, RowSelectionVm};
 use crate::view_models::release_page::{
-    DownloadSlotState, DownloadSlotVm, MbStatusIcon, TrackRowBadgeVm, TrackRowMbStatusVm,
-    TrackRowMenuVm,
+    DownloadSlotVm, MbStatusIcon, TrackRowBadgeVm, TrackRowMbStatusVm, TrackRowMenuVm,
 };
 use crate::view_models::track_detail::TrackRowVm;
 
@@ -229,8 +227,7 @@ impl TrackRow {
         self
     }
 
-    /// Called when the user clicks the download button of the slot. The
-    /// click does not open the row page.
+    /// Handles the add, stop, or retry command of the Library icon (ADR 0124 Decision 6).
     pub(crate) fn on_download(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_download = Some(Rc::new(handler));
         self
@@ -315,58 +312,24 @@ const fn column_selector(column: TrackRowColumn) -> &'static str {
     }
 }
 
-/// The icon, the color role and the turning fact of a download-state icon
-/// that is not the download button (ADR 0101 Decision 6, amended
-/// 2026-10-22): the queued, downloading and downloaded states.
-const fn download_status_icon(state: DownloadSlotState) -> Option<(IconName, SemanticColor, bool)> {
-    match state {
-        DownloadSlotState::Queued => Some((IconName::Queued, SemanticColor::SecondaryLabel, false)),
-        DownloadSlotState::Downloading => Some((IconName::InProgress, SemanticColor::Accent, true)),
-        DownloadSlotState::Downloaded => {
-            Some((IconName::CloudCheck, SemanticColor::SuccessLabel, false))
-        }
-        DownloadSlotState::Download | DownloadSlotState::Empty => None,
-    }
-}
-
-/// The download-state cell (ADR 0083 task 006, decision D6, amended
-/// 2026-10-22): a download button, the queued icon, the turning
-/// downloading icon, or the downloaded icon, each with a tooltip and an
-/// accessibility label. An empty slot keeps its width.
+/// The shared Library icon keeps its column during a removal (ADR 0124 Decision 6).
 fn download_cell(
     slot: Option<DownloadSlotVm>,
     on_download: Option<ActionHandler>,
+    menu_id: Option<String>,
     cx: &App,
 ) -> Div {
     let cell = control_cell(TrackRowColumn::DownloadState, cx);
     let Some(slot) = slot else {
         return cell;
     };
-    let tooltip = slot.tooltip.unwrap_or_default();
-    let a11y_label = slot.a11y_label.clone().unwrap_or_default();
-    if slot.state == DownloadSlotState::Download {
-        let mut button = Button::styled(SharedString::from(slot.id), ControlStyle::RowAction)
-            .leading_icon(IconName::CloudDownload)
-            .label("")
-            // ADR 0089 Decision 6: the library icon is muted.
-            .foreground(SemanticColor::TertiaryLabel)
-            .tooltip(tooltip)
-            .a11y_label(a11y_label)
-            .disabled(!slot.available);
-        if let (true, Some(handler)) = (slot.available, on_download) {
-            button = button.on_click(move |_, window, cx| {
-                cx.stop_propagation();
-                handler(window, cx);
-            });
-        }
-        return cell.child(button);
-    }
-    let Some((icon, role, turning)) = download_status_icon(slot.state) else {
-        return cell;
-    };
-    cell.child(status_icon(
-        slot.id, icon, role, turning, tooltip, a11y_label, cx,
-    ))
+    cell.children(
+        crate::ui::composites::release_download_state::render_track_library_control(
+            slot,
+            on_download,
+            menu_id,
+        ),
+    )
 }
 
 /// One status icon with its word in a tooltip and in an accessibility
@@ -561,6 +524,7 @@ impl RenderOnce for TrackRow {
         // ADR 0101 Decision 6: the menu and the right-click menu exist
         // only when the view model gives a menu, and the host gives the
         // handlers and the return focus.
+        let download_menu_id = self.menu.as_ref().map(|menu| menu.id.clone());
         let menu = match (self.menu, self.menu_handlers, self.menu_return_focus) {
             (Some(menu), Some(handlers), Some(focus)) => {
                 let state = row_menu_state(&menu.id, window, cx);
@@ -588,7 +552,12 @@ impl RenderOnce for TrackRow {
         }
         row = row
             .child(body)
-            .child(download_cell(self.download, self.on_download, cx))
+            .child(download_cell(
+                self.download,
+                self.on_download,
+                download_menu_id,
+                cx,
+            ))
             .child(duration_cell(duration, cx))
             .child(menu_cell);
         div()
@@ -632,23 +601,6 @@ mod tests {
     /// gray, `Downloading` is accent and turns, `Downloaded` is the success
     /// color (operator decision of 2026-10-23). `Download` and `Empty` show no icon of their own: `Download`
     /// renders as the button, and `Empty` keeps the column bare.
-    #[test]
-    fn download_status_icon_maps_each_non_button_state() {
-        assert_eq!(
-            download_status_icon(DownloadSlotState::Queued),
-            Some((IconName::Queued, SemanticColor::SecondaryLabel, false))
-        );
-        assert_eq!(
-            download_status_icon(DownloadSlotState::Downloading),
-            Some((IconName::InProgress, SemanticColor::Accent, true))
-        );
-        assert_eq!(
-            download_status_icon(DownloadSlotState::Downloaded),
-            Some((IconName::CloudCheck, SemanticColor::SuccessLabel, false))
-        );
-        assert_eq!(download_status_icon(DownloadSlotState::Download), None);
-        assert_eq!(download_status_icon(DownloadSlotState::Empty), None);
-    }
 
     #[test]
     fn from_vm_projects_row_contract() {

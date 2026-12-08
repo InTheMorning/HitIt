@@ -139,7 +139,14 @@ pub(crate) fn render_release_page(
         name_links,
         named_feed_rows,
         primary_actions: vec![ReleaseSurfaceElement::from_element(
-            render_release_page_actions(&vm.actions, &vm.playlists, dispatch),
+            render_release_page_actions(
+                &vm.actions,
+                &vm.playlists,
+                &vm.download_state,
+                vm.download_icon_visible,
+                dispatch,
+                cx,
+            ),
         )],
         identity_actions: render_feed_identity_actions(&vm.page),
         track_rows: (track_rows.count > 0).then_some(track_rows),
@@ -179,7 +186,10 @@ pub(crate) fn render_release_page(
 fn render_release_page_actions(
     actions: &ReleasePageActionsVm,
     playlists: &[PlaylistOptionDisplayVm],
+    state: &crate::view_models::release_download_state::ReleaseDownloadStateVm,
+    icon_visible: bool,
     dispatch: &ReleasePageDispatch,
+    cx: &App,
 ) -> AnyElement {
     let mut controls: Vec<AnyElement> = actions
         .filled
@@ -203,6 +213,17 @@ fn render_release_page_actions(
             dispatch,
         )
     }));
+    if icon_visible {
+        controls.push(render_release_page_library_icon(
+            state, actions, dispatch, cx,
+        ));
+    } else {
+        controls.push(
+            gpui::div()
+                .w(crate::ui::tokens::Size::MinHitTarget.scaled(cx))
+                .into_any_element(),
+        );
+    }
     if !actions.menu.is_empty() {
         controls.push(render_release_page_menu(
             &actions.menu,
@@ -215,6 +236,29 @@ fn render_release_page_actions(
     })
     .control_group(controls)
     .into_any_element()
+}
+
+/// The page uses the shared Library icon (ADR 0124 Decision 6).
+fn render_release_page_library_icon(
+    state: &crate::view_models::release_download_state::ReleaseDownloadStateVm,
+    actions: &ReleasePageActionsVm,
+    dispatch: &ReleasePageDispatch,
+    _cx: &App,
+) -> AnyElement {
+    let dispatch_for_menu = dispatch;
+    let dispatch = Rc::clone(dispatch);
+    let command = state.release_command();
+    let on_action = command.map(|command| {
+        Rc::new(move |window: &mut Window, cx: &mut App| {
+            dispatch(command.clone(), window, cx);
+        }) as crate::ui::composites::release_download_state::LibraryControlHandler
+    });
+    crate::ui::composites::release_download_state::render_page_library_control(
+        state.clone(),
+        format!("{}-library-icon", actions.menu_id),
+        release_page_menu_items(&actions.menu, dispatch_for_menu),
+        on_action,
+    )
 }
 
 /// One button of a release page. "Add to playlist" opens the shared
@@ -277,23 +321,42 @@ pub(crate) fn render_release_page_menu(
     menu_id: &str,
     dispatch: &ReleasePageDispatch,
 ) -> AnyElement {
-    let menu_items = items.iter().map(|action| {
-        let mut item = ContextMenuItem::new(ContextMenuItemDisplay {
-            id: SharedString::from(action.id.clone()),
-            label: SharedString::from(action.label.clone()),
-            a11y_label: SharedString::from(action.a11y_label.clone()),
-            destructive: action.destructive,
-            disabled: !action.available,
-        });
-        if let (true, Some(command)) = (action.available, action.command.clone()) {
-            let dispatch = Rc::clone(dispatch);
-            item = item.on_select(move |window, cx| dispatch(command.clone(), window, cx));
-        }
-        if let Some(label) = action.result_label {
-            item = item.result_label(label);
-        }
-        item
-    });
+    release_page_menu_with_trigger(items, menu_id, dispatch, None)
+}
+
+fn release_page_menu_items(
+    items: &[ReleasePageActionVm],
+    dispatch: &ReleasePageDispatch,
+) -> Vec<ContextMenuItem> {
+    items
+        .iter()
+        .map(|action| {
+            let mut item = ContextMenuItem::new(ContextMenuItemDisplay {
+                id: SharedString::from(action.id.clone()),
+                label: SharedString::from(action.label.clone()),
+                a11y_label: SharedString::from(action.a11y_label.clone()),
+                destructive: action.destructive,
+                disabled: !action.available,
+            });
+            if let (true, Some(command)) = (action.available, action.command.clone()) {
+                let dispatch = Rc::clone(dispatch);
+                item = item.on_select(move |window, cx| dispatch(command.clone(), window, cx));
+            }
+            if let Some(label) = action.result_label {
+                item = item.result_label(label);
+            }
+            item
+        })
+        .collect()
+}
+
+fn release_page_menu_with_trigger(
+    items: &[ReleasePageActionVm],
+    menu_id: &str,
+    dispatch: &ReleasePageDispatch,
+    trigger: Option<AnyElement>,
+) -> AnyElement {
+    let menu_items = release_page_menu_items(items, dispatch);
     ContextMenu::new(
         SharedString::from(menu_id.to_owned()),
         ContextMenuScope::TrackList,
@@ -301,6 +364,7 @@ pub(crate) fn render_release_page_menu(
     )
     .trigger_label("")
     .items(menu_items)
+    .when_some(trigger, ContextMenu::custom_trigger)
     .into_any_element()
 }
 
@@ -425,6 +489,7 @@ pub(crate) fn render_release_page_track_row(
     _cx: &App,
 ) -> AnyElement {
     let download = Rc::clone(dispatch);
+    let download_command = vm.download.command(index);
     let mut row = TrackRow::from_vm(SharedString::from(vm.row_id.clone()), &vm.row)
         .thumbnail(thumbnail)
         .selection(vm.selection.clone())
@@ -433,40 +498,18 @@ pub(crate) fn render_release_page_track_row(
         .mb_status(vm.mb_status)
         .download_slot(vm.download.clone())
         .on_download(move |window, cx| {
-            download(ReleasePageCommand::DownloadTrack(index), window, cx);
+            if let Some(command) = &download_command {
+                download(command.clone(), window, cx);
+            }
         })
         .menu(vm.menu.clone(), playlist_choices(playlists))
         .drag(vm.drag.clone());
     // ADR 0101 Decision 6: the "⋯" menu and the right-click menu send each
     // item through the one dispatch function.
-    if let Some(focus) = menu_focus {
-        let action = Rc::clone(dispatch);
-        let select = Rc::clone(dispatch);
-        let create = Rc::clone(dispatch);
-        row = row.on_menu_action(
-            TrackRowMenuHandlers {
-                action: Rc::new(move |item, window, cx| {
-                    if let Some(command) = item.command(index) {
-                        action(command, window, cx);
-                    }
-                }),
-                select_playlist: Rc::new(move |playlist_id: &i64, window, cx| {
-                    select(
-                        ReleasePageCommand::AddTrackToPlaylist(index, *playlist_id),
-                        window,
-                        cx,
-                    );
-                }),
-                create_playlist: Rc::new(move |name: &String, window, cx| {
-                    create(
-                        ReleasePageCommand::CreatePlaylistForTrack(index, name.clone()),
-                        window,
-                        cx,
-                    );
-                }),
-            },
-            focus.clone(),
-        );
+    if let Some(menu) =
+        menu_focus.and_then(|focus| release_track_row_menu(vm, index, playlists, focus, dispatch))
+    {
+        row = row.on_menu_action(menu.handlers, menu.return_focus);
     }
     // ADR 0084 Decision 4 and packet 018: a row with a key opens its page.
     // In `Selecting` mode, a click changes the selection instead.
@@ -486,6 +529,45 @@ pub(crate) fn render_release_page_track_row(
             });
     }
     row.into_any_element()
+}
+
+/// Gives a tile the same typed menu as its row (ADR 0124 Decision 6).
+pub(crate) fn release_track_row_menu(
+    vm: &ReleaseTrackRowVm,
+    index: usize,
+    playlists: &[PlaylistOptionDisplayVm],
+    focus: &FocusHandle,
+    dispatch: &ReleasePageDispatch,
+) -> Option<crate::ui::composites::list_row::RowMenu> {
+    let action = Rc::clone(dispatch);
+    let select = Rc::clone(dispatch);
+    let create = Rc::clone(dispatch);
+    Some(crate::ui::composites::list_row::RowMenu {
+        menu: vm.menu.clone()?,
+        playlists: Rc::new(playlist_choices(playlists)),
+        return_focus: focus.clone(),
+        handlers: TrackRowMenuHandlers {
+            action: Rc::new(move |item, window, cx| {
+                if let Some(command) = item.command(index) {
+                    action(command, window, cx);
+                }
+            }),
+            select_playlist: Rc::new(move |id: &i64, window, cx| {
+                select(
+                    ReleasePageCommand::AddTrackToPlaylist(index, *id),
+                    window,
+                    cx,
+                );
+            }),
+            create_playlist: Rc::new(move |name: &String, window, cx| {
+                create(
+                    ReleasePageCommand::CreatePlaylistForTrack(index, name.clone()),
+                    window,
+                    cx,
+                );
+            }),
+        },
+    })
 }
 
 /// The playlist choices of a playlist popover.

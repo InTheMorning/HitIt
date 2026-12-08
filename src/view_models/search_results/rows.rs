@@ -38,6 +38,15 @@ pub(crate) struct SearchLibraryRelease {
     pub(crate) kind: ReleaseKind,
 }
 
+/// The Library icon and menu commands of a search row (ADR 0124 Decision 6).
+#[derive(Clone, Debug)]
+pub(crate) enum SearchLibraryCommand {
+    Tap(crate::view_models::release_download_state::DownloadTap),
+    Menu(crate::view_models::release_page::TrackRowMenuAction),
+    AddToPlaylist(i64),
+    CreatePlaylist(String),
+}
+
 /// The Library facts of one track for a search row.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SearchLibraryTrack {
@@ -47,13 +56,27 @@ pub(crate) struct SearchLibraryTrack {
     pub(crate) downloaded: bool,
     /// A download job of the release of the track is queued or in flight.
     pub(crate) download_active: bool,
-    /// "In Library" or "Not downloaded", or the queue word.
-    pub(crate) state_word: String,
+    pub(crate) download_state: Option<ReleaseDownloadStateVm>,
 }
 
 /// The Library facts that the search rows read at each render. The
 /// Library view model gives them. A test gives recorded facts.
 pub(crate) trait SearchLibraryLookup {
+    /// The Library icon also reads Index queue facts (ADR 0124 Decision 6).
+    fn library_icon(&self, key: &DetailRowKey) -> Option<ReleaseDownloadStateVm> {
+        match key {
+            DetailRowKey::Release(key) => match self.release(key) {
+                Some(row) => (!row.facts.removing).then_some(row.download_state),
+                None => Some(ReleaseDownloadStateVm::in_library(false)),
+            },
+            DetailRowKey::Track(key) => match self.track(key) {
+                Some(row) => row.download_state,
+                None => Some(ReleaseDownloadStateVm::in_library(false)),
+            },
+            _ => None,
+        }
+    }
+
     /// The Library facts of the release `key`. `None` when the Library
     /// holds no such release.
     fn release(&self, key: &ReleaseKey) -> Option<SearchLibraryRelease>;
@@ -205,15 +228,9 @@ pub(crate) struct SearchResultRowVm {
     pub(crate) art: Option<SearchRowArtVm>,
     /// The accessibility label of the row.
     pub(crate) a11y_label: String,
-    /// The state word of a Library track. An Index item shows no word
-    /// (the operator decision of 2026-10-16). `None` for a release row,
-    /// which shows [`Self::download_state`] instead (ADR 0101 Decision
-    /// 6, amended 2026-10-22; ADR 0084 task 033), and for an artist row.
-    pub(crate) state_word: Option<String>,
-    /// The download-state icon of a release row (ADR 0101 Decision 6,
-    /// amended 2026-10-22; ADR 0084 task 033). `None` for a track row and
-    /// for an artist row.
+    /// The shared Library icon of a release or track (ADR 0124 Decision 6).
     pub(crate) download_state: Option<ReleaseDownloadStateVm>,
+    pub(crate) library_menu: Option<crate::view_models::release_page::TrackRowMenuVm>,
     /// The badge, when the row has one. A track row and a name row have
     /// none.
     pub(crate) badge: Option<SearchRowBadge>,
@@ -300,9 +317,36 @@ pub(super) fn release_row_vm(
     // decision of 2026-10-16). "A row shows its state at all times" (ADR
     // 0083 Decision 6) now wins: it shows the quiet `NotDownloaded` icon,
     // the same choice packet 033 made for the Releases list.
-    let download_state = (!row.playlist).then(|| match &library {
-        Some(library) => library.download_state.clone(),
-        None => ReleaseDownloadStateVm::in_library(false),
+    let download_state = (!row.playlist)
+        .then(|| {
+            key.as_ref()
+                .map_or_else(
+                    || Some(ReleaseDownloadStateVm::in_library(false)),
+                    |key| lookup.library_icon(key),
+                )
+                .map(|state| state.with_title(&row.label))
+        })
+        .flatten();
+    let library_menu = row.key.as_ref().and_then(|key| {
+        let state = crate::view_models::release_row_actions::ReleaseRowState::of(
+            library.as_ref().map(|row| row.facts),
+            download_state.as_ref().is_some_and(|state| {
+                state.tap == crate::view_models::release_download_state::DownloadTap::Stop
+            }),
+        );
+        crate::view_models::release_row_actions::release_row_menu(
+            &crate::view_models::release_row_actions::ReleaseRowActionFacts {
+                row_id: &row.id,
+                key,
+                title: &row.label,
+                kind,
+                state,
+                selecting: selection
+                    .row_selection(Some(&DetailRowKey::Release(key.clone())), &row.label)
+                    .checkbox_visible,
+            },
+        )
+        .map(|menu| menu.menu)
     });
     SearchResultRowVm {
         tab: SearchResultsTab::Releases,
@@ -314,8 +358,8 @@ pub(super) fn release_row_vm(
         thumbnail_href: row.thumbnail_href.clone(),
         art: None,
         a11y_label: row.a11y_label.clone(),
-        state_word: None,
         download_state,
+        library_menu,
         badge,
         selection: selection.row_selection(key.as_ref(), &row.label),
         key,
@@ -345,6 +389,35 @@ pub(super) fn track_row_vm(
 ) -> SearchResultRowVm {
     let library = row.key.as_ref().and_then(|key| lookup.track(key));
     let key = row.key.clone().map(DetailRowKey::Track);
+    let state = key
+        .as_ref()
+        .map_or_else(
+            || Some(ReleaseDownloadStateVm::in_library(false)),
+            |key| lookup.library_icon(key),
+        )
+        .map(|state| state.with_title(&row.label));
+    let mut menu_facts = crate::view_models::release_page::TrackRowMenuFacts::new(
+        &row.id,
+        &row.label,
+        selection
+            .row_selection(key.as_ref(), &row.label)
+            .checkbox_visible,
+    );
+    menu_facts.download = state.as_ref().is_some_and(|state| {
+        matches!(
+            state.tap,
+            crate::view_models::release_download_state::DownloadTap::Add
+                | crate::view_models::release_download_state::DownloadTap::Retry
+        )
+    });
+    menu_facts.add_to_playlist = library.is_some();
+    menu_facts.inspect_sources = library.is_some();
+    menu_facts.remove = library
+        .as_ref()
+        .filter(|row| row.downloaded && !row.download_active)
+        .map(|_| crate::view_models::release_page::TrackRowRemoveLabel::Remove);
+    let library_menu = crate::view_models::release_page::TrackRowMenuVm::project(&menu_facts);
+
     SearchResultRowVm {
         tab: SearchResultsTab::Tracks,
         marked: false,
@@ -358,8 +431,8 @@ pub(super) fn track_row_vm(
         thumbnail_href: row.thumbnail_href.clone(),
         art: None,
         a11y_label: row.a11y_label.clone(),
-        state_word: library.map(|library| library.state_word),
-        download_state: None,
+        download_state: state,
+        library_menu,
         badge: None,
         selection: selection.row_selection(key.as_ref(), &row.label),
         key,
@@ -421,8 +494,8 @@ pub(super) fn artist_row_vm(
             art,
         }),
         a11y_label,
-        state_word: None,
         download_state: None,
+        library_menu: None,
         badge,
         selection: RowSelectionVm::none(),
         key: None,

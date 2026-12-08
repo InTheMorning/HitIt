@@ -48,3 +48,4 @@ research. Never read it to find a live rule.
 | 0090 | One List Bar Above The Rows | Superseded by ADR 0098 |
 | 0093 | Settings Has A Tab Row And One Save Bar | Superseded by ADR 0118 |
 | 0098 | The Music Shell, Its Pages, Its Lists And Its Search | Superseded by ADR 0116 |
+| 0101 | The Design Language Follows The Shared Rules | Superseded by ADR 0124 |

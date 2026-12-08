@@ -2,7 +2,7 @@
 
 ## Status
 
-Complete - 2026-11-15. This document is advisory. [ADR 0101](../adr/0101-the-design-language-follows-the-shared-rules.md) uses its results.
+Complete - 2026-11-15. This document is advisory. [ADR 0101](../adr/archive/0101-the-design-language-follows-the-shared-rules.md) uses its results.
 
 ## Scope
 

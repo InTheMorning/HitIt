@@ -295,6 +295,42 @@ pub(crate) struct PublisherPageAlbumVm {
 }
 
 impl PublisherPageAlbumVm {
+    /// Uses the Releases state with current queue facts (ADR 0124 Decision 6).
+    pub(crate) fn refresh_download_state(
+        &mut self,
+        lookup: &impl crate::view_models::search_results::SearchLibraryLookup,
+    ) {
+        if let Some(open) = &self.open {
+            if let Some(state) = lookup.library_icon(
+                &crate::view_models::detail_selection::DetailRowKey::Release(open.key.clone()),
+            ) {
+                self.download_state = state;
+            }
+        }
+    }
+
+    /// The Library icon keeps its target while a job runs (ADR 0124 Decision 6).
+    pub(crate) fn library_icon_target(
+        &self,
+    ) -> Option<crate::view_models::release_row_actions::ReleaseRowTarget> {
+        self.menu
+            .as_ref()
+            .map(|menu| menu.target.clone())
+            .or_else(|| {
+                self.open.as_ref().map(|open| {
+                    crate::view_models::release_row_actions::ReleaseRowTarget {
+                        key: open.key.clone(),
+                        title: match &self.title {
+                            TitleDisplay::Stated(text) | TitleDisplay::Missing(text) => {
+                                text.clone()
+                            }
+                        },
+                        feed_id: None,
+                    }
+                })
+            })
+    }
+
     /// The mark on an owned album that this feed does not list (ADR 0077
     /// Accepted Refinements R3-09, ADR 0085 Decision 3 V3 carry-over).
     pub(crate) const NOT_LISTED_LABEL: &'static str = "Not listed by this feed";
@@ -1499,6 +1535,28 @@ mod tests {
             ..facts(vec![label_album])
         });
         assert_eq!(one_way.header_badge().word, "Label");
+    }
+
+    /// ADR 0124 Decision 6: a publisher row of a queued release shows
+    /// "Queued", and its tap stops the download.
+    #[test]
+    fn adr_0124_publisher_row_reads_queued_release_and_stop_tap() {
+        use crate::view_models::download_progress::{DownloadActivity, FeedKey};
+        use crate::view_models::library::LibraryViewModel;
+        let mut library = LibraryViewModel::new();
+        let key = FeedKey::Guid("album-guid".into());
+        library.set_download_activity(DownloadActivity {
+            keys: std::collections::BTreeSet::from([key.clone()]),
+            release_keys: std::collections::BTreeSet::from([key]),
+            ..Default::default()
+        });
+        let mut row = PublisherPageVm::album_vm(&owned_album(), None);
+        row.refresh_download_state(&library.search_lookup());
+        assert_eq!(row.download_state.tooltip, "Queued");
+        assert_eq!(
+            row.download_state.tap,
+            crate::view_models::release_download_state::DownloadTap::Stop
+        );
     }
 
     /// Review correction F of 2026-10-21 (ADR 0084 task 031): the same

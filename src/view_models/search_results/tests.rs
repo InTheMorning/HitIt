@@ -114,14 +114,9 @@ impl RecordedLibrary {
             track_key(feed_guid, item_guid),
             SearchLibraryTrack {
                 track_id,
+                download_state: Some(ReleaseDownloadStateVm::in_library(downloaded)),
                 downloaded,
                 download_active: false,
-                state_word: if downloaded {
-                    "In Library"
-                } else {
-                    "Not downloaded"
-                }
-                .to_owned(),
             },
         );
         self
@@ -470,8 +465,10 @@ fn adr_0084_search_list_r10_04_one_track_row_for_each_item() {
         rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
         ["10", "index-track:g2:item-2", "index-track-guid:item-3"]
     );
-    assert_eq!(rows[0].state_word.as_deref(), Some("In Library"));
-    assert_eq!(rows[1].state_word, None);
+    assert_eq!(
+        rows[0].download_state.as_ref().unwrap().tooltip,
+        "Downloaded"
+    );
     assert_eq!(rows[0].badge, None, "a track row shows no badge");
 }
 
@@ -511,7 +508,6 @@ fn adr_0084_search_list_r10_06_feed_row_badges() {
             .badge
             .as_ref()
             .is_some_and(|badge| badge.label().contains("Publisher")));
-        assert_eq!(row.state_word, None);
     }
 }
 
@@ -1646,7 +1642,6 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
             assert!(!row.a11y_label.contains(word), "{}", row.a11y_label);
             assert!(!badge.label().contains(word), "{}", badge.label());
         }
-        assert_eq!(row.state_word, None);
     }
 }
 
@@ -2947,4 +2942,24 @@ fn musicindex_adr_0118_playlist_row_uses_playlist_word_and_no_download() {
         row.badge.as_ref().map(SearchRowBadge::label),
         Some("Playlist")
     );
+}
+
+#[test]
+fn adr_0124_search_track_removal_keeps_the_library_cell_empty() {
+    let local = [local_guid_track(10, 7, "g1", "item-1", "One")];
+    let mut vm = SearchResultsInspectorPageVm::from_local_library_tracks(
+        "q",
+        &local,
+        &super::ArtistSearchFacts::default(),
+    );
+    vm.set_tab(SearchResultsTab::Tracks);
+    let mut lookup = RecordedLibrary::default().with_track("g1", "item-1", 10, true);
+    lookup
+        .tracks
+        .get_mut(&track_key("g1", "item-1"))
+        .unwrap()
+        .download_state = None;
+    let rows = rows(&vm, &lookup);
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].download_state.is_none());
 }

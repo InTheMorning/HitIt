@@ -76,8 +76,11 @@ pub enum IconName {
     RowsView,
     /// The download button of a track row (ADR 0083 task 006).
     CloudDownload,
-    /// A download job that waits in the queue (ADR 0083 task 006).
-    Queued,
+    CirclePlus,
+    CircleCheck,
+    CircleDashed,
+    CircleArrowDown,
+    CircleAlert,
     /// A download job that runs (ADR 0083 task 006). It has no motion.
     InProgress,
     /// The `MusicBrainz` status "pending" of a track row.
@@ -90,9 +93,6 @@ pub enum IconName {
     MbDone,
     /// The `MusicBrainz` status "skipped" of a track row.
     MbSkipped,
-    /// The downloaded state of a track row and of a release row (ADR 0101
-    /// Decision 6, amended 2026-10-22; ADR 0084 task 033).
-    CloudCheck,
 }
 
 impl IconName {
@@ -131,15 +131,18 @@ impl IconName {
             | Self::Settings
             | Self::TilesView
             | Self::RowsView
+            | Self::CirclePlus
+            | Self::CircleCheck
+            | Self::CircleDashed
+            | Self::CircleArrowDown
+            | Self::CircleAlert
             | Self::CloudDownload
-            | Self::Queued
             | Self::InProgress
             | Self::MbPending
             | Self::MbLookingUp
             | Self::MbNoMissingFields
             | Self::MbDone
-            | Self::MbSkipped
-            | Self::CloudCheck => None,
+            | Self::MbSkipped => None,
         }
     }
 
@@ -185,12 +188,15 @@ impl IconName {
             | Self::TilesView
             | Self::RowsView
             | Self::Dash
+            | Self::CirclePlus
+            | Self::CircleCheck
+            | Self::CircleDashed
+            | Self::CircleArrowDown
+            | Self::CircleAlert
             | Self::CloudDownload
-            | Self::Queued
             | Self::MbPending
             | Self::MbLookingUp
-            | Self::MbDone
-            | Self::CloudCheck => None,
+            | Self::MbDone => None,
         }
     }
 
@@ -200,6 +206,11 @@ impl IconName {
     #[must_use]
     fn extra_icon(self) -> Option<LucideIconName> {
         match self {
+            Self::CirclePlus => Some(LucideIconName::CirclePlus),
+            Self::CircleCheck => Some(LucideIconName::CircleCheck),
+            Self::CircleDashed => Some(LucideIconName::CircleDashed),
+            Self::CircleArrowDown => Some(LucideIconName::CircleArrowDown),
+            Self::CircleAlert => Some(LucideIconName::CircleAlert),
             Self::ExternalLink => Some(LucideIconName::ExternalLink),
             Self::Stop => Some(LucideIconName::Square),
             Self::Previous => Some(LucideIconName::SkipBack),
@@ -226,13 +237,11 @@ impl IconName {
             // ADR 0083 task 006: the download slot and the `MusicBrainz`
             // status of a track row.
             Self::CloudDownload => Some(LucideIconName::CloudDownload),
-            Self::Queued => Some(LucideIconName::Clock),
             Self::MbPending => Some(LucideIconName::Hourglass),
             Self::MbLookingUp => Some(LucideIconName::ScanSearch),
             Self::MbDone => Some(LucideIconName::BadgeCheck),
             // ADR 0101 Decision 6, amended 2026-10-22; ADR 0084 task 033:
             // the downloaded state of a track row and of a release row.
-            Self::CloudCheck => Some(LucideIconName::CloudCheck),
             Self::Add
             | Self::Back
             | Self::ChevronLeft
@@ -290,15 +299,18 @@ impl IconName {
             | Self::Settings
             | Self::TilesView
             | Self::RowsView
+            | Self::CirclePlus
+            | Self::CircleCheck
+            | Self::CircleDashed
+            | Self::CircleArrowDown
+            | Self::CircleAlert
             | Self::CloudDownload
-            | Self::Queued
             | Self::InProgress
             | Self::MbPending
             | Self::MbLookingUp
             | Self::MbNoMissingFields
             | Self::MbDone
-            | Self::MbSkipped
-            | Self::CloudCheck => None,
+            | Self::MbSkipped => None,
         }
     }
 }
@@ -487,7 +499,11 @@ gpui_kit_assets::icon_assets!(
         ListMusic,
         Minus,
         CloudDownload,
-        CloudCheck,
+        CirclePlus,
+        CircleCheck,
+        CircleDashed,
+        CircleArrowDown,
+        CircleAlert,
         Clock,
         Hourglass,
         ScanSearch,
@@ -594,14 +610,17 @@ mod tests {
         IconName::PublicPlaylist,
         IconName::Live,
         IconName::CloudDownload,
-        IconName::Queued,
+        IconName::CirclePlus,
+        IconName::CircleCheck,
+        IconName::CircleDashed,
+        IconName::CircleArrowDown,
+        IconName::CircleAlert,
         IconName::InProgress,
         IconName::MbPending,
         IconName::MbLookingUp,
         IconName::MbNoMissingFields,
         IconName::MbDone,
         IconName::MbSkipped,
-        IconName::CloudCheck,
         IconName::Show,
         IconName::Settings,
     ];
@@ -693,7 +712,6 @@ mod tests {
             IconName::CloudDownload.extra_icon(),
             Some(LucideIconName::CloudDownload)
         );
-        assert_eq!(IconName::Queued.extra_icon(), Some(LucideIconName::Clock));
         assert_eq!(
             IconName::MbPending.extra_icon(),
             Some(LucideIconName::Hourglass)
@@ -705,10 +723,6 @@ mod tests {
         assert_eq!(
             IconName::MbDone.extra_icon(),
             Some(LucideIconName::BadgeCheck)
-        );
-        assert_eq!(
-            IconName::CloudCheck.extra_icon(),
-            Some(LucideIconName::CloudCheck)
         );
         assert_eq!(
             IconName::Show.extra_icon(),

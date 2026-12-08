@@ -17,7 +17,7 @@ Terms:
 - In the operator check of 2026-11-21, "Check all feeds" changed the stored titles of one feed. The stored title had the artist name in it, for example "Dark Plains - the golden arms". The file had "the golden arms".
 - The "Update n files" popup of ADR 0076 Decision 8 has one confirm button. It writes each listed change. The host cannot refuse one change and keep the others.
 - If the host refuses a change, the change comes back at each scan. The "Update n files" count then does not go to 0.
-- HitIt has a check box primitive with a Mixed condition (`src/ui/primitives/checkbox.rs`, ADR 0084 Decision 10). [ADR 0101](0101-the-design-language-follows-the-shared-rules.md) applies the check box rules R-CHECK-1 to R-CHECK-8 of musicindex ADR 0063.
+- HitIt has a check box primitive with a Mixed condition (`src/ui/primitives/checkbox.rs`, ADR 0084 Decision 10). [ADR 0124](0124-the-design-language-follows-the-shared-rules.md) applies the check box rules R-CHECK-1 to R-CHECK-8 of musicindex ADR 0063.
 
 ## Decision
 

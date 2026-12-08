@@ -335,6 +335,10 @@ pub(crate) enum LeadingDisclosure {
 /// only for a release row: the row then has the menu cell of the one
 /// release row menu (ADR 0084 task 031). The view model gives `None` in
 /// selection mode, so the cell is then empty.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the row composes its typed columns and their callbacks"
+)]
 pub(crate) fn render_destination_list_row(
     row: DestinationListRowVm,
     art: RowArt,
@@ -354,6 +358,7 @@ pub(crate) fn render_destination_list_row(
         RowArt::BadgedCollection(art, badge) => (RowArt::Collection(art), Some(badge)),
         other => (other, None),
     };
+    let library_target = row.library_icon_target();
     let target = row.open.clone();
     let thumbnail_href = row.thumbnail_href.clone();
     let thumb_element_id = format!("{}-thumb", row.element_id);
@@ -392,6 +397,11 @@ pub(crate) fn render_destination_list_row(
         );
     }
 
+    let library_context = match &menu {
+        DestinationRowMenu::Release(context) => Some(*context),
+        _ => None,
+    };
+    let library_menu = row.menu.clone();
     match menu {
         DestinationRowMenu::None => {}
         DestinationRowMenu::Release(context) => {
@@ -452,7 +462,17 @@ pub(crate) fn render_destination_list_row(
         .time_column(row.duration_label.clone().map(SharedString::from))
         .library_column(row.download_state.map(|state| {
             // ADR 0101 Decision 6, amended 2026-10-22; ADR 0084 task 033.
-            render_release_download_state(&state, download_state_id, cx)
+            if let (Some(context), Some(target)) = (library_context, library_target.as_ref()) {
+                crate::ui::composites::release_download_state::render_release_library_control(
+                    &state,
+                    download_state_id,
+                    target,
+                    library_menu.as_ref(),
+                    context,
+                )
+            } else {
+                render_release_download_state(&state, download_state_id, cx)
+            }
         }))
         .into_any_element()
 }

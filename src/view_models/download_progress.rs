@@ -15,6 +15,36 @@ use chrono::{DateTime, Local};
 
 use super::progress_count::ProgressCount;
 
+/// The identity of a job. The queue drops a job whose identity is
+/// already queued or in flight.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum JobIdentity {
+    /// A release job. A Library job and an Index job of one release have
+    /// one identity.
+    Release(FeedKey),
+    /// A Library track job.
+    LibraryTrack(i64),
+    /// An Index track job.
+    IndexTrack {
+        feed_key: FeedKey,
+        track: IndexTrackIdentity,
+    },
+}
+
+/// The identity of an Index track in its release (orchestrator correction
+/// of 2026-10-20). Two tracks of one release with no track GUID are two
+/// jobs.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum IndexTrackIdentity {
+    /// The track GUID.
+    Guid(String),
+    /// The enclosure URL, when the track has no track GUID.
+    EnclosureUrl(String),
+    /// A unique number, when the track has no track GUID and no enclosure
+    /// URL. The queue drops no such job as a duplicate.
+    Unique(u64),
+}
+
 /// The queue key of a release (ADR 0084 Decision 10). A Library release
 /// and the Index copy of that release have the same key.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -102,6 +132,9 @@ pub(crate) struct DownloadActivity {
     /// The key of each release whose latest job failed, until a later job
     /// of the key succeeds (ADR 0089 Decision 5).
     pub(crate) failed_keys: BTreeSet<FeedKey>,
+    /// Failed track jobs (ADR 0124 Decision 6).
+    pub(crate) failed_tracks: BTreeSet<i64>,
+    pub(crate) failed_index_tracks: BTreeSet<(FeedKey, String)>,
 }
 
 impl DownloadActivity {
