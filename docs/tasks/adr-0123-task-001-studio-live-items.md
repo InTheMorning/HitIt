@@ -1,8 +1,7 @@
 # ADR 0123 Task 001: HitIt Manages The Live Items Of A Studio Feed
 
-Status: Blocked - 2026-12-08. The code waits for the commit of the stable
-`studio-app-client` API with the feed grant operations of Studio ADR 0328. The
-orchestrator sends that commit. Do not start a packet before it.
+Status: In progress - 2026-12-08. The orchestrator released the packets with
+`studio-app-client` at musicindex-studio `ac63c5d`. Packet a is done.
 
 ## Goal
 

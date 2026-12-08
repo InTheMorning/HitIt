@@ -233,24 +233,6 @@ pub trait CommandRunner {
     ///
     /// Returns an error when the process cannot be spawned or waited on.
     fn run(&self, program: &str, args: &[String]) -> Result<CommandOutput>;
-
-    /// Run a command with cancellation (ADR 0122).
-    ///
-    /// # Errors
-    /// Returns a process error or a cancellation error.
-    fn run_cancellable(
-        &self,
-        program: &str,
-        args: &[String],
-        cancelled: &dyn Fn() -> bool,
-        before_terminate: &dyn Fn() -> Result<()>,
-    ) -> Result<CommandOutput> {
-        if cancelled() {
-            before_terminate()?;
-            anyhow::bail!("Command cancelled.");
-        }
-        self.run(program, args)
-    }
 }
 
 /// Real command runner backed by [`std::process::Command`].
@@ -259,78 +241,16 @@ pub struct ProcessCommandRunner;
 
 impl CommandRunner for ProcessCommandRunner {
     fn run(&self, program: &str, args: &[String]) -> Result<CommandOutput> {
-        self.run_cancellable(program, args, &|| false, &|| Ok(()))
-    }
-
-    fn run_cancellable(
-        &self,
-        program: &str,
-        args: &[String],
-        cancelled: &dyn Fn() -> bool,
-        before_terminate: &dyn Fn() -> Result<()>,
-    ) -> Result<CommandOutput> {
-        if cancelled() {
-            anyhow::bail!("Command cancelled.");
-        }
-        let mut child = Command::new(program)
+        let output = Command::new(program)
             .args(args)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
+            .output()
             .with_context(|| format!("run {program}"))?;
-        std::thread::scope(|scope| -> Result<CommandOutput> {
-            let read_pipe = |pipe: &mut dyn std::io::Read| -> std::io::Result<Vec<u8>> {
-                let mut bytes = Vec::new();
-                pipe.read_to_end(&mut bytes)?;
-                Ok(bytes)
-            };
-            let mut stdout = child.stdout.take().context("Command stdout is missing.")?;
-            let mut stderr = child.stderr.take().context("Command stderr is missing.")?;
-            let stdout = scope.spawn(move || read_pipe(&mut stdout));
-            let stderr = scope.spawn(move || read_pipe(&mut stderr));
-            let status = loop {
-                if let Some(status) = child.try_wait().context("Read command status.")? {
-                    break status;
-                }
-                if cancelled() {
-                    let remote_result = before_terminate();
-                    let signal_result = terminate_child(&child);
-                    child.wait().context("Wait for the cancelled command.")?;
-                    remote_result?;
-                    signal_result?;
-                    anyhow::bail!("Command cancelled.");
-                }
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            };
-            Ok(CommandOutput {
-                status: CommandExitStatus::new(status.success(), status.code()),
-                stdout: String::from_utf8_lossy(
-                    &stdout
-                        .join()
-                        .map_err(|_| anyhow!("Read stdout failed."))??,
-                )
-                .into_owned(),
-                stderr: String::from_utf8_lossy(
-                    &stderr
-                        .join()
-                        .map_err(|_| anyhow!("Read stderr failed."))??,
-                )
-                .into_owned(),
-            })
+        Ok(CommandOutput {
+            status: CommandExitStatus::new(output.status.success(), output.status.code()),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
-}
-
-// ADR 0122 requires SIGTERM. Child::kill sends SIGKILL.
-fn terminate_child(child: &std::process::Child) -> Result<()> {
-    // The `kill` program sends SIGTERM with no unsafe code. The child is not
-    // reaped yet, so its PID cannot name a different process.
-    let status = Command::new("kill")
-        .args(["-TERM", &child.id().to_string()])
-        .status()
-        .context("Send SIGTERM to the command.")?;
-    anyhow::ensure!(status.success(), "kill -TERM exited with {status}.");
-    Ok(())
 }
 
 /// Blocking service control boundary.
@@ -785,23 +705,6 @@ mod tests {
 
     /// ADR 0111 criterion 1: the producer unit has an instance name and both
     /// unit constructors refuse a name outside the pattern.
-    #[test]
-    fn adr_0122_local_cancellation_sends_sigterm_and_waits_for_sleep() {
-        let polls = std::cell::Cell::new(0);
-        let before = std::time::Instant::now();
-        let result = ProcessCommandRunner.run_cancellable(
-            "sleep",
-            &["2".into()],
-            &|| {
-                polls.set(polls.get() + 1);
-                polls.get() >= 3
-            },
-            &|| Ok(()),
-        );
-        assert!(result.unwrap_err().to_string().contains("cancelled"));
-        assert!(before.elapsed() < std::time::Duration::from_secs(1));
-    }
-
     #[test]
     fn adr_0111_producer_unit_has_an_instance_and_the_name_is_checked() -> Result<()> {
         assert_eq!(

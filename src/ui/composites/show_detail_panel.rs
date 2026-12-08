@@ -33,7 +33,6 @@ use crate::view_models::show::{
 
 type EventSelectHandler = Rc<dyn Fn(String, &mut Window, &mut App)>;
 type PlayerSelectHandler = Rc<dyn Fn(ShowPlayer, &mut Window, &mut App)>;
-type StudioHandler = Rc<dyn Fn(String, bool, &ClickEvent, &mut Window, &mut App)>;
 
 type EventControlHandler = Rc<dyn Fn(EventControlIntent, &ClickEvent, &mut Window, &mut App)>;
 type PanelClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -81,7 +80,6 @@ pub(crate) struct ShowDetailPanelSlots {
     event_select: Option<EventSelectHandler>,
     event_logs: Option<PanelClickHandler>,
     event_control: Option<EventControlHandler>,
-    studio: Option<StudioHandler>,
     stream_connect: Option<PanelClickHandler>,
     stream_disconnect: Option<PanelClickHandler>,
     toggle_show_information: Option<PanelClickHandler>,
@@ -127,14 +125,6 @@ impl ShowDetailPanelSlots {
         self.event_logs = Some(Rc::new(handler));
         self
     }
-    pub(crate) fn on_studio(
-        mut self,
-        handler: impl Fn(String, bool, &ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.studio = Some(Rc::new(handler));
-        self
-    }
-
     pub(crate) fn on_event_control(
         mut self,
         handler: impl Fn(EventControlIntent, &ClickEvent, &mut Window, &mut App) + 'static,
@@ -876,7 +866,6 @@ fn event_control_style(intent: EventControlIntent) -> ControlStyle {
         | EventControlIntent::Check
         | EventControlIntent::ReadTargets
         | EventControlIntent::Refresh
-        | EventControlIntent::StudioLiveItem
         | EventControlIntent::CopyFeedTag => ControlStyle::RowAction,
     }
 }
@@ -990,8 +979,6 @@ pub(crate) fn render_event_detail(
         )
         .into_any_element(),
     );
-    controls.push(studio_live_item_button(section.studio_live_item, slots));
-    let studio_rows = render_studio_targets(section.studio_targets, slots, cx);
     controls.push(overflow.into_any_element());
     div()
         .flex()
@@ -1018,71 +1005,6 @@ pub(crate) fn render_event_detail(
                 .variant(LabelVariant::Caption)
                 .color(SemanticColor::DangerLabel)
         }))
-        .child(studio_rows)
-}
-
-fn studio_live_item_button(
-    action: EventActionDisplay,
-    slots: &ShowDetailPanelSlots,
-) -> gpui::AnyElement {
-    event_action_button(
-        action,
-        ControlStyle::RowAction,
-        event_handler(EventControlIntent::StudioLiveItem, slots),
-    )
-    .into_any_element()
-}
-
-fn render_studio_targets(
-    targets: Vec<crate::view_models::show::studio::StudioTargetDisplay>,
-    slots: &ShowDetailPanelSlots,
-    cx: &App,
-) -> impl IntoElement {
-    let mut studio_rows = detail_stack(cx);
-    for studio in targets {
-        let mut row = detail_stack(cx)
-            .id(SharedString::from(format!(
-                "studio-target-{}",
-                studio.target
-            )))
-            .child(compact_detail(studio.target_label, cx))
-            .child(render_item_header(
-                studio.title,
-                studio.status.badge,
-                None,
-                cx,
-            ))
-            .child(compact_detail(studio.status.report, cx));
-        if let Some(report) = studio.command_report {
-            row = row.child(compact_detail(report, cx));
-        }
-        if let Some(warning) = studio.status.clock_warning {
-            row = row.child(compact_detail(warning, cx));
-        }
-        if let Some(reason) = studio.connect_reason {
-            row = row
-                .child(compact_detail(reason.to_owned(), cx))
-                .child(compact_detail(studio.connect_command, cx));
-        }
-        for (action, end) in [(studio.connect, false), (studio.end, true)] {
-            let handler = slots.studio.clone();
-            let target = studio.target.clone();
-            let callback: Option<PanelClickHandler> = handler.map(|handler| {
-                Rc::new(
-                    move |event: &ClickEvent, window: &mut Window, app: &mut App| {
-                        handler(target.clone(), end, event, window, app);
-                    },
-                ) as PanelClickHandler
-            });
-            row = row.child(event_action_button(
-                action,
-                ControlStyle::RowAction,
-                callback,
-            ));
-        }
-        studio_rows = studio_rows.child(row);
-    }
-    studio_rows
 }
 
 fn render_stream_detail(

@@ -119,14 +119,6 @@ impl ShowSlots {
         self.panel = self.panel.on_open_event_logs(handler);
         self
     }
-    pub(crate) fn on_studio(
-        mut self,
-        handler: impl Fn(String, bool, &ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.panel = self.panel.on_studio(handler);
-        self
-    }
-
     pub(crate) fn on_event_control(
         mut self,
         handler: impl Fn(EventControlIntent, &ClickEvent, &mut Window, &mut App) + 'static,

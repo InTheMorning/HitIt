@@ -125,8 +125,6 @@ pub struct BroadcastInstanceWatch {
 /// State of the units of one instance.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BroadcastInstanceSnapshot {
-    /// Studio status of this publisher instance (ADR 0122 Decision 6).
-    pub studio: crate::broadcast::publisher_studio::StudioStatusRead,
     /// Instance name.
     pub name: String,
     /// State of the publisher unit. `NotInstalled` when the unit is absent.
@@ -328,14 +326,6 @@ pub fn start(
 }
 
 trait BroadcastStatusReader: Send + Sync + 'static {
-    fn studio_status(
-        &self,
-        _transport: &Transport,
-        _instance: &str,
-    ) -> crate::broadcast::publisher_studio::StudioStatusRead {
-        crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable
-    }
-
     fn show(&self, transport: &Transport, unit: &UnitRef) -> Result<ServiceState, String>;
 
     /// Read several units, in one call when the reader can.
@@ -363,14 +353,6 @@ type SharedBroadcastStatusReader = Arc<dyn BroadcastStatusReader>;
 struct ControlBroadcastStatusReader;
 
 impl BroadcastStatusReader for ControlBroadcastStatusReader {
-    fn studio_status(
-        &self,
-        transport: &Transport,
-        instance: &str,
-    ) -> crate::broadcast::publisher_studio::StudioStatusRead {
-        crate::broadcast::publisher_studio::read_studio_status(transport, instance)
-    }
-
     fn show(&self, transport: &Transport, unit: &UnitRef) -> Result<ServiceState, String> {
         control::show(transport, unit).map_err(|error| format!("{error:#}"))
     }
@@ -614,14 +596,11 @@ fn read_instance_snapshots(
         .show_many(&instances.transport, &units)
         .ok()
         .filter(|states| states.len() == units.len());
-    let mut snapshots = instance_snapshots(instances, |index| {
+    let snapshots = instance_snapshots(instances, |index| {
         states
             .as_ref()
             .map_or(ServiceState::Unknown, |states| states[index].clone())
     });
-    for snapshot in &mut snapshots {
-        snapshot.studio = reader.studio_status(&instances.transport, &snapshot.name);
-    }
     snapshots
 }
 
@@ -636,7 +615,6 @@ fn instance_snapshots(
         .iter()
         .enumerate()
         .map(|(index, instance)| BroadcastInstanceSnapshot {
-            studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
             name: instance.name.clone(),
             publisher: state(index * 2),
             producer: state(index * 2 + 1),
@@ -1120,19 +1098,16 @@ mod tests {
             snapshot.instances,
             vec![
                 BroadcastInstanceSnapshot {
-                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "mixxx".to_owned(),
                     publisher: ServiceState::Active,
                     producer: ServiceState::Inactive,
                 },
                 BroadcastInstanceSnapshot {
-                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "show-1".to_owned(),
                     publisher: ServiceState::Active,
                     producer: ServiceState::Active,
                 },
                 BroadcastInstanceSnapshot {
-                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "show-2".to_owned(),
                     publisher: ServiceState::NotInstalled,
                     producer: ServiceState::NotInstalled,
@@ -1352,59 +1327,6 @@ mod tests {
                 song: None,
                 stream_seconds: Some(read as u64),
             })
-        }
-    }
-}
-
-#[cfg(test)]
-mod studio_watch_tests {
-    use super::*;
-    use crate::broadcast::publisher_studio::StudioStatusRead;
-
-    struct UnreadableStudio;
-
-    impl BroadcastStatusReader for UnreadableStudio {
-        fn show(&self, _transport: &Transport, _unit: &UnitRef) -> Result<ServiceState, String> {
-            Ok(ServiceState::Active)
-        }
-        fn encoder_status(&self, _target: &EncoderTarget) -> Result<EncoderStatus, String> {
-            unreachable!("This test reads no encoder.")
-        }
-        fn studio_status(&self, _transport: &Transport, instance: &str) -> StudioStatusRead {
-            StudioStatusRead::NotReadable {
-                detail: format!("Invalid JSON for {instance}"),
-            }
-        }
-    }
-
-    #[test]
-    fn t20_studio_read_errors_preserve_each_instance_and_service_state() {
-        let instances = BroadcastInstanceWatch {
-            transport: Transport::Local,
-            instances: ["show-1", "show-2"]
-                .into_iter()
-                .map(|name| BroadcastWatchInstance {
-                    name: name.into(),
-                    publisher: UnitRef::publisher(name).unwrap(),
-                    producer: UnitRef::producer(crate::config::ProducerKind::default(), name)
-                        .unwrap(),
-                })
-                .collect(),
-        };
-        let snapshots = read_instance_snapshots(
-            &instances,
-            &(Arc::new(UnreadableStudio) as SharedBroadcastStatusReader),
-        );
-        assert_eq!(snapshots.len(), 2);
-        for snapshot in snapshots {
-            assert_eq!(snapshot.publisher, ServiceState::Active);
-            assert_eq!(snapshot.producer, ServiceState::Active);
-            assert_eq!(
-                snapshot.studio,
-                StudioStatusRead::NotReadable {
-                    detail: format!("Invalid JSON for {}", snapshot.name)
-                }
-            );
         }
     }
 }

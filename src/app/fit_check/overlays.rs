@@ -563,7 +563,6 @@ fn event_section() -> crate::view_models::show::EventSectionDisplay {
     };
     let events: Vec<_> = (0..3)
         .map(|index| EventSelectionInput {
-            live_item_guid: None,
             kind: crate::view_models::show::EventKind::Created,
             created_at: 0,
             last_checked_at: None,

@@ -321,34 +321,8 @@ impl EventReportEntry {
             EventCommandState::Failed { .. } => format!("App could not finish the request to {request} and restart the relay sender. The target may already have changed."),
             EventCommandState::Idle => return vec![],
         };
-        let mut lines = vec![sentence];
-        if matches!(result, EventCommandState::Succeeded)
-            && matches!(
-                self.intent,
-                Some(EventControlIntent::Detach | EventControlIntent::Replace)
-            )
-            && self
-                .event
-                .as_ref()
-                .is_some_and(|event| event.live_item_guid.is_some())
-        {
-            lines.push(super::studio::STUDIO_FEED_STAYS_LIVE.to_owned());
-        }
-        lines
+        vec![sentence]
     }
-}
-
-/// Preserve the publisher message and its recorded time (ADR 0122 Decision 7).
-pub(super) fn studio_status_report(
-    target: &str,
-    at: DateTime<Utc>,
-    state: &str,
-    action: &str,
-) -> String {
-    format!(
-        "[{}] Publisher target {target} reported Studio state {state}.\n{action}",
-        time(at)
-    )
 }
 
 #[cfg(test)]
@@ -367,7 +341,6 @@ mod tests {
             request: 0,
             feedback: EventCommandFeedback::default(),
             selected_event: Some(EventSelectionInput {
-                live_item_guid: None,
                 kind: EventKind::Created,
                 created_at: 1,
                 last_checked_at: Some(2),
@@ -380,7 +353,6 @@ mod tests {
             }),
             targets: EventTargetListInput::Loaded {
                 targets: vec![EventTargetInput {
-                    studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                     name: "default".to_owned(),
                     event_id: "event-one".to_owned(),
                 }],
@@ -536,7 +508,6 @@ mod tests {
         let mut input = example();
         input.targets = EventTargetListInput::Loaded {
             targets: vec![EventTargetInput {
-                studio: crate::broadcast::publisher_studio::StudioStatusRead::NotAvailable,
                 name: "unused".to_owned(),
                 event_id: "event-one".to_owned(),
             }],

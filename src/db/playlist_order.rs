@@ -190,7 +190,7 @@ mod tests {
 
         assert_eq!(
             CURRENT_VERSION, 35,
-            "ADR 0122 adds the broadcast_event_live_item_guid migration"
+            "Schema version 35 includes the broadcast event registry changes"
         );
         assert_eq!(
             inspect_schema(&conn).unwrap(),

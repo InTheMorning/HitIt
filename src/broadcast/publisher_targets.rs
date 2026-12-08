@@ -192,10 +192,6 @@ impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
     ///
     /// Returns a stable target-command state or a restart failure. The token
     /// path is passed as a path argument; token contents are never read here.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "ADR 0122 adds the live item guid to the existing Attach boundary"
-    )]
     pub fn attach_event(
         &self,
         transport: &Transport,
@@ -204,7 +200,6 @@ impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
         target_name: &str,
         event_id: &str,
         token_path: &Path,
-        live_item_guid: Option<&str>,
     ) -> TargetResult<()> {
         refuse_private_instance(private_instance, instance)?;
         let target_name = normalize_required("target name", target_name)?;
@@ -212,29 +207,6 @@ impl<R: CommandRunner + Clone> PublisherTargetControl<R> {
         let output = self.run_publisher_command(transport, "target add", &args)?;
         if !output.status.success() {
             return Err(classify_failure("target add", Some(&target_name), &output));
-        }
-        let mut studio_args = vec![
-            "target".to_owned(),
-            "studio".to_owned(),
-            "--config".to_owned(),
-            publisher_config_path_arg(transport, instance)?,
-            "--target".to_owned(),
-            operator_text_arg(transport, &target_name),
-        ];
-        match live_item_guid {
-            Some(guid) => studio_args.extend([
-                "--live-item-guid".to_owned(),
-                operator_text_arg(transport, guid),
-            ]),
-            None => studio_args.push("--clear".to_owned()),
-        }
-        let output = self.run_publisher_command(transport, "target studio", &studio_args)?;
-        if !output.status.success() {
-            return Err(classify_failure(
-                "target studio",
-                Some(&target_name),
-                &output,
-            ));
         }
         self.restart_publisher(transport, instance)
     }
@@ -319,7 +291,6 @@ pub fn attach_event(
     target_name: &str,
     event_id: &str,
     token_path: &Path,
-    live_item_guid: Option<&str>,
 ) -> TargetResult<()> {
     PublisherTargetControl::default().attach_event(
         transport,
@@ -328,7 +299,6 @@ pub fn attach_event(
         target_name,
         event_id,
         token_path,
-        live_item_guid,
     )
 }
 
@@ -454,10 +424,8 @@ fn local_publisher_config_path(instance: &str) -> TargetResult<String> {
 
 /// Give operator text as one argument on the publisher host.
 ///
-/// SSH joins its arguments into one remote shell line. Thus a remote value
-/// gets single quotes, so that a space or a `;` in a target name or in a
-/// Studio live item `guid` stays in the value (ADR 0113 §Remote Control Uses
-/// SSH First, ADR 0122 Decision 4).
+/// SSH joins arguments into one remote shell line. Single quotes keep spaces
+/// and special characters inside one argument (ADR 0113 §Remote Control Uses SSH First).
 pub(crate) fn operator_text_arg(transport: &Transport, value: &str) -> String {
     match transport {
         Transport::Local => value.to_owned(),
@@ -484,6 +452,7 @@ pub(crate) fn host_path_arg(transport: &Transport, path: &str) -> String {
 
 /// Give the value that the remote shell makes from one argument of
 /// [`operator_text_arg`]. Other arguments stay as they are.
+#[cfg(test)]
 pub(crate) fn operator_text_value(arg: &str) -> String {
     match arg
         .strip_prefix('\'')
@@ -526,7 +495,7 @@ fn classify_failure(
                 name: name.to_owned(),
             }
         }
-        ("target remove" | "target studio", Some(TARGET_NOT_FOUND_EXIT_CODE), Some(name)) => {
+        ("target remove", Some(TARGET_NOT_FOUND_EXIT_CODE), Some(name)) => {
             PublisherTargetCommandError::TargetNotFound {
                 name: name.to_owned(),
             }
@@ -650,11 +619,10 @@ mod tests {
             "late-night",
             "event-one",
             token_path,
-            None,
         )?;
 
         let calls = runner.calls();
-        assert_eq!(calls.len(), 3);
+        assert_eq!(calls.len(), 2);
         assert_eq!(calls[0].program, PUBLISHER_BINARY);
         assert_eq!(calls[0].args[0..2], ["target", "add"]);
         assert!(calls[0].args.contains(&"--name".to_owned()));
@@ -671,11 +639,9 @@ mod tests {
             !calls[0].args.contains(&"secret-token-text".to_owned()),
             "target attach must not pass token text"
         );
-        assert_eq!(calls[1].args[0..2], ["target", "studio"]);
-        assert!(calls[1].args.contains(&"--clear".to_owned()));
-        assert_eq!(calls[2].program, format!("{}{}", "system", "ctl"));
+        assert_eq!(calls[1].program, format!("{}{}", "system", "ctl"));
         assert_eq!(
-            calls[2].args,
+            calls[1].args,
             vec![
                 "--user".to_owned(),
                 "restart".to_owned(),
@@ -726,7 +692,6 @@ mod tests {
                 "default",
                 "event-one",
                 Path::new("/tmp/token"),
-                None,
             )
             .expect_err("unknown subcommand fails");
 
@@ -753,7 +718,6 @@ mod tests {
                 "default",
                 "event-one",
                 Path::new("/tmp/event-one.token"),
-                None,
             )
             .expect_err("old publisher should report command unavailability");
 
@@ -815,7 +779,6 @@ mod tests {
                 "default",
                 "event-one",
                 Path::new("/tmp/event-one.token"),
-                None,
             )
             .expect_err("duplicate target should stay distinct");
 
@@ -875,7 +838,6 @@ mod tests {
                 "default",
                 "event-one",
                 Path::new("/tmp/event-one.token"),
-                None,
             )
             .expect_err("attach on the private instance");
         let detach = control
@@ -909,93 +871,21 @@ mod tests {
 }
 
 #[cfg(test)]
-mod studio_attach_tests {
+mod publisher_target_ssh_tests {
     use super::*;
     use std::cell::RefCell;
 
     #[derive(Default)]
     struct Runner {
         calls: RefCell<Vec<(String, Vec<String>)>>,
-        studio_exit: Option<i32>,
     }
     impl CommandRunner for &Runner {
         fn run(&self, program: &str, args: &[String]) -> anyhow::Result<CommandOutput> {
             self.calls
                 .borrow_mut()
                 .push((program.to_owned(), args.to_vec()));
-            if args.get(1).is_some_and(|arg| arg == "studio") {
-                if let Some(exit) = self.studio_exit {
-                    return Ok(CommandOutput::failure(Some(exit), "", "target not found"));
-                }
-            }
             Ok(CommandOutput::success(""))
         }
-    }
-
-    #[test]
-    fn t20_05_attach_sets_or_clears_guid_before_one_restart() {
-        for guid in [Some("live item guid"), None] {
-            let runner = Runner::default();
-            PublisherTargetControl::new(&runner)
-                .attach_event(
-                    &Transport::Local,
-                    "private",
-                    "show-1",
-                    "target",
-                    "event",
-                    Path::new("/tmp/token"),
-                    guid,
-                )
-                .unwrap();
-            let calls = runner.calls.borrow();
-            assert_eq!(calls.len(), 3);
-            assert_eq!(&calls[0].1[..2], &["target", "add"]);
-            assert!(calls[0].1.contains(&"--replace".into()));
-            let mut expected = vec![
-                "target".to_owned(),
-                "studio".into(),
-                "--config".into(),
-                publisher_config_path_arg(&Transport::Local, "show-1").unwrap(),
-                "--target".into(),
-                "target".into(),
-            ];
-            match guid {
-                Some(guid) => expected.extend(["--live-item-guid".into(), guid.into()]),
-                None => expected.push("--clear".into()),
-            }
-            assert_eq!(calls[1].1, expected);
-            assert_eq!(
-                calls[2].1,
-                [
-                    "--user",
-                    "restart",
-                    "musicindex-live-publisher@show-1.service"
-                ]
-            );
-        }
-    }
-
-    #[test]
-    fn t20_05_missing_studio_target_prevents_restart() {
-        let runner = Runner {
-            studio_exit: Some(3),
-            ..Runner::default()
-        };
-        assert_eq!(
-            PublisherTargetControl::new(&runner).attach_event(
-                &Transport::Local,
-                "private",
-                "show-1",
-                "target",
-                "event",
-                Path::new("/tmp/token"),
-                Some("guid")
-            ),
-            Err(PublisherTargetCommandError::TargetNotFound {
-                name: "target".into()
-            })
-        );
-        assert_eq!(runner.calls.borrow().len(), 2);
     }
 
     /// Give the arguments that a POSIX shell makes from one SSH command line.
@@ -1039,7 +929,6 @@ mod studio_attach_tests {
                 name,
                 "event-one",
                 Path::new("/srv/t.token"),
-                None,
             )
             .unwrap();
         control
@@ -1070,8 +959,8 @@ mod studio_attach_tests {
             );
             checked.push(args[7].clone());
         }
-        assert_eq!(checked, ["add", "studio", "remove"]);
-        assert_eq!(calls.len(), 5);
+        assert_eq!(checked, ["add", "remove"]);
+        assert_eq!(calls.len(), 4);
     }
 
     /// ADR 0113 §Remote Control Uses SSH First: `target add` gives the event
@@ -1102,7 +991,6 @@ mod studio_attach_tests {
                     "target",
                     event_id,
                     Path::new(token_path),
-                    None,
                 )
                 .unwrap();
             let calls = runner.calls.borrow();
@@ -1138,13 +1026,5 @@ mod studio_attach_tests {
             assert_eq!(operator_text_value(&operator_text_arg(&ssh, value)), value);
         }
         assert_eq!(operator_text_value("--json"), "--json");
-    }
-
-    #[test]
-    fn t20_05_remote_guid_is_one_quoted_argument() {
-        let ssh = Transport::ssh("publisher-host").expect("ssh transport");
-        assert_eq!(operator_text_arg(&ssh, "a b; c"), "'a b; c'");
-        assert_eq!(operator_text_arg(&ssh, "it's"), "'it'\\''s'");
-        assert_eq!(operator_text_arg(&Transport::Local, "a b"), "a b");
     }
 }

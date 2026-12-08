@@ -25174,99 +25174,79 @@ fn musicindex_adr_0119_contract_guard_checks_flattened_feed_fields() {
     assert_eq!(undeclared_fields(&decoded, &declared), ["extra"]);
 }
 
-/// Give the first Studio pairing or ending command in `source`, as one string
-/// ("studio connect") or as two string arguments (`"studio", "connect"`).
-fn studio_command_in(source: &str) -> Option<String> {
-    for command in ["studio connect", "studio end"] {
-        if source.contains(command) {
-            return Some(command.to_owned());
+/// Give the first publisher Studio command in `source`: one string
+/// ("studio connect") or two string arguments (`"studio", "connect"`).
+fn publisher_studio_command_in(source: &str) -> Option<String> {
+    const COMMANDS: [(&str, &str); 3] = [
+        ("studio", "connect"),
+        ("target", "studio"),
+        ("studio", "end"),
+    ];
+    let source = source.to_ascii_lowercase();
+    for (first, second) in COMMANDS {
+        if source.contains(&format!("{first} {second}")) {
+            return Some(format!("{first} {second}"));
         }
-    }
-    let mut rest = source;
-    while let Some(start) = rest.find("\"studio\"") {
-        rest = &rest[start + "\"studio\"".len()..];
-        let mut tail = rest.trim_start();
-        for conversion in [".into()", ".to_owned()", ".to_string()"] {
-            if let Some(after) = tail.strip_prefix(conversion) {
-                tail = after.trim_start();
+        let quoted = format!("\"{first}\"");
+        let mut rest = source.as_str();
+        while let Some(start) = rest.find(&quoted) {
+            rest = &rest[start + quoted.len()..];
+            let mut tail = rest.trim_start();
+            for conversion in [".into()", ".to_owned()", ".to_string()"] {
+                if let Some(after) = tail.strip_prefix(conversion) {
+                    tail = after.trim_start();
+                }
             }
-        }
-        let Some(tail) = tail.strip_prefix(',') else {
-            continue;
-        };
-        let tail = tail.trim_start();
-        for subcommand in ["connect", "end"] {
-            if tail.starts_with(&format!("\"{subcommand}\"")) {
-                return Some(format!("\"studio\", \"{subcommand}\""));
+            let Some(tail) = tail.strip_prefix(',') else {
+                continue;
+            };
+            if tail.trim_start().starts_with(&format!("\"{second}\"")) {
+                return Some(format!("\"{first}\", \"{second}\""));
             }
         }
     }
     None
 }
 
-/// ADR 0122 Decision 1: the guard finds a Studio command in both of its forms.
+/// ADR 0123 Decision 13: the guard finds a command in both of its forms.
 #[test]
-fn t20_12_adr_0122_guard_finds_studio_command_as_two_arguments() {
-    let two_arguments = r#"let args = ["studio", "connect", "--config"];"#;
+fn adr_0123_t1_01_guard_finds_publisher_studio_command_in_both_forms() {
     assert_eq!(
-        studio_command_in(two_arguments).as_deref(),
+        publisher_studio_command_in(r#"let args = ["studio", "connect", "--config"];"#).as_deref(),
         Some("\"studio\", \"connect\"")
     );
-    let converted = "vec![\"studio\".into(),\n    \"end\".to_owned()]";
     assert_eq!(
-        studio_command_in(converted).as_deref(),
-        Some("\"studio\", \"end\"")
+        publisher_studio_command_in("vec![\"target\".to_owned(),\n    \"studio\".into()]")
+            .as_deref(),
+        Some("\"target\", \"studio\"")
     );
     assert_eq!(
-        studio_command_in("run(\"studio connect\")").as_deref(),
-        Some("studio connect")
+        publisher_studio_command_in("run(\"studio end\")").as_deref(),
+        Some("studio end")
     );
     for allowed in [
         r#"["studio", "status"]"#,
         r#"let label = "studio"; "connect""#,
     ] {
-        assert_eq!(studio_command_in(allowed), None, "{allowed}");
+        assert_eq!(publisher_studio_command_in(allowed), None, "{allowed}");
     }
 }
 
-/// Studio pairing and ending commands stay at the publisher boundary.
+/// ADR 0123 Decision 13: HitIt runs no Studio command of the publisher.
 #[test]
-fn t20_12_adr_0122_studio_commands_and_clipboard_stay_in_publisher() {
-    for path in rust_files_under("src") {
-        let source = fs::read_to_string(&path).unwrap();
-        let relative = path.strip_prefix(manifest_path("")).unwrap();
-        let outside_broadcast = !relative.starts_with("src/broadcast");
-        if outside_broadcast {
-            if let Some(command) = studio_command_in(production_source(&source)) {
-                panic!(
-                    "ADR 0122 Decision 1: {} names `{command}` outside src/broadcast/. \
-                     Call the function of src/broadcast/publisher_studio.rs instead.",
-                    relative.display()
-                );
-            }
-        }
-        assert!(
-            !source.contains("--prompt"),
-            "ADR 0122 Decision 1: {} gives a publisher prompt argument. \
-             The publisher reads the clipboard itself. Remove --prompt.",
-            relative.display()
-        );
-        let studio_path = source.to_ascii_lowercase().contains("studio");
-        if studio_path {
-            for forbidden in [
-                "read_from_clipboard(",
-                "read_clipboard(",
-                "Clipboard::",
-                "get_contents(",
-                "get_text(",
-            ] {
-                assert!(
-                    !source.contains(forbidden),
-                    "ADR 0122 Decision 1: {} uses {forbidden} in a Studio path. \
-                     This app reads no clipboard for the pairing. Remove the read.",
-                    relative.display()
-                );
-            }
-        }
-    }
+fn adr_0123_t1_01_publisher_studio_commands_are_absent() {
+    let violations: Vec<String> = rust_files_under("src")
+        .into_iter()
+        .filter_map(|path| {
+            let source = fs::read_to_string(&path).ok()?;
+            publisher_studio_command_in(&source)
+                .map(|command| format!("{} has {command}", rel_path(&path)))
+        })
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "ADR 0123 Decision 13: HitIt runs no Studio command of the publisher. \
+         Make each Studio call through src/broadcast/studio.rs. Violations:\n{}",
+        violations.join("\n")
+    );
 }

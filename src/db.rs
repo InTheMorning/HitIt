@@ -2155,29 +2155,6 @@ pub fn broadcast_event_by_event_id(
     .context("query broadcast_event_by_event_id")
 }
 
-/// Keep the Studio live item of an event (ADR 0122 Decision 4).
-///
-/// # Errors
-/// Returns an error for a line break or a database failure.
-pub fn update_broadcast_event_live_item_guid(
-    conn: &Connection,
-    event_record_id: i64,
-    live_item_guid: Option<&str>,
-) -> Result<bool> {
-    if live_item_guid.is_some_and(|value| value.contains(['\r', '\n'])) {
-        anyhow::bail!("The Studio live item guid must have one line.");
-    }
-    let value = live_item_guid
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    conn.execute(
-        "UPDATE broadcast_events SET live_item_guid = ?1 WHERE id = ?2",
-        rusqlite::params![value, event_record_id],
-    )
-    .map(|changed| changed > 0)
-    .context("update broadcast event Studio live item guid")
-}
-
 pub fn delete_broadcast_event(conn: &Connection, event_record_id: i64) -> Result<bool> {
     let removed = conn
         .execute(
@@ -4825,68 +4802,6 @@ mod tests {
             .collect::<std::result::Result<Vec<_>, _>>()
             .context("collect applied_migration_versions")?;
         Ok(versions)
-    }
-
-    #[test]
-    fn t20_08_guid_migration_and_update_preserve_old_events() -> Result<()> {
-        let conn = Connection::open_in_memory()?;
-        upgrades::create_fixture(&conn, 34)?;
-        conn.execute_batch("INSERT INTO broadcast_events(event_id,endpoint,token_path,created_at) VALUES('old','http://localhost','/fixture/token',1)")?;
-        assert!(!table_has_column(
-            &conn,
-            "broadcast_events",
-            "live_item_guid"
-        )?);
-        migrate_schema(&conn)?;
-        assert!(table_has_column(
-            &conn,
-            "broadcast_events",
-            "live_item_guid"
-        )?);
-        let row = broadcast_event_by_event_id(&conn, "old")?.unwrap();
-        assert_eq!(row.live_item_guid, None);
-        assert!(update_broadcast_event_live_item_guid(
-            &conn,
-            row.id,
-            Some("  live guid  ")
-        )?);
-        assert_eq!(
-            broadcast_event_by_id(&conn, row.id)?
-                .unwrap()
-                .live_item_guid
-                .as_deref(),
-            Some("live guid")
-        );
-        for invalid in ["one\ntwo", "one\rtwo", "guid\n"] {
-            assert!(update_broadcast_event_live_item_guid(&conn, row.id, Some(invalid)).is_err());
-            assert_eq!(
-                broadcast_event_by_id(&conn, row.id)?
-                    .unwrap()
-                    .live_item_guid
-                    .as_deref(),
-                Some("live guid")
-            );
-        }
-        for empty in [Some("   "), None] {
-            assert!(update_broadcast_event_live_item_guid(&conn, row.id, empty)?);
-            assert_eq!(
-                broadcast_event_by_id(&conn, row.id)?
-                    .unwrap()
-                    .live_item_guid,
-                None
-            );
-        }
-        assert!(!update_broadcast_event_live_item_guid(
-            &conn,
-            row.id + 1,
-            Some("guid")
-        )?);
-        assert!(schema_contract(35)
-            .find(|(table, _)| *table == "broadcast_events")
-            .unwrap()
-            .1
-            .contains(&"live_item_guid"));
-        Ok(())
     }
 
     fn test_broadcast_event(event_id: &str) -> BroadcastEventInput {
