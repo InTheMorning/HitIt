@@ -146,6 +146,8 @@ Packet c item 9 owns the finding that a publisher that is already off prevents t
 On 2026-12-07 the orchestrator gave the two other findings to the main session. The main session corrected them in one commit after the agent walk:
 
 - Over SSH, each target command puts the target name in single quotes: `target add --name`, `target remove --name`, `target studio --target` and `studio end --target`. The cancel pattern of `studio end` uses the values without the quotes, because the process on the host has those values. A test sends a name with a space, `;`, `$` and `'` through a POSIX shell and gets the same name as one argument.
+- On 2026-12-07 the orchestrator also gave the event id and the token path of `target add` to the main session. Over SSH, the event id gets single quotes. A token path that starts with `~/` goes as `~/` and then the rest in single quotes, so the remote shell expands `~` to the remote home folder. A token path of `~` alone goes with no change. Each other token path gets single quotes in full. A test sends an event id and token paths with a space, `;`, `$` and `'` through a POSIX shell, and gets each value as one argument.
+- Orchestrator choice, 2026-12-07: a token path of the form `~user` gets single quotes in full. Thus the remote shell does not expand it.
 - The guard T20-12 also finds `"studio", "connect"` and `"studio", "end"` as two string arguments. The guard examines only the code before `#[cfg(test)]`, because a test stub that compares arguments runs no command. A guard test covers the two forms.
 
 ## Review Findings Of Packet c

@@ -388,7 +388,7 @@ fn target_add_args(
 ) -> TargetResult<Vec<String>> {
     let config_path = publisher_config_path_arg(transport, instance)?;
     let event_id = normalize_required("event id", event_id)?;
-    let token_path = path_arg("token file path", token_path)?;
+    let token_path = host_path_arg(transport, &path_arg("token file path", token_path)?);
     Ok(vec![
         "target".to_owned(),
         "add".to_owned(),
@@ -397,7 +397,7 @@ fn target_add_args(
         "--name".to_owned(),
         operator_text_arg(transport, target_name),
         "--event-id".to_owned(),
-        event_id,
+        operator_text_arg(transport, &event_id),
         "--token-file".to_owned(),
         token_path,
         "--replace".to_owned(),
@@ -462,6 +462,23 @@ pub(crate) fn operator_text_arg(transport: &Transport, value: &str) -> String {
     match transport {
         Transport::Local => value.to_owned(),
         Transport::Ssh { .. } => format!("'{}'", value.replace('\'', "'\\''")),
+    }
+}
+
+/// Give a path as one argument on the publisher host.
+///
+/// Over SSH, a path that starts with `~/` keeps the tilde expansion of the
+/// remote shell, and the rest of the path gets single quotes. `~` alone stays
+/// as it is. Each other path gets single quotes in full, so a `~user` path is
+/// not expanded (ADR 0113 §Remote Control Uses SSH First).
+pub(crate) fn host_path_arg(transport: &Transport, path: &str) -> String {
+    match transport {
+        Transport::Local => path.to_owned(),
+        Transport::Ssh { .. } if path == "~" || path == "~/" => path.to_owned(),
+        Transport::Ssh { .. } => match path.strip_prefix("~/") {
+            Some(rest) => format!("~/{}", operator_text_arg(transport, rest)),
+            None => operator_text_arg(transport, path),
+        },
     }
 }
 
@@ -983,7 +1000,14 @@ mod studio_attach_tests {
 
     /// Give the arguments that a POSIX shell makes from one SSH command line.
     fn remote_shell_words(line: &str) -> Vec<String> {
+        remote_shell_words_with_home(line, "/home/op")
+    }
+
+    /// Give the arguments that a POSIX shell with `HOME` set to `home` makes
+    /// from one SSH command line.
+    fn remote_shell_words_with_home(line: &str, home: &str) -> Vec<String> {
         let output = std::process::Command::new("sh")
+            .env("HOME", home)
             .arg("-c")
             .arg(format!(
                 "for word in {line}; do printf '%s\\0' \"$word\"; done"
@@ -1048,6 +1072,63 @@ mod studio_attach_tests {
         }
         assert_eq!(checked, ["add", "studio", "remove"]);
         assert_eq!(calls.len(), 5);
+    }
+
+    /// ADR 0113 §Remote Control Uses SSH First: `target add` gives the event
+    /// id and the token path to the remote shell as one argument each.
+    #[test]
+    fn adr_0113_ssh_event_id_and_token_path_are_one_argument_each() {
+        let ssh = Transport::ssh("publisher-host").unwrap();
+        let event_id = "event one; echo $HOME 'x'";
+        let cases = [
+            (
+                "/srv/show one; $(id)/it's.token",
+                "/srv/show one; $(id)/it's.token".to_owned(),
+            ),
+            (
+                "~/tokens/show one; $(id).token",
+                "/home/op/tokens/show one; $(id).token".to_owned(),
+            ),
+            ("~", "/home/op".to_owned()),
+            ("~op/t.token", "~op/t.token".to_owned()),
+        ];
+        for (token_path, expected) in cases {
+            let runner = Runner::default();
+            PublisherTargetControl::new(&runner)
+                .attach_event(
+                    &ssh,
+                    "mixxx",
+                    "show-1",
+                    "target",
+                    event_id,
+                    Path::new(token_path),
+                    None,
+                )
+                .unwrap();
+            let calls = runner.calls.borrow();
+            let args = &calls[0].1;
+            let line = args[5..].join(" ");
+            let words = remote_shell_words_with_home(&line, "/home/op");
+            let value_after = |flag: &str| {
+                words
+                    .iter()
+                    .position(|word| word == flag)
+                    .and_then(|position| words.get(position + 1))
+                    .cloned()
+            };
+            assert_eq!(
+                value_after("--event-id").as_deref(),
+                Some(event_id),
+                "ADR 0113 §Remote Control Uses SSH First: the remote shell split or changed \
+                 the event id in `{line}`. Pass the event id through operator_text_arg."
+            );
+            assert_eq!(
+                value_after("--token-file"),
+                Some(expected),
+                "ADR 0113 §Remote Control Uses SSH First: the remote shell gave a wrong token \
+                 path from `{line}`. Pass the path through host_path_arg."
+            );
+        }
     }
 
     #[test]
