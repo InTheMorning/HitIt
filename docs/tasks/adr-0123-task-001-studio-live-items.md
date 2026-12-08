@@ -1,0 +1,218 @@
+# ADR 0123 Task 001: HitIt Manages The Live Items Of A Studio Feed
+
+Status: Blocked - 2026-12-08. The code waits for the commit of the stable
+`studio-app-client` API with the feed grant operations of Studio ADR 0328. The
+orchestrator sends that commit. Do not start a packet before it.
+
+## Goal
+
+HitIt pairs with Studio one time, keeps the Studio key, and manages the live
+items of each granted feed. The publisher makes no Studio call. The operator
+copies no live item `guid`.
+
+## Authority
+
+- [ADR 0123](../adr/0123-hitit-manages-the-live-items-of-a-studio-feed.md),
+  Decisions 1 to 14.
+- [ADR 0105](../adr/0105-go-on-air-and-end-show.md) Decisions 2, 3 and 5, as
+  ADR 0123 changes them.
+- [ADR 0113](../adr/0113-broadcast-control-surface.md) §This App Owns The Event
+  Registry, §Attachment Names The Configured Target and §Tokens Are Files.
+- [ADR 0118](../adr/0118-settings-has-a-tab-row-and-one-save-bar.md)
+  Decisions 1 and 5, as ADR 0123 changes them.
+- Studio ADR 0328 for the routes, the fields and the refusal codes. Studio ADR
+  0110 for the key and the pairing text.
+
+## Studio Facts
+
+The orchestrator read these facts on 2026-12-08. ADR 0123 §Facts From Studio
+gives them. The packet worker confirms each name in the client commit that the
+orchestrator sends. The worker does not read another repository. If a name is
+different, the worker stops and reports.
+
+- The client is blocking and uses `ureq` 3.5.
+- The key is secp256k1. The file signer `load_or_create(path)` makes and reads
+  the key file. `Client::pair` sends the public key.
+- `PairingText::parse` checks the pairing text, for example
+  `https://studio.musicindex.org#pair=K7M2-Q9XD`.
+- 401 `app_signature_invalid` covers a removed app, a bad signature, a clock
+  difference of more than 60 seconds and a replay.
+- HitIt does not use `from_clipboard()` or `prompt()` of `input.rs`.
+
+## Base components
+
+| Component | Status | Location | Reason |
+|---|---|---|---|
+| Studio client crate | reuse | /home/citizen/build/musicindex-studio/crates/app-client | ADR 0123 Decision 12. HitIt adds it as a git dependency at the commit that the orchestrator sends. HitIt makes no copy of its signing, its wrapper logic or its routes. |
+| Secret file modes | extend | src/broadcast/tokens.rs | It has the modes `0700` and `0600` of the token files. It gets one function that sets and checks the modes of the Studio key folder and file. |
+| Studio boundary | new | src/broadcast/studio.rs | Searched src/broadcast/, src/http_client.rs and src/api.rs: no module calls Studio over HTTPS. `publisher_studio.rs` runs publisher commands and packet a deletes it. The module wraps the client crate and gives typed results. |
+| Studio worker | new | src/runtime/studio_live_items.rs | Searched src/runtime/: no actor calls Studio. It follows the pattern of `actor.rs` and `playback_polling.rs`, and runs the blocking requests off the window thread. |
+| Configuration | extend | src/config.rs | It gets the Studio address and the app ID. They are not secret. |
+| Event registry | extend | src/db.rs | A migration removes `live_item_guid` and adds the feed GUID of the show feed. |
+| Live value addresses | reuse | src/broadcast/live_value.rs | `live_value_uri` and `live_item_uri` give the two addresses of an event. |
+| Settings view model | extend | src/view_models/settings.rs | `SettingsGroup` gets Studio after Library. |
+| Settings screen | extend | src/ui/system_settings.rs | It renders the tab Studio from the view model. |
+| Studio view model | extend | src/view_models/show/studio.rs | Packet a removes the ADR 0122 content. The module then holds the typed state of the connection, the show feed, the live item row and the refusal words. |
+| Show view model | extend | src/view_models/show.rs | `OnAirSequence`, `OnAirStep`, `EndShowSequence` and `EndShowStep` get the live item steps. Row 4 reads the live item. |
+| Event reports | extend | src/view_models/show/event_report.rs | It gets the report lines of the Studio actions. |
+| Application events | reuse | src/view_models/app_events.rs | Each Studio report goes to the Inbox as for the other Show reports. |
+| Confirmation dialog with fields | reuse | src/ui/composites/confirmation_dialog.rs | It gives the pairing sheet, the edit sheet and each confirmation. |
+| Required field | reuse | src/view_models/form_field.rs | The title, `start` and stream address are required (ADR 0120). |
+| Payment routes | reuse | src/view_models/value_routes.rs | The Payments section shows the recipients with the existing route display. |
+| Share percentages | reuse | Cargo.toml | The crate `musicindex-value` gives the share percentages and the short address (musicindex ADR 0075 R-VALUE-4). |
+| Show detail panel | extend | src/ui/composites/show_detail_panel.rs | It renders the row Live item and the Show feed menu in the Live Metadata card. |
+| Show dispatch | extend | src/app/show.rs | It sends the Studio actions to the worker and removes the ADR 0122 actions. |
+
+## Packets
+
+Do the packets in this order. Each packet ends with the gate and one commit by
+the main session.
+
+### a: Remove The Publisher Studio Path
+
+ADR 0123 Decision 13.
+
+1. Delete `src/broadcast/publisher_studio.rs` and its tests.
+2. Remove "Connect to Studio", "End show in Studio", the dialog "Studio live
+   item", the read of `studio.json`, the step `EndStudioShow`, and the cancel
+   of `studio end`.
+3. `PublisherTargetControl::attach_event` runs no `target studio`. Remove the
+   `live_item_guid` argument.
+4. Remove the ADR 0122 content of `src/view_models/show/studio.rs`. Keep the
+   module only when packet b uses it in the same series. Else delete it.
+5. Delete the guards T20-01 to T20-14 and each test that enforces ADR 0122.
+   Keep the guards of ADR 0113 for the quoted SSH arguments
+   (`adr_0113_*`). They do not depend on Studio.
+6. Do not write the migration in this packet. Packet d writes one migration
+   for the two column changes.
+
+### b: The Key, The Pairing And The Studio Boundary
+
+ADR 0123 Decisions 1, 3, 11 and 12.
+
+1. `src/broadcast/studio.rs` wraps the client crate. It gives typed results:
+   `Paired`, `FeedList`, `LiveItemList`, `WriteResult` and
+   `StudioRefusal { code, message }`. A transport failure is the typed value
+   "no answer".
+2. The key path is `$XDG_CONFIG_HOME/hitit/studio/studio.key`. Before each
+   use, the function of `tokens.rs` checks that the folder is `0700` and the
+   file is `0600`. A wider mode gives the typed state "key file not safe",
+   with the path and the `chmod` command, and no request.
+3. The key type has a `Debug` output with no key byte. The pairing text type
+   has the same `Debug` output.
+4. `src/runtime/studio_live_items.rs` runs each request. A screen starts no
+   request.
+5. The refusal words of ADR 0123 Decision 11 are in
+   `src/view_models/show/studio.rs`, one function from code to words.
+
+### c: The Tab Studio
+
+ADR 0123 Decisions 2 and 3.
+
+1. `SettingsGroup` gets Studio after Library. The tab has no field of the Save
+   bar.
+2. The view model gives the three connection states, the feed list with its
+   recorded time, and the actions **Connect to Studio…**, **Connect Again…**,
+   **Refresh** and **Disconnect…**, with typed availability.
+3. The pairing sheet uses the confirmation dialog with one hidden field. A text
+   that `PairingText::parse` refuses shows its error with no request. Cancel
+   closes the sheet, and a late success still saves the key.
+4. **Disconnect…** deletes the key file after its confirmation. The report
+   names the Studio page "Connected apps".
+
+### d: The Show Feed, The Live Item Row And The Edit Sheet
+
+ADR 0123 Decisions 4 to 7 and 10.
+
+1. The migration of the registry: remove `live_item_guid`, and add
+   `show_feed_guid TEXT` with no default value. Update "Schema version" in
+   AGENTS.md "Stored Facts That Agents Need".
+2. The event row gets the select menu **Show feed**.
+3. `current_live_item(items, event)` gives the item whose two live values are
+   the addresses of the event: the `live` item, else the `pending` item with
+   the earliest `start`. An item with other live values is "Not for this
+   event".
+4. The row Live item gives the actions of the table of ADR 0123 Decision 6 for
+   each status, with typed availability.
+5. The edit sheet sets only the fields of Studio ADR 0328 item 6. The defaults
+   come from the latest live item of the show feed. The title default is the
+   show name of the event. The `start` default is the next full 15 minutes.
+6. The section Payments has **Feed payments** and **Payments for this show**.
+   It accepts only `lnaddress` and `node` recipients (ADR 0099).
+7. `Replace` of an event sets the new live values on each `pending` and `live`
+   item of the old event, and the report names each item.
+
+### e: "Go On Air" And "End Show"
+
+ADR 0123 Decisions 8 and 9.
+
+1. Row 4 of the checklist reads the current live item.
+2. `OnAirSequence` gets the step that sets the status `live`, after the stream
+   connects and before the music. A refusal of that step does not stop the
+   sequence. The row shows the error and **Try again**.
+3. `EndShowSequence` gets the step that sets the status `ended`, after the
+   services stop. The end band runs the same step.
+4. The two confirmations get the lines of ADR 0123 Decisions 8 and 9.
+
+## Constraints
+
+- HitIt reads no clipboard. The pairing text and the Studio key are never in
+  the database, a log line, a report, a command argument, an environment
+  variable or `Debug` output.
+- No test sends a request to Studio or to a relay. The tests use a stub of the
+  boundary of packet b.
+- HitIt sets no field outside Studio ADR 0328 item 6.
+- The broadcast chain operates when this app is closed (ADR 0113).
+
+## Mechanical Acceptance Criteria
+
+| Case | Packet | Required proof |
+|---|---|---|
+| T1-01 | a | An architecture guard: no file of `src/` names `studio connect`, `target studio` or `studio end`. The failure message names ADR 0123 Decision 13 and tells the author to use `src/broadcast/studio.rs`. |
+| T1-02 | b | A unit test: a key folder with a mode other than `0700`, or a key file with a mode other than `0600`, gives "key file not safe" and makes no request. |
+| T1-03 | b | A unit test: the `Debug` output of the key type and of the pairing text type has no byte of the secret. |
+| T1-04 | b | A unit test: each code of the table of ADR 0123 Decision 11 gives its words, and an unknown code gives "Studio refused the change." with the code and the message. |
+| T1-05 | c | A view model test: the tab Studio gives the three connection states, the empty feed list text and the feed rows. |
+| T1-06 | c | A view model test: a pairing text that does not parse gives the error below the field and starts no request. |
+| T1-07 | d | A database test: the migration removes `live_item_guid`, keeps each event row, and stores and clears `show_feed_guid`. |
+| T1-08 | d | A unit test of `current_live_item`: `live` first, then the earliest `pending`, and an item with other live values is not current. |
+| T1-09 | d | A view model test: the row Live item gives the actions of ADR 0123 Decision 6 for no item, `pending` and `live`. |
+| T1-10 | d | A view model test: the edit sheet defaults come from the latest live item of the feed, and **Feed payments** is the default for the first item. |
+| T1-11 | d | A stub test: `Replace` sets the new live values on the `pending` and `live` items of the old event, and not on an `ended` item. |
+| T1-12 | e | A view model test: the `live` step is after the stream step and before the music step. A refusal of it does not stop the sequence. |
+| T1-13 | e | A view model test: the `ended` step is after the service steps in "End show" and in the end band. |
+| T1-14 | a to e | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo test --test architecture_tests` and `cargo build --bin hitit` pass. |
+
+## Visual Acceptance Criteria
+
+These are for the operator, after the agent walk on Xvfb. No test proves them.
+
+- V1: the tab Studio shows each connection state, the feed list and the empty
+  list text, at the two widths of ADR 0097.
+- V2: the pairing sheet hides the text, shows a parse error below the field,
+  and shows **Connecting…** during the request.
+- V3: the row Live item shows each status with its actions, and the sheet All
+  Live Items lists the items of the feed with "Not for this event" where it
+  applies.
+- V4: the edit sheet shows the required marks, the two live values as fixed
+  text and the Payments section.
+- V5: the confirmations of "Go on air" and "End show" have the Studio lines.
+
+Human check: the operator pairs HitIt with Studio on the server, with the user
+vault locked. The operator prepares a live item, goes on air, ends the show and
+deletes the live item. Studio shows each change.
+
+## Delegate Rules
+
+- The delegate does not commit. It leaves the change in the working tree and
+  reports it. The main session reads the diff, runs the checks and commits.
+- The delegate does not make an architecture decision. It stops and reports.
+- The delegate writes comments and reports in Simplified Technical English. Use
+  the skill at `/home/citizen/.agents/skills/asd-ste100/SKILL.md`.
+- The delegate does not read or change another repository.
+
+## Rollback
+
+Revert the commits of the packets. A build before packet d ignores the column
+`show_feed_guid`. A build of the ADR 0122 code needs the column
+`live_item_guid`, so a rollback past packet d also needs a database backup.
