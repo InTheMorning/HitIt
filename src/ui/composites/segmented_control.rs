@@ -124,18 +124,13 @@ impl<K: Clone + PartialEq + 'static> SegmentedControl<K> {
 }
 
 impl<K: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<K> {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let on_select = self.on_select;
         let selected = self.selected;
         let style = self.style;
         let fill_width = self.fill_width;
         let mut row = HStack::new().spacing(style.spacing()).center();
-        let mut filled = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .w_full()
-            .gap(style.spacing().scaled(cx));
+        let mut filled = div().flex().flex_row().items_center().w_full();
 
         for segment in self.segments {
             let key = segment.key.clone();
@@ -156,7 +151,9 @@ impl<K: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<K> {
                 });
             }
             if fill_width {
-                filled = filled.child(div().flex_1().child(button.full_width()));
+                // ADR 0118 Decision 1 and musicindex ADR 0051 R-SEG-1 item 5:
+                // five tabs use the small control and its compact side space.
+                filled = filled.child(div().flex_1().child(button.compact_segment().full_width()));
             } else {
                 row = row.child(button);
             }

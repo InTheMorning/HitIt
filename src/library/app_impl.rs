@@ -7060,6 +7060,14 @@ pub(crate) fn playlist_options(playlists: &[db::Playlist]) -> Vec<PlaylistOption
         .collect()
 }
 
+impl LibraryApp {
+    /// Update the Inbox after a Studio connection report (ADR 0123 Decision 2).
+    pub(crate) fn set_studio_report(&mut self, report: Option<AppEvent>, cx: &mut Context<Self>) {
+        self.vm.studio_report = report;
+        cx.notify();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

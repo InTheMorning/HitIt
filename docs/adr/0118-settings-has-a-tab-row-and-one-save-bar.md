@@ -8,7 +8,7 @@ Accepted - 2026-11-29.
 - Supersedes: [ADR 0093](archive/0093-settings-has-a-tab-row-and-one-save-bar.md), Settings has a tab row and one Save bar.
 - Bar: crosses repositories. The rules apply musicindex ADR 0059 and ADR 0105, which bind Studio and HitIt.
 - Applies: [musicindex ADR 0059](../../../musicindex/docs/adr/0059-settings-has-a-tab-row-and-one-save-bar.md) R-SET-1 to R-SET-5, and [musicindex ADR 0105](../../../musicindex/docs/adr/0105-a-changed-value-has-a-teal-mark.md) R-CHANGED-1 and R-CHANGED-2. ADR 0105 changes R-SET-3 item 4 (Decision 12).
-- Changed by: [ADR 0123](0123-hitit-manages-the-live-items-of-a-studio-feed.md), 2026-12-08, Decision 1. Settings gets the tab Studio after Library. The labels are General, Library, Studio and Diagnostics. The tab has no field of the Save bar.
+- Changed by: [ADR 0123](0123-hitit-manages-the-live-items-of-a-studio-feed.md), 2026-12-08, Decision 1. Settings gets the tab Studio after Library. The labels are General, Audio, Library, Studio and Diagnostics. This is 5 groups, the limit of Decision 1 item 2. The tab has no field of the Save bar.
 - Changed by: [ADR 0120](0120-a-required-field-has-a-red-mark.md), 2026-12-03, Decision 11. An empty Music Index endpoint is one more cause for Save to be off (musicindex ADR 0111 R-REQUIRED-6).
 - Uses: musicindex ADR 0051 R-SEG-1 for the tab row, and musicindex ADR 0032 R-DOT-1 for the type dot.
 - Restates: [musicindex ADR 0064](../../../musicindex/docs/adr/0064-a-destructive-button-is-never-the-rightmost-button.md) R-ACT-8, R-ACT-9 and R-ACT-12 in Decisions 9, 10 and 13. The operator decided this on 2026-11-12.

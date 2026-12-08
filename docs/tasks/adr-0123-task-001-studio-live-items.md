@@ -1,7 +1,8 @@
 # ADR 0123 Task 001: HitIt Manages The Live Items Of A Studio Feed
 
 Status: In progress - 2026-12-08. The orchestrator released the packets with
-`studio-app-client` at musicindex-studio `ac63c5d`. Packet a is done.
+`studio-app-client` at musicindex-studio `ac63c5d`. Packets a, b and c are
+done. The visual checks of packet c are open.
 
 ## Goal
 
@@ -215,3 +216,78 @@ deletes the live item. Studio shows each change.
 Revert the commits of the packets. A build before packet d ignores the column
 `show_feed_guid`. A build of the ADR 0122 code needs the column
 `live_item_guid`, so a rollback past packet d also needs a database backup.
+
+## Packet c Results
+
+Packet c extends the Settings screen in `src/app/settings.rs` and
+`src/ui/composites/settings.rs`. It uses the Studio view model, the worker and
+the confirmation dialog. It adds no new base component.
+`src/presentation/studio_settings.rs` sends the typed worker results to the
+window. The tab row uses a compact segment of the shared segmented control,
+because five tabs must fit at 390 px.
+
+T1-05 and T1-06 pass. A test checks each pairing refusal message. A test checks
+the words and the recorded time of the disconnect report in the Inbox. The fit
+checks include the tab Studio with a long feed title, and the five tab labels at
+390 px and XL.
+
+The pairing sheet has one field. ADR 0120 Decision 2 gives no required mark to
+a form with one field. The field keeps the required check and its error line.
+
+Known visual defect: at 390 px and XL, the shared confirmation dialog clips the
+left edge of the pairing sheet.
+[ADR 0097 task 011](adr-0097-task-011-overlay-content-and-window-margins-fit.md)
+owns the correction of the shared dialog.
+
+### Operator visual check
+
+These checks remain open. Use a desktop session, a Studio account and a disposable Studio feed.
+Use a Studio host with a working network connection.
+The cancellation check needs a slow connection or a delayed Studio answer.
+
+1. Compile the usual binary and create an isolated fixture:
+
+   ```sh
+   cargo build --bin hitit
+   studio_fixture=$(python3 docs/runbooks/startup-recovery-fixture.py setup)
+   python3 docs/runbooks/startup-recovery-fixture.py run "$studio_fixture"
+   ```
+
+2. Open Settings, then Studio. Examine the five tabs, connection words and Connect to Studio… button.
+   Examine Light and Dark at the usual and narrow widths, then at XL.
+   Incorrect: text that is cut, actions that are hidden, tabs that overlap, or a Studio field in the Save scope.
+3. Open Connect to Studio. Send an empty field, then invalid text.
+   Examine the red field edge, error below the field, and hidden pasted text.
+   Incorrect: an empty submit starts a request, invalid text disappears, or the screen shows the pairing code.
+4. In Settings Library, set the Music Index endpoint to `https://api.musicindex.org` and save.
+   Go to Studio. In Studio, open Connected apps and add a disposable app.
+   Paste its pairing text into HitIt. Select Connect.
+   Examine Connecting…, unavailable actions, the connected words and the empty-feed instructions.
+5. Let HitIt manage the disposable feed in Studio. Select Refresh in HitIt.
+   Examine the feed title, live value origin and recorded read time.
+   Incorrect: the feed list changes only after leaving Settings.
+6. Select Connect Again…. Examine its warning, then cancel it.
+   Open it again and confirm. Use a new pairing text.
+   During a slow answer, select Cancel. Examine that a late success updates the tab.
+7. Select Disconnect…. Examine its destructive style and confirmation. Cancel, then select Disconnect… again and confirm.
+   Examine the report in Settings, the status bar and Inbox. Examine its Connected apps instruction.
+
+   Incorrect: the key remains, the app disappears from Studio automatically, or the Inbox has no report.
+8. After disconnecting, create an empty file with an unsafe mode:
+
+   ```sh
+   mkdir -p "$studio_fixture/config/hitit/studio"
+   chmod 0700 "$studio_fixture/config/hitit/studio"
+   touch "$studio_fixture/config/hitit/studio/studio.key"
+   chmod 0644 "$studio_fixture/config/hitit/studio/studio.key"
+   ```
+
+   Select Library, then Studio. Examine the unsafe-key words, file path and chmod command.
+   Incorrect: HitIt uses the file or hides its correction command. Disconnect again to remove the empty file.
+9. Close HitIt. Remove each disposable app in Studio Connected apps. Remove the disposable feed grant.
+   Remove the isolated fixture:
+
+   ```sh
+   python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"
+   unset studio_fixture
+   ```

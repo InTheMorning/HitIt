@@ -120,8 +120,9 @@ to stop a stolen key.
 
 ### 2. Settings Has The Tab Studio
 
-Settings gets a fourth tab, **Studio**, after Library. It holds the pairing and
-the list of granted feeds. It is configuration, so it is not in Show (ADR 0069
+Settings gets the tab **Studio** after Library. The tabs are General, Audio,
+Library, Studio and Diagnostics. The tab Studio holds the pairing and the list
+of granted feeds. It is configuration, so it is not in Show (ADR 0069
 §Settings Configures Resources; Show Operates Them). The tab has no field of the
 Save bar. Each control is an action outside Save (ADR 0118 Decision 5).
 
@@ -401,8 +402,8 @@ Recommendation: A.
 ### 2. The Place Of The Pairing And The Granted Feeds
 
 - A. The tab Studio in Settings (Decision 2). Good: configuration is in
-  Settings, and the Show page stays for the show. Bad: ADR 0118 gets a fourth
-  tab, and the operator goes to Settings one time.
+  Settings, and the Show page stays for the show. Bad: ADR 0118 gets a fifth
+  tab, the last group that its limit permits, and the operator goes to Settings one time.
 - B. A row in the Live Metadata card of Show. Good: all Studio parts are on one
   page. Bad: the card gets a control that the operator uses one time, and the
   Show page gets longer.

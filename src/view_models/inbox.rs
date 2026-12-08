@@ -54,6 +54,8 @@ pub(crate) enum InboxUpdateKind {
     TagUpdates,
     /// The full report of the last tag write.
     TagWriteReport,
+    /// The last Studio connection report (ADR 0123 Decision 2).
+    StudioReport,
 }
 
 impl InboxUpdateKind {

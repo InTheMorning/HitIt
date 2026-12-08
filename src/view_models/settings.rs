@@ -15,12 +15,18 @@ pub(crate) enum SettingsGroup {
     General,
     Audio,
     Library,
+    Studio,
     Diagnostics,
 }
 
 impl SettingsGroup {
-    pub(crate) const ALL: [Self; 4] =
-        [Self::General, Self::Audio, Self::Library, Self::Diagnostics];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::General,
+        Self::Audio,
+        Self::Library,
+        Self::Studio,
+        Self::Diagnostics,
+    ];
     /// The most groups that the tab row can hold (ADR 0093 Decision 2).
     pub(crate) const MAX_GROUPS: usize = 5;
 
@@ -29,6 +35,7 @@ impl SettingsGroup {
             Self::General => "settings-group-general",
             Self::Audio => "settings-group-audio",
             Self::Library => "settings-group-library",
+            Self::Studio => "settings-group-studio",
             Self::Diagnostics => "settings-group-diagnostics",
         }
     }
@@ -38,6 +45,7 @@ impl SettingsGroup {
             Self::General => "Show General settings",
             Self::Audio => "Show Audio settings",
             Self::Library => "Show Library settings",
+            Self::Studio => "Show Studio settings",
             Self::Diagnostics => "Show Diagnostics tools",
         }
     }
@@ -47,6 +55,7 @@ impl SettingsGroup {
             Self::General => "General",
             Self::Audio => "Audio",
             Self::Library => "Library",
+            Self::Studio => "Studio",
             Self::Diagnostics => "Diagnostics",
         }
     }
@@ -92,7 +101,7 @@ impl SettingsGroup {
                     rows: &[CachedFiles],
                 },
             ],
-            Self::Diagnostics => &[],
+            Self::Studio | Self::Diagnostics => &[],
         }
     }
 }
@@ -797,7 +806,7 @@ mod tests {
                     .iter()
                     .map(|segment| segment.label)
                     .collect::<Vec<_>>(),
-                ["General", "Audio", "Library", "Diagnostics"]
+                ["General", "Audio", "Library", "Studio", "Diagnostics"]
             );
             assert_eq!(
                 control

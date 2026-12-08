@@ -79,6 +79,7 @@ fn render_updates_section(
                 InboxUpdateKind::FeedUpdates => "inbox-apply-feed-updates",
                 InboxUpdateKind::TagUpdates => "inbox-tag-update",
                 InboxUpdateKind::TagWriteReport => "inbox-dismiss-tag-write-report",
+                InboxUpdateKind::StudioReport => "inbox-dismiss-studio-report",
             };
             div()
                 .flex()
@@ -112,6 +113,7 @@ fn render_updates_section(
                     .disabled(item.disabled)
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, window, cx| match kind {
+                            InboxUpdateKind::StudioReport => this.set_studio_report(None, cx),
                             InboxUpdateKind::FeedUpdates => this.apply_all_feed_updates(cx),
                             InboxUpdateKind::TagUpdates => {
                                 this.open_tag_update_popup(window, cx);

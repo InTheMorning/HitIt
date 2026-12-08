@@ -130,6 +130,7 @@ pub struct Button {
     keep_in_tab_sequence: bool,
     tab_index: isize,
     compact_inset: bool,
+    segment_inset: bool,
     on_click: Option<ClickHandler>,
     on_activate: Option<ActivateHandler>,
     on_key_activate: Option<ActivateHandler>,
@@ -167,6 +168,7 @@ impl Button {
             keep_in_tab_sequence: false,
             tab_index: 0,
             compact_inset: false,
+            segment_inset: false,
             on_click: None,
             on_activate: None,
             on_key_activate: None,
@@ -265,6 +267,14 @@ impl Button {
     /// a header that must stay on one line at each UI scale (ADR 0074).
     pub const fn compact_inset(mut self) -> Self {
         self.compact_inset = true;
+        self
+    }
+
+    /// The compact segment uses the minimum side space (musicindex ADR 0051 R-SEG-1 item 5).
+    pub(crate) const fn compact_segment(mut self) -> Self {
+        self.segment_inset = true;
+        self.size = ButtonSize::Sm;
+        self.font_size = Some(FontSize::Caption);
         self
     }
 
@@ -528,6 +538,9 @@ impl Button {
     /// A pill has more space at each side than a menu item or a letter of the
     /// letter bar, because the round end cuts into that space.
     fn px_inset(&self) -> Spacing {
+        if self.segment_inset {
+            return Spacing::XS;
+        }
         let compact = self.narrow_hit_target
             || self.compact_inset
             || matches!(self.content_alignment, ButtonContentAlignment::Leading);

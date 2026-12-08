@@ -53,6 +53,7 @@ impl TopApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let check_studio = action == SettingsAction::SelectGroup(SettingsGroup::Studio);
         let check_audio = action == SettingsAction::SelectGroup(SettingsGroup::Audio);
         match action {
             SettingsAction::SelectDriver(driver) => {
@@ -95,6 +96,9 @@ impl TopApp {
             }
             SettingsEffect::SetScale(scale) => self.set_ui_scale(scale, window, cx),
             SettingsEffect::SetTheme(profile) => self.set_theme_profile(profile, window, cx),
+        }
+        if check_studio {
+            self.read_studio_feeds(window, cx);
         }
         if check_audio {
             self.check_mpv(window, cx);
@@ -314,6 +318,9 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
         );
     }
     let mut content = settings_top_rows(app, workspace, &callback, cx);
+    if app.settings.selected() == SettingsGroup::Studio {
+        content.extend(super::studio_settings::render_studio_settings(app, cx));
+    }
     // musicindex ADR 0083 R-VERSION-4 and ADR 0093 Decision 2: the version
     // line is the first row of Diagnostics.
     if app.settings.shows_version() {

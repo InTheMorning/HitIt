@@ -1336,3 +1336,10 @@ V1 of [task 002](tasks/musicindex-adr-0118-task-002-playlist-row-words.md) is op
 Step 11 of the review checks the correction of the playlist page with 1,094 items. The page builds only the entries near the view.
 The [review](reviews/musicindex-adr-0118-task-001-example-queries-playlist-and-role.md#operator-visual-check) gives the commands, node requirements, expected results, and cleanup.
 The crate owns the examples and notes under musicindex ADR 0118 R-QUERY-21 to R-QUERY-23.
+
+## 60. ADR 0123 Task 001 Packet c Studio Settings - 2026-12-08
+
+The visual checks of packet c are open.
+The [task](tasks/adr-0123-task-001-studio-live-items.md#operator-visual-check) gives the commands, the Studio needs, the expected results and the cleanup.
+Examine the pairing, the cancel step, the feed refresh, the connection states and the disconnect report in the Inbox.
+At 390 px and XL, the shared dialog cuts the left edge of the pairing sheet. ADR 0097 task 011 owns that correction.

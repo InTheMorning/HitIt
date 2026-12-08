@@ -79,6 +79,14 @@ pub struct Paired {
     pub short_key: Option<String>,
 }
 
+impl Paired {
+    /// The host of the stored Studio address (ADR 0123 Decision 2).
+    pub(crate) fn host(&self) -> String {
+        reqwest::Url::parse(&self.address)
+            .map_or_else(|_| self.address.clone(), |url| url.authority().to_owned())
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct FeedList {
     pub connection: Paired,

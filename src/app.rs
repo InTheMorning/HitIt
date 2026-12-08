@@ -61,6 +61,7 @@ mod capabilities;
 mod session;
 mod settings;
 mod startup;
+mod studio_settings;
 
 mod bootstrap;
 mod detail_selection;
@@ -277,6 +278,9 @@ pub struct TopApp {
         crate::view_models::track_page::IndexFeedCopy,
     )>,
     settings: SettingsVm,
+    studio_settings: crate::view_models::show::studio::StudioSettingsVm,
+    studio_worker: Option<crate::runtime::studio_live_items::StudioLiveItemsHandle>,
+    studio_pairing: Option<studio_settings::StudioPairingDialog>,
     /// True until "Continue" in the first start of ADR 0104 Decision 5.
     first_start_audio: bool,
     settings_scroll: crate::ui::composites::settings::SettingsScrollHandles,
@@ -679,6 +683,9 @@ impl TopApp {
             mpv_status: crate::view_models::audio_setup::MpvStatus::default(),
             index_track_copy: None,
             settings: SettingsVm::default(),
+            studio_settings: crate::view_models::show::studio::StudioSettingsVm::default(),
+            studio_worker: None,
+            studio_pairing: None,
             first_start_audio: false,
             settings_scroll: crate::ui::composites::settings::SettingsScrollHandles::default(),
             _global_search_sub: global_search_sub,
@@ -958,6 +965,9 @@ impl TopApp {
         if tab == AppTab::Settings {
             // The Settings report replaces the normal-shell notice.
             self.reports_open = false;
+            if self.settings.selected() == crate::view_models::settings::SettingsGroup::Studio {
+                self.read_studio_feeds(window, cx);
+            }
         }
         self.tab = tab;
         self.focus_active_tab(window, cx);

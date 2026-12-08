@@ -3246,6 +3246,7 @@ pub(crate) struct LibraryViewModel {
     /// `refresh_inbox_report`, at the load, feed-check, repair, download,
     /// and removal events "Design" names.
     inbox_track_count: usize,
+    pub(crate) studio_report: Option<super::app_events::AppEvent>,
     /// The setup items of the Inbox (ADR 0089 Decision 3): the capability
     /// issues that a show needs. The top app stores them.
     inbox_setup: Vec<InboxSetupItem>,
@@ -3301,6 +3302,7 @@ impl LibraryViewModel {
             // `WorkspaceLayout::default_layout`.
             active_destination: MusicDestination::Releases,
             inbox_track_count: 0,
+            studio_report: None,
             inbox_setup: Vec::new(),
             ready_track_ids: None,
             album_description_states: BTreeMap::new(),
@@ -3521,17 +3523,19 @@ impl LibraryViewModel {
         tag_update: Option<&TagUpdateSnapshot>,
         tag_report: Option<InboxTagWriteReport>,
     ) -> InboxPageVm {
-        InboxPageVm::new(
-            self.inbox_track_count,
-            update_items(
-                self.snapshot.feed_update_state.stale.len(),
-                self.snapshot.feed_update_state.phase != FeedUpdatePhase::Idle,
-                crate::view_models::tag_update::file_count(tag_update),
-                tag_update.is_some_and(|snapshot| snapshot.writing),
-                tag_report,
-            ),
-            self.inbox_setup.clone(),
-        )
+        let mut updates = update_items(
+            self.snapshot.feed_update_state.stale.len(),
+            self.snapshot.feed_update_state.phase != FeedUpdatePhase::Idle,
+            crate::view_models::tag_update::file_count(tag_update),
+            tag_update.is_some_and(|snapshot| snapshot.writing),
+            tag_report,
+        );
+        updates.extend(
+            self.studio_report
+                .as_ref()
+                .and_then(super::app_events::AppEvent::studio_inbox_item),
+        );
+        InboxPageVm::new(self.inbox_track_count, updates, self.inbox_setup.clone())
     }
 
     /// The Library search facts of one run (ADR 0087 packet 002): the facts

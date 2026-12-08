@@ -31,6 +31,7 @@ pub(crate) struct SettingsScrollHandles {
     general: ScrollHandle,
     audio: ScrollHandle,
     library: ScrollHandle,
+    studio: ScrollHandle,
     diagnostics: ScrollHandle,
     pages: [ScrollHandle; 4],
 }
@@ -52,6 +53,7 @@ impl SettingsScrollHandles {
             SettingsGroup::General => &self.general,
             SettingsGroup::Audio => &self.audio,
             SettingsGroup::Library => &self.library,
+            SettingsGroup::Studio => &self.studio,
             SettingsGroup::Diagnostics => &self.diagnostics,
         }
     }
@@ -174,7 +176,7 @@ impl RenderOnce for SettingsBars {
                     .flex_wrap()
                     .items_center()
                     .gap(Spacing::XS.scaled(cx))
-                    .px(Spacing::MD.scaled(cx))
+                    .px(if narrow { Spacing::SM } else { Spacing::MD }.scaled(cx))
                     .pt(Spacing::XS.scaled(cx))
                     .child(tab_row)
                     .children(row_menu),
@@ -516,7 +518,7 @@ mod tests {
                                 // ADR 0093 Decision 3: on a narrow page, the
                                 // tab row fills the width.
                                 let row = cx.debug_bounds("settings-group-control").unwrap();
-                                let inset = cx.update(|_, cx| Spacing::MD.scaled(cx));
+                                let inset = cx.update(|_, cx| Spacing::SM.scaled(cx));
                                 let expected = gpui::px(width) - inset * 2.;
                                 assert!(
                                     (row.size.width - expected).abs() < gpui::px(1.),

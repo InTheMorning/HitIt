@@ -23,6 +23,8 @@ pub(crate) const APP_EVENT_LIMIT: usize = 50;
 pub(crate) enum AppEventOwner {
     /// A show event report (ADRs 0113 and 0063).
     ShowEventReport,
+    /// A Studio connection report (ADR 0123 Decision 2).
+    Studio,
     /// A feed check of a playlist that fails (ADR 0076).
     FeedCheck,
     /// A download that fails (ADR 0084 Decision 10).
@@ -42,6 +44,24 @@ pub(crate) struct AppEvent {
 }
 
 impl AppEvent {
+    /// The Studio report in the Inbox (ADR 0123 Decision 2).
+    pub(crate) fn studio_inbox_item(&self) -> Option<super::inbox::InboxUpdateItem> {
+        (self.owner == AppEventOwner::Studio).then(|| super::inbox::InboxUpdateItem {
+            kind: super::inbox::InboxUpdateKind::StudioReport,
+            text: format!(
+                "{} {}",
+                crate::view_models::format::fmt_date_time_zone(self.at.timestamp())
+                    .unwrap_or_else(|| self.at.to_rfc3339()),
+                self.words
+            ),
+            count: 1,
+            button_label: "Dismiss".into(),
+            a11y_label: "Dismiss the Studio connection report".into(),
+            disabled: false,
+            report: None,
+        })
+    }
+
     /// An event that the owner records now.
     #[must_use]
     pub(crate) fn now(owner: AppEventOwner, words: impl Into<String>) -> Self {
@@ -237,5 +257,29 @@ mod tests {
     fn adr_0119_tag_write_event_keeps_the_given_time() {
         let event = AppEvent::at(AppEventOwner::TagWrite, "The Inbox has the report.", at(12));
         assert_eq!(event.at, at(12));
+    }
+}
+
+#[cfg(test)]
+mod studio_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0123_disconnect_report_keeps_its_words_and_time_in_the_inbox() {
+        let at = DateTime::from_timestamp(1234, 0).unwrap();
+        let event = AppEvent::at(
+            AppEventOwner::Studio,
+            super::super::show::studio::StudioSettingsVm::DISCONNECTED,
+            at,
+        );
+        let item = event.studio_inbox_item().unwrap();
+        assert!(item.text.contains("Connected apps"));
+        assert!(item
+            .text
+            .contains(&crate::view_models::format::fmt_date_time_zone(1234).unwrap()));
+        assert!(item.text.contains(&event.words));
+        let mut list = AppEventList::default();
+        list.record(event.clone());
+        assert_eq!(list.latest(), Some(&event));
     }
 }

@@ -18,9 +18,14 @@ pub struct StudioSnapshot {
     pub result: Option<StudioResult>,
 }
 
+pub(crate) struct StudioCompletion {
+    pub(crate) result: StudioResult,
+    pub(crate) at: SystemTime,
+}
+
 struct Request {
     command: StudioCommand,
-    reply: oneshot::Sender<StudioResult>,
+    reply: oneshot::Sender<StudioCompletion>,
 }
 
 #[derive(Clone, Debug)]
@@ -30,6 +35,18 @@ pub struct StudioLiveItemsHandle {
 }
 
 impl StudioLiveItemsHandle {
+    /// Queue a window command for the worker (ADR 0123 Decision 12).
+    pub(crate) fn submit(
+        &self,
+        command: StudioCommand,
+    ) -> Result<oneshot::Receiver<StudioCompletion>, StudioFailure> {
+        let (reply, result) = oneshot::channel();
+        self.inbox
+            .try_send(Request { command, reply })
+            .map_err(|_| worker_stopped())?;
+        Ok(result)
+    }
+
     /// Queue an operation without running it on the window thread.
     ///
     /// # Errors
@@ -40,7 +57,7 @@ impl StudioLiveItemsHandle {
             .send(Request { command, reply })
             .await
             .map_err(|_| worker_stopped())?;
-        result.await.map_err(|_| worker_stopped())?
+        Ok(result.await.map_err(|_| worker_stopped())?).and_then(|completion| completion.result)
     }
 
     #[must_use]
@@ -90,12 +107,13 @@ pub fn spawn<P: StudioPort>(mut port: P, session: &SessionLifecycle) -> StudioLi
                 break;
             };
             port = returned_port;
+            let at = SystemTime::now();
             snapshot_tx.send_replace(StudioSnapshot {
                 running: false,
-                completed_at: Some(SystemTime::now()),
+                completed_at: Some(at),
                 result: Some(result.clone()),
             });
-            let _ = reply.send(result);
+            let _ = reply.send(StudioCompletion { result, at });
         }
     });
     StudioLiveItemsHandle { inbox, snapshot }

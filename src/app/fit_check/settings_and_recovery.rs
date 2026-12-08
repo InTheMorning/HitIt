@@ -36,6 +36,28 @@ fn long_text() -> String {
     format!("/fit-check/{}", "long-directory/".repeat(9))
 }
 
+fn put_studio_data(app: &mut TopApp, surface: Surface) {
+    use crate::broadcast::studio::{FeedGrant, FeedList, Paired, StudioReply};
+    if !matches!(surface, Surface::Group(SettingsGroup::Studio)) {
+        return;
+    }
+    app.studio_settings.apply(
+        &Ok(StudioReply::Feeds(FeedList {
+            connection: Paired {
+                address: "https://studio.example".into(),
+                app_name: LONG_TITLE.into(),
+                ..Paired::default()
+            },
+            feeds: vec![FeedGrant {
+                feed_title: Some(LONG_TITLE.into()),
+                live_value_origin: "https://relay.example".into(),
+                ..FeedGrant::default()
+            }],
+        })),
+        std::time::SystemTime::UNIX_EPOCH,
+    );
+}
+
 fn put_data(
     app: &mut TopApp,
     surface: Surface,
@@ -44,6 +66,7 @@ fn put_data(
     cx: &mut gpui::Context<TopApp>,
 ) {
     let text = long_text();
+    put_studio_data(app, surface);
     app.music_dir = text.clone().into();
     app.settings_status = format!("App could not read {text}");
     app.previous_session_report = text.clone();
@@ -382,4 +405,70 @@ fn adr_0097_settings_show_and_recovery_fit_at_the_two_widths() {
         }
     }
     assert_known_faults(failures, &[]);
+}
+
+/// ADR 0123 Decision 3: rendering the sheet must not read the mounted app again.
+#[test]
+fn adr_0123_pairing_sheet_renders_while_the_app_is_mounted() {
+    use gpui_component::WindowExt as _;
+
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(init);
+    let app: Rc<RefCell<Option<Entity<TopApp>>>> = Rc::default();
+    let slot = Rc::clone(&app);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let entity = cx.new(|cx| top_app(window, cx));
+        *slot.borrow_mut() = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    window.run_until_parked();
+    let app = app.borrow().clone().expect("the mounted app");
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| app.open_studio_pairing(false, window, cx));
+    });
+    window.run_until_parked();
+    let (count, _) = draw_and_read(window);
+    assert!(count > 0);
+    assert!(window.update(gpui_component::WindowExt::has_active_dialog));
+    window.update(|window, cx| {
+        app.update(cx, |app, _| {
+            app.studio_pairing = None;
+        });
+        window.close_dialog(cx);
+    });
+    cx.quit();
+}
+
+/// ADR 0123 Decision 2 and ADR 0118 Decision 1: five tabs fit at XL and 390 px.
+#[test]
+fn adr_0123_five_settings_tabs_fit_at_xl_and_the_narrow_width() {
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(init);
+    let app: Rc<RefCell<Option<Entity<TopApp>>>> = Rc::default();
+    let slot = Rc::clone(&app);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let entity = cx.new(|cx| top_app(window, cx));
+        *slot.borrow_mut() = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    let app = app.borrow().clone().expect("the mounted app");
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_sidebar_row(SidebarDestination::Settings, window, cx);
+            app.settings
+                .dispatch(SettingsAction::SelectGroup(SettingsGroup::Studio));
+            app.set_ui_scale(crate::config::UiScale::XLarge, window, cx);
+        });
+    });
+    window.simulate_resize(size(WIDTHS[0], crate::ui::layouts::WINDOW_HEIGHT));
+    window.run_until_parked();
+    let (count, faults) = draw_and_read(window);
+    assert!(count > 0);
+    let tabs = ["General", "Audio", "Library", "Studio", "Diagnostics"];
+    let faults: Vec<_> = faults
+        .into_iter()
+        .filter(|fault| tabs.iter().any(|tab| fault.contains(&format!("\"{tab}\""))))
+        .collect();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    cx.quit();
 }

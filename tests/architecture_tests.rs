@@ -337,6 +337,7 @@ const SCREEN_FILES: &[&str] = &[
     "src/app/session.rs",
     "src/app/capabilities.rs",
     "src/app/settings.rs",
+    "src/app/studio_settings.rs",
     "src/app/bootstrap.rs",
     "src/app/events.rs",
     "src/app/fit_check/mod.rs",
@@ -25184,8 +25185,14 @@ fn publisher_studio_command_in(source: &str) -> Option<String> {
     ];
     let source = source.to_ascii_lowercase();
     for (first, second) in COMMANDS {
-        if source.contains(&format!("{first} {second}")) {
-            return Some(format!("{first} {second}"));
+        let command = format!("{first} {second}");
+        if source.match_indices(&command).any(|(start, _)| {
+            source[start + command.len()..]
+                .chars()
+                .next()
+                .is_none_or(|next| !next.is_alphanumeric() && next != '_')
+        }) {
+            return Some(command);
         }
         let quoted = format!("\"{first}\"");
         let mut rest = source.as_str();
@@ -25227,6 +25234,9 @@ fn adr_0123_t1_01_guard_finds_publisher_studio_command_in_both_forms() {
     for allowed in [
         r#"["studio", "status"]"#,
         r#"let label = "studio"; "connect""#,
+        "Studio connection report",
+        "Studio connecting",
+        "target studios",
     ] {
         assert_eq!(publisher_studio_command_in(allowed), None, "{allowed}");
     }

@@ -126,7 +126,6 @@ pub mod search_query;
 pub mod search_results;
 pub(crate) mod selection_action_bar;
 pub(crate) mod show;
-pub use show::studio;
 pub(crate) mod sidebar;
 pub mod singles_group;
 pub(crate) mod status_bar;

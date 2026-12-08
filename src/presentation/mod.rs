@@ -24,3 +24,5 @@ pub use gpui_vm_bridge::{bridge_watch, bridge_watch_with_redraw};
 pub use runtime_host::RuntimeHost;
 
 pub(crate) mod database_tools;
+
+pub(crate) mod studio_settings;
