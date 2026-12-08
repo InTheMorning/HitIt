@@ -125,6 +125,168 @@ pub fn fmt_date_in(ts: i64, locale: &Locale, offset_secs: i32) -> Option<String>
     Some(formatter.format(&date).to_string())
 }
 
+/// Formats local hours and minutes in the system language (ADR 0123).
+#[must_use]
+pub fn fmt_time_hm(ts: i64) -> Option<String> {
+    fmt_time_hm_in(ts, &system_locale(), local_offset_secs(ts))
+}
+
+/// Formats hours and minutes with a fixed locale and UTC offset (ADR 0123).
+#[must_use]
+pub fn fmt_time_hm_in(ts: i64, locale: &Locale, offset_secs: i32) -> Option<String> {
+    let local = local_time(ts, offset_secs)?;
+    let time = Time::try_new(
+        u8::try_from(local.hour()).ok()?,
+        u8::try_from(local.minute()).ok()?,
+        0,
+        0,
+    )
+    .ok()?;
+    let formatter = NoCalendarFormatter::try_new(locale.into(), T::hm()).ok()?;
+    Some(formatter.format(&time).to_string())
+}
+
+/// Parses an ISO date or a local short or medium date (ADR 0123).
+#[must_use]
+pub fn parse_date(text: &str) -> Option<chrono::NaiveDate> {
+    parse_date_in(text, &system_locale())
+}
+
+/// Gets the date sequence and month names from ICU output (ADR 0123).
+#[must_use]
+pub fn parse_date_in(text: &str, locale: &Locale) -> Option<chrono::NaiveDate> {
+    let text = text.trim();
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+        return Some(date);
+    }
+    let input = date_parts(text);
+    for length in [YMD::short(), YMD::medium()] {
+        let formatter = DateTimeFormatter::try_new(locale.into(), length).ok()?;
+        for month in 1..=12 {
+            let sample = Date::try_new_iso(2097, month, 23).ok()?;
+            let template = formatter.format(&sample).to_string();
+            let parts = date_parts(&template);
+            if let Some(date) = date_from_parts(&input, &parts, u32::from(month)) {
+                return Some(date);
+            }
+        }
+    }
+    None
+}
+
+fn date_parts(text: &str) -> Vec<String> {
+    // Keep letter and number runs in different parts, with calendar suffixes.
+    let mut parts = Vec::new();
+    let mut part = String::new();
+    let mut numeric = false;
+    for ch in text.chars() {
+        if !part.is_empty() && (!ch.is_alphanumeric() || ch.is_numeric() != numeric) {
+            parts.push(std::mem::take(&mut part));
+        }
+        if ch.is_alphanumeric() {
+            numeric = ch.is_numeric();
+            part.extend(ch.to_lowercase());
+        }
+    }
+    if !part.is_empty() {
+        parts.push(part);
+    }
+    parts
+}
+
+fn date_from_parts(input: &[String], template: &[String], month: u32) -> Option<chrono::NaiveDate> {
+    if input.len() != template.len() {
+        return None;
+    }
+    let mut year = None;
+    let mut day = None;
+    for (value, sample) in input.iter().zip(template) {
+        match sample.as_str() {
+            "2097" | "97" => {
+                let number = value.parse::<i32>().ok()?;
+                year = Some(if value.len() <= 2 {
+                    2000 + number
+                } else {
+                    number
+                });
+            }
+            "23" => day = Some(value.parse::<u32>().ok()?),
+            _ if sample.parse::<u32>().ok() == Some(month) => {
+                if value.parse::<u32>().ok()? != month {
+                    return None;
+                }
+            }
+            _ if value == sample => {}
+            _ => return None,
+        }
+    }
+    chrono::NaiveDate::from_ymd_opt(year?, month, day?)
+}
+
+/// Parses a 24-hour time or a time with AM or PM (ADR 0123).
+#[must_use]
+pub fn parse_time_hm(text: &str) -> Option<chrono::NaiveTime> {
+    parse_time_hm_in(text, &system_locale())
+}
+
+/// Parses hours and minutes in the local time form (ADR 0123).
+#[must_use]
+pub fn parse_time_hm_in(text: &str, locale: &Locale) -> Option<chrono::NaiveTime> {
+    if let Some(time) = parse_clock(text) {
+        return Some(time);
+    }
+    let parts = date_parts(text);
+    let normalized = |text: &str| {
+        text.chars()
+            .filter(|ch| !ch.is_whitespace())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let minute = parts
+        .iter()
+        .filter_map(|part| part.parse::<u8>().ok())
+        .next_back()?;
+    let formatter = NoCalendarFormatter::try_new(locale.into(), T::hm()).ok()?;
+    for hour in 0..24 {
+        let time = Time::try_new(hour, minute, 0, 0).ok()?;
+        if normalized(&formatter.format(&time).to_string()) == normalized(text) {
+            return chrono::NaiveTime::from_hms_opt(u32::from(hour), u32::from(minute), 0);
+        }
+    }
+    None
+}
+
+fn parse_clock(text: &str) -> Option<chrono::NaiveTime> {
+    let text = text.trim().to_ascii_lowercase();
+    let (clock, period) = if let Some(clock) = text.strip_suffix("am") {
+        (clock.trim(), Some(false))
+    } else if let Some(clock) = text.strip_suffix("pm") {
+        (clock.trim(), Some(true))
+    } else {
+        (text.as_str(), None)
+    };
+    let (hour, minute) = if let Some((hour, minute)) = clock.split_once(':') {
+        if minute.len() != 2 || !minute.bytes().all(|ch| ch.is_ascii_digit()) {
+            return None;
+        }
+        (hour, minute.parse::<u32>().ok()?)
+    } else {
+        period?;
+        (clock, 0)
+    };
+    if hour.is_empty() || hour.len() > 2 || !hour.bytes().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    let mut hour = hour.parse::<u32>().ok()?;
+    if let Some(pm) = period {
+        if !(1..=12).contains(&hour) {
+            return None;
+        }
+        hour = hour % 12 + if pm { 12 } else { 0 };
+    }
+    chrono::NaiveTime::from_hms_opt(hour, minute, 0)
+}
+
 /// Formats a Unix epoch timestamp as the day and the short month of the
 /// system language, with no year, for example `"Oct 8"` in `en-US`. The day
 /// is the day in the local time zone, as in [`fmt_date`]. Returns `None`
@@ -225,6 +387,63 @@ pub fn plural(count: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0123_dates_parse_in_the_local_order_and_medium_form() {
+        let expected = chrono::NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+        for (language, short) in [
+            ("en-US", "12/15/2026"),
+            ("de-DE", "15.12.2026"),
+            ("fr-FR", "15/12/2026"),
+        ] {
+            let locale = locale(language);
+            assert_eq!(parse_date_in(short, &locale), Some(expected));
+            assert_eq!(parse_date_in("2026-12-15", &locale), Some(expected));
+            let instant = expected
+                .and_hms_opt(23, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp();
+            let medium = fmt_date_in(instant, &locale, -3600).unwrap();
+            assert_eq!(parse_date_in(&medium, &locale), Some(expected), "{medium}");
+            for bad in ["no date", "2026-02-30", "32/12/2026"] {
+                assert_eq!(parse_date_in(bad, &locale), None);
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0123_times_parse_without_seconds_and_follow_the_locale() {
+        let english = locale("en-US");
+        for text in ["20:00", "8:00 PM", "8 pm", "8PM"] {
+            assert_eq!(
+                parse_time_hm_in(text, &english),
+                chrono::NaiveTime::from_hms_opt(20, 0, 0)
+            );
+        }
+        assert_eq!(
+            parse_time_hm_in("8:30pm", &english),
+            chrono::NaiveTime::from_hms_opt(20, 30, 0)
+        );
+        assert_eq!(
+            parse_time_hm_in("12 AM", &english),
+            chrono::NaiveTime::from_hms_opt(0, 0, 0)
+        );
+        for bad in [
+            "no time", "24:00", "8:60", "13 PM", "8:3", "8", "-1:00", "8:00:00",
+        ] {
+            assert_eq!(parse_time_hm_in(bad, &english), None, "{bad}");
+        }
+        for language in ["en-US", "de-DE", "fr-CA", "ja-JP"] {
+            let locale = locale(language);
+            let text = fmt_time_hm_in(NIGHT, &locale, 3600).unwrap();
+            assert_eq!(
+                parse_time_hm_in(&text, &locale),
+                chrono::NaiveTime::from_hms_opt(23, 30, 0),
+                "{language}: {text}"
+            );
+        }
+    }
 
     #[test]
     fn fmt_runtime_under_one_hour() {

@@ -589,7 +589,9 @@ impl StudioShowDisplay {
     pub(crate) const SHOW_INFORMATION: &'static str = "Show information";
 
     pub(crate) const fn information_state(&self) -> &'static str {
-        if self.information_ready {
+        if self.information_error.is_some() {
+            "Not sent"
+        } else if self.information_ready {
             "Ready"
         } else {
             "Not ready"
@@ -1019,6 +1021,28 @@ mod show_tests {
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn adr_0123_information_state_reports_a_refused_status_change() {
+        let mut vm = StudioShowVm {
+            grant_id: Some(7),
+            items: vec![item("pending", "2026-12-08T12:00:00Z")],
+            ..Default::default()
+        };
+        let mut display = vm.display(&settings(), &event(), &[]).unwrap();
+        assert!(display.information_ready);
+        assert_eq!(display.information_state(), "Ready");
+        display.information_error = Some("Studio refused the change.".into());
+        assert_eq!(display.information_state(), "Not sent");
+        assert!(display.information_ready);
+        vm.items.clear();
+        assert_eq!(
+            vm.display(&settings(), &event(), &[])
+                .unwrap()
+                .information_state(),
+            "Not ready"
+        );
     }
 
     #[test]

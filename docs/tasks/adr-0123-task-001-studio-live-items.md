@@ -399,7 +399,7 @@ Replace also needs a disposable created event that the relay reports as Dead.
    In Show, add the disposable reserved event. Select the disposable feed in Show feed.
 3. Select Prepare Live Item. Examine the title, next quarter-hour, required marks, fixed event addresses, and Feed payments.
 
-   Remove the text from each required field. Press Save. Each missing field must show its error. HitIt must focus the first missing field.
+   Remove the title and stream address. Press Save. Each missing field must show its error. HitIt must focus the first missing field.
 4. Fill the required fields. Select Payments for this show. Add two recipients with different splits.
    Use a Lightning address and a node address with 66 hexadecimal characters.
    Examine the percentages and short addresses. Remove one recipient, then add it again.
@@ -407,9 +407,23 @@ Replace also needs a disposable created event that the relay reports as Dead.
 
    Remove the description and image. Select Feed payments. Select Save.
    Examine Studio for the removed fields and item value block.
-6. Open Edit. Type `invalid` in Start, then select Save.
-   The Studio error must show below Start. The sheet must keep the entered values.
-   Correct Start, then select Save again.
+6. Open Edit. Type a date and time in the local form in Start date and Start time.
+   Press Tab after each field. Examine the date, time, time zone, and unchanged show length.
+
+   Type an invalid date or time. Save must show a field error and send nothing.
+   Correct the field. Type an End time before Start. Save must show the end time error and send nothing.
+
+   Correct End date and End time. Use Day before, 15 min earlier, 15 min later, and Next day.
+   Examine the local start time. Each start change must move the end by the same number of minutes.
+
+   Select No end time, then Add end time. The end must be one hour after the start.
+   Use 15 min shorter until 15 minutes remain. The button must then be disabled.
+
+   Use 15 min longer. Select Save. Examine the times in Studio.
+
+   Open Edit. Select Payments for this show.
+   Type `abc` in a recipient address. HitIt must send nothing and show an error below that address.
+   Correct the address before Save. HitIt must derive the type without a type field.
 7. For the disposable Dead created event, use its two addresses from before Replace.
    In Studio, prepare pending, live, and ended items with those addresses.
    Include one item with a different event address. Select Replace in HitIt.
@@ -436,6 +450,20 @@ The Show information row reads the current item. Each confirmation names its tit
 T1-12, T1-13, readiness and confirmation tests pass. The five mechanical checks are Green.
 The agent inspected the confirmations, refusal, retry and Inbox on Xvfb with a Studio stub.
 At 390 px, the shared dialog cuts its left edge. ADR 0097 task 011 owns this defect. The operator checks remain open.
+
+## Fixes After The Operator Check
+
+Start and End have local date and time fields, step buttons, and the time zone.
+Invalid fields block Save. A start change keeps the show length.
+
+gpui-component 0.6.1 has a calendar date picker and no time control. The sheet uses text fields, because the
+calendar is not a HitIt primitive and the shared dialog clips popovers at 390 px (ADR 0097 task 011).
+HitIt derives each recipient type from its address and shows invalid addresses at the field.
+The value method follows the namespace example (`value-recipient.md`) and Studio ADR 0207 item 46.
+
+A mixture uses `lnaddress`. A block with only node recipients uses `keysend`.
+After a refused status change, Show information says "Not sent". Its readiness gate stays the same.
+The operator visual checks remain open.
 
 ### Operator Visual Check Of Packet e
 

@@ -7,7 +7,7 @@ use super::{studio_show::StudioShowRequest, TopApp};
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog_from, ConfirmationDialogCheck, ConfirmationDialogDisplay,
     ConfirmationDialogField, ConfirmationDialogForm, ConfirmationDialogFormAction,
-    ConfirmationDialogFormRow, ConfirmationDialogHandlers,
+    ConfirmationDialogFormRow, ConfirmationDialogHandlers, ConfirmationDialogReadOnly,
 };
 use crate::ui::primitives::CheckboxState;
 use crate::view_models::show::studio_edit::{self, StudioEditVm};
@@ -15,7 +15,8 @@ use crate::view_models::startup::StartupAvailability;
 
 pub(super) struct StudioEditDialog {
     pub(super) vm: StudioEditVm,
-    fields: Vec<Entity<InputState>>,
+    fields: Vec<Option<Entity<InputState>>>,
+    time_fields: Vec<Entity<InputState>>,
     recipients: Vec<Vec<Entity<InputState>>>,
     subscriptions: Vec<gpui::Subscription>,
     grant_id: i64,
@@ -69,11 +70,18 @@ impl TopApp {
         let fields: Vec<_> = vm
             .values
             .iter()
+            .enumerate()
+            .map(|(index, value)| (!matches!(index, 3 | 4)).then(|| new_input(value, window, cx)))
+            .collect();
+        let time_fields: Vec<_> = vm
+            .time_fields
+            .iter()
             .map(|value| new_input(value, window, cx))
             .collect();
         let state = cx.new(|_| StudioEditDialog {
             vm,
             fields: fields.clone(),
+            time_fields: time_fields.clone(),
             recipients: Vec::new(),
             subscriptions: Vec::new(),
             grant_id,
@@ -82,6 +90,7 @@ impl TopApp {
         });
         self.studio_edit = Some(state.clone());
         Self::subscribe_studio_edit_fields(&state, &fields, window, cx);
+        Self::subscribe_studio_time_fields(&state, &time_fields, window, cx);
         self.build_studio_recipient_inputs(window, cx);
         let cancel = cx.weak_entity();
         let save = cx.weak_entity();
@@ -123,11 +132,14 @@ impl TopApp {
 
     fn subscribe_studio_edit_fields(
         state: &Entity<StudioEditDialog>,
-        fields: &[Entity<InputState>],
+        fields: &[Option<Entity<InputState>>],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         for (index, input) in fields.iter().enumerate() {
+            let Some(input) = input else {
+                continue;
+            };
             let subscription = cx.subscribe_in(input, window, move |this, input, event, _, cx| {
                 if let Some(editor) = &this.studio_edit {
                     let value = input.read(cx).value().to_string();
@@ -147,6 +159,34 @@ impl TopApp {
         }
     }
 
+    fn subscribe_studio_time_fields(
+        state: &Entity<StudioEditDialog>,
+        fields: &[Entity<InputState>],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for (index, input) in fields.iter().enumerate() {
+            let subscription =
+                cx.subscribe_in(input, window, move |this, input, event, window, cx| {
+                    if !matches!(event, InputEvent::Change | InputEvent::Blur) {
+                        return;
+                    }
+                    let Some(editor) = this.studio_edit.clone() else {
+                        return;
+                    };
+                    let value = input.read(cx).value().to_string();
+                    editor.update(cx, |editor, _| match event {
+                        InputEvent::Change => editor.vm.edit_time_field(index, value),
+                        InputEvent::Blur => editor.vm.blur_time_field(index),
+                        _ => {}
+                    });
+                    sync_time_inputs(&editor, window, cx);
+                    cx.refresh_windows();
+                });
+            state.update(cx, |editor, _| editor.subscriptions.push(subscription));
+        }
+    }
+
     fn build_studio_recipient_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(state) = self.studio_edit.clone() else {
             return;
@@ -154,12 +194,7 @@ impl TopApp {
         let recipients = state.read(cx).vm.recipients.clone();
         let mut inputs = Vec::new();
         for (index, recipient) in recipients.iter().enumerate() {
-            let values = [
-                &recipient.name,
-                &recipient.recipient_type,
-                &recipient.address,
-                &recipient.split,
-            ];
+            let values = [&recipient.name, &recipient.address, &recipient.split];
             let mut row = Vec::new();
             for (field, value) in values.into_iter().enumerate() {
                 let input = new_input(value.as_deref().unwrap_or_default(), window, cx);
@@ -184,11 +219,15 @@ impl TopApp {
                                 if let Some(recipient) = editor.vm.recipients.get_mut(index) {
                                     let target = match field {
                                         0 => &mut recipient.name,
-                                        1 => &mut recipient.recipient_type,
-                                        2 => &mut recipient.address,
+                                        1 => &mut recipient.address,
                                         _ => &mut recipient.split,
                                     };
                                     *target = (!value.trim().is_empty()).then_some(value);
+                                    recipient.recipient_type = recipient
+                                        .address
+                                        .as_deref()
+                                        .and_then(studio_edit::recipient_type)
+                                        .map(str::to_owned);
                                     editor.vm.message = None;
                                     editor.vm.payment_error = None;
                                 }
@@ -211,6 +250,11 @@ impl TopApp {
         if editor.read(cx).vm.controls_available() != StartupAvailability::Available {
             return;
         }
+        if editor.update(cx, |editor, _| editor.vm.step_time(id)) {
+            sync_time_inputs(&editor, window, cx);
+            cx.refresh_windows();
+            return;
+        }
         editor.update(cx, |editor, _| {
             if id == "studio-add-recipient" {
                 editor.vm.add_recipient();
@@ -221,7 +265,9 @@ impl TopApp {
                 editor.vm.remove_recipient(index);
             }
             // Keep the field subscriptions. Create the recipient subscriptions again.
-            editor.subscriptions.truncate(studio_edit::FIELD_COUNT);
+            editor
+                .subscriptions
+                .truncate(studio_edit::FIELD_COUNT - 2 + 4);
         });
         self.build_studio_recipient_inputs(window, cx);
         cx.refresh_windows();
@@ -245,9 +291,13 @@ impl TopApp {
             return;
         }
         let state = editor.read(cx);
-        if let Some(index) = state.vm.errors.iter().position(Option::is_some) {
-            let input = state.fields[index].clone();
+        if let Some(index) = (0..4).find(|&index| state.vm.time_field_error(index).is_some()) {
+            let input = state.time_fields[index].clone();
             input.update(cx, |input, cx| input.focus(window, cx));
+        } else if let Some(index) = state.vm.errors.iter().position(Option::is_some) {
+            if let Some(input) = state.fields[index].clone() {
+                input.update(cx, |input, cx| input.focus(window, cx));
+            }
         }
     }
 
@@ -294,14 +344,31 @@ impl TopApp {
                 &editor.read(cx).vm.values,
             );
             if let Some(index) = first {
-                let input = editor.read(cx).fields[index].clone();
-                input.update(cx, |input, cx| input.focus(window, cx));
+                if let Some(input) = editor.read(cx).fields[index].clone() {
+                    input.update(cx, |input, cx| input.focus(window, cx));
+                }
+            } else if (0..4).any(|index| editor.read(cx).vm.time_field_error(index).is_some()) {
+                self.focus_studio_edit_error(&editor, window, cx);
             } else if let Some((recipient, field)) = editor.read(cx).vm.first_missing_recipient() {
                 let input = editor.read(cx).recipients[recipient][field].clone();
                 input.update(cx, |input, cx| input.focus(window, cx));
             }
         }
         cx.refresh_windows();
+    }
+}
+
+fn sync_time_inputs(
+    editor: &Entity<StudioEditDialog>,
+    window: &mut Window,
+    cx: &mut Context<TopApp>,
+) {
+    let fields = editor.read(cx).time_fields.clone();
+    let values = editor.read(cx).vm.time_fields.clone();
+    for (input, value) in fields.iter().zip(values) {
+        if input.read(cx).value().as_ref() != value.as_str() {
+            input.update(cx, |input, cx| input.set_value(value, window, cx));
+        }
     }
 }
 
@@ -322,24 +389,54 @@ fn edit_display(editor: &StudioEditDialog) -> ConfirmationDialogDisplay {
         false,
     );
     display.confirm_state = vm.submit_state();
-    let fields = studio_edit::labels()
-        .into_iter()
-        .enumerate()
-        .map(|(index, label)| ConfirmationDialogField {
-            label,
-            input: editor.fields[index].clone(),
-            missing: vm.field_missing(index),
-            error: vm.field_error(index),
-        })
-        .collect();
-    let mut rows: Vec<_> = vm
-        .live_value_lines()
-        .into_iter()
-        .map(|line| ConfirmationDialogFormRow::Note(line.into()))
-        .collect();
+    let mut rows = Vec::new();
+    for (index, label) in studio_edit::labels().into_iter().enumerate() {
+        if let Some(input) = &editor.fields[index] {
+            rows.push(ConfirmationDialogFormRow::Field(ConfirmationDialogField {
+                label,
+                input: input.clone(),
+                missing: vm.field_missing(index),
+                error: vm.field_error(index),
+            }));
+        } else {
+            let offset = if index == 3 { 0 } else { 2 };
+            for field in offset..offset + 2 {
+                rows.push(ConfirmationDialogFormRow::Field(ConfirmationDialogField {
+                    label: StudioEditVm::time_labels()[field].clone(),
+                    input: editor.time_fields[field].clone(),
+                    missing: false,
+                    error: vm.time_field_error(field),
+                }));
+            }
+            rows.push(ConfirmationDialogFormRow::ReadOnly(
+                ConfirmationDialogReadOnly {
+                    // The date and time fields above carry the required mark.
+                    label: crate::view_models::form_field::FormFieldLabel::optional(
+                        if index == 3 { "Start" } else { "End" },
+                    ),
+                    text: vm.time_text(index).into(),
+                },
+            ));
+            rows.push(ConfirmationDialogFormRow::Actions(
+                vm.time_actions(index)
+                    .into_iter()
+                    .map(|(id, label, enabled)| ConfirmationDialogFormAction {
+                        id: id.into(),
+                        label: label.into(),
+                        enabled,
+                    })
+                    .collect(),
+            ));
+        }
+    }
+    rows.extend(
+        vm.live_value_lines()
+            .into_iter()
+            .map(|line| ConfirmationDialogFormRow::Note(line.into())),
+    );
     rows.extend(payment_rows(editor));
     display.form = Some(ConfirmationDialogForm {
-        fields,
+        fields: Vec::new(),
         rows,
         copy_text: None,
         result: vm.message.clone().map(|text| (text.into(), true)),
@@ -398,7 +495,7 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
                     label,
                     input: input.clone(),
                     missing: vm.recipient_missing(index, field),
-                    error: None,
+                    error: vm.recipient_error(index, field),
                 }));
             }
             rows.push(ConfirmationDialogFormRow::Note(

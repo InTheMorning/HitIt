@@ -100,6 +100,15 @@ pub enum ConfirmationDialogFormRow {
         label: SharedString,
     },
     Action(ConfirmationDialogFormAction),
+    Actions(Vec<ConfirmationDialogFormAction>),
+    ReadOnly(ConfirmationDialogReadOnly),
+}
+
+/// A labeled value that the operator cannot type (ADR 0123).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfirmationDialogReadOnly {
+    pub(crate) label: crate::view_models::form_field::FormFieldLabel,
+    pub text: SharedString,
 }
 
 /// Display state for an action in a repeatable form (ADR 0123).
@@ -534,6 +543,11 @@ fn confirmation_form(
     let field_labels = fields
         .iter()
         .map(|field| field.label.clone())
+        .chain(rows.iter().filter_map(|row| match row {
+            ConfirmationDialogFormRow::Field(field) => Some(field.label.clone()),
+            ConfirmationDialogFormRow::ReadOnly(value) => Some(value.label.clone()),
+            _ => None,
+        }))
         .collect::<Vec<_>>();
     let marks = crate::view_models::form_field::FormFieldLabel::shows_marks(&field_labels);
     let scrolling = !rows.is_empty();
@@ -650,6 +664,29 @@ fn confirmation_form_row(
             cx,
         )
         .into_any_element(),
+        ConfirmationDialogFormRow::ReadOnly(value) => div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap(Spacing::XXS.scaled(cx))
+            .child(caption_field_label(&value.label, marks, cx))
+            .child(Label::new(value.text).variant(LabelVariant::Body))
+            .into_any_element(),
+        ConfirmationDialogFormRow::Actions(actions) => div()
+            .flex()
+            .flex_wrap()
+            .gap(Spacing::XS.scaled(cx))
+            .children(actions.into_iter().map(|action| {
+                confirmation_form_row(
+                    ConfirmationDialogFormRow::Action(action),
+                    marks,
+                    enabled,
+                    on_check,
+                    on_action,
+                    cx,
+                )
+            }))
+            .into_any_element(),
         ConfirmationDialogFormRow::Action(action) => {
             let target = action.clone();
             let handler = on_action.cloned();

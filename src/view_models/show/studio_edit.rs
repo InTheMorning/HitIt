@@ -2,12 +2,17 @@
 
 #![warn(clippy::pedantic)]
 
+use chrono::{TimeZone, Timelike};
+
 use crate::api::PaymentRoute;
 use crate::broadcast::studio::{
     FieldPatch, LiveContentLink, LiveEnclosure, LiveItem, LiveItemFields, LiveItemPatch,
     LiveItemValue, LiveRecipient, LiveValue, StudioCommand, StudioFailure,
 };
 use crate::view_models::form_field::{FormFieldLabel, FormSubmitState, RequiredFieldState};
+use crate::view_models::format::{
+    fmt_date, fmt_time_hm, local_offset_secs, parse_date, parse_time_hm,
+};
 use crate::view_models::startup::StartupAvailability;
 use crate::view_models::value_routes::{view_for_routes, ValueRoutesView, PART_SEPARATOR};
 
@@ -31,8 +36,8 @@ pub(crate) fn labels() -> Vec<FormFieldLabel> {
         FormFieldLabel::required("Title", "Add the title."),
         FormFieldLabel::optional("Description"),
         FormFieldLabel::optional("Image address"),
-        FormFieldLabel::required("Start (RFC 3339, with time zone)", "Add the start time."),
-        FormFieldLabel::optional("End (RFC 3339, with time zone)"),
+        FormFieldLabel::required("Start", "Add the start time."),
+        FormFieldLabel::optional("End"),
         FormFieldLabel::required("Stream address", "Add the stream address."),
         FormFieldLabel::optional("Stream type"),
         FormFieldLabel::optional("Content link address"),
@@ -43,22 +48,19 @@ pub(crate) fn labels() -> Vec<FormFieldLabel> {
 pub(crate) fn recipient_labels() -> Vec<FormFieldLabel> {
     vec![
         FormFieldLabel::optional("Name"),
-        FormFieldLabel::required("Type (lnaddress or node)", "Add the recipient type."),
-        FormFieldLabel::required("Address", "Add the recipient address."),
+        FormFieldLabel::required(
+            "Lightning address or node key",
+            "Add the recipient address.",
+        ),
         FormFieldLabel::required("Split", "Add the recipient split."),
     ]
 }
 
 pub(crate) fn recipient_values(recipient: &LiveRecipient) -> Vec<String> {
-    [
-        &recipient.name,
-        &recipient.recipient_type,
-        &recipient.address,
-        &recipient.split,
-    ]
-    .into_iter()
-    .map(|value| value.clone().unwrap_or_default())
-    .collect()
+    [&recipient.name, &recipient.address, &recipient.split]
+        .into_iter()
+        .map(|value| value.clone().unwrap_or_default())
+        .collect()
 }
 
 pub(crate) fn event_values(event: &EventSelectionInput) -> Result<Vec<LiveValue>, String> {
@@ -79,10 +81,14 @@ pub(crate) fn event_values(event: &EventSelectionInput) -> Result<Vec<LiveValue>
 pub(crate) struct StudioEditVm {
     pub(crate) guid: Option<String>,
     pub(crate) values: Vec<String>,
+    pub(crate) start: chrono::DateTime<chrono::Utc>,
+    pub(crate) end: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) time_fields: [String; 4],
+    pub(crate) time_errors: [Option<String>; 4],
     pub(crate) live_values: Vec<LiveValue>,
     pub(crate) feed_payments: bool,
     pub(crate) recipients: Vec<LiveRecipient>,
-    pub(crate) recipient_required: Vec<[RequiredFieldState; 4]>,
+    pub(crate) recipient_required: Vec<[RequiredFieldState; 3]>,
     pub(crate) required: [RequiredFieldState; FIELD_COUNT],
     pub(crate) errors: Vec<Option<String>>,
     pub(crate) message: Option<String>,
@@ -111,11 +117,27 @@ impl StudioEditVm {
             .or(latest)
             .map(|item| item.fields.clone())
             .unwrap_or_default();
+        let next = (now.timestamp().div_euclid(900) + 1) * 900;
+        let next = chrono::DateTime::from_timestamp(next, 0).unwrap_or(now);
+        let start = if editing.is_some() {
+            parse_time(fields.start.as_deref()).unwrap_or(next)
+        } else {
+            next
+        };
+        let end = if editing.is_some() {
+            parse_time(fields.end.as_deref())
+        } else {
+            parse_time(fields.start.as_deref())
+                .zip(parse_time(fields.end.as_deref()))
+                .map(|(start, end)| end - start)
+                .filter(|length| *length > chrono::Duration::zero())
+                .and_then(|length| start.checked_add_signed(length))
+        };
         if editing.is_none() {
             fields.title.clone_from(&event.label);
-            let next = (now.timestamp().div_euclid(900) + 1) * 900;
-            fields.start = chrono::DateTime::from_timestamp(next, 0).map(|time| time.to_rfc3339());
         }
+        fields.start = time_text(fields.start.as_ref(), start);
+        fields.end = end.and_then(|end| time_text(fields.end.as_ref(), end));
         let values = vec![
             fields.title.clone(),
             fields.description.clone(),
@@ -132,19 +154,34 @@ impl StudioEditVm {
         .collect();
         let payment_block = fields.value.clone().unwrap_or_else(|| LiveItemValue {
             value_type: Some("lightning".into()),
-            method: Some("keysend".into()),
             ..Default::default()
         });
         Ok(Self {
             guid: editing.map(|item| item.guid.clone()),
             values,
+            start,
+            end,
+            time_fields: formatted_time_fields(start, end),
+            time_errors: std::array::from_fn(|_| None),
             // Editing an unrelated item must keep its event addresses.
             live_values: editing
                 .map_or_else(|| event_values(event), |item| Ok(item.live_values.clone()))?,
             feed_payments: fields.value.is_none(),
-            recipients: payment_block.recipients.clone(),
+            recipients: payment_block
+                .recipients
+                .iter()
+                .cloned()
+                .map(|mut recipient| {
+                    recipient.recipient_type = recipient
+                        .address
+                        .as_deref()
+                        .and_then(recipient_type)
+                        .map(str::to_owned);
+                    recipient
+                })
+                .collect(),
             recipient_required: vec![
-                [RequiredFieldState::default(); 4];
+                [RequiredFieldState::default(); 3];
                 payment_block.recipients.len()
             ],
             required: [RequiredFieldState::default(); FIELD_COUNT],
@@ -156,6 +193,251 @@ impl StudioEditVm {
             created_guid: None,
             original: editing.map(|item| item.fields.clone()).unwrap_or_default(),
             payment_block,
+        })
+    }
+
+    pub(crate) fn time_labels() -> [FormFieldLabel; 4] {
+        [
+            FormFieldLabel::required("Start date", "Add the start date."),
+            FormFieldLabel::required("Start time", "Add the start time."),
+            FormFieldLabel::optional("End date"),
+            FormFieldLabel::optional("End time"),
+        ]
+    }
+
+    pub(crate) fn time_field_error(&self, index: usize) -> Option<String> {
+        self.time_errors[index].clone().or_else(|| {
+            if index == 3 && self.end.is_some_and(|end| end <= self.start) {
+                Some("The end must be after the start.".into())
+            } else if index % 2 == 1 {
+                self.errors[if index == 1 { 3 } else { 4 }].clone()
+            } else {
+                None
+            }
+        })
+    }
+
+    pub(crate) fn edit_time_field(&mut self, index: usize, text: String) {
+        if self.controls_available() != StartupAvailability::Available {
+            return;
+        }
+        self.time_fields[index] = text;
+        self.errors[if index < 2 { 3 } else { 4 }] = None;
+        self.time_errors[index] = None;
+        if index >= 2
+            && self.time_fields[2..]
+                .iter()
+                .all(|text| text.trim().is_empty())
+        {
+            self.end = None;
+            self.time_errors[2..].fill(None);
+            self.sync_time_values();
+            return;
+        }
+        if index >= 2 && self.time_fields[index].trim().is_empty() {
+            return;
+        }
+        let base = if index < 2 {
+            self.start
+        } else {
+            self.end.unwrap_or(self.start + chrono::Duration::hours(1))
+        };
+        let offset = chrono::FixedOffset::east_opt(local_offset_secs(base.timestamp()));
+        let Some(offset) = offset else {
+            return;
+        };
+        let local = base.with_timezone(&offset).naive_local();
+        let text = &self.time_fields[index];
+        let date_time = if index.is_multiple_of(2) {
+            parse_date(text).map(|date| date.and_time(local.time()))
+        } else {
+            parse_time_hm(text).map(|time| {
+                let time = if time.hour() == local.hour() && time.minute() == local.minute() {
+                    local.time()
+                } else {
+                    time
+                };
+                local.date().and_time(time)
+            })
+        };
+        let changed = date_time.and_then(|date_time| {
+            if date_time == local {
+                Some(base)
+            } else if cfg!(test) {
+                Some(date_time.and_utc())
+            } else {
+                chrono::Local
+                    .from_local_datetime(&date_time)
+                    .single()
+                    .map(|time| time.to_utc())
+            }
+        });
+        let Some(changed) = changed else {
+            let example = if index.is_multiple_of(2) {
+                fmt_date(base.timestamp())
+            } else {
+                fmt_time_hm(base.timestamp())
+            };
+            let kind = if index.is_multiple_of(2) {
+                "date"
+            } else {
+                "time"
+            };
+            self.time_errors[index] = Some(format!(
+                "Use a {kind} such as {}.",
+                example.unwrap_or_default()
+            ));
+            return;
+        };
+        if index < 2 {
+            let delta = changed - self.start;
+            let end = match self.end {
+                Some(end) => {
+                    let Some(end) = end.checked_add_signed(delta) else {
+                        return;
+                    };
+                    Some(end)
+                }
+                None => None,
+            };
+            self.start = changed;
+            self.end = end;
+            if self.time_errors[2..].iter().all(Option::is_none) {
+                let formatted = formatted_time_fields(self.start, self.end);
+                self.time_fields[2..].clone_from_slice(&formatted[2..]);
+            }
+        } else {
+            let new_end = self.end.is_none();
+            self.end = Some(changed);
+            let other = 5 - index;
+            if new_end && self.time_fields[other].trim().is_empty() {
+                self.time_fields[other]
+                    .clone_from(&formatted_time_fields(self.start, self.end)[other]);
+            }
+        }
+        self.sync_time_values();
+    }
+
+    pub(crate) fn blur_time_field(&mut self, index: usize) {
+        if self.time_field_error(index).is_none()
+            && !(index >= 2 && self.time_fields[index].trim().is_empty())
+        {
+            self.time_fields[index].clone_from(&formatted_time_fields(self.start, self.end)[index]);
+        }
+    }
+
+    fn sync_time_values(&mut self) {
+        self.values[3] = time_text(self.original.start.as_ref(), self.start).unwrap_or_default();
+        self.values[4] = self
+            .end
+            .and_then(|end| time_text(self.original.end.as_ref(), end))
+            .unwrap_or_default();
+    }
+
+    pub(crate) fn time_text(&self, index: usize) -> String {
+        let format = |time: chrono::DateTime<chrono::Utc>| {
+            crate::view_models::format::fmt_date_time_zone(time.timestamp()).unwrap_or_default()
+        };
+        if index == 3 {
+            format(self.start)
+        } else {
+            self.end.map_or_else(
+                || "No end time".into(),
+                |end| {
+                    let minutes = (end - self.start).num_minutes();
+                    if minutes <= 0 {
+                        // The end time field shows the error. Show no negative length.
+                        return format(end);
+                    }
+                    format!("{} ({} h {} min)", format(end), minutes / 60, minutes % 60)
+                },
+            )
+        }
+    }
+
+    pub(crate) fn time_actions(&self, index: usize) -> Vec<(&'static str, &'static str, bool)> {
+        let enabled = self.controls_available() == StartupAvailability::Available;
+        if index == 3 {
+            vec![
+                ("studio-start-day-before", "Day before", enabled),
+                ("studio-start-earlier", "15 min earlier", enabled),
+                ("studio-start-later", "15 min later", enabled),
+                ("studio-start-next-day", "Next day", enabled),
+            ]
+        } else if let Some(end) = self.end {
+            vec![
+                (
+                    "studio-end-shorter",
+                    "15 min shorter",
+                    enabled && end - self.start > chrono::Duration::minutes(15),
+                ),
+                ("studio-end-longer", "15 min longer", enabled),
+                ("studio-end-none", "No end time", enabled),
+            ]
+        } else {
+            vec![("studio-end-add", "Add end time", enabled)]
+        }
+    }
+
+    pub(crate) fn step_time(&mut self, id: &str) -> bool {
+        if ![3, 4]
+            .into_iter()
+            .flat_map(|index| self.time_actions(index))
+            .any(|(action, _, enabled)| action == id && enabled)
+        {
+            return false;
+        }
+        let minutes = match id {
+            "studio-start-day-before" => -1440,
+            "studio-start-earlier" => -15,
+            "studio-start-later" => 15,
+            "studio-start-next-day" => 1440,
+            _ => 0,
+        };
+        if minutes != 0 {
+            let delta = chrono::Duration::minutes(minutes);
+            let Some(start) = self.start.checked_add_signed(delta) else {
+                return true;
+            };
+            let end = match self.end {
+                Some(end) => {
+                    let Some(end) = end.checked_add_signed(delta) else {
+                        return true;
+                    };
+                    Some(end)
+                }
+                None => None,
+            };
+            self.start = start;
+            self.end = end;
+            self.errors[3] = None;
+        } else {
+            self.end = match id {
+                "studio-end-add" => self.start.checked_add_signed(chrono::Duration::hours(1)),
+                "studio-end-shorter" => self
+                    .end
+                    .and_then(|end| end.checked_sub_signed(chrono::Duration::minutes(15))),
+                "studio-end-longer" => self
+                    .end
+                    .and_then(|end| end.checked_add_signed(chrono::Duration::minutes(15))),
+                _ => None,
+            };
+        }
+        self.errors[4] = None;
+        self.sync_time_values();
+        self.time_fields = formatted_time_fields(self.start, self.end);
+        self.time_errors.fill(None);
+        true
+    }
+
+    pub(crate) fn recipient_error(&self, index: usize, field: usize) -> Option<String> {
+        (field == 1
+            && self.recipients[index]
+                .address
+                .as_deref()
+                .is_some_and(|address| !address.is_empty() && recipient_type(address).is_none()))
+        .then(|| {
+            "Use a lightning address (name@host) or a node key (66 hexadecimal characters).".into()
         })
     }
 
@@ -181,6 +463,7 @@ impl StudioEditVm {
         FormSubmitState::for_form(
             self.running || self.worker_busy,
             crate::view_models::form_field::form_can_submit(&labels(), &self.values)
+                && (0..4).all(|index| self.time_field_error(index).is_none())
                 && (self.feed_payments
                     || !self.recipients.is_empty()
                         && self.recipients.iter().all(|recipient| {
@@ -205,12 +488,11 @@ impl StudioEditVm {
             return;
         }
         self.recipients.push(LiveRecipient {
-            recipient_type: Some("lnaddress".into()),
             split: Some("1".into()),
             ..LiveRecipient::default()
         });
         self.recipient_required
-            .push([RequiredFieldState::default(); 4]);
+            .push([RequiredFieldState::default(); 3]);
     }
 
     pub(crate) fn remove_recipient(&mut self, index: usize) {
@@ -332,6 +614,15 @@ impl StudioEditVm {
             return None;
         }
         self.message = None;
+        if !self.feed_payments {
+            for recipient in &mut self.recipients {
+                recipient.recipient_type = recipient
+                    .address
+                    .as_deref()
+                    .and_then(recipient_type)
+                    .map(str::to_owned);
+            }
+        }
         for state in &mut self.required {
             state.touch();
         }
@@ -345,7 +636,10 @@ impl StudioEditVm {
                 self.payment_error = Some("Add a Lightning recipient.".into());
             }
         }
-        if self.submit_state() != FormSubmitState::On {
+        if self.submit_state() != FormSubmitState::On
+            || !self.feed_payments
+                && (0..self.recipients.len()).any(|index| self.recipient_error(index, 1).is_some())
+        {
             return None;
         }
         let fields = match self.fields() {
@@ -443,6 +737,18 @@ impl StudioEditVm {
             if !crate::rss::value_routes::is_lightning_block_type(block.value_type.as_deref()) {
                 return Err("Use Lightning payments for this show.".into());
             }
+            block.method = Some(
+                if self
+                    .recipients
+                    .iter()
+                    .any(|recipient| recipient.recipient_type.as_deref() == Some("lnaddress"))
+                {
+                    "lnaddress"
+                } else {
+                    "keysend"
+                }
+                .into(),
+            );
             block.recipients.clone_from(&self.recipients);
             Some(block)
         };
@@ -450,8 +756,10 @@ impl StudioEditVm {
             title: edited_text(self.original.title.as_ref(), &self.values[0]),
             description: edited_text(self.original.description.as_ref(), &self.values[1]),
             image: edited_text(self.original.image.as_ref(), &self.values[2]),
-            start: edited_text(self.original.start.as_ref(), &self.values[3]),
-            end: edited_text(self.original.end.as_ref(), &self.values[4]),
+            start: time_text(self.original.start.as_ref(), self.start),
+            end: self
+                .end
+                .and_then(|end| time_text(self.original.end.as_ref(), end)),
             enclosure: Some(enclosure),
             content_link: (content_link.url.is_some()
                 || content_link.text.is_some()
@@ -460,6 +768,47 @@ impl StudioEditVm {
             value,
         })
     }
+}
+
+fn formatted_time_fields(
+    start: chrono::DateTime<chrono::Utc>,
+    end: Option<chrono::DateTime<chrono::Utc>>,
+) -> [String; 4] {
+    [
+        fmt_date(start.timestamp()).unwrap_or_default(),
+        fmt_time_hm(start.timestamp()).unwrap_or_default(),
+        end.and_then(|end| fmt_date(end.timestamp()))
+            .unwrap_or_default(),
+        end.and_then(|end| fmt_time_hm(end.timestamp()))
+            .unwrap_or_default(),
+    ]
+}
+
+fn parse_time(text: Option<&str>) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(text?)
+        .ok()
+        .map(|time| time.with_timezone(&chrono::Utc))
+}
+
+fn time_text(original: Option<&String>, time: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    if parse_time(original.map(String::as_str)) == Some(time) {
+        original.cloned()
+    } else {
+        Some(time.with_timezone(&chrono::Local).to_rfc3339())
+    }
+}
+
+pub(crate) fn recipient_type(address: &str) -> Option<&'static str> {
+    if address.len() == 66 && address.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Some("node");
+    }
+    let (name, host) = address.split_once('@')?;
+    (!name.is_empty()
+        && !host.is_empty()
+        && host.contains('.')
+        && !host.contains('@')
+        && !address.chars().any(char::is_whitespace))
+    .then_some("lnaddress")
 }
 
 fn edited_text(original: Option<&String>, text: &str) -> Option<String> {
@@ -558,10 +907,95 @@ mod tests {
     }
 
     #[test]
+    fn adr_0123_date_field_moves_both_instants_and_keeps_the_draft() {
+        let mut item = item("2026-12-08T12:00:00Z");
+        item.fields.end = Some("2026-12-08T14:00:00Z".into());
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let start = vm.start;
+        let end = vm.end.unwrap();
+        vm.edit_time_field(0, "2026-12-15".into());
+        assert_eq!(vm.start - start, chrono::Duration::days(7));
+        assert_eq!(vm.end.unwrap() - end, chrono::Duration::days(7));
+        assert_eq!(vm.time_fields[0], "2026-12-15");
+        vm.blur_time_field(0);
+        assert_eq!(vm.time_fields[0], fmt_date(vm.start.timestamp()).unwrap());
+        vm.step_time("studio-start-later");
+        assert_eq!(
+            vm.time_fields[1],
+            fmt_time_hm(vm.start.timestamp()).unwrap()
+        );
+    }
+
+    #[test]
+    fn adr_0123_invalid_time_fields_block_commands_and_keep_the_text() {
+        let item = item("2026-12-08T12:00:00Z");
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        vm.edit_time_field(2, "2026-12-07".into());
+        assert_eq!(
+            vm.time_field_error(3).as_deref(),
+            Some("The end must be after the start.")
+        );
+        assert!(vm.command(7).is_none());
+        vm.step_time("studio-end-none");
+        for (index, text, error) in [
+            (0, "bad date", "Use a date such as"),
+            (1, "bad time", "Use a time such as"),
+        ] {
+            vm.edit_time_field(index, text.into());
+            vm.blur_time_field(index);
+            assert_eq!(vm.time_fields[index], text);
+            assert!(vm.time_field_error(index).unwrap().starts_with(error));
+            assert!(vm.command(7).is_none());
+            vm.step_time("studio-start-later");
+        }
+    }
+
+    #[test]
+    fn adr_0123_unchanged_date_and_minute_fields_keep_original_instants() {
+        let mut item = item("2026-12-08T07:00:34-05:00");
+        item.fields.end = Some("2026-12-08T09:00:34-05:00".into());
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        for index in 0..4 {
+            vm.edit_time_field(index, vm.time_fields[index].clone());
+        }
+        let Some(StudioCommand::Change { fields, .. }) = vm.command(7) else {
+            panic!("a change command");
+        };
+        assert_eq!(fields.start, FieldPatch::Keep);
+        assert_eq!(fields.end, FieldPatch::Keep);
+    }
+
+    #[test]
+    fn adr_0123_optional_end_fields_create_and_clear_an_end() {
+        for (index, text) in [(2, "2026-12-09"), (3, "14:00")] {
+            let mut item = item("2026-12-08T12:00:00Z");
+            item.fields.end = None;
+            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+            assert!(vm.time_fields[2..].iter().all(String::is_empty));
+            vm.edit_time_field(index, text.into());
+            assert!(vm.end.is_some());
+            vm.blur_time_field(5 - index);
+            assert!(vm.time_fields[2..].iter().all(|text| !text.is_empty()));
+            vm.edit_time_field(2, String::new());
+            vm.blur_time_field(2);
+            assert!(vm.time_fields[2].is_empty());
+            vm.edit_time_field(3, String::new());
+            assert_eq!(vm.end, None);
+            assert!(vm.time_fields[2..].iter().all(String::is_empty));
+        }
+    }
+
+    #[test]
     fn adr_0123_prepare_defaults_use_latest_start_and_first_feed_payments() {
         let first = StudioEditVm::new(&event(), &[], None, now()).unwrap();
         assert_eq!(first.values[0], "My show");
-        assert_eq!(first.values[3], "2026-12-08T12:15:00+00:00");
+        assert_eq!(
+            first.start,
+            "2026-12-08T12:15:00Z"
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .unwrap()
+        );
+        assert!(first.end.is_none());
         assert!(first.feed_payments);
         assert!(first.recipients.is_empty());
         assert_eq!(first.live_values, event_values(&event()).unwrap());
@@ -584,7 +1018,13 @@ mod tests {
         let vm = StudioEditVm::new(&event(), &items, None, now()).unwrap();
         assert_eq!(vm.values[1], "Description");
         assert_eq!(vm.values[2], latest.fields.image.clone().unwrap());
-        assert_eq!(vm.values[4], latest.fields.end.clone().unwrap());
+        assert_eq!(vm.end.unwrap() - vm.start, chrono::Duration::hours(1));
+        let mut no_end = latest.clone();
+        no_end.fields.end = None;
+        assert!(StudioEditVm::new(&event(), &[no_end], None, now())
+            .unwrap()
+            .end
+            .is_none());
         assert_eq!(vm.values[5], "https://example.org/stream");
         assert_eq!(vm.values[6], "audio/mpeg");
         assert_eq!(vm.values[7], "https://example.org/show");
@@ -593,7 +1033,12 @@ mod tests {
         assert_eq!(vm.recipients, latest.fields.value.unwrap().recipients);
         let exact = StudioEditVm::new(&event(), &[], None, "2026-12-08T12:15:00Z".parse().unwrap())
             .unwrap();
-        assert_eq!(exact.values[3], "2026-12-08T12:30:00+00:00");
+        assert_eq!(
+            exact.start,
+            "2026-12-08T12:30:00Z"
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .unwrap()
+        );
         let mut unnamed = event();
         unnamed.label = None;
         assert!(StudioEditVm::new(&unnamed, &items, None, now())
@@ -609,7 +1054,7 @@ mod tests {
         assert_eq!(vm.live_values, item.live_values);
         vm.values[0] = "New title".into();
         vm.values[1].clear();
-        vm.values[4].clear();
+        vm.step_time("studio-end-none");
         vm.values[7].clear();
         vm.values[8].clear();
         let StudioCommand::Change { fields, .. } = vm.command(7).unwrap() else {
@@ -626,47 +1071,125 @@ mod tests {
     }
 
     #[test]
-    fn adr_0123_recipient_type_is_independent_of_block_method() {
-        let mut item = item("2026-12-08T12:00:00Z");
-        item.fields.value = Some(LiveItemValue {
-            value_type: Some("lightning".into()),
-            method: Some("lnaddress".into()),
-            recipients: vec![LiveRecipient {
-                recipient_type: Some("node".into()),
-                address: Some("a".repeat(66)),
-                split: Some("1".into()),
+    fn adr_0123_recipient_types_and_block_method_follow_addresses() {
+        for (addresses, method) in [
+            (vec!["alice@example.com".to_owned()], "lnaddress"),
+            (vec!["a".repeat(66)], "keysend"),
+            (
+                vec!["alice@example.com".to_owned(), "A".repeat(66)],
+                "lnaddress",
+            ),
+        ] {
+            let mut item = item("2026-12-08T12:00:00Z");
+            item.fields.value = Some(LiveItemValue {
+                value_type: Some("lightning".into()),
+                method: Some("wrong".into()),
+                recipients: addresses
+                    .iter()
+                    .map(|address| LiveRecipient {
+                        address: Some(address.clone()),
+                        recipient_type: Some("wrong".into()),
+                        split: Some("1".into()),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
-            }],
-            ..Default::default()
-        });
+            });
+            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+            for (recipient, address) in vm.recipients.iter().zip(&addresses) {
+                assert_eq!(recipient.address.as_ref(), Some(address));
+                assert_eq!(recipient.recipient_type.as_deref(), recipient_type(address));
+            }
+            let routes = vm.payment_routes();
+            assert!(!routes.groups.is_empty());
+            let StudioCommand::Change { fields, .. } = vm.command(7).unwrap() else {
+                panic!("edit command")
+            };
+            let FieldPatch::Set(block) = fields.value else {
+                panic!("payment block")
+            };
+            assert_eq!(block.method.as_deref(), Some(method));
+            vm.running = false;
+            vm.recipients[0].address = Some("abc".into());
+            assert!(vm.command(7).is_none());
+            assert_eq!(vm.recipient_error(0, 1).as_deref(), Some("Use a lightning address (name@host) or a node key (66 hexadecimal characters)."));
+        }
+        assert_eq!(recipient_type("alice@example.com"), Some("lnaddress"));
+        assert_eq!(recipient_type(&"a".repeat(66)), Some("node"));
+        for address in [
+            "abc",
+            "a@host",
+            "@example.com",
+            "a@@example.com",
+            "a b@example.com",
+        ] {
+            assert_eq!(recipient_type(address), None);
+        }
+    }
+
+    #[test]
+    fn adr_0123_time_steps_preserve_length_and_patch_instants() {
+        let item = item("2026-12-08T07:00:00-05:00");
         let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
-        let routes = vm.payment_routes();
-        assert_eq!(routes.groups[0].rows[0].share_text, "100.0\u{a0}%");
         assert_eq!(
-            routes.groups[0].rows[0].short_address,
-            Some(musicindex_value::short_address(&"a".repeat(66)))
+            patch(&item.fields, vm.fields().unwrap()).start,
+            FieldPatch::Keep
         );
-        assert!(vm.command(7).is_some());
-        vm.running = false;
-        vm.recipients[0].recipient_type = Some("usdc".into());
-        assert!(vm.command(7).is_none());
+        for (id, minutes) in [
+            ("studio-start-day-before", -1440),
+            ("studio-start-earlier", -15),
+            ("studio-start-later", 15),
+            ("studio-start-next-day", 1440),
+        ] {
+            let old_start = vm.start;
+            let old_end = vm.end.unwrap();
+            assert!(vm.step_time(id));
+            assert_eq!(vm.start - old_start, chrono::Duration::minutes(minutes));
+            assert_eq!(
+                vm.end.unwrap() - old_end,
+                chrono::Duration::minutes(minutes)
+            );
+        }
+        vm.step_time("studio-start-later");
+        let FieldPatch::Set(start) = patch(&item.fields, vm.fields().unwrap()).start else {
+            panic!("changed start")
+        };
+        assert_eq!(parse_time(Some(&start)), Some(vm.start));
+        for _ in 0..3 {
+            vm.step_time("studio-end-shorter");
+        }
+        assert_eq!(vm.end.unwrap() - vm.start, chrono::Duration::minutes(15));
+        assert!(!vm.time_actions(4)[0].2);
+        assert!(!vm.step_time("studio-end-shorter"));
+        vm.step_time("studio-end-none");
         assert_eq!(
-            vm.message.as_deref(),
-            Some("Use a Lightning lnaddress or node recipient.")
+            patch(&item.fields, vm.fields().unwrap()).end,
+            FieldPatch::Clear
         );
-        vm.recipients[0].recipient_type = Some("node".into());
-        vm.recipients[0].address = Some("bad".into());
-        assert!(vm.command(7).is_none());
+        assert_eq!(vm.time_text(4), "No end time");
+        vm.step_time("studio-end-add");
+        assert_eq!(vm.end.unwrap() - vm.start, chrono::Duration::hours(1));
+        vm.step_time("studio-end-longer");
+        assert_eq!(vm.end.unwrap() - vm.start, chrono::Duration::minutes(75));
+        vm.worker_busy = true;
+        assert!(!vm.step_time("studio-start-later"));
+        let mut invalid = item.clone();
+        invalid.fields.start = Some("invalid".into());
+        assert_eq!(
+            StudioEditVm::new(&event(), &[], Some(&invalid), now())
+                .unwrap()
+                .start,
+            StudioEditVm::new(&event(), &[], None, now()).unwrap().start
+        );
     }
 
     #[test]
     fn adr_0123_required_fields_and_studio_refusals_have_field_error_lines() {
         let mut vm = StudioEditVm::new(&event(), &[], None, now()).unwrap();
         vm.values[0].clear();
-        vm.values[3].clear();
         assert_eq!(vm.submit_state(), FormSubmitState::LooksOff);
         assert!(vm.command(7).is_none());
-        for index in [0, 3, 5] {
+        for index in [0, 5] {
             assert!(vm.field_error(index).is_some());
         }
         for index in [1, 2, 4, 6, 7, 8] {
@@ -711,7 +1234,7 @@ mod tests {
         assert!(vm.command(7).is_none());
         assert_eq!(vm.first_missing_recipient(), Some((0, 1)));
         assert!(!vm.recipient_missing(0, 0));
-        for field in 1..4 {
+        for field in 1..3 {
             assert!(vm.recipient_required[0][field].is_missing(""));
         }
     }
@@ -721,13 +1244,10 @@ mod tests {
         vm.add_recipient();
         assert_eq!(vm.recipients.len(), 1);
         assert_eq!(vm.recipient_required.len(), 1);
-        assert_eq!(
-            vm.recipients[0].recipient_type.as_deref(),
-            Some("lnaddress")
-        );
+        assert_eq!(vm.recipients[0].recipient_type.as_deref(), None);
         assert_eq!(vm.recipients[0].split.as_deref(), Some("1"));
         vm.feed_payments = false;
-        assert_eq!(vm.first_missing_recipient(), Some((0, 2)));
+        assert_eq!(vm.first_missing_recipient(), Some((0, 1)));
         vm.worker_busy = true;
         assert_eq!(vm.controls_available(), StartupAvailability::Unavailable);
         vm.add_recipient();

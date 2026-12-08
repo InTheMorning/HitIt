@@ -330,6 +330,7 @@ impl Host {
             Surface::StudioEdit(editing) => self.app.update(cx, |app, cx| {
                 put_studio_show(app, if editing { "pending" } else { "" });
                 if editing {
+                    app.studio_show.items[0].fields.end = Some("2026-12-08T14:00:00Z".into());
                     app.studio_show.items[0].fields.value = Some(crate::broadcast::studio::LiveItemValue {
                         value_type: Some("lightning".into()), method: Some("lnaddress".into()),
                         recipients: vec![crate::broadcast::studio::LiveRecipient {
