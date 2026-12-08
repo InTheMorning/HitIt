@@ -383,8 +383,8 @@ pub(crate) struct DownloadQueue {
     batch: Option<BatchState>,
     /// The RSS host state of the open batch (task 039), by lowercase host.
     hosts: BTreeMap<String, HostState>,
-    /// The feed key of each release whose latest job failed (ADR 0089
-    /// Decision 5). A later successful job of the key removes it. The set
+    /// The feed key of each release whose latest job failed (ADR 0124
+    /// Decision 6). A later successful job of the key removes it. The set
     /// is session state and is not saved.
     failed_keys: BTreeSet<FeedKey>,
     failed_tracks: BTreeMap<JobIdentity, FeedKey>,
@@ -1005,7 +1005,7 @@ mod tests {
             .collect()
     }
 
-    /// ADR 0089 Decision 5: the latest job of a release decides its failed
+    /// ADR 0124 Decision 6: the latest job of a release decides its failed
     /// state. A failed job keeps the key failed, and a later successful job
     /// of the key clears it. Another key stays unaffected.
     #[test]

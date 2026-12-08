@@ -753,7 +753,7 @@ impl SinglesGroupRowVm {
         let element_id = group_element_id(&group.identity);
         let count = group.count();
         let members = group.members();
-        // ADR 0089 Decision 5: a group shows the failed state when any of
+        // ADR 0124 Decision 6: a group shows the failed state when any of
         // its members failed.
         let any_failed = group.member_keys().any(failed);
         let download_state = group.download_state().with_failure(any_failed);
@@ -1607,7 +1607,7 @@ mod tests {
             .collect()
     }
 
-    /// ADR 0089 Decision 5: a group whose member failed shows the failed
+    /// ADR 0124 Decision 6: a group whose member failed shows the failed
     /// state on its icon, with the same word in its accessibility label.
     #[test]
     fn adr_0089_list_page_group_with_failed_member_shows_failed() {

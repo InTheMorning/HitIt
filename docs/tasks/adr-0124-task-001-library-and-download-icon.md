@@ -54,8 +54,8 @@ Relayed by the orchestrator on 2026-12-08 from musicindex ADR 0126. ADR 0124 Dec
   the received bytes divided by the `Content-Length` of the response. With no length, the fraction is 0 until the
   file is complete. The worker sends the byte progress to the queue. Limit the updates (for example one update for
   each 1 % or each 250 ms) so the view does not render too often.
-- The retry is a new command. It queues the job of the item again. A success clears the failed fact (ADR 0089
-  Decision 5).
+- The retry is a new command. It queues the job of the item again. A success clears the failed fact (ADR 0124
+  Decision 6).
 - A track row can show "Download failed" only when the queue records a failed track. If the queue records only
   failed release keys, add a failed track set to `DownloadActivity` in the same form as `failed_keys`.
 

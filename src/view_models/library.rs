@@ -2553,8 +2553,8 @@ fn library_release_row(
     Some(row)
 }
 
-/// The download state of a Library release (ADR 0101 Decision 6; ADR 0089
-/// Decision 5). A job that runs or waits wins. Else the tracks give the
+/// The download state of a Library release (ADR 0124
+/// Decision 6). A job that runs or waits wins. Else the tracks give the
 /// state, and a failed latest job gives `Failed`.
 fn library_download_state(
     album: &AlbumNode,
@@ -3722,8 +3722,8 @@ impl LibraryViewModel {
         updated
     }
 
-    /// Whether the latest download job of the album's feed failed (ADR 0089
-    /// Decision 5).
+    /// Whether the latest download job of the album's feed failed (ADR 0124
+    /// Decision 6).
     fn album_failed(&self, album: &AlbumNode) -> bool {
         album
             .feed_key()
@@ -4148,7 +4148,7 @@ impl LibraryViewModel {
                 .iter()
                 .flat_map(|group| group.index_singles.iter().map(|single| single.key.clone())),
         );
-        // ADR 0089 Decision 5: a Library release whose latest job failed
+        // ADR 0124 Decision 6: a Library release whose latest job failed
         // shows the failed state, unless a job of it runs.
         let release_row = |artist: &ArtistNode, album: &AlbumNode| {
             library_release_row(
@@ -4159,7 +4159,7 @@ impl LibraryViewModel {
             )
         };
         // The Library releases whose latest job failed, by release key. A
-        // singles group reads it for each of its members (ADR 0089 Decision 5).
+        // singles group reads it for each of its members (ADR 0124 Decision 6).
         let failed_releases: BTreeSet<ReleaseKey> = tree
             .artists
             .iter()
@@ -6456,7 +6456,7 @@ impl BusyItems {
     }
 
     /// Whether the latest download job of the `MusicIndex` release `key`
-    /// failed (ADR 0089 Decision 5). A `LibraryFeed` key gives `false`.
+    /// failed (ADR 0124 Decision 6). A `LibraryFeed` key gives `false`.
     #[must_use]
     pub(crate) fn index_release_failed(&self, key: &ReleaseKey) -> bool {
         match key {
@@ -6465,8 +6465,8 @@ impl BusyItems {
         }
     }
 
-    /// Whether the latest download job of the feed `key` failed (ADR 0089
-    /// Decision 5).
+    /// Whether the latest download job of the feed `key` failed (ADR 0124
+    /// Decision 6).
     #[must_use]
     pub(crate) fn feed_key_failed(&self, key: &FeedKey) -> bool {
         self.downloads.key_failed(key)

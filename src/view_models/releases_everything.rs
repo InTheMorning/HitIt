@@ -283,8 +283,8 @@ pub(crate) fn library_entries(mut library: Vec<LibraryReleaseEntry>) -> Vec<Rele
 /// `download_phase` gives the phase of a download job of a `MusicIndex`
 /// release's own key, when one is queued or running (ADR 0084 task 033,
 /// review correction of 2026-10-22). [`index_release_row`] reads it.
-/// `failed` tells whether the latest job of a key failed (ADR 0089
-/// Decision 5).
+/// `failed` tells whether the latest job of a key failed (ADR 0124
+/// Decision 6).
 #[must_use]
 pub(crate) fn everything_entries(
     library: Vec<LibraryReleaseEntry>,

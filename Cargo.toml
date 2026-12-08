@@ -16,24 +16,24 @@ rss = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 serde_json = "1"
 # ADR 0091 step 1: the search parser, the Index plan and the kind rule.
-musicindex-search = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "c03b25aa050d5532284a0a7e0cc2f434ccb574e6" }
+musicindex-search = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0083 R-VERSION-8: share build values and version formatting.
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0075 R-VALUE-4: the share percentages and the short address
 # (musicindex ADR 0076 R-ADDRESS-2) come from the shared crate.
-musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17" }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0093 R-TAG-1 and R-TAG-6: the frame code of song and
 # episode files comes from the shared crate.
-musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17" }
+musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0093 R-FEED-1 items 2 and 3: the URL read rules of stophammer
 # ADR 0054 §4 and §4a come from the shared parser.
-stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b", default-features = false }
+stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "f3de2e2a08ee34f3d9264c2d3a1900bc2788751e", default-features = false }
 # musicindex ADR 0092 R-STATION-1 item 5: the feed read of the playlist copy
 # and the enclosure download come from the shared crate.
 musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 # musicindex ADR 0094 R-CONVERT-1: the WAV-to-FLAC conversion and the
 # converter probe come from the shared crate.
-musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17" }
+musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 roxmltree = "=0.21.1"
 quick-xml = { version = "=0.37.5", features = ["encoding"] }
 uuid = { version = "=1.23.0", features = ["v4"] }
@@ -84,7 +84,7 @@ ashpd = { version = "=0.13.13", default-features = false, features = ["async-io"
 
 [build-dependencies]
 # musicindex ADR 0083 R-VERSION-8: emit the shared build values.
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fd5b0d3add1e82f73c25ce23a614f28475c3721f" }
 
 [dev-dependencies]
 # The tests build MP3 tag fixtures. The production frame code is in

@@ -22,7 +22,7 @@ pub(crate) enum ReleaseDownloadState {
     /// Each track of the release is downloaded.
     Downloaded,
     /// The latest download job of the release failed, and no later job
-    /// succeeded (ADR 0089 Decision 5). Session state only.
+    /// succeeded (ADR 0124 Decision 6). Session state only.
     Failed,
 }
 
@@ -190,7 +190,7 @@ impl ReleaseDownloadStateVm {
         Self::of_state(ReleaseDownloadState::Downloading)
     }
 
-    /// The latest download job of the release failed (ADR 0089 Decision 5).
+    /// The latest download job of the release failed (ADR 0124 Decision 6).
     #[must_use]
     pub(crate) fn failed() -> Self {
         Self::of_state(ReleaseDownloadState::Failed)
@@ -198,7 +198,7 @@ impl ReleaseDownloadStateVm {
 
     /// Shows the failed state when `failed` is true and no job of the
     /// release is queued or running. A running job wins over the failure
-    /// of an earlier job (ADR 0089 Decision 5).
+    /// of an earlier job (ADR 0124 Decision 6).
     #[must_use]
     pub(crate) fn with_failure(self, failed: bool) -> Self {
         match self.state {
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(downloading.tooltip, "Downloading");
     }
 
-    /// ADR 0089 Decision 5: a failed job shows the failed state, and a job
+    /// ADR 0124 Decision 6: a failed job shows the failed state, and a job
     /// that runs wins over the failure of an earlier job.
     #[test]
     fn adr_0089_list_page_with_failure_shows_failed_unless_a_job_runs() {

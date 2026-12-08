@@ -3419,8 +3419,8 @@ dependencies = [
  "musicindex-convert",
  "musicindex-fetch",
  "musicindex-search",
- "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
- "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
+ "musicindex-tags",
+ "musicindex-value",
  "open",
  "quick-xml 0.37.5",
  "reqwest",
@@ -3430,7 +3430,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "stophammer-parser 0.22.0",
+ "stophammer-parser",
  "studio-app-client",
  "sys-locale",
  "tempfile",
@@ -4688,7 +4688,7 @@ dependencies = [
 [[package]]
 name = "musicindex-build-info"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=e6d11118d33069c26c01368f7de71524988039c6#e6d11118d33069c26c01368f7de71524988039c6"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 dependencies = [
  "serde",
 ]
@@ -4696,10 +4696,10 @@ dependencies = [
 [[package]]
 name = "musicindex-convert"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 dependencies = [
  "chrono",
- "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17)",
+ "musicindex-tags",
 ]
 
 [[package]]
@@ -4707,7 +4707,7 @@ name = "musicindex-feed"
 version = "0.1.0"
 source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 dependencies = [
- "stophammer-parser 0.26.0",
+ "stophammer-parser",
 ]
 
 [[package]]
@@ -4717,35 +4717,23 @@ source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f
 dependencies = [
  "chrono",
  "musicindex-feed",
- "musicindex-tags 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f)",
- "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f)",
+ "musicindex-tags",
+ "musicindex-value",
  "reqwest",
  "serde_json",
  "sha2 0.10.9",
- "stophammer-parser 0.26.0",
+ "stophammer-parser",
  "tempfile",
 ]
 
 [[package]]
 name = "musicindex-search"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c03b25aa050d5532284a0a7e0cc2f434ccb574e6#c03b25aa050d5532284a0a7e0cc2f434ccb574e6"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
 dependencies = [
  "chrono",
  "serde_json",
  "unicode-normalization",
-]
-
-[[package]]
-name = "musicindex-tags"
-version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
-dependencies = [
- "anyhow",
- "id3",
- "lofty",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4769,11 +4757,6 @@ dependencies = [
  "serde",
  "serde_json",
 ]
-
-[[package]]
-name = "musicindex-value"
-version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17#7d440251ca5f4e7d342f7ad0b34d0f7dbaf2ca17"
 
 [[package]]
 name = "musicindex-value"
@@ -7282,17 +7265,6 @@ name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
-
-[[package]]
-name = "stophammer-parser"
-version = "0.22.0"
-source = "git+https://github.com/InTheMorning/stophammer-parser?rev=81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b#81fc50b5416efe01c4dcd3fbc6db0ef4e3bcb04b"
-dependencies = [
- "chrono",
- "regex",
- "roxmltree 0.21.1",
- "url",
-]
 
 [[package]]
 name = "stophammer-parser"
