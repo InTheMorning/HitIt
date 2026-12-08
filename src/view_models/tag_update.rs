@@ -14,6 +14,7 @@ use crate::application::commands::tag_update::{TagUpdateWriteReport, TagUpdateWr
 use crate::application::queries::tag_update::{
     TagFrameChange, TagUpdateFile, TagUpdateFileContent, TagUpdateScan,
 };
+use crate::audio_tags::Id3v24Edit;
 use crate::db::tag_update_skips::TagUpdateSkip;
 use crate::metadata::PODCAST_VALUE_ROUTES_FRAME;
 use crate::runtime::TagUpdateSnapshot;
@@ -556,13 +557,16 @@ fn file_display(selection: &TagUpdateSelection, file: &TagUpdateFile) -> TagUpda
     let track_id = file.track_id;
     let selectable = !selectable_groups(file).is_empty();
     let lines = match &file.content {
-        TagUpdateFileContent::Differs { frames, .. } => frame_groups(frames)
+        TagUpdateFileContent::Differs {
+            frames,
+            shared_key_edits,
+        } => frame_groups(frames)
             .into_iter()
             .filter(|(_, members)| members.iter().any(|frame| !frame.skipped))
             .map(|(group, members)| TagUpdateLineDisplay {
                 text: members
                     .iter()
-                    .map(|frame| frame_line(frame))
+                    .map(|frame| frame_line(frame, shared_key_edits))
                     .collect::<Vec<_>>()
                     .join("\n"),
                 check: selectable.then(|| {
@@ -600,7 +604,11 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
         .files
         .iter()
         .filter_map(|file| {
-            let TagUpdateFileContent::Differs { frames, .. } = &file.content else {
+            let TagUpdateFileContent::Differs {
+                frames,
+                shared_key_edits,
+            } = &file.content
+            else {
                 return None;
             };
             let selectable = !selectable_groups(file).is_empty();
@@ -610,7 +618,7 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
                 .map(|(group, members)| TagUpdateLineDisplay {
                     text: members
                         .iter()
-                        .map(|frame| frame_line(frame))
+                        .map(|frame| frame_line(frame, shared_key_edits))
                         .collect::<Vec<_>>()
                         .join("\n"),
                     check: selectable.then(|| {
@@ -647,7 +655,13 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
     }
 }
 
-fn frame_line(frame: &TagFrameChange) -> String {
+/// The dialog line of one frame change.
+///
+/// A frame can share a storage key with another frame, for example TYER
+/// and TDRC share the Vorbis key DATE (ADR 0080 Decision 6). When a shared
+/// key edit writes the file value again, the write keeps that value and
+/// adds the expected value. The line then says "add" and "file keeps".
+fn frame_line(frame: &TagFrameChange, shared_key_edits: &[(usize, Id3v24Edit)]) -> String {
     let name = if frame.frame_label == PODCAST_VALUE_ROUTES_FRAME {
         format!("Payment route ({})", frame.frame_label)
     } else {
@@ -657,10 +671,22 @@ fn frame_line(frame: &TagFrameChange) -> String {
         .file_value
         .as_deref()
         .map_or_else(|| "no value".to_owned(), preview);
-    format!(
-        "{name}: {} (file: {file_value})",
-        preview(&frame.expected_value)
-    )
+    let file_keeps = frame.file_value.as_deref().is_some_and(|value| {
+        shared_key_edits
+            .iter()
+            .any(|(group, edit)| *group == frame.group && edit.value == value)
+    });
+    if file_keeps {
+        format!(
+            "{name}: add {} (file keeps {file_value})",
+            preview(&frame.expected_value)
+        )
+    } else {
+        format!(
+            "{name}: {} (file: {file_value})",
+            preview(&frame.expected_value)
+        )
+    }
 }
 
 fn preview(value: &str) -> String {
@@ -1132,6 +1158,40 @@ mod tests {
         let plan = selection.confirm_plan();
         assert_eq!(plan.0.len(), 1);
         assert_eq!(plan.0[0].track_id, 1);
+    }
+
+    /// ADR 0080 Decision 6: on a FLAC file, TYER and TDRC share the key
+    /// DATE. The write keeps the full date through a shared key edit and
+    /// adds the year. The line says so, and does not say that the year
+    /// replaces the date.
+    #[test]
+    fn adr_0080_line_says_add_when_a_shared_key_edit_keeps_the_file_value() {
+        let mut file = differs(1, false);
+        file.content = TagUpdateFileContent::Differs {
+            frames: vec![TagFrameChange {
+                group: 0,
+                skipped: false,
+                frame_label: "TYER".into(),
+                file_value: Some("2023-09-11".into()),
+                expected_value: "2023".into(),
+            }],
+            shared_key_edits: vec![(
+                0,
+                Id3v24Edit {
+                    frame_label: "TDRC".into(),
+                    value: "2023-09-11".into(),
+                },
+            )],
+        };
+        let display = popup(&selection_of(vec![file, differs(2, false)])).unwrap();
+        assert_eq!(
+            display.files[0].lines[0].text,
+            "TYER: add 2023 (file keeps 2023-09-11)"
+        );
+        assert_eq!(
+            display.files[1].lines[0].text,
+            "TIT2: Song 2 (file: Old title)"
+        );
     }
 
     /// ADR 0108 task 002 criterion 8.
