@@ -12,8 +12,8 @@ use crate::config::{self, StudioConfig};
 
 /// The data types of the client crate. This app makes no copy of them (ADR 0123 Decision 12).
 pub use studio_app_client::{
-    Created, FeedGrant, LiveContentLink, LiveEnclosure, LiveItem, LiveItemFields, LiveItemValue,
-    LiveRecipient, LiveValue, ShowStatus, WriteResult,
+    Created, FeedGrant, FieldPatch, LiveContentLink, LiveEnclosure, LiveItem, LiveItemFields,
+    LiveItemPatch, LiveItemValue, LiveRecipient, LiveValue, ShowStatus, WriteResult,
 };
 
 use super::{live_value::live_value_uri, tokens::private_file_mode_problem};
@@ -116,7 +116,18 @@ pub enum StudioCommand {
     Change {
         grant_id: i64,
         guid: String,
+        fields: Box<LiveItemPatch>,
+    },
+    Prepare {
+        existing: Option<String>,
+        grant_id: i64,
         fields: Box<LiveItemFields>,
+        values: Vec<LiveValue>,
+    },
+    ReplaceLiveValues {
+        grant_id: i64,
+        old: Vec<LiveValue>,
+        new: Vec<LiveValue>,
     },
     SetStatus {
         grant_id: i64,
@@ -148,6 +159,19 @@ pub enum StudioReply {
     Created(Created),
     Written(WriteResult),
     Disconnected,
+    Operations {
+        created_guid: Option<String>,
+        results: Vec<StudioOperation>,
+    },
+}
+
+/// One recorded write of a compound worker command (ADR 0123 Decision 11).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StudioOperation {
+    pub title: String,
+    pub action: &'static str,
+    pub at: std::time::SystemTime,
+    pub result: Result<(), StudioFailure>,
 }
 
 /// The runtime uses this port. Tests use a local implementation.
@@ -326,6 +350,9 @@ impl StudioPort for StudioService {
             StudioCommand::Delete { grant_id, guid } => client
                 .delete_live_item(grant_id, &guid)
                 .map(StudioReply::Written),
+            StudioCommand::Prepare { .. } | StudioCommand::ReplaceLiveValues { .. } => {
+                return Err(local_failure("The Studio worker must run this command."));
+            }
             StudioCommand::Pair { .. } | StudioCommand::Disconnect => {
                 unreachable!("local commands returned above")
             }
@@ -382,6 +409,7 @@ fn map_error(error: &studio_app_client::Error) -> StudioFailure {
         Error::TooManyPending => "too_many_pending",
         Error::BadStatus => "bad_status",
         Error::LiveItemInvalid { .. } => "live_item_invalid",
+        Error::FieldRequired { .. } => "field_required",
         Error::CodeInvalid => "app_code_invalid",
         Error::CodeUsed => "app_code_used",
         Error::ClockWrong(_) => "clock_wrong",
@@ -396,7 +424,7 @@ fn map_error(error: &studio_app_client::Error) -> StudioFailure {
         _ => "unknown",
     }
     .to_owned();
-    let field = if let Error::LiveItemInvalid { field } = error {
+    let field = if let Error::LiveItemInvalid { field } | Error::FieldRequired { field } = error {
         Some(field.clone())
     } else {
         None
@@ -636,5 +664,25 @@ mod tests {
                 host: "studio.example:8443".into()
             }
         );
+    }
+    #[test]
+    fn adr_0123_field_required_and_invalid_keep_the_studio_field() {
+        for error in [
+            studio_app_client::Error::FieldRequired {
+                field: "enclosure".into(),
+            },
+            studio_app_client::Error::LiveItemInvalid {
+                field: "start".into(),
+            },
+        ] {
+            let StudioFailure::Refused(refusal) = map_error(&error) else {
+                panic!("field refusal")
+            };
+            assert!(refusal.field.is_some());
+            assert!(matches!(
+                refusal.code.as_str(),
+                "field_required" | "live_item_invalid"
+            ));
+        }
     }
 }

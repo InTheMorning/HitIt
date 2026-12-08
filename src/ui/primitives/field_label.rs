@@ -18,12 +18,13 @@ use crate::view_models::form_field::FormFieldLabel;
 pub(crate) fn missing_field(
     control: impl IntoElement,
     missing: bool,
-    error_line: &'static str,
+    error_line: impl Into<SharedString>,
     cx: &App,
 ) -> impl IntoElement {
     use crate::ui::layouts::{scaled_dimension, CONTROL_FOCUS_RING_WIDTH};
     use crate::ui::tokens::{text_input_radius, Spacing};
 
+    let error_line = error_line.into();
     div()
         .w_full()
         .min_w_0()

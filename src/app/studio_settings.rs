@@ -125,6 +125,7 @@ impl TopApp {
             }
         }
         self.sync_studio_all(cx);
+        self.sync_studio_edit_activity(cx);
         cx.notify();
     }
 
@@ -167,6 +168,7 @@ impl TopApp {
             self.read_studio_show_items(window, cx);
         }
         self.sync_studio_pairing_display(cx);
+        self.sync_studio_edit_activity(cx);
         cx.refresh_windows();
     }
 
@@ -330,7 +332,9 @@ fn studio_pairing_display(
     );
     display.confirm_state = state.submit;
     display.form = Some(ConfirmationDialogForm {
+        rows: Vec::new(),
         fields: vec![ConfirmationDialogField {
+            error: None,
             label: state.label.clone(),
             input: input.clone(),
             missing: state.missing,

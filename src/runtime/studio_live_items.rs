@@ -94,7 +94,7 @@ pub fn spawn<P: StudioPort>(mut port: P, session: &SessionLifecycle) -> StudioLi
             });
             // Complete an admitted write after its sheet closes or the session stops.
             let work = tokio::task::spawn_blocking(move || {
-                let result = port.execute(request.command);
+                let result = execute(&mut port, request.command);
                 (port, result, request.reply)
             })
             .await;
@@ -117,6 +117,106 @@ pub fn spawn<P: StudioPort>(mut port: P, session: &SessionLifecycle) -> StudioLi
         }
     });
     StudioLiveItemsHandle { inbox, snapshot }
+}
+
+/// Compound commands finish on the worker after the sheet closes.
+fn execute(port: &mut impl StudioPort, command: StudioCommand) -> StudioResult {
+    use crate::broadcast::studio::StudioOperation;
+    let mut reports = Vec::new();
+    let mut created_guid = None;
+    let (grant_id, items, values) = match command {
+        StudioCommand::Prepare {
+            grant_id,
+            fields,
+            values,
+            existing,
+        } => {
+            let title = fields.title.clone().unwrap_or_default();
+            let guid = if let Some(guid) = existing {
+                // A retry updates the created item. It makes no second item.
+                let patch = replacement_patch(*fields);
+                port.execute(StudioCommand::Change {
+                    grant_id,
+                    guid: guid.clone(),
+                    fields: Box::new(patch),
+                })?;
+                guid
+            } else {
+                let StudioReply::Created(created) =
+                    port.execute(StudioCommand::Create { grant_id, fields })?
+                else {
+                    return Err(worker_stopped());
+                };
+                created.guid
+            };
+            created_guid = Some(guid.clone());
+            reports.push(StudioOperation {
+                title: title.clone(),
+                action: "Save pending live item",
+                at: SystemTime::now(),
+                result: Ok(()),
+            });
+            (grant_id, vec![(guid, title)], values)
+        }
+        StudioCommand::ReplaceLiveValues { grant_id, old, new } => {
+            let StudioReply::LiveItems(list) =
+                port.execute(StudioCommand::ListLiveItems { grant_id })?
+            else {
+                return Err(worker_stopped());
+            };
+            let items = list
+                .items
+                .into_iter()
+                .filter(|item| {
+                    matches!(item.status.as_str(), "pending" | "live")
+                        && old.iter().all(|value| item.live_values.contains(value))
+                })
+                .map(|item| {
+                    let title = item.fields.title.unwrap_or_else(|| item.guid.clone());
+                    (item.guid, title)
+                })
+                .collect();
+            (grant_id, items, new)
+        }
+        other => return port.execute(other),
+    };
+    for (guid, title) in items {
+        for value in &values {
+            let result = port
+                .execute(StudioCommand::SetLiveValue {
+                    grant_id,
+                    guid: guid.clone(),
+                    value: value.clone(),
+                })
+                .map(|_| ());
+            reports.push(StudioOperation {
+                title: title.clone(),
+                action: "Set live value",
+                at: SystemTime::now(),
+                result,
+            });
+        }
+    }
+    Ok(StudioReply::Operations {
+        created_guid,
+        results: reports,
+    })
+}
+
+fn replacement_patch(
+    fields: crate::broadcast::studio::LiveItemFields,
+) -> crate::broadcast::studio::LiveItemPatch {
+    use crate::broadcast::studio::FieldPatch::{Clear, Set};
+    crate::broadcast::studio::LiveItemPatch {
+        title: fields.title.map_or(Clear, Set),
+        description: fields.description.map_or(Clear, Set),
+        image: fields.image.map_or(Clear, Set),
+        start: fields.start.map_or(Clear, Set),
+        end: fields.end.map_or(Clear, Set),
+        enclosure: fields.enclosure.map_or(Clear, Set),
+        content_link: fields.content_link.map_or(Clear, Set),
+        value: fields.value.map_or(Clear, Set),
+    }
 }
 
 #[cfg(test)]
@@ -162,7 +262,7 @@ mod tests {
                     fields,
                 } => {
                     assert_eq!((grant_id, guid.as_str()), (42, "guid"));
-                    assert!(fields.title.is_none());
+                    assert!(fields.title.is_keep());
                     Err(StudioFailure::Refused(StudioRefusal {
                         code: "draft_open".into(),
                         message: "Draft exists".into(),
@@ -314,5 +414,183 @@ mod tests {
             })))
         );
         assert_eq!(calls.lock().unwrap().len(), 1);
+    }
+
+    struct EventItemsStub {
+        items: Vec<crate::broadcast::studio::LiveItem>,
+        writes: Arc<Mutex<Vec<(String, LiveValue)>>>,
+        create_count: Arc<Mutex<usize>>,
+        fail_value_once: bool,
+    }
+
+    impl StudioPort for EventItemsStub {
+        fn execute(&mut self, command: StudioCommand) -> StudioResult {
+            match command {
+                StudioCommand::ListLiveItems { grant_id: 7 } => {
+                    Ok(StudioReply::LiveItems(LiveItemList {
+                        items: self.items.clone(),
+                    }))
+                }
+                StudioCommand::Create { grant_id: 7, .. } => {
+                    *self.create_count.lock().unwrap() += 1;
+                    Ok(StudioReply::Created(Created {
+                        guid: "created".into(),
+                        ..Created::default()
+                    }))
+                }
+                StudioCommand::Change {
+                    grant_id: 7, guid, ..
+                } => {
+                    assert_eq!(guid, "created");
+                    Ok(StudioReply::Written(WriteResult::default()))
+                }
+                StudioCommand::SetLiveValue {
+                    grant_id: 7,
+                    guid,
+                    value,
+                } => {
+                    self.writes.lock().unwrap().push((guid, value));
+                    if std::mem::take(&mut self.fail_value_once) {
+                        Err(StudioFailure::NoAnswer {
+                            host: "studio.example".into(),
+                        })
+                    } else {
+                        Ok(StudioReply::Written(WriteResult::default()))
+                    }
+                }
+                _ => panic!("unexpected worker command"),
+            }
+        }
+    }
+
+    fn values(event: &str) -> Vec<LiveValue> {
+        vec![
+            LiveValue {
+                protocol: "socket.io".into(),
+                uri: format!("https://relay.example/event?event_id={event}"),
+            },
+            LiveValue {
+                protocol: "musicindex".into(),
+                uri: format!("https://relay.example/v1/liveitems/{event}"),
+            },
+        ]
+    }
+
+    #[tokio::test]
+    async fn adr_0123_replace_changes_only_pending_and_live_items_with_both_old_addresses() {
+        use crate::broadcast::studio::{LiveItem, LiveItemFields};
+        let old = values("old");
+        let new = values("new");
+        let items = [
+            ("pending", "pending"),
+            ("live", "live"),
+            ("ended", "ended"),
+            ("other", "pending"),
+            ("one-address", "live"),
+        ]
+        .into_iter()
+        .map(|(guid, status)| LiveItem {
+            guid: guid.into(),
+            status: status.into(),
+            fields: LiveItemFields {
+                title: Some(guid.into()),
+                ..Default::default()
+            },
+            live_values: match guid {
+                "other" => values("other"),
+                "one-address" => vec![old[0].clone()],
+                _ => old.clone(),
+            },
+        })
+        .collect();
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let session = SessionLifecycle::new();
+        let worker = spawn(
+            EventItemsStub {
+                items,
+                writes: writes.clone(),
+                create_count: Arc::default(),
+                fail_value_once: false,
+            },
+            &session,
+        );
+        let before = SystemTime::now();
+        let result = worker
+            .request(StudioCommand::ReplaceLiveValues {
+                grant_id: 7,
+                old,
+                new: new.clone(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            *writes.lock().unwrap(),
+            vec![
+                ("pending".into(), new[0].clone()),
+                ("pending".into(), new[1].clone()),
+                ("live".into(), new[0].clone()),
+                ("live".into(), new[1].clone())
+            ]
+        );
+        let StudioReply::Operations { results, .. } = result else {
+            panic!("operation reports")
+        };
+        assert_eq!(results.len(), 4);
+        assert!(results.iter().all(|result| result.result.is_ok()
+            && result.at >= before
+            && result.at <= SystemTime::now()));
+        assert_eq!(
+            results
+                .iter()
+                .map(|result| result.title.as_str())
+                .collect::<Vec<_>>(),
+            ["pending", "pending", "live", "live"]
+        );
+    }
+
+    #[tokio::test]
+    async fn adr_0123_prepare_retries_live_values_on_the_created_item() {
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let creates = Arc::new(Mutex::new(0));
+        let session = SessionLifecycle::new();
+        let worker = spawn(
+            EventItemsStub {
+                items: vec![],
+                writes: writes.clone(),
+                create_count: creates.clone(),
+                fail_value_once: true,
+            },
+            &session,
+        );
+        let prepare = |existing| StudioCommand::Prepare {
+            grant_id: 7,
+            existing,
+            fields: Box::new(crate::broadcast::studio::LiveItemFields {
+                title: Some("Show".into()),
+                ..Default::default()
+            }),
+            values: values("event"),
+        };
+        let StudioReply::Operations {
+            created_guid,
+            results,
+        } = worker.request(prepare(None)).await.unwrap()
+        else {
+            panic!("prepare reports")
+        };
+        assert_eq!(created_guid.as_deref(), Some("created"));
+        assert!(results.iter().any(|operation| operation.result.is_err()));
+        let StudioReply::Operations { results, .. } =
+            worker.request(prepare(created_guid)).await.unwrap()
+        else {
+            panic!("retry reports")
+        };
+        assert!(results.iter().all(|operation| operation.result.is_ok()));
+        assert_eq!(*creates.lock().unwrap(), 1);
+        assert!(writes
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(guid, _)| guid == "created"));
     }
 }

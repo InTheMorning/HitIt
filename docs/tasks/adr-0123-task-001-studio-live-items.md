@@ -1,8 +1,8 @@
 # ADR 0123 Task 001: HitIt Manages The Live Items Of A Studio Feed
 
 Status: In progress - 2026-12-08. The orchestrator released the packets with
-`studio-app-client` at musicindex-studio `ac63c5d`. Packets a, b and c are
-done. Packet d part 1 is done. The visual checks of packets c and d are open.
+`studio-app-client` at musicindex-studio `edbe213`. Packets a, b and c are
+done. Packet d parts 1 and 2 are done. The visual checks of packets c and d are open.
 
 ## Goal
 
@@ -56,7 +56,9 @@ different, the worker stops and reports.
 | Show view model | extend | src/view_models/show.rs | `OnAirSequence`, `OnAirStep`, `EndShowSequence` and `EndShowStep` get the live item steps. Row 4 reads the live item. |
 | Event reports | extend | src/view_models/show/event_report.rs | It gets the report lines of the Studio actions. |
 | Application events | reuse | src/view_models/app_events.rs | Each Studio report goes to the Inbox as for the other Show reports. |
-| Confirmation dialog with fields | reuse | src/ui/composites/confirmation_dialog.rs | It gives the pairing sheet, the edit sheet and each confirmation. |
+| Confirmation dialog with fields | extend | src/ui/composites/confirmation_dialog.rs | It gives the pairing sheet, the edit sheet and each confirmation. Part 2 adds repeatable form rows and field errors. |
+| Form scrolling | reuse | src/ui/composites/music_column_scroll.rs | The scrollbar keeps the focused field in view. |
+| Scroll gutter | reuse | src/ui/composites/page_scroll_content.rs | The gutter keeps controls clear of the scrollbar. |
 | Required field | reuse | src/view_models/form_field.rs | The title, `start` and stream address are required (ADR 0120). |
 | Payment routes | reuse | src/view_models/value_routes.rs | The Payments section shows the recipients with the existing route display. |
 | Share percentages | reuse | Cargo.toml | The crate `musicindex-value` gives the share percentages and the short address (musicindex ADR 0075 R-VALUE-4). |
@@ -359,6 +361,64 @@ The edit sheet is not available in this part. Make the test items in Studio.
    Incorrect: text overlaps, an action disappears, or a status needs color to show its meaning.
 8. In HitIt, forget the reserved event. Close HitIt. Remove the disposable live items, feed grant and connected app in Studio.
    Remove the isolated fixture:
+
+   ```sh
+   python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"
+   unset studio_fixture
+   ```
+
+
+## Packet d Part 2 Results
+
+The edit sheet extends the shared confirmation form with repeated rows and
+field error lines. **Prepare Live Item…** uses the defaults of ADR 0123
+Decision 7 and sets the two event addresses through the Studio worker. **Edit…**
+sends Keep, Clear or Set for each field. **Feed payments** clears the item value
+block. The type of each recipient sets the Lightning check, not the `method`
+of the block. If an address write fails, the sheet keeps the ID of the created
+item, and a retry changes that item.
+
+`Replace` reads the list again and changes only the `pending` and `live` items
+with the two old addresses. Each result goes to the Inbox with its recorded
+time. T1-10 and T1-11 pass. The agent did an Xvfb walk with a stub of Studio.
+
+### Operator Visual Check Of Packet d Part 2
+
+Use a desktop session, a Studio account, and a disposable feed that grants HitIt access.
+Use a disposable relay event and its token file. No radio host is needed.
+Replace also needs a disposable created event that the relay reports as Dead.
+
+1. Compile HitIt and open an isolated fixture:
+
+   ```sh
+   cargo build --bin hitit
+   studio_fixture=$(python3 docs/runbooks/startup-recovery-fixture.py setup)
+   python3 docs/runbooks/startup-recovery-fixture.py run "$studio_fixture"
+   ```
+
+2. Connect Studio in Settings. Set the Music Index endpoint to `https://api.musicindex.org` in Settings Library.
+   In Show, add the disposable reserved event. Select the disposable feed in Show feed.
+3. Select Prepare Live Item. Examine the title, next quarter-hour, required marks, fixed event addresses, and Feed payments.
+
+   Remove the text from each required field. Press Save. Each missing field must show its error. HitIt must focus the first missing field.
+4. Fill the required fields. Select Payments for this show. Add two recipients with different splits.
+   Use a Lightning address and a node address with 66 hexadecimal characters.
+   Examine the percentages and short addresses. Remove one recipient, then add it again.
+5. Select Save. Examine the pending item and its report in Inbox. Open Edit from the row and from All Live Items.
+
+   Remove the description and image. Select Feed payments. Select Save.
+   Examine Studio for the removed fields and item value block.
+6. Open Edit. Type `invalid` in Start, then select Save.
+   The Studio error must show below Start. The sheet must keep the entered values.
+   Correct Start, then select Save again.
+7. For the disposable Dead created event, use its two addresses from before Replace.
+   In Studio, prepare pending, live, and ended items with those addresses.
+   Include one item with a different event address. Select Replace in HitIt.
+   Examine Studio and Inbox. Only matching pending and live items must show the two new addresses.
+8. Do the sheet checks again at 390 px and 1440 px, in each theme.
+   Incorrect: hidden Save or Cancel, unreadable errors, editable event addresses, or recipient controls that cannot be reached.
+9. Remove the disposable items in Studio. Keep the new relay event unattached so its idle period expires.
+   Close HitIt and clean the fixture:
 
    ```sh
    python3 docs/runbooks/startup-recovery-fixture.py cleanup "$studio_fixture"

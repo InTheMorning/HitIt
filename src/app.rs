@@ -61,6 +61,7 @@ mod capabilities;
 mod session;
 mod settings;
 mod startup;
+mod studio_edit;
 mod studio_settings;
 mod studio_show;
 
@@ -281,6 +282,7 @@ pub struct TopApp {
     settings: SettingsVm,
     studio_all: Option<Entity<crate::view_models::show::studio::StudioShowDisplay>>,
     studio_show: crate::view_models::show::studio::StudioShowVm,
+    studio_edit: Option<Entity<studio_edit::StudioEditDialog>>,
     studio_settings: crate::view_models::show::studio::StudioSettingsVm,
     studio_worker: Option<crate::runtime::studio_live_items::StudioLiveItemsHandle>,
     studio_pairing: Option<studio_settings::StudioPairingDialog>,
@@ -687,6 +689,7 @@ impl TopApp {
             index_track_copy: None,
             settings: SettingsVm::default(),
             studio_all: None,
+            studio_edit: None,
             studio_show: crate::view_models::show::studio::StudioShowVm::default(),
             studio_settings: crate::view_models::show::studio::StudioSettingsVm::default(),
             studio_worker: None,

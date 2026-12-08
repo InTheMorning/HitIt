@@ -339,6 +339,7 @@ const SCREEN_FILES: &[&str] = &[
     "src/app/settings.rs",
     "src/app/studio_settings.rs",
     "src/app/studio_show.rs",
+    "src/app/studio_edit.rs",
     "src/app/bootstrap.rs",
     "src/app/events.rs",
     "src/app/fit_check/mod.rs",

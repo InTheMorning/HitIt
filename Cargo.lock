@@ -7327,8 +7327,8 @@ dependencies = [
 
 [[package]]
 name = "studio-app-client"
-version = "0.1.0-rc.38"
-source = "git+https://github.com/InTheMorning/musicindex-studio?rev=ac63c5d8bf49f96640a3cdcf197ca6a60127be65#ac63c5d8bf49f96640a3cdcf197ca6a60127be65"
+version = "0.1.0-rc.39"
+source = "git+https://github.com/InTheMorning/musicindex-studio?rev=edbe213c8e135db74799234b8be9d11059012a55#edbe213c8e135db74799234b8be9d11059012a55"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.2",

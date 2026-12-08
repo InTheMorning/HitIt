@@ -50,6 +50,7 @@ enum Surface {
     Menu(Menu),
     MusicBrainz,
     StudioAll,
+    StudioEdit(bool),
     StudioConfirm(crate::view_models::show::studio::StudioShowAction),
 }
 
@@ -113,6 +114,8 @@ const SHEETS: &[SheetCase] = &[
     sheet!("Use Defaults", Surface::Defaults),
     sheet!("Clear the Show Cue", Surface::ClearCue),
     sheet!("All Live Items", Surface::StudioAll),
+    sheet!("Prepare Live Item", Surface::StudioEdit(false)),
+    sheet!("Edit Live Item", Surface::StudioEdit(true)),
     sheet!(
         "Start in Studio",
         Surface::StudioConfirm(crate::view_models::show::studio::StudioShowAction::Start)
@@ -324,6 +327,20 @@ impl Host {
             Surface::CopyPlaylist => self.app.update(cx, |app, cx| app.library.update(cx, |library, cx| {
                 library.open_public_playlist_copy_dialog("fit-public-playlist", LONG_TITLE, window, cx);
             })),
+            Surface::StudioEdit(editing) => self.app.update(cx, |app, cx| {
+                put_studio_show(app, if editing { "pending" } else { "" });
+                if editing {
+                    app.studio_show.items[0].fields.value = Some(crate::broadcast::studio::LiveItemValue {
+                        value_type: Some("lightning".into()), method: Some("lnaddress".into()),
+                        recipients: vec![crate::broadcast::studio::LiveRecipient {
+                            name: Some(LONG_TITLE.into()), address: Some("a".repeat(66)),
+                            recipient_type: Some("node".into()), split: Some("1".into()), ..Default::default()
+                        }], ..Default::default()
+                    });
+                }
+                let guid = editing.then(|| app.studio_show.items[0].guid.clone());
+                app.open_studio_edit(guid.as_deref(), window, cx);
+            }),
             Surface::StudioAll => self.app.update(cx, |app, cx| {
                 put_studio_show(app, "pending");
                 app.open_studio_all(window, cx);

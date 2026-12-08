@@ -35,7 +35,7 @@ pub fn refusal_words(refusal: &StudioRefusal, feed: &str, title: &str) -> String
         "item_live" => format!("\"{title}\" is live. End it before you delete it."),
         "too_many_pending" => format!("{feed} has 20 live items that wait. Delete one, then select Try again."),
         "grant_key_stale" => "Studio changed the access of HitIt. Select Try again.".into(),
-        "live_item_invalid" | "app_code_invalid" | "app_code_used" | "clock_wrong"
+        "live_item_invalid" | "field_required" | "app_code_invalid" | "app_code_used" | "clock_wrong"
         | "app_key_in_use" | "too_many_attempts" | "pairing_text_invalid"
         | "origin_invalid" | "live_value_origin_invalid" => refusal.message.clone(),
         "grant_vault_incomplete" => "Open the vault in Studio one time. Studio then completes the access of HitIt.".into(),
@@ -826,10 +826,22 @@ pub(crate) fn show_report(
         chrono::DateTime::<chrono::Utc>::from(at).timestamp(),
     )
     .unwrap_or_default();
-    let outcome = result.as_ref().map_or_else(
-        |failure| failure_words(failure, feed, title),
-        |_| "Studio completed the request.".into(),
-    );
+    let outcome = match result {
+        Err(failure) => failure_words(failure, feed, title),
+        Ok(crate::broadcast::studio::StudioReply::Operations { results, .. }) => {
+            if let Some(failure) = results
+                .iter()
+                .find_map(|operation| operation.result.as_ref().err())
+            {
+                failure_words(failure, feed, title)
+            } else if results.is_empty() {
+                "No pending or live item had the old live values.".into()
+            } else {
+                "Studio completed the request.".into()
+            }
+        }
+        _ => "Studio completed the request.".into(),
+    };
     format!("{time}: {feed} — {title}. {action}: {outcome}")
 }
 

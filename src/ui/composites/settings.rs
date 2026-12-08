@@ -326,6 +326,16 @@ pub(crate) fn settings_text_input(
     accessibility_label: Option<SharedString>,
     cx: &App,
 ) -> AnyElement {
+    settings_text_input_enabled(input, accessibility_label, true, cx)
+}
+
+/// A busy form keeps its submitted values until the request finishes (ADR 0123).
+pub(crate) fn settings_text_input_enabled(
+    input: &Entity<InputState>,
+    accessibility_label: Option<SharedString>,
+    enabled: bool,
+    cx: &App,
+) -> AnyElement {
     div()
         .w_full()
         .min_w_0()
@@ -333,6 +343,7 @@ pub(crate) fn settings_text_input(
         .flex_row()
         .child(
             Input::new(input)
+                .disabled(!enabled)
                 .when_some(
                     accessibility_label,
                     gpui_component::input::Input::aria_label,

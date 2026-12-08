@@ -10,6 +10,7 @@
 
 mod event_report;
 pub mod studio;
+pub(crate) mod studio_edit;
 pub(crate) use event_report::{EventCheckResponse, EventReportOperation};
 
 use std::collections::HashMap;

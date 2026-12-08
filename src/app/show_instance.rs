@@ -198,13 +198,16 @@ fn make_display(
         items,
         section: None,
         form: Some(ConfirmationDialogForm {
+            rows: Vec::new(),
             fields: vec![
                 ConfirmationDialogField {
+                    error: None,
                     label: instance_label,
                     input: instance.clone(),
                     missing: state.instance_required.is_missing(&instance_value),
                 },
                 ConfirmationDialogField {
+                    error: None,
                     label: target_label,
                     input: target.clone(),
                     missing: state.target_required.is_missing(&target_value),

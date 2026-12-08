@@ -12,11 +12,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::*, App, ClipboardItem, Entity, FocusHandle, FontWeight, SharedString, Window,
+    div, prelude::*, App, ClipboardItem, Entity, FocusHandle, FontWeight, ScrollHandle,
+    SharedString, Window,
 };
 use gpui_component::{dialog::Dialog, input::InputState, WindowExt};
 
-use crate::ui::composites::settings::settings_text_input;
+use crate::ui::composites::settings::settings_text_input_enabled;
 use crate::ui::composites::{DisclosureGroup, DisclosureGroupDisplay};
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::focus_ring::focus_ring_shows;
@@ -60,6 +61,8 @@ pub struct ConfirmationDialogDisplay {
 /// and the result. The dialog owns only the layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfirmationDialogForm {
+    /// More form rows, with choices and repeatable fields (ADR 0123).
+    pub rows: Vec<ConfirmationDialogFormRow>,
     /// The text fields, from top to bottom. Each has a label above it.
     pub fields: Vec<ConfirmationDialogField>,
     /// A text that the operator can copy, or `None`.
@@ -81,7 +84,33 @@ pub struct ConfirmationDialogField {
     /// True when the field is required, touched and empty (ADR 0120
     /// Decision 6 item 3).
     pub missing: bool,
+    /// A server refusal at this field (ADR 0123 Decision 7).
+    pub error: Option<String>,
 }
+
+/// These rows use the same controls as the primary form (ADR 0123).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfirmationDialogFormRow {
+    Field(ConfirmationDialogField),
+    Note(SharedString),
+    Heading(SharedString),
+    Error(SharedString),
+    Choice {
+        check: ConfirmationDialogCheck,
+        label: SharedString,
+    },
+    Action(ConfirmationDialogFormAction),
+}
+
+/// Display state for an action in a repeatable form (ADR 0123).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfirmationDialogFormAction {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub enabled: bool,
+}
+
+type FormActionHandler = Rc<dyn Fn(&ConfirmationDialogFormAction, &mut Window, &mut App) + 'static>;
 
 /// A text with a Copy button that puts the text on the clipboard.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -146,6 +175,7 @@ pub struct ConfirmationDialogHandlers {
     confirm: DialogActionHandler,
     check: Option<CheckHandler>,
     toggle_section: Option<DialogActionHandler>,
+    form_action: Option<FormActionHandler>,
 }
 
 impl ConfirmationDialogHandlers {
@@ -158,7 +188,18 @@ impl ConfirmationDialogHandlers {
             confirm: Rc::new(on_confirm),
             check: None,
             toggle_section: None,
+            form_action: None,
         }
+    }
+
+    /// Send a repeatable form action by its ID (ADR 0123 Decision 7).
+    #[must_use]
+    pub fn with_form_action_handler(
+        mut self,
+        handler: impl Fn(&ConfirmationDialogFormAction, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.form_action = Some(Rc::new(handler));
+        self
     }
 
     /// Sets the handler of a click on a check box. It gets the box. Its `id`
@@ -284,8 +325,35 @@ fn open_dialog_from(
     let row = confirmation_button_row(destructive);
     let cancel_focus = cx.focus_handle();
     let dialog_focus = cancel_focus.clone();
-    window.open_dialog(cx, move |dialog, _window, cx| {
-        confirmation_dialog(dialog, display(cx), handlers.clone(), &dialog_focus, cx)
+    let form_scroll = ScrollHandle::new();
+    window.open_dialog(cx, move |dialog, window, cx| {
+        let display = display(cx);
+        let dialog = if display
+            .form
+            .as_ref()
+            .is_some_and(|form| !form.rows.is_empty())
+        {
+            let viewport = window.viewport_size().width;
+            let padding = Spacing::LG.scaled(cx);
+            let margin = if viewport < layout::SHELL_TAB_BAR_BREAKPOINT {
+                padding
+            } else {
+                Spacing::LGPlus.scaled(cx)
+            };
+            let width =
+                (Size::ColumnRegular.scaled(cx) + padding * 2.0).min(viewport - margin * 2.0);
+            dialog.w(width)
+        } else {
+            dialog
+        };
+        confirmation_dialog(
+            dialog,
+            display,
+            handlers.clone(),
+            &dialog_focus,
+            &form_scroll,
+            cx,
+        )
     });
     if row.first_focus == Some(ConfirmationButton::Cancel) {
         // `open_dialog` focuses the dialog container. This call moves the
@@ -297,13 +365,14 @@ fn open_dialog_from(
 
 #[expect(
     clippy::too_many_lines,
-    reason = "Test-only probes extend the existing dialog without a layout change."
+    reason = "The shared dialog composes its form, feedback, button row and fit probes."
 )]
 fn confirmation_dialog(
     dialog: Dialog,
     display: ConfirmationDialogDisplay,
     handlers: ConfirmationDialogHandlers,
     cancel_focus: &FocusHandle,
+    form_scroll: &ScrollHandle,
     cx: &App,
 ) -> Dialog {
     #[cfg(test)]
@@ -313,10 +382,15 @@ fn confirmation_dialog(
         confirm: on_confirm,
         check: on_check,
         toggle_section: on_toggle_section,
+        form_action,
     } = handlers;
     let escape_cancel = on_cancel.clone();
     let enter_cancel = on_cancel.clone();
     let keeps_open = display.form.as_ref().is_some_and(|form| form.keeps_open);
+    let extended_form = display
+        .form
+        .as_ref()
+        .is_some_and(|form| !form.rows.is_empty());
     let row = confirmation_button_row(display.destructive);
     let confirm_style = if display.destructive {
         ControlStyle::Destructive
@@ -324,6 +398,8 @@ fn confirmation_dialog(
         ControlStyle::Primary
     };
 
+    let fields_enabled =
+        display.confirm_state != crate::view_models::form_field::FormSubmitState::Disabled;
     let mut cancel_button = Some(
         Button::styled(display.cancel_button_id, ControlStyle::Neutral)
             .size(ButtonSize::Md)
@@ -395,6 +471,7 @@ fn confirmation_dialog(
         .child({
             let body = div()
                 .w(Size::ColumnRegular.scaled(cx))
+                .when(extended_form, gpui::Styled::w_full)
                 .max_w(Size::ColumnTall.scaled(cx))
                 .flex()
                 .flex_col()
@@ -411,7 +488,7 @@ fn confirmation_dialog(
                             confirmation_items(
                                 display.items,
                                 display.section,
-                                on_check.as_ref(),
+                                on_check.clone().as_ref(),
                                 on_toggle_section,
                                 cx,
                             ),
@@ -422,7 +499,14 @@ fn confirmation_dialog(
                     },
                 )
                 .when_some(display.form, |el, form| {
-                    el.child(confirmation_form(form, cx))
+                    el.child(confirmation_form(
+                        form,
+                        fields_enabled,
+                        form_scroll,
+                        on_check.as_ref(),
+                        form_action.as_ref(),
+                        cx,
+                    ))
                 })
                 .child(buttons);
             #[cfg(test)]
@@ -432,9 +516,17 @@ fn confirmation_dialog(
 }
 
 /// The text fields, the copy text and the result line of a form dialog.
-fn confirmation_form(form: ConfirmationDialogForm, cx: &App) -> impl IntoElement {
+fn confirmation_form(
+    form: ConfirmationDialogForm,
+    enabled: bool,
+    form_scroll: &ScrollHandle,
+    on_check: Option<&CheckHandler>,
+    on_action: Option<&FormActionHandler>,
+    cx: &App,
+) -> impl IntoElement {
     let ConfirmationDialogForm {
         fields,
+        rows,
         copy_text,
         result,
         keeps_open: _,
@@ -444,80 +536,153 @@ fn confirmation_form(form: ConfirmationDialogForm, cx: &App) -> impl IntoElement
         .map(|field| field.label.clone())
         .collect::<Vec<_>>();
     let marks = crate::view_models::form_field::FormFieldLabel::shows_marks(&field_labels);
+    let scrolling = !rows.is_empty();
     let mut body = div()
+        .id("confirmation-form")
         .flex()
         .flex_col()
         .gap(Spacing::SM.scaled(cx))
         .min_w_0();
-    body = body.children(
-        fields
-            .into_iter()
-            .map(|field| confirmation_form_field(&field, marks, cx)),
-    );
-    body.when_some(copy_text, |el, copy| {
-        let text = copy.text.clone();
-        el.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(Spacing::XXS.scaled(cx))
-                .min_w_0()
-                .child(
-                    Label::new(copy.label)
-                        .variant(LabelVariant::Caption)
-                        .color(SemanticColor::SecondaryLabel),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(Spacing::SM.scaled(cx))
-                        .min_w_0()
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Label::new(copy.text)
-                                    .variant(LabelVariant::Caption)
-                                    .color(SemanticColor::Label),
+    body = body.children(fields.into_iter().map(|field| {
+        div()
+            .flex_shrink_0()
+            .child(confirmation_form_field(&field, marks, enabled, cx))
+    }));
+    for row in rows {
+        let content = confirmation_form_row(row, marks, enabled, on_check, on_action, cx);
+        body = body.child(div().flex_shrink_0().min_w_0().child(content));
+    }
+    let body = body
+        .when_some(copy_text, |el, copy| {
+            let text = copy.text.clone();
+            el.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(Spacing::XXS.scaled(cx))
+                    .min_w_0()
+                    .child(
+                        Label::new(copy.label)
+                            .variant(LabelVariant::Caption)
+                            .color(SemanticColor::SecondaryLabel),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap(Spacing::SM.scaled(cx))
+                            .min_w_0()
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Label::new(copy.text)
+                                        .variant(LabelVariant::Caption)
+                                        .color(SemanticColor::Label),
+                                ),
+                            )
+                            .child(
+                                Button::styled(copy.button_id, ControlStyle::Neutral)
+                                    .size(ButtonSize::Md)
+                                    .label(copy.button_label)
+                                    .a11y_label(copy.button_a11y_label)
+                                    .disabled(!copy.enabled)
+                                    .on_click(move |_, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            text.to_string(),
+                                        ));
+                                    }),
                             ),
-                        )
-                        .child(
-                            Button::styled(copy.button_id, ControlStyle::Neutral)
-                                .size(ButtonSize::Md)
-                                .label(copy.button_label)
-                                .a11y_label(copy.button_a11y_label)
-                                .disabled(!copy.enabled)
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        text.to_string(),
-                                    ));
-                                }),
-                        ),
+                    ),
+            )
+        })
+        .when_some(result, |el, (text, failure)| {
+            el.child(
+                Label::new(text)
+                    .variant(LabelVariant::Caption)
+                    .color(if failure {
+                        SemanticColor::DangerLabel
+                    } else {
+                        SemanticColor::SuccessLabel
+                    }),
+            )
+        });
+    if scrolling {
+        crate::ui::composites::music_column_scroll::content_height_tracked_scrollbar(
+            div()
+                .id("confirmation-form-scroll")
+                .max_h(Size::ColumnTall.scaled(cx))
+                .child(
+                    crate::ui::composites::page_scroll_content::page_scroll_content(cx).child(body),
                 ),
+            form_scroll,
         )
-    })
-    .when_some(result, |el, (text, failure)| {
-        el.child(
-            Label::new(text)
-                .variant(LabelVariant::Caption)
-                .color(if failure {
-                    SemanticColor::DangerLabel
-                } else {
-                    SemanticColor::SuccessLabel
-                }),
+    } else {
+        body.into_any_element()
+    }
+}
+
+fn confirmation_form_row(
+    row: ConfirmationDialogFormRow,
+    marks: bool,
+    enabled: bool,
+    on_check: Option<&CheckHandler>,
+    on_action: Option<&FormActionHandler>,
+    cx: &App,
+) -> gpui::AnyElement {
+    match row {
+        ConfirmationDialogFormRow::Field(field) => {
+            confirmation_form_field(&field, marks, enabled, cx).into_any_element()
+        }
+        ConfirmationDialogFormRow::Heading(text) => Label::new(text)
+            .variant(LabelVariant::Headline)
+            .into_any_element(),
+        ConfirmationDialogFormRow::Error(text) => Label::new(text)
+            .variant(LabelVariant::Caption)
+            .color(SemanticColor::DangerLabel)
+            .into_any_element(),
+        ConfirmationDialogFormRow::Note(text) => Label::new(text)
+            .variant(LabelVariant::Caption)
+            .into_any_element(),
+        ConfirmationDialogFormRow::Choice { check, label } => check_row(
+            check,
+            on_check,
+            Label::new(label).variant(LabelVariant::Body),
+            cx,
         )
-    })
+        .into_any_element(),
+        ConfirmationDialogFormRow::Action(action) => {
+            let target = action.clone();
+            let handler = on_action.cloned();
+            Button::styled(action.id, ControlStyle::Neutral)
+                .label(action.label.clone())
+                .a11y_label(action.label)
+                .disabled(!action.enabled)
+                .on_click(move |_, window, cx| {
+                    if let Some(handler) = &handler {
+                        handler(&target, window, cx);
+                    }
+                })
+                .into_any_element()
+        }
+    }
 }
 
 fn confirmation_form_field(
     field: &ConfirmationDialogField,
     marks: bool,
+    enabled: bool,
     cx: &App,
 ) -> impl IntoElement {
     let label = &field.label;
-    let missing = field.missing;
-    let accessibility_label: SharedString = label.accessibility_label(marks, missing).into();
-    let control = settings_text_input(&field.input, Some(accessibility_label), cx);
+    let missing = field.missing || field.error.is_some();
+    let mut accessibility_label =
+        label.accessibility_label(marks, field.missing && field.error.is_none());
+    if let Some(error) = &field.error {
+        accessibility_label.push_str(". ");
+        accessibility_label.push_str(error);
+    }
+    let accessibility_label: SharedString = accessibility_label.into();
+    let control = settings_text_input_enabled(&field.input, Some(accessibility_label), enabled, cx);
     div()
         .flex()
         .flex_col()
@@ -527,7 +692,10 @@ fn confirmation_form_field(
         .child(crate::ui::primitives::field_label::missing_field(
             control,
             missing,
-            label.error_line,
+            field
+                .error
+                .clone()
+                .unwrap_or_else(|| label.error_line.to_owned()),
             cx,
         ))
 }
@@ -1014,6 +1182,7 @@ mod tests {
                 self.display.clone(),
                 handlers,
                 &self.cancel_focus,
+                &ScrollHandle::new(),
                 cx,
             ))
         }

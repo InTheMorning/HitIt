@@ -21,14 +21,65 @@ use super::TopApp;
 
 #[derive(Clone)]
 pub(super) struct StudioShowRequest {
-    grant_id: i64,
-    feed: String,
-    title: String,
-    action: &'static str,
-    write: bool,
+    pub(super) grant_id: i64,
+    pub(super) feed: String,
+    pub(super) title: String,
+    pub(super) action: &'static str,
+    pub(super) write: bool,
+    pub(super) editor: Option<gpui::Entity<super::studio_edit::StudioEditDialog>>,
 }
 
 impl TopApp {
+    pub(super) fn schedule_studio_replace(
+        &mut self,
+        old: &crate::view_models::show::EventSelectionInput,
+        new: &crate::view_models::show::EventSelectionInput,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(feed_guid) = &old.show_feed_guid else {
+            return;
+        };
+        let Some(grant) = self
+            .studio_settings
+            .feeds
+            .iter()
+            .find(|feed| feed.feed_guid.as_ref() == Some(feed_guid))
+        else {
+            self.record_studio_show_report(
+                format!("Studio does not let HitIt manage {feed_guid} now. In Studio, open the feed, select Live Shows and allow HitIt again."),
+                std::time::SystemTime::now(), cx,
+            );
+            return;
+        };
+        let values = crate::view_models::show::studio_edit::event_values;
+        let (Ok(old), Ok(new)) = (values(old), values(new)) else {
+            return;
+        };
+        let command = StudioCommand::ReplaceLiveValues {
+            grant_id: grant.grant_id,
+            old,
+            new,
+        };
+        let request = StudioShowRequest {
+            grant_id: grant.grant_id,
+            feed: feed_name(grant),
+            title: "Live items of the replaced event".into(),
+            action: "Replace",
+            write: true,
+            editor: None,
+        };
+        let owner = cx.weak_entity();
+        cx.defer(move |cx| {
+            if let Some(handle) = cx.windows().first().copied() {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = owner.update(cx, |this, cx| {
+                        this.submit_studio_request(command, Some(request), window, cx);
+                    });
+                });
+            }
+        });
+    }
+
     pub(super) fn studio_show_display(&self) -> Option<StudioShowDisplay> {
         let input = self.event_section_input.as_ref()?;
         self.studio_show.display(
@@ -147,6 +198,7 @@ impl TopApp {
             title: "Live item list".into(),
             action: "Refresh",
             write: false,
+            editor: None,
         };
         self.submit_studio_request(
             StudioCommand::ListLiveItems {
@@ -166,6 +218,54 @@ impl TopApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(editor) = &request.editor {
+            if let Ok(StudioReply::Operations {
+                created_guid: Some(guid),
+                ..
+            }) = result
+            {
+                editor.update(cx, |editor, _| editor.vm.created_guid = Some(guid.clone()));
+            }
+            let failure = match result {
+                Err(failure) => Some(failure.clone()),
+                Ok(StudioReply::Operations {
+                    results: operations,
+                    ..
+                }) => operations
+                    .iter()
+                    .find_map(|operation| operation.result.as_ref().err().cloned()),
+                _ => None,
+            };
+            if let Some(failure) = failure {
+                editor.update(cx, |editor, _| editor.vm.apply_failure(&failure));
+                self.focus_studio_edit_error(editor, window, cx);
+            } else if self.studio_edit.as_ref() == Some(editor) {
+                self.studio_edit = None;
+                window.close_dialog(cx);
+            }
+        }
+        if let Ok(StudioReply::Operations {
+            results: operations,
+            ..
+        }) = result
+        {
+            for operation in operations {
+                let outcome = operation.result.clone().map(|()| {
+                    StudioReply::Written(crate::broadcast::studio::WriteResult::default())
+                });
+                self.record_studio_show_report(
+                    show_report(
+                        &request.feed,
+                        &operation.title,
+                        operation.action,
+                        &outcome,
+                        operation.at,
+                    ),
+                    operation.at,
+                    cx,
+                );
+            }
+        }
         self.record_studio_show_report(
             show_report(&request.feed, &request.title, request.action, result, at),
             at,
@@ -183,6 +283,7 @@ impl TopApp {
                 title: "Live item list".into(),
                 action: "Refresh",
                 write: false,
+                editor: None,
                 ..request
             };
             self.submit_studio_request(
@@ -230,7 +331,7 @@ impl TopApp {
         }
     }
 
-    fn record_studio_show_report(
+    pub(super) fn record_studio_show_report(
         &mut self,
         message: String,
         at: std::time::SystemTime,
@@ -263,7 +364,15 @@ impl TopApp {
         }
         match action {
             StudioShowAction::Prepare | StudioShowAction::Edit => {
-                // Part 2 of packet d opens the edit sheet.
+                self.open_studio_edit(
+                    if action == StudioShowAction::Edit {
+                        guid
+                    } else {
+                        None
+                    },
+                    window,
+                    cx,
+                );
             }
             StudioShowAction::Refresh => self.read_studio_show_items(window, cx),
             StudioShowAction::All => self.open_studio_all(window, cx),
@@ -297,6 +406,7 @@ impl TopApp {
             title: item.title.clone(),
             action: action.label(),
             write: true,
+            editor: None,
         };
         let guid = item.guid.clone();
         let message = show_confirmation(action, &display.feed, item);

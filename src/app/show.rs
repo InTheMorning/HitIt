@@ -1969,6 +1969,9 @@ impl TopApp {
         let request = input.request;
         let request_context = input.context.clone();
         let error_context = request_context.clone();
+        let studio_previous = (action == EventRegistryAction::Replace)
+            .then(|| input.selected_event.clone())
+            .flatten();
         let command = EventRegistryCommand {
             selection_revision: input.registry.revision,
             conn: Arc::clone(&self.conn),
@@ -1989,6 +1992,11 @@ impl TopApp {
             CommandContext::next(),
             cx,
             move |this, event, cx| {
+                if let (Some(old), EventRegistryResult::Complete(success)) =
+                    (&studio_previous, &event)
+                {
+                    this.schedule_studio_replace(old, &success.event, cx);
+                }
                 if let Some(id) = retry_id {
                     record_event_retry_result(&mut this.capability_vm.pending, id, &event);
                 }
@@ -2331,6 +2339,10 @@ struct EventRegistryCommand {
 impl ApplicationCommand for EventRegistryCommand {
     type Output = EventRegistryResult;
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The registry transaction preserves the show feed before it selects the replacement event (ADR 0123 Decision 5)."
+    )]
     fn execute(self, context: &CommandContext) -> crate::application::CommandResult<Self::Output> {
         if context.cancellation().is_cancelled() {
             return Err(CommandError::Cancelled);
@@ -2383,7 +2395,7 @@ impl ApplicationCommand for EventRegistryCommand {
             .join("tokens");
         let registry = BroadcastRegistry::with_token_directory(&conn, &endpoint, directory)
             .map_err(event_registry_error)?;
-        let event = match self.action {
+        let mut event = match self.action {
             EventRegistryAction::Create | EventRegistryAction::Replace => {
                 registry
                     .create_event(None)
@@ -2407,6 +2419,14 @@ impl ApplicationCommand for EventRegistryCommand {
                 }
             }
         };
+        if self.action == EventRegistryAction::Replace {
+            let guid = selected
+                .as_ref()
+                .and_then(|event| event.show_feed_guid.as_deref());
+            db::set_broadcast_event_show_feed(&conn, &event.event_id, guid)
+                .map_err(event_registry_error)?;
+            event.show_feed_guid = guid.map(str::to_owned);
+        }
         let (selection, selection_error) = if self.action == EventRegistryAction::Check {
             (Some(selection), None)
         } else {
@@ -4035,6 +4055,19 @@ producer = "liquidsoap"
         );
     }
 
+    /// ADR 0123 Decision 5: the replaced event has a show feed.
+    fn studio_recovery_event(
+        conn: &Connection,
+        directory: &Path,
+        endpoint: &str,
+    ) -> db::BroadcastEventRow {
+        let mut previous = seed_dead_recovery_event(conn, directory, endpoint);
+        db::set_broadcast_event_show_feed(conn, &previous.event_id, Some("studio-show-feed"))
+            .unwrap();
+        previous.show_feed_guid = Some("studio-show-feed".into());
+        previous
+    }
+
     /// Situational ADR 0113: run real registry commands and the mounted-row presenter transitions.
     fn show_event_recovery_sequence(action: EventRegistryAction, retry_status: u16) {
         let temp = tempfile::tempdir().unwrap();
@@ -4048,15 +4081,8 @@ producer = "liquidsoap"
         // A sentinel publisher configuration must survive registration/checking byte for byte.
         let publisher_path = temp.path().join("publisher-config.toml");
         fs::write(&publisher_path, "targets = []\n").unwrap();
-        let old = if action == EventRegistryAction::Replace {
-            Some(seed_dead_recovery_event(
-                &conn.lock().unwrap(),
-                temp.path(),
-                &endpoint,
-            ))
-        } else {
-            None
-        };
+        let old = (action == EventRegistryAction::Replace)
+            .then(|| studio_recovery_event(&conn.lock().unwrap(), temp.path(), &endpoint));
         let mut input = EventSectionInput {
             publisher_instance: String::new(),
             liveness_confirmed: true,
@@ -4083,6 +4109,11 @@ producer = "liquidsoap"
         let next = show_event_execute(command(action, &input), &mut input);
         assert_eq!(next, Some(EventRegistryAction::Check));
         let registered = assert_event_registration(&input);
+        assert_eq!(
+            registered.show_feed_guid,
+            old.as_ref().and_then(|event| event.show_feed_guid.clone()),
+            "ADR 0123 Decision 5: Replace keeps the show feed."
+        );
         let token_before = fs::read(&registered.token_path).unwrap();
         // A refresh begun before registration must not erase the new identity or feedback.
         let mut current = Some(input.clone());
@@ -4135,6 +4166,11 @@ producer = "liquidsoap"
                 "GET /v1/liveitems/event-new/metadata HTTP/1.1",
             ]
         );
+    }
+
+    #[test]
+    fn adr_0123_replace_preserves_the_show_feed_in_the_registry() {
+        show_event_recovery_sequence(EventRegistryAction::Replace, 200);
     }
 
     #[test]
@@ -4731,6 +4767,7 @@ fn add_reserved_display(
     );
     let [show_name_label, event_id_label, token_path_label, label_label] = labels;
     let field = |label, input: &Entity<InputState>, missing: bool| ConfirmationDialogField {
+        error: None,
         label,
         input: input.clone(),
         missing,
@@ -4756,6 +4793,7 @@ fn add_reserved_display(
         items: Vec::new(),
         section: None,
         form: Some(ConfirmationDialogForm {
+            rows: Vec::new(),
             fields: vec![
                 field(show_name_label, show_name, false),
                 field(
