@@ -82,6 +82,7 @@ pub(crate) fn render_release_detail_shell(
     page: &ReleaseDetailPageVm<'_>,
     slots: ReleaseDetailBehaviorSlots<'_>,
 ) -> AnyElement {
+    let glow = slots.header_glow.is_some();
     let mut surface = ReleaseDetailSurface::new(page.detail_scroll_key.clone())
         .scrollable(true)
         .scroll_handle(&slots.scroll_handle)
@@ -100,7 +101,10 @@ pub(crate) fn render_release_detail_shell(
         surface = surface.panel(named_feed_rows);
     }
 
-    if let Some(actions) = render_action_slots(slots.primary_actions, slots.identity_actions) {
+    // musicindex ADR 0131 R-ACT-14 item 1: the actions row draws over the
+    // glow box, so its tinted buttons have a tint plate.
+    if let Some(actions) = render_action_slots(slots.primary_actions, slots.identity_actions, glow)
+    {
         surface = surface.actions(
             actions,
             ReleaseActionGroupDisplay {
@@ -524,6 +528,7 @@ fn render_text_panel(display: ReleaseTextPanelDisplay) -> AnyElement {
 fn render_action_slots(
     primary_actions: Vec<ReleaseSurfaceElement>,
     identity_actions: Vec<ReleaseSurfaceElement>,
+    glow: bool,
 ) -> Option<ReleaseSurfaceElement> {
     if primary_actions.is_empty() && identity_actions.is_empty() {
         return None;
@@ -556,7 +561,9 @@ fn render_action_slots(
                 .children(identity_actions),
         );
     }
-    Some(ReleaseSurfaceElement::from_element(row.into_any_element()))
+    Some(ReleaseSurfaceElement::from_element(
+        crate::ui::primitives::button::glow_plate_scope_if(glow, row.into_any_element()),
+    ))
 }
 
 fn entity_kind(kind: EntitySurfaceKind) -> EntityKind {

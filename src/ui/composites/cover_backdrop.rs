@@ -147,7 +147,11 @@ impl RenderOnce for CoverBackdrop {
                         .bg(lower_veil),
                 )
         });
-        div().relative().children(backdrop).child(self.header)
+        // musicindex ADR 0131 R-ACT-14 items 1 and 4: only a header with a
+        // glow gives its tinted buttons a tint plate.
+        let header =
+            crate::ui::primitives::button::glow_plate_scope_if(backdrop.is_some(), self.header);
+        div().relative().children(backdrop).child(header)
     }
 }
 

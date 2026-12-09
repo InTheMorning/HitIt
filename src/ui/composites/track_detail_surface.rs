@@ -158,6 +158,12 @@ impl RenderOnce for TrackSurfaceElement {
 }
 
 fn render_loaded_surface(surface: TrackDetailSurface, cx: &mut App) -> AnyElement {
+    // musicindex ADR 0131 R-ACT-14 item 1: the rows below the header draw
+    // over the glow box, so their tinted buttons have a tint plate.
+    let glow = surface.header_glow.is_some();
+    let over_glow = |row: gpui::Div| {
+        crate::ui::primitives::button::glow_plate_scope_if(glow, row.into_any_element())
+    };
     let mut stack = div().flex().flex_col().gap(Spacing::LG.scaled(cx)).child(
         TrackHeader::new(TrackHeaderVm {
             title: surface.title,
@@ -168,7 +174,7 @@ fn render_loaded_surface(surface: TrackDetailSurface, cx: &mut App) -> AnyElemen
     );
 
     if !surface.name_links.is_empty() {
-        stack = stack.child(
+        stack = stack.child(over_glow(
             div()
                 .flex()
                 .flex_row()
@@ -176,29 +182,29 @@ fn render_loaded_surface(surface: TrackDetailSurface, cx: &mut App) -> AnyElemen
                 .items_center()
                 .gap(Spacing::SM.scaled(cx))
                 .children(surface.name_links),
-        );
+        ));
     }
 
     if !surface.primary_actions.is_empty() {
-        stack = stack.child(
+        stack = stack.child(over_glow(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(Spacing::SM.scaled(cx))
                 .children(surface.primary_actions),
-        );
+        ));
     }
 
     if !surface.external_links.is_empty() {
-        stack = stack.child(
+        stack = stack.child(over_glow(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(Spacing::SM.scaled(cx))
                 .children(surface.external_links),
-        );
+        ));
     }
 
     let summary_rows = surface

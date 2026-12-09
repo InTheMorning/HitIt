@@ -141,7 +141,7 @@ pub enum SemanticColor {
     AccentPressed,
     OnAccent,
     /// The label and the icon of a tinted button (`accent-on-tint` of the
-    /// shared copy, musicindex ADR 0130 R-ACT-13).
+    /// shared copy, musicindex ADR 0130 R-ACT-13 and ADR 0131 R-ACT-14).
     AccentOnTint,
     Focus,
     /// The fill of an Action button (`accent-tint` in the shared copy at
@@ -285,7 +285,7 @@ impl SemanticColor {
             Self::AccentHover => hex(0x57_95ff),
             Self::AccentPressed => hex(0x24_62cc),
             Self::OnAccent => hex(0x0b_0d13),
-            Self::AccentOnTint => hex(0x66_9fff),
+            Self::AccentOnTint => hex(0x6b_a2ff),
             // musicindex ADR 0080 R-TOKEN-1: `color.dark.focus` of the shared copy.
             Self::Focus => hex(0x2d_7bff),
             Self::AccentTint => hex_alpha(0x2d_7bff, 0.18),
@@ -405,7 +405,7 @@ impl SemanticColor {
             Self::AccentHover => hex(0x3b_7cde),
             Self::AccentPressed => hex(0x08_49ab),
             Self::OnAccent => hex(0xff_ffff),
-            Self::AccentOnTint => hex(0x0a_57cd),
+            Self::AccentOnTint => hex(0x09_54c6),
             // musicindex ADR 0080 R-TOKEN-1: `color.light.focus` of the shared copy.
             Self::Focus => hex(0x00_5bd3),
             Self::AccentTint => hex_alpha(0x0a_5bd6, 0.12),

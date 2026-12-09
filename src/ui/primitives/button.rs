@@ -108,8 +108,98 @@ gpui::actions!(
     ]
 );
 
-/// A tint grows by this alpha under the pointer.
+/// A tint grows by this alpha under the pointer. A press shows the same
+/// fill, because the button sets no fill of its own for a press (musicindex
+/// ADR 0131 R-ACT-14 item 2: .03 or less).
 pub(crate) const TINT_HOVER_ALPHA_STEP: f32 = 0.03;
+
+/// Marks the layout of a page header with a glow (musicindex ADR 0131
+/// R-ACT-14 item 1). A tinted button in it draws a tint plate.
+#[derive(Clone, Copy, Default)]
+struct InGlowHeader(bool);
+
+impl gpui::Global for InGlowHeader {}
+
+fn in_glow_header(cx: &App) -> bool {
+    cx.try_global::<InGlowHeader>().is_some_and(|scope| scope.0)
+}
+
+/// Wraps a part of a page that draws over a glow box: the header, or a row
+/// below it such as the actions row. Each tinted button in it has an opaque
+/// tint plate of `background` below its tint, so the label contrast does not
+/// depend on the cover (musicindex ADR 0131 R-ACT-14 item 1). With no glow,
+/// the part is unchanged (item 4).
+pub(crate) fn glow_plate_scope_if(glow: bool, row: gpui::AnyElement) -> gpui::AnyElement {
+    if glow {
+        GlowPlateScope(row).into_any_element()
+    } else {
+        row
+    }
+}
+
+/// GPUI renders a `RenderOnce` child during the layout of its parent, so the
+/// mark holds while each button of the header renders.
+struct GlowPlateScope(gpui::AnyElement);
+
+impl IntoElement for GlowPlateScope {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl gpui::Element for GlowPlateScope {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        let outer = in_glow_header(cx);
+        cx.set_global(InGlowHeader(true));
+        let layout_id = self.0.request_layout(window, cx);
+        cx.set_global(InGlowHeader(outer));
+        (layout_id, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector: Option<&gpui::InspectorElementId>,
+        _bounds: gpui::Bounds<gpui::Pixels>,
+        _state: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector: Option<&gpui::InspectorElementId>,
+        _bounds: gpui::Bounds<gpui::Pixels>,
+        _state: &mut (),
+        _prepaint: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.paint(window, cx);
+    }
+}
 
 #[derive(IntoElement)]
 #[must_use]
@@ -656,9 +746,17 @@ impl Button {
                 resolve_color(cx, SemanticColor::AccentHover, appearance),
             ),
             ButtonVariant::Tinted => {
-                let tint = resolve_color(cx, SemanticColor::AccentTint, appearance);
+                let mut tint = resolve_color(cx, SemanticColor::AccentTint, appearance);
                 let mut hover = tint;
                 hover.a += TINT_HOVER_ALPHA_STEP;
+                // musicindex ADR 0131 R-ACT-14 items 1 and 4: in a header with
+                // a glow, the tint and the hover tint lie on an opaque plate
+                // of `background` in the shape of the button.
+                if in_glow_header(cx) {
+                    let plate = resolve_color(cx, SemanticColor::SystemBackground, appearance);
+                    tint = flatten_over(tint, plate);
+                    hover = flatten_over(hover, plate);
+                }
                 // musicindex ADR 0130 R-ACT-13: the label of a tinted button.
                 (
                     tint,
@@ -1253,6 +1351,30 @@ mod tests {
                 Some(SemanticColor::OpaqueSeparator)
             );
             assert_eq!(button.border_width(cx), px(1.0));
+        });
+    }
+
+    /// musicindex ADR 0131 R-ACT-14 items 1 and 4: in a header with a glow,
+    /// a tinted button lies on an opaque plate of `background`. Outside it,
+    /// the tint stays part transparent. The label does not change.
+    /// Fix: keep the plate in `resolved_colors` and the scope in `CoverBackdrop`.
+    #[gpui::test]
+    fn a_tinted_button_in_a_glow_header_has_a_tint_plate(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let button = Button::tinted("plate").label("Download");
+            let (bg, fg, hover) = button.resolved_colors(cx, None);
+            assert!(
+                bg.a < 1.0 && hover.a < 1.0,
+                "no plate outside a glow header"
+            );
+            cx.set_global(InGlowHeader(true));
+            let plate = resolve_color(cx, SemanticColor::SystemBackground, None);
+            let (plated_fill, plated_label, plated_hover) = button.resolved_colors(cx, None);
+            assert_eq!(plated_fill, flatten_over(bg, plate));
+            assert_eq!(plated_hover, flatten_over(hover, plate));
+            assert_eq!(plated_label, fg, "a plate does not change the label");
+            cx.set_global(InGlowHeader(false));
+            assert_eq!(button.resolved_colors(cx, None).0, bg);
         });
     }
 

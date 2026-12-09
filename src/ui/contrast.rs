@@ -934,11 +934,11 @@ mod tests {
                     }
                 }
 
-                // musicindex ADR 0130 R-ACT-13: the label of a tinted button
-                // has 4.5:1 on each tint background at rest. Fix: change the
-                // value of `AccentOnTint` in this profile. The hover tint keeps
-                // 3:1: the dark theme gives 4.46:1 on three surfaces. This point
-                // went to the orchestrator on 2026-12-09.
+                // musicindex ADR 0131 R-ACT-14 item 2: the label of a tinted
+                // button has 4.5:1 on each tint background at rest, at hover
+                // and when pressed. A press shows the hover fill. The tint
+                // plate of a glow header is the surface `SystemBackground`.
+                // Fix: change the value of `AccentOnTint` in this profile.
                 for (name, foreground, tint, need) in [
                     (
                         "tinted",
@@ -953,9 +953,12 @@ mod tests {
                         required,
                     ),
                 ] {
-                    for (state, step) in [("rest", 0.0), ("hover", TINT_HOVER_ALPHA_STEP)] {
+                    for (state, step) in [
+                        ("rest", 0.0),
+                        ("hover", TINT_HOVER_ALPHA_STEP),
+                        ("pressed", TINT_HOVER_ALPHA_STEP),
+                    ] {
                         let background = tinted_button_background(profile, surface, tint, step);
-                        let need = if step > 0.0 { required } else { need };
                         let actual = ratio(foreground, background);
                         if actual + 0.005 < need {
                             failures.push(format!(
