@@ -659,9 +659,10 @@ impl Button {
                 let tint = resolve_color(cx, SemanticColor::AccentTint, appearance);
                 let mut hover = tint;
                 hover.a += TINT_HOVER_ALPHA_STEP;
+                // musicindex ADR 0130 R-ACT-13: the label of a tinted button.
                 (
                     tint,
-                    resolve_color(cx, SemanticColor::Accent, appearance),
+                    resolve_color(cx, SemanticColor::AccentOnTint, appearance),
                     hover,
                 )
             }

@@ -140,6 +140,9 @@ pub enum SemanticColor {
     AccentHover,
     AccentPressed,
     OnAccent,
+    /// The label and the icon of a tinted button (`accent-on-tint` of the
+    /// shared copy, musicindex ADR 0130 R-ACT-13).
+    AccentOnTint,
     Focus,
     /// The fill of an Action button (`accent-tint` in the shared copy at
     /// `src/assets/tokens.json`).
@@ -282,6 +285,7 @@ impl SemanticColor {
             Self::AccentHover => hex(0x57_95ff),
             Self::AccentPressed => hex(0x24_62cc),
             Self::OnAccent => hex(0x0b_0d13),
+            Self::AccentOnTint => hex(0x66_9fff),
             // musicindex ADR 0080 R-TOKEN-1: `color.dark.focus` of the shared copy.
             Self::Focus => hex(0x2d_7bff),
             Self::AccentTint => hex_alpha(0x2d_7bff, 0.18),
@@ -401,6 +405,7 @@ impl SemanticColor {
             Self::AccentHover => hex(0x3b_7cde),
             Self::AccentPressed => hex(0x08_49ab),
             Self::OnAccent => hex(0xff_ffff),
+            Self::AccentOnTint => hex(0x0a_57cd),
             // musicindex ADR 0080 R-TOKEN-1: `color.light.focus` of the shared copy.
             Self::Focus => hex(0x00_5bd3),
             Self::AccentTint => hex_alpha(0x0a_5bd6, 0.12),
@@ -1988,6 +1993,31 @@ mod tests {
                 hex(rgb),
                 "{token:?} in {appearance:?}"
             );
+        }
+    }
+
+    /// musicindex ADR 0130 R-ACT-13 and ADR 0063 R-CHECK-5: the label colors
+    /// match the shared copy in `src/assets/tokens.json`. Fix: copy the value
+    /// from that file.
+    #[test]
+    fn label_colors_match_the_shared_tokens() {
+        let shared: serde_json::Value =
+            serde_json::from_str(include_str!("../assets/tokens.json")).expect("valid JSON");
+        for (appearance, key) in [(Appearance::Dark, "dark"), (Appearance::Light, "light")] {
+            for (token, name) in [
+                (SemanticColor::AccentOnTint, "accent-on-tint"),
+                (SemanticColor::OnAccent, "on-accent"),
+            ] {
+                let value = shared["color"][key][name]
+                    .as_str()
+                    .and_then(|text| text.strip_prefix('#'))
+                    .and_then(|digits| u32::from_str_radix(digits, 16).ok());
+                assert_eq!(
+                    value.map(hex),
+                    Some(token.resolve(appearance)),
+                    "{name} in {key}"
+                );
+            }
         }
     }
 

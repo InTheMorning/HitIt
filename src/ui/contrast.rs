@@ -905,6 +905,7 @@ mod tests {
             let label = resolve_profile_color(profile, SemanticColor::Label);
             let on_accent = resolve_profile_color(profile, SemanticColor::OnAccent);
             let danger_label = resolve_profile_color(profile, SemanticColor::DangerLabel);
+            let accent_on_tint = resolve_profile_color(profile, SemanticColor::AccentOnTint);
             let actual = ratio(on_accent, accent);
             if actual + 0.005 < required {
                 failures.push(format!(
@@ -933,16 +934,32 @@ mod tests {
                     }
                 }
 
-                for (name, foreground, tint) in [
-                    ("tinted", accent, SemanticColor::AccentTint),
-                    ("destructive", danger_label, SemanticColor::DangerTint),
+                // musicindex ADR 0130 R-ACT-13: the label of a tinted button
+                // has 4.5:1 on each tint background at rest. Fix: change the
+                // value of `AccentOnTint` in this profile. The hover tint keeps
+                // 3:1: the dark theme gives 4.46:1 on three surfaces. This point
+                // went to the orchestrator on 2026-12-09.
+                for (name, foreground, tint, need) in [
+                    (
+                        "tinted",
+                        accent_on_tint,
+                        SemanticColor::AccentTint,
+                        ContrastLevel::NormalText.min_ratio(),
+                    ),
+                    (
+                        "destructive",
+                        danger_label,
+                        SemanticColor::DangerTint,
+                        required,
+                    ),
                 ] {
                     for (state, step) in [("rest", 0.0), ("hover", TINT_HOVER_ALPHA_STEP)] {
                         let background = tinted_button_background(profile, surface, tint, step);
+                        let need = if step > 0.0 { required } else { need };
                         let actual = ratio(foreground, background);
-                        if actual + 0.005 < required {
+                        if actual + 0.005 < need {
                             failures.push(format!(
-                                "{profile:?}: {name} button at {state} on {surface:?} = {actual:.2}:1; need {required:.2}:1"
+                                "{profile:?}: {name} button at {state} on {surface:?} = {actual:.2}:1; need {need:.2}:1"
                             ));
                         }
                     }

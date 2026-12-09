@@ -126,6 +126,9 @@ fn high_contrast_dark(token: SemanticColor) -> Rgba {
         SemanticColor::AccentHover => hex(0x9a_e8ff),
         SemanticColor::AccentPressed => hex(0x38_caff),
         SemanticColor::OnAccent => hex(0x00_0000),
+        // The accent of this profile passes 4.5:1 on its tint (musicindex ADR
+        // 0130 R-ACT-13 gives no high contrast value).
+        SemanticColor::AccentOnTint => hex(0x66_d9ff),
         SemanticColor::Focus => hex(0xff_f06a),
         SemanticColor::AccentTint => tint(0x66_d9ff, 0.18),
         // No sidebar glow under Increase Contrast (musicindex ADR 0056
@@ -220,6 +223,7 @@ fn high_contrast_light(token: SemanticColor) -> Rgba {
         SemanticColor::AccentHover => hex(0x00_53ff),
         SemanticColor::AccentPressed => hex(0x00_32a8),
         SemanticColor::OnAccent => hex(0xff_ffff),
+        SemanticColor::AccentOnTint => hex(0x00_40dd),
         SemanticColor::Focus => hex(0x00_40dd),
         // No sidebar glow under Increase Contrast (musicindex ADR 0056
         // R-SIDE-1 item 4).
