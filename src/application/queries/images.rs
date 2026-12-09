@@ -152,7 +152,7 @@ mod tests {
     use crate::application::command_bus::CommandBus;
     use crate::application::command_context::{CancellationToken, OperationId, TraceId};
 
-    const TEST_IMAGE_BYTES: &[u8] = include_bytes!("../../assets/music_network_logo.png");
+    const TEST_IMAGE_BYTES: &[u8] = include_bytes!("../../assets/hitit-icon-dark-512.png");
 
     fn cancelled_context() -> CommandContext {
         let cancellation = CancellationToken::new();

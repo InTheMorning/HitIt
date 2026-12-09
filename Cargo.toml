@@ -154,7 +154,8 @@ priority = "optional"
 assets = [
     ["target/release/hitit", "usr/bin/hitit", "755"],
     ["packaging/arch/hitit.desktop", "usr/share/applications/hitit.desktop", "644"],
-    ["src/assets/music_network_logo.png", "usr/share/icons/hicolor/512x512/apps/hitit.png", "644"],
+    ["src/assets/hitit-icon-dark-512.png", "usr/share/icons/hicolor/512x512/apps/hitit.png", "644"],
+    ["src/assets/hitit-icon-dark.svg", "usr/share/icons/hicolor/scalable/apps/hitit.svg", "644"],
     ["README.md", "usr/share/doc/hitit/README.md", "644"],
     ["LICENSE", "usr/share/doc/hitit/copyright", "644"],
 ]

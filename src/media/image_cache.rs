@@ -569,7 +569,7 @@ mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
 
-    const TEST_IMAGE_BYTES: &[u8] = include_bytes!("../assets/music_network_logo.png");
+    const TEST_IMAGE_BYTES: &[u8] = include_bytes!("../assets/hitit-icon-dark-512.png");
 
     fn refuse_worker(_: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>> {
         Err(std::io::Error::new(

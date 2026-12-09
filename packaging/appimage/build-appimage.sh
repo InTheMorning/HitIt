@@ -25,7 +25,7 @@ rm -rf "$appdir"
 install -D "$binary" "$appdir/usr/bin/hitit"
 install -D "$root/packaging/appimage/AppRun" "$appdir/AppRun"
 install -D "$root/packaging/arch/hitit.desktop" "$appdir/hitit.desktop"
-install -D "$root/src/assets/music_network_logo.png" \
+install -D "$root/src/assets/hitit-icon-dark-512.png" \
   "$appdir/hitit.png"
 chmod +x "$appdir/AppRun" "$appimagetool"
 mkdir -p "$root/target"
