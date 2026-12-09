@@ -98,6 +98,19 @@ fn check_case(
             "{context}: no probe recorded fixture text {expected_title}"
         ));
     }
+    if matches!(
+        destination,
+        SidebarDestination::Releases
+            | SidebarDestination::Artists
+            | SidebarDestination::MyPlaylists
+    ) && !search_results
+    {
+        for label in ["Rows", "Tiles"] {
+            if !names.iter().any(|name| name.contains(label)) {
+                failures.push(format!("{context}: no view segment probe for {label}"));
+            }
+        }
+    }
     failures.extend(
         faults
             .into_iter()
@@ -163,4 +176,52 @@ fn adr_0097_the_list_pages_fit_at_the_two_widths() {
         ));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// ADR 0125 Decision 3: menu actions use the visible list and reject item pages.
+#[test]
+fn adr_0125_menu_actions_update_the_visible_list() {
+    use crate::app::menu::{ViewAsRows, ViewAsTiles, ViewSort};
+    use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey};
+    let mut cx = fit_probe::figtree_test_context();
+    cx.update(init);
+    let (app, window) = cx.add_window_view(top_app);
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_sidebar_row(SidebarDestination::Releases, window, cx);
+        });
+    });
+    window.run_until_parked();
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.handle_view_as_tiles(&ViewAsTiles, window, cx);
+            assert!(app.current_view_menu(cx).tiles.checked);
+            app.handle_view_as_rows(&ViewAsRows, window, cx);
+            assert!(app.current_view_menu(cx).rows.checked);
+            let before = app.current_view_menu(cx);
+            let index = before
+                .sort_options
+                .iter()
+                .position(|option| !option.selected)
+                .unwrap();
+            app.handle_view_sort(&ViewSort { index }, window, cx);
+            assert!(app.current_view_menu(cx).sort_options[index].selected);
+            let before = app.current_view_menu(cx);
+            app.handle_view_sort(&ViewSort { index: usize::MAX }, window, cx);
+            assert_eq!(app.current_view_menu(cx), before);
+            let frame = app.content_list_frame_id().unwrap();
+            app.workspace_layout
+                .push_nav(
+                    frame,
+                    FrameNavigationEntry::Release(ReleaseKey::FeedGuid("menu-test".into())),
+                )
+                .unwrap();
+            let disabled = app.current_view_menu(cx);
+            assert!(disabled.rows.disabled && disabled.tiles.disabled && disabled.sort_disabled);
+            app.handle_view_as_tiles(&ViewAsTiles, window, cx);
+            app.handle_view_sort(&ViewSort { index: 0 }, window, cx);
+            assert_eq!(app.current_view_menu(cx), disabled);
+        });
+    });
+    cx.quit();
 }

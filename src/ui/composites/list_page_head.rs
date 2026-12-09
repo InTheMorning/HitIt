@@ -1,7 +1,7 @@
 //! The title row of a Music list page (ADR 0089 Decision 6, musicindex ADR
 //! 0027 R-LIST-1 item 4).
 //!
-//! The title is at the left. The sort menu, the view icons and the Select
+//! The title is at the left. The sort menu, the view control and the Select
 //! action are at the right. The scope control sits below the title, at the
 //! left, and the letter bar sits below the scope control. The view model
 //! gives each text, each id and each availability fact. This composite only
@@ -18,6 +18,7 @@ use gpui::{
     div, prelude::*, AnyElement, App, FontWeight, IntoElement, ParentElement, SharedString, Styled,
     StyledText, Window,
 };
+
 use gpui_component::Selectable;
 
 use crate::ui::composites::letter_bar::{letter_bar, LetterBarKeys, LetterHandler};
@@ -27,7 +28,7 @@ use crate::ui::icons::IconName;
 use crate::ui::primitives::{
     Button, ContextMenu, ContextMenuItem, ContextMenuItemDisplay, ContextMenuScope,
 };
-use crate::ui::tokens::{FontSize, SemanticColor, Size, Spacing};
+use crate::ui::tokens::{FontSize, Size, Spacing};
 use crate::view_models::list_page::{
     ListPageHeadVm, ListScope, ListScopeControlVm, ListSort, ListSortButtonVm, ListView,
     ListViewControlVm, ReverseToggleVm,
@@ -45,7 +46,7 @@ pub(crate) type ListSortHandler = Rc<dyn Fn(&ListSort, bool, &mut Window, &mut A
 /// The callback of a title row button, such as "Select".
 pub(crate) type ListHeadButtonHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
-/// The callback of a view icon (R-LIST-1 item 3).
+/// The callback of a view control (R-LIST-1 item 3).
 pub(crate) type ListViewHandler = Rc<dyn Fn(&ListView, &mut Window, &mut App) + 'static>;
 
 /// The callback of the Reverse toggle (musicindex ADR 0054 R-LIST-14). It
@@ -62,7 +63,7 @@ pub(crate) struct ListPageHeadHandlers {
     pub(crate) select: Option<ListHeadButtonHandler>,
     /// The sort choice of the sort menu.
     pub(crate) sort: Option<ListSortHandler>,
-    /// The view icon click (R-LIST-1 item 3).
+    /// The view control click (R-LIST-1 item 3).
     pub(crate) view: Option<ListViewHandler>,
     /// The letter click of the letter bar.
     pub(crate) letter: Option<LetterHandler>,
@@ -92,7 +93,7 @@ pub(crate) fn list_page_head(
     }
 
     if let Some(view) = display.view {
-        trailing = trailing.child(view_icons(view, handlers.view.as_ref(), false, cx));
+        trailing = trailing.child(view_control(view, handlers.view.as_ref(), false));
     }
 
     if let Some(select) = display.select {
@@ -255,60 +256,47 @@ pub(crate) fn sort_menu_scoped(
     menu.into_any_element()
 }
 
-/// The view icons of a list page (R-LIST-1 item 3). Each icon is one
-/// button. The current view has the tint of a selected button. `pinned` is
-/// as for [`sort_menu`].
-pub(crate) fn view_icons(
+/// The view control of a list page (ADR 0125 Decision 1).
+/// A pinned copy excludes each segment from Tab navigation (ADR 0090 Decision 5).
+pub(crate) fn view_control(
     display: ListViewControlVm,
     on_view: Option<&ListViewHandler>,
     pinned: bool,
-    cx: &App,
 ) -> AnyElement {
-    view_icons_scoped(display, on_view, pinned, None, cx)
+    view_control_scoped(display, on_view, pinned, None)
 }
 
-/// [`view_icons`] with the element ids inside `scope`, as
-/// [`sort_menu_scoped`].
-pub(crate) fn view_icons_scoped(
+/// The view control with segment ids inside `scope`.
+pub(crate) fn view_control_scoped(
     display: ListViewControlVm,
     on_view: Option<&ListViewHandler>,
     pinned: bool,
     scope: Option<&str>,
-    cx: &App,
 ) -> AnyElement {
-    let mut icons = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(Spacing::XXS.scaled(cx));
-    for option in display.options {
-        let icon = match option.view {
-            ListView::Rows => IconName::RowsView,
-            ListView::Tiles => IconName::TilesView,
-        };
-        let view = option.view;
-        let mut button = Button::styled(
-            control_id(option.id, pinned, scope),
-            ControlStyle::ToolbarIcon,
-        )
-        .leading_icon(icon)
-        .a11y_label(option.a11y_label.clone())
-        .tooltip(option.a11y_label)
-        .selected(option.selected);
-        if pinned {
-            button = button.out_of_tab_sequence();
-        }
-        // R-LIST-7 item 8: a view icon that is not current is muted.
-        if !option.selected {
-            button = button.foreground(SemanticColor::SecondaryLabel);
-        }
-        if let Some(handler) = on_view {
-            let handler = handler.clone();
-            button = button.on_activate(move |window, cx| handler(&view, window, cx));
-        }
-        icons = icons.child(button);
+    let selected = display
+        .options
+        .iter()
+        .find(|option| option.selected)
+        .map_or(ListView::Rows, |option| option.view);
+    let mut control =
+        SegmentedControl::new(selected)
+            .filter_style()
+            .segments(display.options.into_iter().map(|option| {
+                Segment::new(SegmentDisplay {
+                    id: control_id(option.id, pinned, scope).into(),
+                    key: option.view,
+                    label: option.label.into(),
+                    a11y_label: option.a11y_label.into(),
+                })
+            }));
+    if pinned {
+        control = control.out_of_tab_sequence();
     }
-    icons.into_any_element()
+    if let Some(handler) = on_view {
+        let handler = handler.clone();
+        control = control.on_select(move |view, window, cx| handler(view, window, cx));
+    }
+    control.into_any_element()
 }
 
 /// The Reverse toggle of a list with one fixed order (musicindex ADR 0054

@@ -19,7 +19,7 @@ use gpui::{
 
 use crate::ui::composites::confirmation_dialog::destructive_button_space;
 use crate::ui::composites::list_page_head::{
-    reverse_toggle, sort_menu, view_icons, ListReverseHandler, ListSortHandler, ListViewHandler,
+    reverse_toggle, sort_menu, view_control, ListReverseHandler, ListSortHandler, ListViewHandler,
 };
 use crate::ui::composites::music_column_scroll::ListBarPin;
 use crate::ui::composites::playlist_popover::{
@@ -391,7 +391,7 @@ pub(crate) fn render_list_bar(
 
     // ADR 0090 Decisions 2, 3 and 6: the left group holds the mode action
     // and the selection actions. The right group holds the sort menu, the
-    // view icons and the Reverse toggle, and it stays in selection mode. In a
+    // view control and the Reverse toggle, and it stays in selection mode. In a
     // narrow window each group wraps, and the two ends stay on separate
     // lines.
     let left = div()
@@ -420,7 +420,7 @@ pub(crate) fn render_list_bar(
     bar.into_any_element()
 }
 
-/// The right end of the list bar: the sort menu and the view icons, or the
+/// The right end of the list bar: the sort menu and the view control, or the
 /// Reverse toggle of a list with one fixed order (musicindex ADR 0054
 /// R-LIST-13 and R-LIST-14, ADR 0053 R-LIST-9). Each control comes from the typed state of `controls`. `None`
 /// when the bar has no control. The renderers are those of the list page
@@ -456,7 +456,7 @@ fn render_list_bar_controls(
         let handler: ListViewHandler = Rc::new(move |view, window, cx| {
             command(ListBarCommand::View(*view), window, cx);
         });
-        right = right.child(view_icons(view, Some(&handler), pinned, cx));
+        right = right.child(view_control(view, Some(&handler), pinned));
     }
     if let Some(toggle) = toggle {
         let command = on_command.clone();

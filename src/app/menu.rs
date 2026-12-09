@@ -1,4 +1,4 @@
-//! Platform application shortcuts and macOS menu bar bootstrap (ADR 0067).
+//! Platform shortcuts and the macOS menu bar (ADR 0125 Decision 3).
 //!
 //! GPUI exposes platform menus as action-backed menu items. This module keeps
 //! the app-menu contract centralized so standard macOS commands stay visible
@@ -15,7 +15,13 @@ use std::borrow::Cow;
 
 use gpui::{actions, App, Context, KeyBinding, Menu, MenuItem, SystemMenuType, Window};
 
-use super::{keyboard::platform_keystroke, AppTab, TopApp};
+use super::{
+    keyboard::platform_keystroke, search_selection::SearchPageSlot, AppTab, TopApp,
+    WorkspaceScreenMount,
+};
+use crate::view_models::list_page::{ListBarControlsVm, ListPageKey, ListView};
+use crate::view_models::view_menu::{view_menu, ViewMenuVm};
+use crate::view_models::workspace::{FrameNavigationEntry, MusicDestination};
 
 const APP_NAME: &str = "Application";
 
@@ -30,6 +36,8 @@ actions!(
     hitit,
     [
         OpenPreferences,
+        ViewAsRows,
+        ViewAsTiles,
         HideApp,
         HideOtherApps,
         ShowAllApps,
@@ -38,6 +46,19 @@ actions!(
         NavigateForward,
     ]
 );
+
+/// Selects an entry of the current sort menu (ADR 0125 Decision 3).
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(namespace = hitit, no_json)]
+pub(super) struct ViewSort {
+    pub(super) index: usize,
+}
+
+#[derive(Clone, Copy)]
+enum ViewMenuTarget {
+    Library(ListPageKey),
+    Search(SearchPageSlot),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum AppMenuCommand {
@@ -80,7 +101,7 @@ pub(super) const APP_MENU_BINDING_SPECS: &[AppMenuBindingSpec] = &[
     AppMenuBindingSpec {
         command: AppMenuCommand::OpenPreferences,
         keys: AppMenuKeystroke::Shared("cmd-,"),
-        label: "Preferences...",
+        label: "Settings…",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::HideApp,
@@ -126,7 +147,7 @@ pub(super) fn install_app_menu(cx: &mut App) {
         cx.on_action(handle_hide_app);
         cx.on_action(handle_hide_other_apps);
         cx.on_action(handle_show_all_apps);
-        cx.set_menus(app_menus());
+        cx.set_menus(app_menus(&view_menu(None)));
     }
 }
 
@@ -151,22 +172,45 @@ pub(super) fn app_menu_key_bindings_for_platform(is_macos: bool) -> Vec<KeyBindi
         .collect()
 }
 
-fn app_menus() -> Vec<Menu> {
-    vec![Menu {
-        name: APP_NAME.into(),
-        disabled: false,
-        items: vec![
-            MenuItem::action("Preferences...", OpenPreferences),
-            MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
-            MenuItem::separator(),
-            MenuItem::action("Hide Application", HideApp),
-            MenuItem::action("Hide Others", HideOtherApps),
-            MenuItem::action("Show All", ShowAllApps),
-            MenuItem::separator(),
-            MenuItem::action("Quit Application", QuitApp),
-        ],
-    }]
+fn app_menus(view: &ViewMenuVm) -> Vec<Menu> {
+    vec![
+        Menu {
+            name: APP_NAME.into(),
+            disabled: false,
+            items: vec![
+                MenuItem::action("Settings…", OpenPreferences),
+                MenuItem::separator(),
+                MenuItem::os_submenu("Services", SystemMenuType::Services),
+                MenuItem::separator(),
+                MenuItem::action("Hide Application", HideApp),
+                MenuItem::action("Hide Others", HideOtherApps),
+                MenuItem::action("Show All", ShowAllApps),
+                MenuItem::separator(),
+                MenuItem::action("Quit Application", QuitApp),
+            ],
+        },
+        Menu {
+            name: "View".into(),
+            disabled: false,
+            items: vec![
+                MenuItem::action(view.rows.label, ViewAsRows)
+                    .checked(view.rows.checked)
+                    .disabled(view.rows.disabled),
+                MenuItem::action(view.tiles.label, ViewAsTiles)
+                    .checked(view.tiles.checked)
+                    .disabled(view.tiles.disabled),
+                MenuItem::separator(),
+                MenuItem::submenu(
+                    Menu::new(view.sort_label)
+                        .disabled(view.sort_disabled)
+                        .items(view.sort_options.iter().enumerate().map(|(index, option)| {
+                            MenuItem::action(option.label, ViewSort { index })
+                                .checked(option.selected)
+                        })),
+                ),
+            ],
+        },
+    ]
 }
 
 impl AppMenuBindingSpec {
@@ -197,6 +241,114 @@ impl AppMenuBindingSpec {
 }
 
 impl TopApp {
+    fn view_menu_target(&self, cx: &App) -> Option<ViewMenuTarget> {
+        if self.active_workspace_screen_mount() != WorkspaceScreenMount::Music {
+            return None;
+        }
+        let nav = self
+            .workspace_layout
+            .frame_nav(self.content_list_frame_id()?)?;
+        let entry = nav.current();
+        if entry.opens_detail_page() {
+            return match entry {
+                FrameNavigationEntry::SavedSearch { .. } => {
+                    Some(ViewMenuTarget::Search(SearchPageSlot::SavedSearch))
+                }
+                _ => None,
+            };
+        }
+        if nav.active_search_query().is_some() && self.search_results_detail.is_some() {
+            return Some(ViewMenuTarget::Search(SearchPageSlot::ToolbarSearch));
+        }
+        let key = match self.library.read(cx).active_destination() {
+            MusicDestination::Releases => ListPageKey::Releases,
+            MusicDestination::Artists => ListPageKey::Artists,
+            MusicDestination::Playlists => ListPageKey::MyPlaylists,
+            MusicDestination::PublicPlaylists => ListPageKey::PublicPlaylists,
+            MusicDestination::Live => ListPageKey::Live,
+            MusicDestination::Search | MusicDestination::Inbox => return None,
+        };
+        Some(ViewMenuTarget::Library(key))
+    }
+
+    pub(super) fn current_view_menu(&self, cx: &App) -> ViewMenuVm {
+        let controls = match self.view_menu_target(cx) {
+            Some(ViewMenuTarget::Library(key)) => {
+                Some(self.library.read(cx).view_menu_controls(key))
+            }
+            Some(ViewMenuTarget::Search(slot)) => self
+                .search_page(slot)
+                .map(|page| ListBarControlsVm::new(page.list_key(), page.list_state())),
+            None => None,
+        };
+        view_menu(controls.as_ref())
+    }
+
+    pub(super) fn sync_view_menu(&mut self, cx: &mut Context<Self>) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let menu = self.current_view_menu(cx);
+        if self.last_view_menu.as_ref() != Some(&menu) {
+            cx.set_menus(app_menus(&menu));
+            self.last_view_menu = Some(menu);
+        }
+    }
+
+    fn set_menu_view(&mut self, view: ListView, cx: &mut Context<Self>) {
+        let menu = self.current_view_menu(cx);
+        if menu.rows.disabled {
+            return;
+        }
+        if let Some(ViewMenuTarget::Library(key)) = self.view_menu_target(cx) {
+            self.library
+                .update(cx, |library, cx| library.set_list_view(key, view, cx));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn handle_view_as_rows(
+        &mut self,
+        _: &ViewAsRows,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_menu_view(ListView::Rows, cx);
+    }
+
+    pub(super) fn handle_view_as_tiles(
+        &mut self,
+        _: &ViewAsTiles,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_menu_view(ListView::Tiles, cx);
+    }
+
+    pub(super) fn handle_view_sort(
+        &mut self,
+        action: &ViewSort,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let menu = self.current_view_menu(cx);
+        let Some(option) = menu.sort_options.get(action.index) else {
+            return;
+        };
+        match self.view_menu_target(cx) {
+            Some(ViewMenuTarget::Library(key)) => {
+                self.library.update(cx, |library, cx| {
+                    library.set_list_order(key, option.sort, option.reversed, cx);
+                });
+                cx.notify();
+            }
+            Some(ViewMenuTarget::Search(slot)) => {
+                self.set_search_list_order(slot, option.sort, option.reversed, cx);
+            }
+            None => {}
+        }
+    }
+
     pub(super) fn handle_open_preferences(
         &mut self,
         _: &OpenPreferences,
@@ -253,6 +405,59 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+
+    #[test]
+    fn adr_0125_menu_preserves_labels_checks_and_disabled_state() {
+        use crate::view_models::list_page::ListPageState;
+        let controls = ListBarControlsVm::new(
+            ListPageKey::Releases,
+            ListPageState {
+                view: ListView::Tiles,
+                ..ListPageState::default_for(ListPageKey::Releases)
+            },
+        );
+        let display = view_menu(Some(&controls));
+        let menus = app_menus(&display);
+        assert_eq!(menus.len(), 2);
+        assert_eq!(menus[1].name.as_ref(), "View");
+        assert!(!menus[1].items[0].is_checked());
+        assert!(menus[1].items[1].is_checked());
+        let MenuItem::Submenu(sort) = &menus[1].items[3] else {
+            panic!("Sort By must be a submenu");
+        };
+        assert_eq!(sort.name.as_ref(), "Sort By");
+        assert_eq!(sort.items.len(), display.sort_options.len());
+        for (index, (item, option)) in sort.items.iter().zip(&display.sort_options).enumerate() {
+            let MenuItem::Action {
+                name,
+                action,
+                checked,
+                disabled,
+                ..
+            } = item
+            else {
+                panic!("sort entry must be an action");
+            };
+            assert_eq!(name.as_ref(), option.label);
+            assert_eq!(*checked, option.selected);
+            assert!(!disabled);
+            assert_eq!(
+                action.as_any().downcast_ref::<ViewSort>(),
+                Some(&ViewSort { index })
+            );
+        }
+        let menus = app_menus(&view_menu(None));
+        for index in [0, 1, 3] {
+            assert!(menus[1].items[index].is_disabled());
+        }
+        let MenuItem::Action { name, .. } = &menus[0].items[0] else {
+            panic!("Settings must be an action");
+        };
+        assert_eq!(name.as_ref(), "Settings…");
+        assert!(APP_MENU_BINDING_SPECS.iter().any(
+            |spec| spec.label == "Settings…" && spec.keys == AppMenuKeystroke::Shared("cmd-,")
+        ));
+    }
 
     #[test]
     fn app_menu_binding_specs_cover_standard_app_menu_commands() {

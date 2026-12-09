@@ -9,7 +9,7 @@
 //! ADR 0089 packet 005, Part A, adds the sort menu and the letter bar
 //! (`LetterBarVm` in `src/view_models/letter_bar.rs`). The sort menu lists
 //! the sorts of the page. ADR 0089 packet 005, Part C, adds the tiles view
-//! of the Releases list and its view icons (R-LIST-1 item 3).
+//! of the Releases list and its view control (R-LIST-1 item 3).
 
 #![warn(clippy::pedantic)]
 
@@ -99,10 +99,10 @@ impl ListPageKey {
         }
     }
 
-    /// The views that the page offers, in icon order (ADR 0089 Decision
-    /// 5). Releases, Artists and My playlists offer rows and tiles
+    /// The views that the page offers, in segment order (ADR 0125 Decision
+    /// 1). Releases, Artists and My playlists offer rows and tiles
     /// (musicindex ADR 0053 R-LIST-9 and R-LIST-10). The search keys offer
-    /// rows only, so they show no view icon. The search
+    /// rows only, so they show no view segment. The search
     /// keys have no tiles because the Releases tiles are tied to the
     /// Library list (ADR 0089 packet 008 Part C, deviation).
     #[must_use]
@@ -322,7 +322,7 @@ impl ListView {
         }
     }
 
-    /// The stable element id of the view icon button.
+    /// The stable element id of the view segment button.
     #[must_use]
     pub(crate) const fn option_id(self) -> &'static str {
         match self {
@@ -869,23 +869,25 @@ pub(crate) struct ListSortButtonVm {
     pub(crate) options: Vec<ListSortOptionVm>,
 }
 
-/// One view icon of a list page (R-LIST-1 item 3).
+/// One view segment of a list page (ADR 0125 Decision 1).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ListViewOptionVm {
     /// Stable element id.
     pub(crate) id: &'static str,
-    /// The view that the icon selects.
+    /// The view that the segment selects.
     pub(crate) view: ListView,
+    /// The visible segment label.
+    pub(crate) label: &'static str,
     /// The accessibility label, for example "Show releases as tiles".
     pub(crate) a11y_label: String,
-    /// Whether the icon is the current view. The current icon has a tint.
+    /// Whether the segment selects the current view.
     pub(crate) selected: bool,
 }
 
-/// The view icons of a list page: one icon button for each view.
+/// The view control of a list page (ADR 0125 Decision 1).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ListViewControlVm {
-    /// The view icons, in the order of [`ListPageKey::views`].
+    /// The segments, in the order of [`ListPageKey::views`].
     pub(crate) options: Vec<ListViewOptionVm>,
 }
 
@@ -934,7 +936,7 @@ fn reverse_toggle(key: ListPageKey, state: ListPageState) -> Option<ReverseToggl
 
 /// The controls at the right end of a list bar above the rows (ADR 0090
 /// Decision 2, musicindex ADR 0053 R-LIST-9). A list with two or more sorts
-/// has the sort menu and then the view icons, and no reverse control
+/// has the sort menu and then the view control, and no reverse control
 /// (musicindex ADR 0054 R-LIST-13). A list with one fixed order has the
 /// Reverse toggle (R-LIST-14). A part is `None` when the page does not offer
 /// it.
@@ -942,7 +944,7 @@ fn reverse_toggle(key: ListPageKey, state: ListPageState) -> Option<ReverseToggl
 pub(crate) struct ListBarControlsVm {
     /// The sort menu, or `None` when the page has no sort.
     pub(crate) sort: Option<ListSortButtonVm>,
-    /// The view icons, or `None` when the page offers one view only.
+    /// The view control, or `None` when the page offers one view only.
     pub(crate) view: Option<ListViewControlVm>,
     /// The Reverse toggle of a list with one fixed order, or `None`.
     pub(crate) reverse_toggle: Option<ReverseToggleVm>,
@@ -978,7 +980,7 @@ impl ListBarControlsVm {
 pub(crate) struct SectionHeadingVm {
     /// The count of the entries, for example "12 items".
     pub(crate) count_text: String,
-    /// The sort menu or the Reverse toggle. It has no view icons.
+    /// The sort menu or the Reverse toggle. It has no view control.
     pub(crate) controls: ListBarControlsVm,
 }
 
@@ -998,7 +1000,7 @@ impl SectionHeadingVm {
 }
 
 /// The title row of a list page (ADR 0089 Decision 6, R-LIST-1 item 4):
-/// the title at the left, then the sort, the view icons and Select at the
+/// the title at the left, then the sort, the view control and Select at the
 /// right. The scope control sits below the title.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ListPageHeadVm {
@@ -1017,8 +1019,8 @@ pub(crate) struct ListPageHeadVm {
     /// The letter bar, or `None` unless the sort is A to Z (R-LIST-1 item
     /// 2). It sits below the scope control.
     pub(crate) letters: Option<LetterBarVm>,
-    /// The view icons. `None` when the page offers one view only, so no
-    /// view icon shows.
+    /// The view control. `None` when the page offers one view only, so no
+    /// view segment shows.
     pub(crate) view: Option<ListViewControlVm>,
     /// The Select action of the page, or `None` when no item can be
     /// selected.
@@ -1078,7 +1080,7 @@ impl ListPageHeadVm {
     /// The title row of a search page (ADR 0089 Decision 4): the title, the
     /// scope "All | In Library" of the query, the sort of `state`, and the
     /// typed action of the page. The scope control shows no count, because
-    /// the Index gives no total. A search page has no view icon and no
+    /// the Index gives no total. A search page has no view segment and no
     /// letter bar.
     #[must_use]
     pub(crate) fn for_search(
@@ -1099,7 +1101,7 @@ impl ListPageHeadVm {
             scope: Some(search_scope_control(scope)),
             sort: sort_menu_vm(key, state),
             letters: None,
-            // Rows only: the search keys offer no view icon (ADR 0089 packet
+            // Rows only: the search keys offer no view segment (ADR 0089 packet
             // 008 Part C, deviation, see `ListPageKey::views`).
             view: None,
             select: None,
@@ -1141,6 +1143,10 @@ fn view_control(key: ListPageKey, selected: ListView) -> ListViewControlVm {
             .map(|&view| ListViewOptionVm {
                 id: view.option_id(),
                 view,
+                label: match view {
+                    ListView::Rows => "Rows",
+                    ListView::Tiles => "Tiles",
+                },
                 a11y_label: format!("Show {} as {}", key.noun(), view.label()),
                 selected: view == selected,
             })
@@ -1500,7 +1506,7 @@ mod tests {
     }
 
     /// R-LIST-7 items 9 and 10: a list with only local rows has the reverse
-    /// button, after the view icons in the title row, and each list from
+    /// button, after the view control in the title row, and each list from
     /// the Index has none. A reversed state has no effect on a list from
     /// the Index: its names and its letters stay usual, and the stored
     /// state stays for the scope In Library.
@@ -1722,19 +1728,27 @@ mod tests {
         assert!(head.letters.is_none());
     }
 
-    /// R-LIST-1 item 3 (ADR 0089 Decision 5): Releases shows two view
-    /// icons, rows and tiles, and the icon of the current view is selected.
+    /// ADR 0125 Decision 1: Releases has Rows and Tiles segments.
+    /// The current view is selected.
     /// The default view is rows. A view the page does not offer changes
     /// nothing, and each page keeps its own view.
     #[test]
-    fn adr_0089_list_page_view_icons_mark_the_current_view_per_page() {
+    fn adr_0125_list_page_view_control_marks_the_current_view_per_page() {
         let releases = ListPageState::default_for(ListPageKey::Releases);
         assert_eq!(releases.view, ListView::Rows, "the default is rows");
         let views = ListPageHeadVm::new(ListPageKey::Releases, releases, None, None)
             .view
-            .expect("Releases shows view icons");
+            .expect("Releases shows view control");
         let shown: Vec<ListView> = views.options.iter().map(|option| option.view).collect();
         assert_eq!(shown, [ListView::Rows, ListView::Tiles]);
+        assert_eq!(
+            views
+                .options
+                .iter()
+                .map(|option| option.label)
+                .collect::<Vec<_>>(),
+            ["Rows", "Tiles"]
+        );
         let selected: Vec<ListView> = views
             .options
             .iter()
@@ -1766,13 +1780,13 @@ mod tests {
             None,
         )
         .view
-        .expect("Releases shows view icons");
+        .expect("Releases shows view control");
         assert!(tiles.options[1].selected, "tiles is the current view");
         assert!(!tiles.options[0].selected);
     }
 
     /// ADR 0089 packet 008 Part C (deviation): the search keys offer rows
-    /// only, so no view icon shows on the results page or on a saved search,
+    /// only, so no view segment shows on the results page or on a saved search,
     /// on any tab. The search keys offer Relevance, A to Z and Newest
     /// (musicindex ADR 0053 R-LIST-9).
     #[test]
@@ -1945,7 +1959,7 @@ mod tests {
         assert!(head.scope.is_none());
         assert!(head.sort.is_none());
         assert!(head.letters.is_none());
-        assert!(head.view.is_none(), "one view shows no view icon");
+        assert!(head.view.is_none(), "one view shows no view segment");
     }
 
     /// musicindex ADR 0053 R-LIST-8 item 4 and ADR 0043 R-LIST-7 item 10: an
@@ -2528,7 +2542,7 @@ mod tests {
     }
 
     /// Musicindex ADR 0054 R-LIST-14: a list with one fixed order has no sort
-    /// menu and no view icons. It has the Reverse toggle with its pressed
+    /// menu and no view control. It has the Reverse toggle with its pressed
     /// state, and its accessible name states the current order.
     #[test]
     fn adr_0054_order_keys_have_the_reverse_toggle_and_no_sort_menu() {
@@ -2559,7 +2573,7 @@ mod tests {
 
             let usual = ListBarControlsVm::new(key, state);
             assert!(usual.sort.is_none(), "no sort menu");
-            assert!(usual.view.is_none(), "no view icons");
+            assert!(usual.view.is_none(), "no view control");
             let toggle = usual.reverse_toggle.expect("the Reverse toggle");
             assert_eq!(toggle.label, "Reverse");
             assert_eq!(toggle.id, "music-list-reverse");
@@ -2628,7 +2642,7 @@ mod tests {
     }
 
     /// musicindex ADR 0053 R-LIST-10: Artists offers rows and tiles in
-    /// both scopes. The default is rows, and the head has the view icons.
+    /// both scopes. The default is rows, and the head has the view control.
     #[test]
     fn adr_0053_r10_artists_offers_rows_and_tiles_in_both_scopes() {
         assert_eq!(
@@ -2643,7 +2657,7 @@ mod tests {
             assert_eq!(state.view, ListView::Rows, "the default is rows");
             let views = ListPageHeadVm::new(ListPageKey::Artists, state, None, None)
                 .view
-                .expect("Artists shows view icons");
+                .expect("Artists shows view control");
             let shown: Vec<ListView> = views.options.iter().map(|option| option.view).collect();
             assert_eq!(shown, [ListView::Rows, ListView::Tiles]);
         }

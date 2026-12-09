@@ -1366,3 +1366,10 @@ The shared dialog cuts its left edge at 390 px. ADR 0097 task 011 owns this defe
 Parts 1 and 2 are implemented. The operator checks V1 to V3 remain open.
 The [task](tasks/adr-0124-task-001-library-and-download-icon.md#operator-visual-check) gives the commands, network needs, expected results and cleanup.
 Examine the icons, the stop and retry actions, and the ring during the download. The ring must not turn.
+
+## 65. ADR 0125 Task 001 View Control And View Menu - 2026-12-09
+
+The task is implemented. Operator visual checks V1 to V4 remain open.
+The [task](tasks/adr-0125-task-001-view-control-and-view-menu.md#operator-visual-check) gives the commands, expected results, macOS requirement, and cleanup.
+Examine the list page, release section, pinned list bar, and macOS View menu in dark and light.
+The [inspection](reviews/2026-12-09-adr-0125-view-control-and-menu.md) records the agent checks.

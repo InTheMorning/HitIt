@@ -66,6 +66,14 @@ impl LibraryApp {
         )
     }
 
+    /// The controls of a list page for the menu bar (ADR 0125 Decision 3).
+    pub(crate) fn view_menu_controls(
+        &self,
+        key: ListPageKey,
+    ) -> crate::view_models::list_page::ListBarControlsVm {
+        crate::view_models::list_page::ListBarControlsVm::new(key, self.vm.list_page_state(key))
+    }
+
     /// Sets the scope of the active destination (ADR 0089 Decision 5). The
     /// scope "All" loads page 1 of its name list when no request was sent.
     /// A new Releases scope clears the Releases selection and ends

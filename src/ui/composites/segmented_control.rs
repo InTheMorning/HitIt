@@ -16,6 +16,8 @@ use gpui::{
     Window,
 };
 
+use gpui_component::Selectable;
+
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::primitives::{Button, HStack};
 use crate::ui::tokens::Spacing;
@@ -76,6 +78,7 @@ pub struct SegmentedControl<K: Clone + PartialEq + 'static> {
     on_select: Option<OnSelect<K>>,
     style: SegmentedControlStyle,
     fill_width: bool,
+    out_of_tab_sequence: bool,
 }
 
 impl<K: Clone + PartialEq + 'static> SegmentedControl<K> {
@@ -86,6 +89,7 @@ impl<K: Clone + PartialEq + 'static> SegmentedControl<K> {
             on_select: None,
             style: SegmentedControlStyle::Prominent,
             fill_width: false,
+            out_of_tab_sequence: false,
         }
     }
 
@@ -116,6 +120,13 @@ impl<K: Clone + PartialEq + 'static> SegmentedControl<K> {
         self
     }
 
+    /// Excludes each segment from Tab navigation (ADR 0090 Decision 5).
+    #[must_use]
+    pub const fn out_of_tab_sequence(mut self) -> Self {
+        self.out_of_tab_sequence = true;
+        self
+    }
+
     #[must_use]
     pub fn on_select(mut self, handler: impl Fn(&K, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
@@ -142,7 +153,11 @@ impl<K: Clone + PartialEq + 'static> RenderOnce for SegmentedControl<K> {
             };
             let mut button = Button::styled(segment.id, role)
                 .label(segment.label.clone())
-                .a11y_label(segment.a11y_label.clone());
+                .a11y_label(segment.a11y_label.clone())
+                .selected(is_selected);
+            if self.out_of_tab_sequence {
+                button = button.out_of_tab_sequence();
+            }
             if let Some(handler) = on_select.clone() {
                 let key_for_click = key.clone();
                 button = button.on_click(move |event: &ClickEvent, window, cx| {

@@ -101,6 +101,12 @@ The app name is HitIt, with the machine name `hitit`
   of musicindex ADR 0085 R-WORD-9, are implemented. Their checks are open in
   section 12. The [phase plan](docs/plans/musicindex-adr-0053-list-controls-phase-plan.md)
   gives the packets.
+- [ADR 0125](docs/adr/0125-view-is-a-segmented-control-and-the-view-menu.md)
+  applies musicindex ADR 0127: view is a segmented control "Rows | Tiles"
+  after the sort button, and the macOS menu bar has a View menu.
+  [Task 001](docs/tasks/adr-0125-task-001-view-control-and-view-menu.md) is
+  implemented. Its checks are open in section 65. The form of each segmented
+  control differs from musicindex ADR 0051 R-SEG-1 (ADR 0125 Decision 2).
 - [ADR 0092](docs/adr/0092-the-keys-of-a-list-row.md) owns the keys of a list
   row. Public playlists, Live and Search do not have the list focus yet. A
   subsequent task gives it (ADR 0092).

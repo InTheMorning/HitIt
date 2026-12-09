@@ -5576,14 +5576,14 @@ fn adr_0040_settings_cache_reads_leave_the_render_thread() {
 }
 
 #[test]
-fn macos_app_menu_bootstrap_exposes_standard_app_commands() {
+fn adr_0125_macos_app_menu_exposes_standard_app_commands() {
     let menu_source = read_source(&manifest_path("src/app/menu.rs"));
     let app_source = read_source(&manifest_path("src/app.rs"));
     let bootstrap_source = read_source(&manifest_path("src/app/bootstrap.rs"));
     let mut violations = Vec::new();
 
     for required in [
-        "MenuItem::action(\"Preferences...\", OpenPreferences)",
+        "MenuItem::action(\"Settings…\", OpenPreferences)",
         "MenuItem::os_submenu(\"Services\", SystemMenuType::Services)",
         "MenuItem::action(\"Hide Application\", HideApp)",
         "MenuItem::action(\"Hide Others\", HideOtherApps)",
@@ -5609,13 +5609,13 @@ fn macos_app_menu_bootstrap_exposes_standard_app_commands() {
 
     if !app_source.contains(".on_action(cx.listener(TopApp::handle_open_preferences))") {
         violations.push(
-            "src/app.rs: Preferences menu action must route to the Settings surface".to_string(),
+            "src/app.rs: Settings menu action must route to the Settings surface".to_string(),
         );
     }
 
     assert!(
         violations.is_empty(),
-        "macOS app-menu bootstrap violations:\n{}",
+        "Situational ADR 0125: macOS app-menu violations:\n{}",
         violations.join("\n")
     );
 }

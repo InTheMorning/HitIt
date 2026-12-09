@@ -704,7 +704,7 @@ impl Button {
         if let Some(foreground) = self.foreground {
             fg = resolve_color(cx, foreground, appearance);
         }
-        // R-LIST-1 item 3: the current view icon has a tint.
+        // ADR 0125 Decision 1: the selected control has a tint.
         if self.selected {
             bg = resolve_color(cx, SemanticColor::AccentTint, appearance);
         }
@@ -1643,7 +1643,7 @@ mod tests {
         ) -> impl gpui::IntoElement {
             div().size_full().child(
                 Button::styled("centered", ControlStyle::ToolbarIcon)
-                    .leading_icon(IconName::RowsView)
+                    .leading_icon(IconName::Settings)
                     .a11y_label("Rows"),
             )
         }

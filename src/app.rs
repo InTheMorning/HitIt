@@ -163,6 +163,7 @@ impl CollectionArtHost for TopApp {
 pub struct TopApp {
     tab: AppTab,
     library: Entity<LibraryApp>,
+    last_view_menu: Option<crate::view_models::view_menu::ViewMenuVm>,
     /// The Music sidebar column view (ADR 0084 Decision 1). Its content is
     /// unchanged by this packet.
     library_sidebar_view: Entity<LibraryColumnView>,
@@ -496,6 +497,8 @@ impl TopApp {
             let top = cx.weak_entity();
             cx.new(|cx| status_bar::StatusBarView::new(top, library.clone(), cx))
         };
+        cx.observe(&library, |this: &mut Self, _, cx| this.sync_view_menu(cx))
+            .detach();
         let library_sub = cx.subscribe_in(
             &library,
             window,
@@ -621,6 +624,7 @@ impl TopApp {
         Self {
             tab: AppTab::Music,
             library,
+            last_view_menu: None,
             library_sidebar_view,
             library_list_view,
             library_detail_view,
@@ -2417,6 +2421,7 @@ impl Render for TopApp {
         self.defer_application_event_drain(window, cx);
         self.sync_status_bar(cx);
         self.apply_pending_toolbar_search(window, cx);
+        self.sync_view_menu(cx);
         let mount = self.active_workspace_screen_mount();
         self.apply_music_focus(mount, window, cx);
         let show_window_width = f32::from(window.bounds().size.width);
@@ -2489,6 +2494,9 @@ impl Render for TopApp {
                 .on_action(cx.listener(TopApp::handle_skip_playback_next))
                 .on_action(cx.listener(TopApp::handle_skip_playback_previous))
                 .on_action(cx.listener(TopApp::handle_open_preferences))
+                .on_action(cx.listener(TopApp::handle_view_as_rows))
+                .on_action(cx.listener(TopApp::handle_view_as_tiles))
+                .on_action(cx.listener(TopApp::handle_view_sort))
                 .on_action(cx.listener(TopApp::handle_navigate_back))
                 .on_action(cx.listener(TopApp::handle_navigate_forward))
                 .on_action(cx.listener(TopApp::handle_focus_search))

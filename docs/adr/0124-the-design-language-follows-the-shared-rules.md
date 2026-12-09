@@ -6,6 +6,7 @@ Accepted - 2026-12-08. The orchestrator session relayed the brief of musicindex 
 
 - Bar: crosses repositories. musicindex owns each rule that this ADR adopts, and musicindex.org, Studio and Rainbrook obey the same rules.
 - Supersedes: [ADR 0101](archive/0101-the-design-language-follows-the-shared-rules.md), the design language.
+- Changed by: [ADR 0125](0125-view-is-a-segmented-control-and-the-view-menu.md), 2026-12-09: in Decision 11, musicindex ADR 0127 R-LIST-18 replaces R-LIST-1 items 3 and 4. The view control is a segmented control with "Rows" then "Tiles".
 - Applies: musicindex ADR 0126 R-LIBRARY-1 to R-LIBRARY-4 (musicindex commit `1cda99e`, accepted in `b0ec05b`). One icon gives the Library and download state (Decision 6).
 - Restates: the changes of musicindex ADR 0080 R-LIST-2 item 4 and R-LIST-3 (musicindex commits `799c35d`, `c523fa6`, `100eabf` and `90ea570`) to ADR 0101, 2026-11-25. Decision 6 states the cursors and the drop marks of each HitIt drag.
 - Restates: the change of [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) Decision 7 to ADR 0101, 2026-12-01. The app event list also holds each tag write that ends (Decision 7).

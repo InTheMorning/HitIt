@@ -3,7 +3,7 @@
 //! or a name", R-LIST-10, R-LIST-11 item 3).
 //!
 //! From `SECTION_CONTROL_MIN_ROWS` rows, a section of a feed page or of a
-//! name level page has its sort menu and its view icons at
+//! name level page has its sort menu and its view control at
 //! the right end of its heading. The view model gives each control, its id
 //! and its state. This composite lays them out with the renderers of the
 //! list page head, and it draws the Tiles view with the tile parts of the
@@ -22,7 +22,7 @@ use gpui::{
 
 use crate::ui::composites::content_tile::{render_content_list_tile_artwork, tile_text_line};
 use crate::ui::composites::list_page_head::{
-    sort_menu_scoped, view_icons_scoped, ListSortHandler, ListViewHandler,
+    sort_menu_scoped, view_control_scoped, ListSortHandler, ListViewHandler,
 };
 use crate::ui::composites::release_download_state::render_release_library_control;
 use crate::ui::composites::release_section_list::{
@@ -36,7 +36,7 @@ use crate::view_models::publisher_page::PublisherPageAlbumVm;
 use crate::view_models::release_section_order::{ReleaseSectionCommand, ReleaseSectionControlsVm};
 
 /// The heading of a section with controls: the heading text at the left, and
-/// the sort menu and the view icons at the right end (musicindex ADR 0054
+/// the sort menu and the view control at the right end (musicindex ADR 0054
 /// R-LIST-13). A narrow window wraps the
 /// controls below the text. The element id of each control holds the heading,
 /// so two sections of one page share no state.
@@ -76,12 +76,11 @@ pub(crate) fn render_section_heading_with_controls(
         let handler: ListViewHandler = Rc::new(move |view, window, cx| {
             command(&id, ReleaseSectionCommand::View(*view), window, cx);
         });
-        right = right.child(view_icons_scoped(
+        right = right.child(view_control_scoped(
             view,
             Some(&handler),
             false,
             Some(scope),
-            cx,
         ));
     }
     div()
