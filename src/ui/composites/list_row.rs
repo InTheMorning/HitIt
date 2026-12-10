@@ -302,7 +302,6 @@ impl RenderOnce for ListRow {
         let focused = self.focused;
         let marked = self.marked;
         let on_click = self.on_click.clone();
-        let accent = color(cx, SemanticColor::Accent);
         let focus = color(cx, SemanticColor::Focus);
         let hover_bg = color(cx, SemanticColor::GroupBackground);
         let has_click_action = on_click.is_some();
@@ -365,10 +364,8 @@ impl RenderOnce for ListRow {
             // musicindex ADR 0051 R-SELECT-1: a selected row has the selected
             // look. The border stays free for the focus ring.
             .when(selected, |el| selected_look(el, radius, None, cx))
-            .map(|el| match row_border(selected, focused, marked) {
-                Some(RowBorder::Accent) => el.border_color(accent),
-                Some(RowBorder::Focus) => el.border_color(focus),
-                None => el,
+            .when(row_border_is_focus(selected, focused), |el| {
+                el.border_color(focus)
             })
             .child(
                 stack.children(
@@ -389,17 +386,7 @@ impl RenderOnce for ListRow {
             )
             // R-NAV-2 item 2: the leading bar of a marked row. It sits over
             // the row padding, so the mark moves no content.
-            .when(marked, |el| {
-                el.relative().child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(Size::RowMarkBar.scaled(cx))
-                        .bg(accent),
-                )
-            })
+            .when_some(row_mark_bar(marked, cx), |el, bar| el.relative().child(bar))
             .when(has_menu_cell, |el| el.group(TRACK_ROW_GROUP))
             .when_some(self.scroll_probe, |el, probe| el.relative().child(probe));
         row = menu_root.attach(row);
@@ -558,41 +545,46 @@ pub(crate) fn menu_cell(cx: &App) -> Div {
 pub(crate) enum RowOutline {
     None,
     Selected,
-    /// The row that Back left open (R-NAV-2 item 2). It uses the outline
-    /// width of a selected row, so the mark does not rely on color alone.
-    Marked,
     Focus,
 }
 
 /// The keyboard focus outline wins, so each focused row shows it, selected
 /// or not. The operator found on 2026-10-19 that the focus showed only on a
-/// selected row. A selected row keeps its outline over a mark.
-pub(crate) const fn row_outline(selected: bool, focused: bool, marked: bool) -> RowOutline {
-    match (selected, focused, marked) {
-        (_, true, _) => RowOutline::Focus,
-        (true, false, _) => RowOutline::Selected,
-        (false, false, true) => RowOutline::Marked,
-        (false, false, false) => RowOutline::None,
+/// selected row. The mark of the row that Back left open is not an outline
+/// (R-NAV-2 item 2, operator choice 2026-12-09): see [`row_mark_bar`].
+pub(crate) const fn row_outline(selected: bool, focused: bool) -> RowOutline {
+    match (selected, focused) {
+        (_, true) => RowOutline::Focus,
+        (true, false) => RowOutline::Selected,
+        (false, false) => RowOutline::None,
     }
 }
 
-/// The border color of a list row.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum RowBorder {
-    /// The mark of the row that Back left open.
-    Accent,
-    Focus,
+/// The border color of a list row. Only the focus ring colors the border.
+/// A selected row has no border color, because the look draws its edge
+/// inside the border (musicindex ADR 0051 R-SELECT-1). A marked row has no
+/// border color, so a Tab to the list adds a clear ring (R-NAV-2 item 2,
+/// operator choice 2026-12-09).
+const fn row_border_is_focus(selected: bool, focused: bool) -> bool {
+    matches!(row_outline(selected, focused), RowOutline::Focus)
 }
 
-/// The border of a list row. The focus ring wins, and it shows over the
-/// selected look. A selected row has no border color, because the look draws
-/// its edge inside the border (musicindex ADR 0051 R-SELECT-1).
-const fn row_border(selected: bool, focused: bool, marked: bool) -> Option<RowBorder> {
-    match row_outline(selected, focused, marked) {
-        RowOutline::Focus => Some(RowBorder::Focus),
-        RowOutline::Marked => Some(RowBorder::Accent),
-        RowOutline::None | RowOutline::Selected => None,
-    }
+/// The mark of the row or tile that Back left open (musicindex ADR 0080
+/// R-NAV-2 item 2, operator choice 2026-12-09): only a leading bar of
+/// `Size::RowMarkBar` in the accent color, with no border color and no
+/// fill. A focused marked row shows the bar and the full focus ring. The
+/// caller puts the bar in an element with `relative()` positioning.
+pub(crate) fn row_mark_bar(marked: bool, cx: &App) -> Option<Div> {
+    marked.then(|| {
+        div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .w(Size::RowMarkBar.scaled(cx))
+            .bg(color(cx, SemanticColor::Accent))
+            .debug_selector(|| "row-mark-bar".to_owned())
+    })
 }
 
 #[cfg(test)]
@@ -698,24 +690,73 @@ mod tests {
 
     /// musicindex ADR 0051 R-SELECT-1 and ADR 0073 R-FOCUS-2: a selected and
     /// focused row has the focus ring as its border, over the selected look.
-    /// A selected row has no accent border. Fix: `row_border`.
+    /// A selected row has no accent border. Fix: `row_border_is_focus`.
     #[test]
     fn selected_and_focused_row_shows_the_focus_ring_over_the_look() {
-        assert_eq!(row_border(true, true, false), Some(RowBorder::Focus));
-        assert_eq!(row_border(true, false, false), None);
-        assert_eq!(row_border(false, false, true), Some(RowBorder::Accent));
-        assert_eq!(row_border(true, false, true), None);
+        assert!(row_border_is_focus(true, true));
+        assert!(!row_border_is_focus(true, false));
     }
 
     #[test]
     fn adr_0084_selection_focus_outline_shows_on_each_focused_row() {
-        assert_eq!(row_outline(false, true, false), RowOutline::Focus);
-        assert_eq!(row_outline(true, true, false), RowOutline::Focus);
-        assert_eq!(row_outline(true, false, false), RowOutline::Selected);
-        assert_eq!(row_outline(false, false, false), RowOutline::None);
-        assert_eq!(row_outline(false, false, true), RowOutline::Marked);
-        assert_eq!(row_outline(true, false, true), RowOutline::Selected);
-        assert_eq!(row_outline(false, true, true), RowOutline::Focus);
+        assert_eq!(row_outline(false, true), RowOutline::Focus);
+        assert_eq!(row_outline(true, true), RowOutline::Focus);
+        assert_eq!(row_outline(true, false), RowOutline::Selected);
+        assert_eq!(row_outline(false, false), RowOutline::None);
+    }
+
+    struct MarkedRowTest {
+        marked: bool,
+        focused: bool,
+    }
+
+    impl gpui::Render for MarkedRowTest {
+        fn render(
+            &mut self,
+            _window: &mut Window,
+            _cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            div().w(px(600.0)).child(
+                ListRow::new("row")
+                    .marked(self.marked)
+                    .focused(self.focused)
+                    .child(div().flex_1().min_w_0().child("Release")),
+            )
+        }
+    }
+
+    /// musicindex ADR 0080 R-NAV-2 item 2, operator choice 2026-12-09: the
+    /// mark of the row that Back left open is only the leading bar. A
+    /// marked row without keyboard focus has no focus border, so a Tab to
+    /// the list adds a clear ring (operator finding 2026-12-09, ADR 0125 V1).
+    /// A focused marked row keeps the bar. Fix: `row_border_is_focus` and
+    /// `row_mark_bar` in `list_row.rs`.
+    #[gpui::test]
+    fn r_nav_2_marked_row_shows_only_the_bar_until_the_keyboard_focus(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        assert!(
+            !row_border_is_focus(false, false),
+            "musicindex ADR 0080 §R-NAV-2 item 2: a marked row without keyboard focus shows only the leading bar. The focus border is for the ADR 0073 R-FOCUS-2 ring. Fix: row_border_is_focus in list_row.rs"
+        );
+        let (view, cx) = cx.add_window_view(|_, _| MarkedRowTest {
+            marked: true,
+            focused: false,
+        });
+        for (marked, focused) in [(true, false), (true, true), (false, false)] {
+            view.update(cx, |this, cx| {
+                this.marked = marked;
+                this.focused = focused;
+                cx.notify();
+            });
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            assert_eq!(
+                cx.debug_bounds("row-mark-bar").is_some(),
+                marked,
+                "musicindex ADR 0080 §R-NAV-2 item 2: marked {marked}, focused {focused}: the leading bar must show only on a marked row, also with the ADR 0073 R-FOCUS-2 ring. Fix: row_mark_bar in ListRow"
+            );
+        }
     }
 
     #[test]

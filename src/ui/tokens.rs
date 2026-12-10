@@ -1453,8 +1453,9 @@ pub enum Size {
     /// with no selectable row (ADR 0084 Decision 10, packet 018). Page Up
     /// and Page Down scroll one view height less this step.
     KeyScrollStep,
-    /// 3 px — the leading bar of a marked row (R-NAV-2 item 2, ADR 0089
-    /// Decision 9). A marked row also uses the outline of a selected row.
+    /// 3 px — the leading bar of a marked row or tile (R-NAV-2 item 2, ADR
+    /// 0089 Decision 9). The bar is the whole mark: no border color and no
+    /// fill (operator choice 2026-12-09).
     RowMarkBar,
     /// 480 px — the height that a virtual Music list renders above and
     /// below its view (ADR 0084 task 037). A row in this area is measured

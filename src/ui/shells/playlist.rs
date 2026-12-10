@@ -896,8 +896,8 @@ fn apply_playlist_row_selection<E: StatefulInteractiveElement + Styled + ParentE
         };
         el.hover(|el| el.bg(hover))
     };
-    match row_outline(selected, focused, false) {
-        RowOutline::None | RowOutline::Marked | RowOutline::Selected => el,
+    match row_outline(selected, focused) {
+        RowOutline::None | RowOutline::Selected => el,
         RowOutline::Focus => el
             .border_2()
             .border_color(token_color(cx, SemanticColor::Focus)),

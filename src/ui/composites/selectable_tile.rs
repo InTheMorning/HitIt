@@ -6,7 +6,9 @@
 //! tile gets the `Accent` outline and the `SelectedContent` fill. A focused
 //! tile gets the `Focus` outline. The outline is a layer over the tile, so
 //! the tile keeps its size in each state. The rule of the outline is
-//! `row_outline` of `list_row.rs`.
+//! `row_outline` of `list_row.rs`. The tile that Back left open has only the
+//! leading bar of `row_mark_bar` (R-NAV-2 item 2, operator choice
+//! 2026-12-09).
 
 #![warn(clippy::pedantic)]
 
@@ -17,7 +19,7 @@ use gpui::{
     ParentElement, RenderOnce, Styled, Window,
 };
 
-use crate::ui::composites::list_row::{row_outline, RowOutline};
+use crate::ui::composites::list_row::{row_mark_bar, row_outline, RowOutline};
 use crate::ui::tokens::{color, Radius, SemanticColor, Size, Spacing};
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -110,9 +112,9 @@ impl RenderOnce for SelectableTile {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let radius = Radius::MD.scaled(cx);
         let hover_bg = color(cx, SemanticColor::GroupBackground);
-        let outline = match row_outline(self.selected, self.focused, self.marked) {
+        let outline = match row_outline(self.selected, self.focused) {
             RowOutline::None => None,
-            RowOutline::Selected | RowOutline::Marked => Some(
+            RowOutline::Selected => Some(
                 div()
                     .border_1()
                     .border_color(color(cx, SemanticColor::Accent)),
@@ -167,6 +169,8 @@ impl RenderOnce for SelectableTile {
                     .size_full()
                     .rounded(radius)
             }))
+            // R-NAV-2 item 2: the mark is the leading bar at the tile edge.
+            .children(row_mark_bar(self.marked, cx))
             .children(self.scroll_probe);
 
         if let Some(handler) = self.on_click {
@@ -190,5 +194,46 @@ mod tests {
     fn adr_0084_discover_selection_tile_checkbox_backing_uses_named_tokens() {
         assert_eq!(CHECKBOX_BACKING, Size::PointerHitTarget);
         assert_eq!(CHECKBOX_INSET, Spacing::XS);
+    }
+
+    struct MarkedTileTest {
+        marked: bool,
+    }
+
+    impl gpui::Render for MarkedTileTest {
+        fn render(
+            &mut self,
+            _window: &mut Window,
+            _cx: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            div().child(
+                SelectableTile::new("tile", div().size_8().into_any_element())
+                    .marked(self.marked)
+                    .child("Release"),
+            )
+        }
+    }
+
+    /// musicindex ADR 0080 R-NAV-2 item 2, operator choice 2026-12-09: the
+    /// tile that Back left open has the leading bar of `row_mark_bar`, and
+    /// an unmarked tile has none. Fix: `row_mark_bar` in `SelectableTile`.
+    #[gpui::test]
+    fn r_nav_2_marked_tile_shows_the_leading_bar(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, _| MarkedTileTest { marked: true });
+        for marked in [true, false] {
+            view.update(cx, |this, cx| {
+                this.marked = marked;
+                cx.notify();
+            });
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            assert_eq!(
+                cx.debug_bounds("row-mark-bar").is_some(),
+                marked,
+                "musicindex ADR 0080 §R-NAV-2 item 2: marked {marked}: only a marked tile has the leading bar. Fix: row_mark_bar in SelectableTile"
+            );
+        }
     }
 }

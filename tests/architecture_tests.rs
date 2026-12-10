@@ -5414,7 +5414,8 @@ fn adr_0084_discover_selection_r20_07_selectable_tile_uses_named_tokens() {
         "SemanticColor::Accent",
         "SemanticColor::SelectedContent",
         "SemanticColor::Focus",
-        "row_outline(self.selected, self.focused, self.marked)",
+        "row_outline(self.selected, self.focused)",
+        "row_mark_bar(self.marked, cx)",
     ] {
         if !source.contains(required) {
             violations.push(format!("{file}: missing `{required}`."));
@@ -5423,7 +5424,8 @@ fn adr_0084_discover_selection_r20_07_selectable_tile_uses_named_tokens() {
     assert!(
         violations.is_empty(),
         "ADR 0084 Decision 10 (packet 020): the selectable tile takes each size and \
-color from a named token, and its outline from `row_outline` of `list_row.rs`.\n{}",
+color from a named token, its outline from `row_outline` of `list_row.rs`, and its Back \
+mark from `row_mark_bar` (musicindex ADR 0080 §R-NAV-2 item 2).\n{}",
         violations.join("\n")
     );
 }

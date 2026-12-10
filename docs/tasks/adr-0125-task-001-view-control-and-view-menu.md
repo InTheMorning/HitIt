@@ -133,6 +133,48 @@ No code uses RowsView or TilesView. These icons are removed.
 The [inspection](../reviews/2026-12-09-adr-0125-view-control-and-menu.md) records the checks and screenshots.
 The operator checks remain open in [section 65](../pending-human-checks.md#65-adr-0125-task-001-view-control-and-view-menu---2026-12-09).
 
+## Operator Findings
+
+### V1, 2026-12-09: The Back Mark Looked Like The Focus Ring
+
+Report: On Releases, the operator clicked the row "Startup fixture" and came back with Back.
+The row showed a blue frame. A Tab to the list then showed no change.
+
+Cause: The frame was the mark of the row that Back left open, not the focus ring.
+A click does not set the keyboard focus condition (`src/ui/focus_ring.rs`).
+
+The mark used a 2 px border in the accent color and a 3 px leading bar.
+The focus ring is a 2 px border in the focus color.
+In the dark theme, the two colors are the same value, `#2d7bff`.
+Thus the list stop added only the "···" menu cell.
+ADR 0125 did not cause this defect.
+
+Owner: musicindex ADR 0080 §R-NAV-2 item 2 (musicindex `ee0f69b`). The focus ring is musicindex ADR 0073 R-FOCUS-2.
+
+Operator choice 2026-12-09: The mark of a row or a tile is only the 3 px leading bar (`Size::RowMarkBar`) in the
+accent color. It has no border color and no fill. A marked row with keyboard focus shows the bar and the full ring.
+
+Correction:
+
+- `row_outline` in `src/ui/composites/list_row.rs` has no mark condition. `row_border_is_focus` gives the only border
+  color, the focus ring.
+- `row_mark_bar` in the same file draws the bar. `ListRow` and `SelectableTile` use it.
+- A row with the R-SELECT-1 selected look keeps that look and also shows the bar. No HitIt list shows a page adjacent to
+  the list, so no HitIt row is the selected item of an open page.
+
+Mechanical checks:
+
+- `r_nav_2_marked_row_shows_only_the_bar_until_the_keyboard_focus` proves that a marked row without focus has no
+  focus border, and that the bar shows with and without focus.
+- `r_nav_2_marked_tile_shows_the_leading_bar` proves that only a marked tile has the bar.
+
+Agent visual check on Xvfb, 2026-12-09: the shots before the correction are in `target/focus-click/shots/`. The shots
+after the correction are in `target/focus-click/shots-after/`, in dark and light, for rows and tiles. In each pair, the
+mark is only the bar, and the Tab stop on the list adds the full ring.
+
+Open visual point: the bar of a tile is square. At the focus stop, it extends outside the rounded top-left corner of the
+tile ring by approximately 2 px. The operator check of the mark stays in V1.
+
 ## Operator Visual Check
 
 Use the retained scratch fixture. It holds 41 releases with one track each and an artist feed with a release section.
