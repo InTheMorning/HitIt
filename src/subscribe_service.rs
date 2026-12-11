@@ -249,44 +249,61 @@ pub(crate) fn subscribe_feed_retaining_observed(
     let mut applied_edits = 0usize;
     let mut skipped = 0usize;
     let mut failures = Vec::new();
-    let local_tracks = local_feed_tracks(&conn, &feed_url)?;
-    let tracks = feed.tracks.clone().unwrap_or_default();
-    let track_count = tracks.len();
+    let (local_tracks, _) = local_feed_tracks(&conn, &feed_url, &body)?;
+    let tracks = feed.tracks.as_deref().unwrap_or_default();
+    let track_count = local_tracks.len();
+    for track in tracks {
+        if local_track_for_feed_download(track, &local_tracks).is_none() {
+            let error = missing_rss_track(feed.title.as_deref(), track, &feed_url);
+            eprintln!("{}", missing_rss_track_skip_line(track, &error));
+            skipped += 1;
+        }
+    }
 
-    for (index, track) in tracks.into_iter().enumerate() {
+    for (index, local_track) in local_tracks.iter().enumerate() {
         control.check()?;
         control.set_more_tracks(index + 1 < track_count);
-        let mut original_track = track;
-        let local_track =
-            local_track_for_feed_download(&original_track, &local_tracks, index, track_count);
-        fill_missing_download_source(&mut original_track, local_track);
-        let mut track_for_metadata = original_track.clone();
-        let mut track_for_persistence = original_track.clone();
-        if let Some(track_guid) = track_for_metadata.track_guid.as_deref() {
+        let matching_track = tracks.iter().find(|track| {
+            local_track_for_feed_download(track, &local_tracks)
+                .is_some_and(|row| row.id == local_track.id)
+        });
+        let original_track = matching_track
+            .cloned()
+            .unwrap_or_else(|| track_row_to_api_track(local_track));
+        let mut track_for_metadata = track_row_to_api_track(local_track);
+        let mut track_for_persistence = original_track;
+        if let Some(track_guid) = matching_track.and_then(|track| track.track_guid.as_deref()) {
             if let Ok(hydrated) = api_client.fetch_track(
                 track_guid,
                 Some(
                     "source_enclosures,source_links,source_ids,source_release_claims,source_contributors,payment_routes",
                 ),
             ) {
-                track_for_persistence = hydrated.clone();
-                track_for_metadata = hydrated;
-                fill_missing_download_source(&mut track_for_persistence, local_track);
-                fill_missing_download_source(&mut track_for_metadata, local_track);
+                track_for_persistence = hydrated;
             }
         }
+        // An RSS row with no MusicIndex track still gets the feed routes.
+        let mut route_source = track_for_persistence.clone();
+        if let Some(track) = matching_track {
+            route_source.payment_routes = route_source
+                .payment_routes
+                .or_else(|| track.payment_routes.clone());
+        }
+        track_for_metadata.payment_routes =
+            track_with_feed_defaults(route_source, Some(&feed)).payment_routes;
         sanitize_track_source_text(&mut track_for_persistence);
         sanitize_track_source_text(&mut track_for_metadata);
         {
             let mut db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
-            identity_ingest::persist_musicindex_context_by_feed_url(
-                &mut db,
-                &feed_url,
-                None,
-                Some(&track_for_persistence),
-            )?;
+            if matching_track.is_some() {
+                identity_ingest::persist_musicindex_track(
+                    &mut db,
+                    local_track.id,
+                    &track_for_persistence,
+                )?;
+            }
         }
-        let track = track_with_feed_defaults(track_for_metadata, Some(&feed));
+        let track = track_for_metadata;
         // ADR 0076 Decision 10: this context only finds and fetches the
         // enclosure. The materialization reads RSS and the stored values.
         let mut track_context = TrackContext::new(track, Some(feed.clone()));
@@ -297,26 +314,19 @@ pub(crate) fn subscribe_feed_retaining_observed(
             .clone()
             .unwrap_or_else(|| "(untitled)".to_owned());
 
-        let original_request = SubscribeTrackRequest::SearchTrack {
-            track_context: Box::new(track_context.clone()),
-            musicindex_endpoint: musicindex_endpoint.clone(),
-            mark_feed_subscribed: true,
-            return_tag_compare: false,
+        let original_request = SubscribeTrackRequest::LibraryTrack {
+            track: Box::new(local_track.clone()),
         };
-        let mut retained = None;
-        let result = subscribe_track_from_search_internal(
-            Arc::clone(&conn),
-            cfg,
-            SearchTrackSubscription {
-                track_context,
-                persistence_track: Some(track_for_persistence),
-                musicindex_endpoint: musicindex_endpoint.clone(),
-                mark_feed_subscribed: true,
-                return_tag_compare: false,
-            },
-            &mut retained,
-            control,
-        );
+        let mut retained = Some(materialization::Materialization::new(
+            local_track.clone(),
+            track_context,
+            cfg.music_dir.clone(),
+            crate::config::audio_cache_dir()?,
+        ));
+        let result = retained
+            .as_mut()
+            .expect("created materialization")
+            .run_observed(&conn, cfg, control);
         retain(original_request, retained, &result)?;
         control.finish_track()?;
         match result {
@@ -339,11 +349,15 @@ pub(crate) fn subscribe_feed_retaining_observed(
         }
     }
 
-    if track_count > 0 && downloaded == 0 {
+    if (track_count > 0 || !tracks.is_empty()) && downloaded == 0 {
         let db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
         db::set_feed_subscribed_by_url(&db, &feed_url, false)?;
         return Err(ReleaseDownloadError {
-            track_count,
+            track_count: if track_count == 0 {
+                tracks.len()
+            } else {
+                track_count
+            },
             failures,
         }
         .into());
@@ -356,56 +370,62 @@ pub(crate) fn subscribe_feed_retaining_observed(
     })
 }
 
-fn local_feed_tracks(conn: &Arc<Mutex<Connection>>, feed_url: &str) -> Result<Vec<TrackRow>> {
+// ADR 0116 task 007: stored rows can include items missing from this document.
+fn local_feed_tracks(
+    conn: &Arc<Mutex<Connection>>,
+    feed_url: &str,
+    body: &[u8],
+) -> Result<(Vec<TrackRow>, usize)> {
+    let document = rss::parse_feed_document(body)?;
     let db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
-    let Some(feed_id) = db::feed_id_by_url(&db, feed_url)? else {
-        return Ok(Vec::new());
-    };
-    db::feed_tracks(&db, feed_id)
+    let mut seen = std::collections::HashSet::new();
+    let rows = document
+        .items
+        .iter()
+        .filter(|item| seen.insert(item.item_guid.as_str()))
+        .map(|item| {
+            let id = db::find_track_id(&db, Some(feed_url), Some(&item.item_guid), None)?
+                .ok_or_else(|| anyhow!("The stored RSS item is missing."))?;
+            db::track_row_by_id(&db, id)?.ok_or_else(|| anyhow!("The stored RSS track is missing."))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok((rows, document.total_item_count))
 }
 
+// ADR 0116 task 007: a position or track number does not identify an item.
 fn local_track_for_feed_download<'a>(
     track: &Track,
     local_tracks: &'a [TrackRow],
-    index: usize,
-    remote_track_count: usize,
 ) -> Option<&'a TrackRow> {
     track
         .track_guid
         .as_deref()
-        .and_then(|track_guid| {
-            local_tracks
-                .iter()
-                .find(|local| local.item_guid == track_guid)
-        })
+        .and_then(|guid| local_tracks.iter().find(|local| local.item_guid == guid))
         .or_else(|| {
-            track.enclosure_url.as_deref().and_then(|enclosure_url| {
+            track.enclosure_url.as_deref().and_then(|url| {
                 local_tracks
                     .iter()
-                    .find(|local| local.enclosure_url.as_deref() == Some(enclosure_url))
+                    .find(|local| local.enclosure_url.as_deref() == Some(url))
             })
-        })
-        .or_else(|| {
-            track.track_number.and_then(|track_number| {
-                local_tracks.iter().find(|local| {
-                    local.track_number == Some(i64::from(track_number))
-                        && track
-                            .title
-                            .as_deref()
-                            .is_none_or(|title| local.track_title.as_deref() == Some(title))
-                })
-            })
-        })
-        .or_else(|| {
-            (local_tracks.len() == remote_track_count)
-                .then(|| local_tracks.get(index))
-                .flatten()
         })
 }
 
-fn fill_missing_download_source(track: &mut Track, local_track: Option<&TrackRow>) {
-    if let Some(local_track) = local_track {
-        fill_missing_download_source_from_local_row(track, local_track);
+fn missing_rss_track_skip_line(track: &Track, error: &MissingRssTrack) -> String {
+    let title = track.title.as_deref().unwrap_or("the requested track");
+    let guid = track.track_guid.as_deref().unwrap_or("unknown GUID");
+    format!("skip {title} ({guid}): {error}")
+}
+
+fn missing_rss_track(feed_title: Option<&str>, track: &Track, feed_url: &str) -> MissingRssTrack {
+    MissingRssTrack {
+        title: feed_title
+            .map(str::to_owned)
+            .or_else(|| track.title.clone())
+            .unwrap_or_else(|| "the requested track".to_owned()),
+        host: reqwest::Url::parse(feed_url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_owned))
+            .unwrap_or_else(|| "unknown host".to_owned()),
     }
 }
 
@@ -480,7 +500,6 @@ fn subscribe_track_from_search_internal(
         .feed_url()
         .map(str::to_owned)
         .ok_or_else(|| anyhow!("track has no RSS feed URL"))?;
-    let track = refreshed_context.track.clone();
     let feed = refreshed_context.feed.clone();
     let api_client = Client::new_with_base_url(musicindex_endpoint.clone());
     let track_for_persistence =
@@ -506,34 +525,47 @@ fn subscribe_track_from_search_internal(
             &mut db,
             &feed_url,
             feed.as_ref(),
-            track_for_persistence.as_ref(),
+            None,
         )?;
         if !mark_feed_subscribed && !prior_subscribed {
             db::set_feed_subscribed_by_url(&db, &feed_url, false)?;
         }
     }
 
-    let row = {
-        let db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
-        let id = db::find_track_id(
-            &db,
-            Some(&feed_url),
-            track.track_guid.as_deref(),
-            track.enclosure_url.as_deref(),
-        )?
-        .ok_or_else(|| MissingRssTrack {
-            title: feed
-                .as_ref()
-                .and_then(|feed| feed.title.clone())
-                .or_else(|| track.title.clone())
-                .unwrap_or_else(|| "the requested track".to_owned()),
-            host: reqwest::Url::parse(&feed_url)
-                .ok()
-                .and_then(|url| url.host_str().map(str::to_owned))
-                .unwrap_or_else(|| "unknown host".to_owned()),
+    let (local_tracks, rss_item_count) = local_feed_tracks(&conn, &feed_url, &body)?;
+    let row = local_track_for_feed_download(&original_track, &local_tracks)
+        .or_else(|| local_tracks.first().filter(|_| rss_item_count == 1))
+        .cloned()
+        .ok_or_else(|| {
+            missing_rss_track(
+                feed.as_ref().and_then(|feed| feed.title.as_deref()),
+                &original_track,
+                &feed_url,
+            )
         })?;
-        db::track_row_by_id(&db, id)?.ok_or_else(|| anyhow!("original track no longer exists"))?
+    if local_track_for_feed_download(&original_track, &local_tracks).is_some() {
+        if let Some(track) = track_for_persistence.as_ref() {
+            let mut db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
+            identity_ingest::persist_musicindex_track(&mut db, row.id, track)?;
+        }
+    }
+    // ADR 0116 task 007: the RSS item owns the download identity and enclosure.
+    // The fallback to the only item keeps the feed routes and no track routes.
+    let route_source = if local_track_for_feed_download(&original_track, &local_tracks).is_some() {
+        let mut route_source = track_for_persistence
+            .as_ref()
+            .unwrap_or(&original_track)
+            .clone();
+        route_source.payment_routes = route_source
+            .payment_routes
+            .or_else(|| original_track.payment_routes.clone());
+        route_source
+    } else {
+        track_row_to_api_track(&row)
     };
+    let payment_routes = track_with_feed_defaults(route_source, feed.as_ref()).payment_routes;
+    refreshed_context.track = track_row_to_api_track(&row);
+    refreshed_context.track.payment_routes = payment_routes;
     // A MusicIndex feed read gives its tracks no enclosure. The RSS row that
     // this request just stored has it, the same as for a release download.
     fill_missing_download_source_from_local_row(&mut refreshed_context.track, &row);
@@ -1016,9 +1048,9 @@ mod tests {
     }
 
     #[test]
-    fn local_track_for_feed_download_uses_same_feed_rss_row_by_position() {
+    fn adr_0116_task_007_track_match_does_not_use_position_or_number() {
         let remote = Track {
-            title: Some("Remote Title".into()),
+            title: Some("RSS Title".into()),
             track_number: Some(4),
             ..Track::default()
         };
@@ -1032,10 +1064,24 @@ mod tests {
             ..TrackRow::default()
         };
 
-        let selected = local_track_for_feed_download(&remote, std::slice::from_ref(&local), 0, 1)
-            .expect("same feed row");
+        assert!(local_track_for_feed_download(&remote, std::slice::from_ref(&local)).is_none());
+    }
 
-        assert_eq!(selected.enclosure_url, local.enclosure_url);
+    #[test]
+    fn adr_0116_task_007_track_match_keeps_guid_and_enclosure_matches() {
+        let rows = [TrackRow {
+            item_guid: "rss-guid".into(),
+            enclosure_url: Some("https://example.test/audio.mp3".into()),
+            ..TrackRow::default()
+        }];
+        let mut track = Track {
+            track_guid: Some("rss-guid".into()),
+            ..Track::default()
+        };
+        assert!(local_track_for_feed_download(&track, &rows).is_some());
+        track.track_guid = Some("older-guid".into());
+        track.enclosure_url.clone_from(&rows[0].enclosure_url);
+        assert!(local_track_for_feed_download(&track, &rows).is_some());
     }
 
     #[test]
@@ -1156,6 +1202,354 @@ mod tests {
     const CHANNEL_LINK: &str = "https://v4vmusic.com/?publisher=fixture-publisher";
 
     #[test]
+    fn adr_0116_task_007_matched_downloads_keep_payment_route_defaults() {
+        for single in [false, true] {
+            for route_source in [0, 1, 2] {
+                let server = FixtureServer::start(move |base, path| match path {
+                    "/feed.xml" => {
+                        let mut body = String::from_utf8(rss_document(base)).unwrap();
+                        while let Some(start) = body.find("<podcast:value ") {
+                            let end = body[start..].find("</podcast:value>").unwrap()
+                                + start
+                                + "</podcast:value>".len();
+                            body.replace_range(start..end, "");
+                        }
+                        Some(body.into_bytes())
+                    }
+                    "/song-1.mp3" | "/song-2.mp3" => Some(MP3_BODY.to_vec()),
+                    path if route_source == 2 && path.starts_with("/v1/tracks/") => Some(
+                        serde_json::to_vec(&serde_json::json!({
+                            "data": {
+                                "track_guid": "hydrated-guid",
+                                "enclosure_url": format!("{base}/wrong.mp3"),
+                                "payment_routes": [{
+                                    "route_type": "lnaddress",
+                                    "address": "hydrated@example.com",
+                                    "split": 100.0
+                                }]
+                            }
+                        }))
+                        .unwrap(),
+                    ),
+                    _ => None,
+                });
+                let temp = tempfile::tempdir().unwrap();
+                let conn = Connection::open_in_memory().unwrap();
+                db::init_schema(&conn).unwrap();
+                db::migrate_schema(&conn).unwrap();
+                let conn = Arc::new(Mutex::new(conn));
+                let mut feed = request_feed(&server.base);
+                let route = crate::api::PaymentRoute {
+                    route_type: Some("lnaddress".into()),
+                    address: Some("feed@example.com".into()),
+                    split: Some(100.0),
+                    ..crate::api::PaymentRoute::default()
+                };
+                feed.payment_routes = Some(vec![route.clone()]);
+                for track in feed.tracks.as_mut().unwrap() {
+                    track.payment_routes = (route_source != 0).then(|| {
+                        vec![crate::api::PaymentRoute {
+                            address: Some("track@example.com".into()),
+                            ..route.clone()
+                        }]
+                    });
+                    // The GUID matches. Only RSS can give the enclosure (ADR 0116 task 007).
+                    track.enclosure_url = Some(format!("{}/wrong.mp3", server.base));
+                }
+                if single {
+                    let track = feed.tracks.as_mut().unwrap().remove(0);
+                    subscribe_track_retaining(
+                        Arc::clone(&conn),
+                        &cfg(temp.path()),
+                        SubscribeTrackRequest::SearchTrack {
+                            track_context: Box::new(TrackContext::new(track, Some(feed))),
+                            musicindex_endpoint: server.base.as_str().into(),
+                            mark_feed_subscribed: false,
+                            return_tag_compare: false,
+                        },
+                        &mut None,
+                    )
+                    .unwrap();
+                } else {
+                    let outcome = subscribe_feed_retaining(
+                        Arc::clone(&conn),
+                        &cfg(temp.path()),
+                        SubscribeFeedRequest {
+                            feed,
+                            musicindex_endpoint: server.base.as_str().into(),
+                        },
+                        |_, _, _| Ok(()),
+                    )
+                    .unwrap();
+                    assert_eq!(outcome.downloaded, 2);
+                }
+                let db = conn.lock().unwrap();
+                let rows = db::library_tracks(&db).unwrap();
+                assert_eq!(rows.len(), if single { 1 } else { 2 });
+                for row in rows {
+                    assert!(matches!(row.item_guid.as_str(), "item-1" | "item-2"));
+                    assert!(!row.enclosure_url.as_deref().unwrap().ends_with("wrong.mp3"));
+                    let route = db::payment_routes::stored_route(&db, row.id)
+                        .unwrap()
+                        .unwrap();
+                    let expected = match route_source {
+                        0 => "feed@example.com",
+                        1 => "track@example.com",
+                        _ => "hydrated@example.com",
+                    };
+                    assert_eq!(route.len(), 1);
+                    assert_eq!(route[0].address.as_deref(), Some(expected));
+                    let path = row.local_path.unwrap().resolve(&cfg(temp.path()).music_dir);
+                    assert!(
+                        file_values(&path, crate::metadata::PODCAST_VALUE_ROUTES_FRAME)
+                            .iter()
+                            .any(|value| value.contains(expected))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0116_task_007_single_counts_items_without_a_guid() {
+        let server = FixtureServer::start(|base, path| {
+            (path == "/feed.xml").then(|| {
+                String::from_utf8(rss_document(base))
+                    .unwrap()
+                    .replace("<guid isPermaLink=\"false\">item-2</guid>", "")
+                    .into_bytes()
+            })
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        let mut track = feed.tracks.as_mut().unwrap().remove(0);
+        track.track_guid = Some("older-item-guid".into());
+        track.enclosure_url = None;
+        let mut retained = None;
+        let error = subscribe_track_retaining(
+            Arc::clone(&conn),
+            &cfg(temp.path()),
+            SubscribeTrackRequest::SearchTrack {
+                track_context: Box::new(TrackContext::new(track, Some(feed))),
+                musicindex_endpoint: server.base.as_str().into(),
+                mark_feed_subscribed: false,
+                return_tag_compare: false,
+            },
+            &mut retained,
+        )
+        .err()
+        .unwrap();
+        assert!(error.downcast_ref::<MissingRssTrack>().is_some());
+        assert!(retained.is_none());
+        assert!(db::library_tracks(&conn.lock().unwrap())
+            .unwrap()
+            .is_empty());
+        assert!(!cfg(temp.path()).music_dir.exists());
+    }
+
+    #[test]
+    fn adr_0116_task_007_release_processes_duplicate_guids_once() {
+        let server = FixtureServer::start(|base, path| match path {
+            "/feed.xml" => Some(
+                String::from_utf8(rss_document(base))
+                    .unwrap()
+                    .replace("item-2", "item-1")
+                    .into_bytes(),
+            ),
+            "/song-2.mp3" => Some(MP3_BODY.to_vec()),
+            _ => None,
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        feed.tracks.as_mut().unwrap().truncate(1);
+        // Each run uses the row one time (ADR 0116 task 007).
+        for _ in 0..2 {
+            let mut processed = 0;
+            let outcome = subscribe_feed_retaining(
+                Arc::clone(&conn),
+                &cfg(temp.path()),
+                SubscribeFeedRequest {
+                    feed: feed.clone(),
+                    musicindex_endpoint: server.base.as_str().into(),
+                },
+                |_, _, result| {
+                    processed += 1;
+                    assert!(result.is_ok());
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(processed, 1);
+            assert_eq!(outcome.downloaded, 1);
+            assert_eq!(outcome.skipped, 0);
+        }
+        assert_eq!(db::library_tracks(&conn.lock().unwrap()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn adr_0116_task_007_release_without_usable_items_clears_subscription() {
+        for no_items in [false, true] {
+            let server = FixtureServer::start(move |base, path| {
+                (path == "/feed.xml").then(|| {
+                    let mut body = String::from_utf8(rss_document(base)).unwrap();
+                    if no_items {
+                        let start = body.find("<item>").unwrap();
+                        body.replace_range(start..body.find("</channel>").unwrap(), "");
+                    } else {
+                        body = body
+                            .replace("<guid isPermaLink=\"false\">item-1</guid>", "")
+                            .replace("<guid isPermaLink=\"false\">item-2</guid>", "");
+                    }
+                    body.into_bytes()
+                })
+            });
+            let temp = tempfile::tempdir().unwrap();
+            let conn = Connection::open_in_memory().unwrap();
+            db::init_schema(&conn).unwrap();
+            db::migrate_schema(&conn).unwrap();
+            let conn = Arc::new(Mutex::new(conn));
+            let error = subscribe_feed_retaining(
+                Arc::clone(&conn),
+                &cfg(temp.path()),
+                SubscribeFeedRequest {
+                    feed: request_feed(&server.base),
+                    musicindex_endpoint: server.base.as_str().into(),
+                },
+                |_, _, _| panic!("No RSS row can be downloaded."),
+            )
+            .err()
+            .unwrap();
+            assert!(error.downcast_ref::<ReleaseDownloadError>().is_some());
+            let db = conn.lock().unwrap();
+            assert!(
+                !db::feed_is_subscribed_by_url(&db, &format!("{}/feed.xml", server.base)).unwrap()
+            );
+            assert!(db::library_tracks(&db).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn adr_0116_task_007_release_skip_line_names_the_missing_track() {
+        let track = Track {
+            title: Some("Missing Song".into()),
+            track_guid: Some("missing-guid".into()),
+            ..Track::default()
+        };
+        let error = missing_rss_track(Some("Album One"), &track, "https://example.com/feed.xml");
+        let line = missing_rss_track_skip_line(&track, &error);
+        assert_eq!(line, format!("skip Missing Song (missing-guid): {error}"));
+        assert!(line.contains("The feed of Album One at example.com no longer holds this track."));
+        assert!(line.contains("MusicIndex may have an older copy of the feed. No file was made."));
+    }
+
+    #[test]
+    fn adr_0116_task_007_release_downloads_present_rss_items() {
+        let server = FixtureServer::start(|base, path| match path {
+            "/feed.xml" => Some(rss_document(base)),
+            "/song-1.mp3" | "/song-2.mp3" => Some(MP3_BODY.to_vec()),
+            _ => None,
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        let tracks = feed.tracks.as_mut().unwrap();
+        tracks[0].track_guid = Some("older-item-guid".into());
+        tracks[0].enclosure_url = None;
+        tracks[0].title = Some("Older Song".into());
+        // An earlier RSS item must not be downloaded (ADR 0116 task 007).
+        let old_body = String::from_utf8(rss_document(&server.base))
+            .unwrap()
+            .replace("item-1", "older-item-guid")
+            .replace("song-1.mp3", "removed.mp3");
+        rss::subscribe_feed_body(
+            &mut conn.lock().unwrap(),
+            &format!("{}/feed.xml", server.base),
+            old_body.as_bytes(),
+            None,
+        )
+        .unwrap();
+        let outcome = subscribe_feed_retaining(
+            Arc::clone(&conn),
+            &cfg(temp.path()),
+            SubscribeFeedRequest {
+                feed,
+                musicindex_endpoint: server.base.as_str().into(),
+            },
+            |request, retained, result| {
+                let SubscribeTrackRequest::LibraryTrack { track } = request else {
+                    panic!("The retained request must use the RSS row.");
+                };
+                assert!(matches!(track.item_guid.as_str(), "item-1" | "item-2"));
+                assert!(retained.is_some());
+                assert!(result.is_ok());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(outcome.downloaded, 2);
+        assert_eq!(outcome.skipped, 1);
+        let rows = db::library_tracks(&conn.lock().unwrap()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.item_guid != "older-item-guid"));
+        assert!(rows.iter().all(|row| row
+            .local_path
+            .as_ref()
+            .unwrap()
+            .resolve(&cfg(temp.path()).music_dir)
+            .is_file()));
+    }
+
+    #[test]
+    fn adr_0116_task_007_single_downloads_the_only_present_rss_item() {
+        let server = FixtureServer::start(|base, path| match path {
+            "/feed.xml" => {
+                let body = String::from_utf8(rss_document(base)).unwrap();
+                let second = body.find("<item><title>Song Two").unwrap();
+                Some(format!("{}</channel></rss>", &body[..second]).into_bytes())
+            }
+            "/song-1.mp3" => Some(MP3_BODY.to_vec()),
+            _ => None,
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        let mut track = feed.tracks.as_mut().unwrap().remove(0);
+        track.track_guid = Some("older-item-guid".into());
+        track.enclosure_url = None;
+        let mut retained = None;
+        let outcome = subscribe_track_retaining(
+            Arc::clone(&conn),
+            &cfg(temp.path()),
+            SubscribeTrackRequest::SearchTrack {
+                track_context: Box::new(TrackContext::new(track, Some(feed))),
+                musicindex_endpoint: server.base.as_str().into(),
+                mark_feed_subscribed: false,
+                return_tag_compare: false,
+            },
+            &mut retained,
+        )
+        .unwrap();
+        assert!(outcome.path.is_file());
+        let rows = db::library_tracks(&conn.lock().unwrap()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].item_guid, "item-1");
+    }
+
+    #[test]
     fn adr_0116_task_001_release_keeps_http_causes_and_removes_library_membership() {
         let server = FixtureServer::start_with_status(|base, path| match path {
             "/feed.xml" => {
@@ -1250,7 +1644,7 @@ mod tests {
         track.enclosure_url = None;
         let mut retained = None;
         let error = subscribe_track_retaining(
-            conn,
+            Arc::clone(&conn),
             &cfg(temp.path()),
             SubscribeTrackRequest::SearchTrack {
                 track_context: Box::new(TrackContext::new(track, Some(feed))),
@@ -1273,6 +1667,10 @@ mod tests {
             "{words}"
         );
         assert!(retained.is_none());
+        assert!(db::library_tracks(&conn.lock().unwrap())
+            .unwrap()
+            .is_empty());
+        assert!(!cfg(temp.path()).music_dir.exists());
     }
 
     #[test]

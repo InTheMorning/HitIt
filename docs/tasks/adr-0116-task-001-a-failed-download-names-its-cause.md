@@ -44,7 +44,7 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 ## Open Points
 
 1. A release download gets the tracks that MusicIndex lists. Must it get the tracks that the RSS feed holds now? RSS is the source, and MusicIndex is a cache of it (ADR 0075 Decision I). Recommendation: yes, in a separate task. This task changes only the words.
-   Answer, 2026-12-11: yes. [ADR 0116 task 007](adr-0116-task-007-a-release-download-takes-the-present-rss.md) owns the change.
+   Answer, 2026-12-11: yes. [ADR 0116 task 007](adr-0116-task-007-a-release-download-takes-the-present-rss.md) implements the change. Its operator visual check V1 remains open.
 
 ## Base components
 

@@ -1403,3 +1403,10 @@ The task is implemented. Operator visual checks V1 to V4 remain open.
 The [task](tasks/adr-0125-task-001-view-control-and-view-menu.md#operator-visual-check) gives the commands, expected results, macOS requirement, and cleanup.
 Examine the list page, release section, pinned list bar, and macOS View menu in dark and light.
 The [inspection](reviews/2026-12-09-adr-0125-view-control-and-menu.md) records the agent checks.
+
+## 66. A Release Download Takes The Present RSS
+
+[ADR 0116 task 007](tasks/adr-0116-task-007-a-release-download-takes-the-present-rss.md) is implemented. Operator visual check V1 remains open.
+The task gives the commands, network needs, expected result, and cleanup.
+The check needs a release with older item GUIDs in its MusicIndex copy than in the fetched RSS document.
+A live example is not guaranteed. The Library must contain the fetched RSS tracks without a download failure.

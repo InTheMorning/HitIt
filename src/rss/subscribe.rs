@@ -22,6 +22,8 @@ use crate::db;
 pub(crate) struct ParsedFeedDocument {
     pub(crate) channel: ParsedChannel,
     pub(crate) items: Vec<ParsedItem>,
+    /// The count includes items without a GUID (ADR 0116 task 007).
+    pub(crate) total_item_count: usize,
 }
 
 /// The channel values of one document. Column values have the form that
@@ -271,7 +273,11 @@ pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
         });
     }
 
-    Ok(ParsedFeedDocument { channel, items })
+    Ok(ParsedFeedDocument {
+        channel,
+        items,
+        total_item_count: feed.items().len(),
+    })
 }
 
 /// ADR 0075 Decision E: the first supported primary enclosure, then the

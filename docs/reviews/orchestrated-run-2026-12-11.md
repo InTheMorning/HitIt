@@ -36,4 +36,5 @@ The run does the Ready fix tasks of the [agent walk of 2026-12-11](agent-walk-20
 
 | Task | Model | Commit | Result |
 | --- | --- | --- | --- |
-| ADR 0116 task 001 | gpt-6.1-sol medium | see git log | Green. The main session corrected the feed title and an ADR 0056 guard failure. |
+| ADR 0116 task 001 | gpt-6.1-sol medium | 08ad89f | Green. The main session corrected the feed title and an ADR 0056 guard failure. |
+| ADR 0116 task 007 | gpt-6.1-sol medium, review gpt-6-astra high | see git log | Green. Astra found five defects, and Sol corrected them. The main session gave the feed routes to an RSS row with no MusicIndex track. |
