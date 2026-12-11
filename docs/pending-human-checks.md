@@ -8,6 +8,7 @@ The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) walked sections
 The [agent walk of 2026-11-18](reviews/agent-walk-2026-11-18.md) walked sections 11, 13, 15 to 17, 25 and 33. It took the items that the earlier walk left open for an agent.
 The [second agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-second.md) walked the items that the first walk of that day left open for an agent.
 The [third agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-third.md) walked the items that the second walk left open for an agent, and sections 35 and 36.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) walked sections 4, 6 to 8, 14, 18, 19, 27 to 30, 56 and 58. It found five defects.
 
 The current evidence fixture is `/tmp/hitit-governance.ie6k8TQf`. Its cleanup remains unconfirmed.
 
@@ -298,6 +299,8 @@ cargo build --bin hitit
 - V3: after a write of the homepage and the license on a test copy, an external tag reader shows plain URLs in `WOAR` and `WCOP`.
 - V1, V2 and V4 moved to the [overhaul plan](plans/design-and-cleanup-overhaul-plan.md#visual-requirements-moved-from-pending-checks---2026-10-07) on 2026-10-07, under Phase 4: Inspect sources.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) did not prove V3. The app got HTTP 503 from `musicbrainz.org` for several lookups, and one lookup found no match.
+
 ## 5. Forward Navigation — ADR 0046 Task 015
 
 Open for macOS only - the operator passed V1, V3 and the Linux part of V2 on 2026-10-07, in Dark and Light, at UI scale L and at narrow width.
@@ -343,6 +346,8 @@ target/debug/hitit &
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) passed ADR 0086 packet 002 V4, V6 and V8, packet 003 V4 to V7 in List, packet 004 V4, V9 and V10, packet 005 V3, and ADR 0087 packet 002 V6 and V8, packet 003 V8, packet 004 V9 and packet 005 V5. ADR 0098 replaced the screens of packet 004 V2, ADR 0087 packet 002 V2 to V4 and V9, and packet 003 V5. The record lists the checks that stay open. Most of them need downloads, timing or a network cut.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed ADR 0087 packet 004 V7 and packet 005 V6. The other checks stay open. The record gives the part that each one showed.
+
 ## 7. Final Walk Of The Run Of 2026-10-24
 
 Open - the run closed on 2026-10-24 after its walk. The operator passed ADR 0084 packets 036 and 037 and ADR 0087 packet 008. Those packets are Complete and archived. The items below stay open. Walk a check of a changed screen after its fix packet.
@@ -364,6 +369,8 @@ target/debug/hitit &
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) passed ADR 0059 packet 019 V1 to V3 on the local fixture. Packet 009 V1 replaces ADR 0087 packet 007 V4, and it passed. Packet 035 V2 and V3 need downloads. Packet 019 step 8 and V4 need a real show feed.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed packet 035 V3. For V2, the visible rows stay in the group, but the walk did not examine each row.
+
 ## 8. Packets 038 And 039 - Implemented 2026-10-25
 
 Open - the packets are implemented. The mechanical suite is Green. No person checked these packets. Walk each check at a terminal in a desktop session. Each packet gives the commands.
@@ -382,6 +389,8 @@ target/debug/hitit &
 - [ADR 0084 packet 039](tasks/adr-0084-task-039-download-queue-host-limit.md): V1 to V4, and the step 4 observation of the lag (responsiveness item 32). V1 needs one group of 30 or more Wavlake singles that are not in the Library.
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) could not download from `wavlake.com` (HTTP 403 in the sandbox). Each check of this section stays open for the operator desktop. Packet 038 V1 also needs feeds 109 to 128 of the operator database.
+
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) downloaded from Wavlake with no HTTP 403. Packet 038 V4 and packet 039 V2 and V4 passed. **Packet 039 V3 failed:** a failure line shows "feed command failed" and gives no host and no HTTP status. Packet 039 V1 stays open: 57 Fountain singles completed with no failure, but the check asks for Wavlake singles. Packet 038 V1 needs the operator database.
 
 ## 9. ADR 0087 Packets 009 And 010 - 2026-10-25
 
@@ -585,6 +594,8 @@ The [second agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-second.md) p
 - The agent test of 2026-11-13 draws the shell at 390 px and at 940 px with Figtree and finds no fault. It does not use a real window manager, so a person checks the two items above.
 - Wrong: a window narrower than 390 px, or a label with a part of a word on the next line.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed the two items in Light.
+
 ## 15. ADR 0090 Task 005 Each Music Column Shows The Focus - 2026-11-14
 
 [ADR 0090 task 005](tasks/adr-0090-task-005-each-music-column-shows-the-focus.md) gives the procedure. Make the window 600 px high, and use Tab only.
@@ -643,6 +654,8 @@ The [second agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-second.md) p
 - The agent test draws these pages with names of 40 letters and finds no fault. It cannot see an ellipsis with no words (ADR 0063), so a person checks this.
 - Wrong: a row that shows only "...", or a name on two lines.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed the rows of Releases, search, saved searches and the Inbox, with and without spaces in the name.
+
 ## 19. ADR 0068 Task 002 The Stored Show Cue - 2026-11-14
 
 Use a database copy with a populated playlist. Use a Linux desktop session.
@@ -663,6 +676,8 @@ Use a database copy with a populated playlist. Use a Linux desktop session.
 14. Close HitIt. Use `rm -rf "$scratch"` to remove the database copy and scratch files.
 
 - Incorrect: no cue rows appear, a missing file hides its row, the menu label is incorrect, or audio starts.
+
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed steps 7 to 13 with a null audio output. A person must make sure that no audio plays in step 8.
 
 ## 20. ADR 0068 Task 003 Show Plays The Cue - 2026-11-15
 
@@ -808,6 +823,8 @@ Task: [ADR 0101 task 005](tasks/adr-0101-task-005-system-accessibility-settings.
 
 Agent check, 2026-11-16: the mechanical tests pass. The Xvfb display has no desktop settings, so the agent did not walk V1 to V3.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V1 and V3 with a stub of the desktop settings. V2 has weak evidence: the download ring of ADR 0124 task 001 does not turn in any setting.
+
 ## 28. ADR 0101 Task 006 Dates In The System Language - 2026-11-16
 
 Task: [ADR 0101 task 006](tasks/adr-0101-task-006-dates-in-the-system-language.md).
@@ -821,6 +838,8 @@ Agent walk, 2026-11-16: V2 passes on the Xvfb display. V1 and V3 are open.
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) passed V3: "1 h 16 min" and "7 h 40 min". V1 stays open for the day in the time zone of the operator.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V1: one release shows Dec 7 in Auckland and Dec 6 in Los Angeles.
+
 ## 29. ADR 0101 Task 007 Loading States - 2026-11-16
 
 Task: [ADR 0101 task 007](tasks/adr-0101-task-007-loading-states.md).
@@ -833,6 +852,8 @@ Task: [ADR 0101 task 007](tasks/adr-0101-task-007-loading-states.md).
 Agent walk, 2026-11-16: V1 and V3 could not be walked with the test data. V2 of the packet ("Adding…") is not possible, because the add has no busy condition.
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) could not walk V1 or V3: a local playlist has no loading rows, and only one release was downloaded.
+
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V3 for a batch of 3 releases: "1 of 3 done". The count is of releases, so one album shows "0 of 1 done". V1 and V4 stay open, because a local playlist has no loading rows.
 
 ## 30. ADR 0101 Task 002 The Page Header Glow - 2026-11-16
 
@@ -849,6 +870,8 @@ Task: [ADR 0101 task 002](tasks/adr-0101-task-002-header-glow.md).
 Agent walk, 2026-11-16: V1 passes in Dark and Light. The agent did not compare it with musicindex.org. V2 passes for the artist page and the track page. V5 passes for the walked pages. V3, V4 and V6 are open.
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) found no animated cover and no item with no image for V3 and V4. V6 stays open.
+
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V4 in Dark and Light, and V6. **V3 failed:** on an Index release page the glow moves, but the cover stays on its first frame.
 
 ## 31. ADR 0101 Task 009 Open On musicindex.org - 2026-11-16
 
@@ -1309,6 +1332,8 @@ This check needs a show instance with a long name.
 
 Incorrect: a transport button is cut or hidden, or the control is wider than its panel.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed steps 3 to 6 in Dark and Light. It found two other faults on the Show page: at 390 px the open side panel makes the cards unreadable, and the status lines of the cards are cut with no ellipsis.
+
 ## 57. Musicindex ADR 0119 Task 001 Curator Rows - 2026-12-05
 
 Task: [One row for each curator](tasks/musicindex-adr-0119-task-001-one-row-for-each-curator.md).
@@ -1329,6 +1354,7 @@ ADR 0120 Decision 3 removes the legend check from section 53.
 Decision 8 replaces the disabled-submit expectation of tasks 001 and 002 with the off look and a press.
 The surviving mark, contrast, blur, change, and accessibility checks of section 53 stay open.
 
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V2 to V4 and the empty registry in Light, and V1 for each form but the Studio live item editor.
 
 ## 59. Musicindex ADR 0118 Task 001 Search Examples And Filters - 2026-12-05
 
