@@ -10,8 +10,24 @@ use super::startup::StartupAvailability;
 
 #[derive(Clone, Debug)]
 pub(crate) enum CachedFileAction {
-    Delete(String),
+    Delete { path: String, title: String },
     DeleteAll,
+}
+
+/// The confirmation of a delete in the audio cache. The delete has no undo
+/// (ADR 0124, musicindex ADR 0080 R-ACT-3 item 4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CachedFileDeleteConfirmation {
+    pub(crate) title: String,
+    pub(crate) message: &'static str,
+    pub(crate) cancel_button_id: &'static str,
+    pub(crate) cancel_label: &'static str,
+    pub(crate) cancel_a11y_label: &'static str,
+    pub(crate) confirm_button_id: &'static str,
+    pub(crate) confirm_label: &'static str,
+    pub(crate) confirm_a11y_label: String,
+    /// The files that the person confirms. The delete removes no other file.
+    pub(crate) paths: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -69,13 +85,15 @@ impl CachedFilesVm {
                         .map(|path| path.resolve(music_dir));
                     rows.push(CachedFileRow::Track {
                         delete: CachedFileActionDisplay {
-                            action: CachedFileAction::Delete(
-                                path.as_ref()
+                            action: CachedFileAction::Delete {
+                                path: path
+                                    .as_ref()
                                     .map(|path| path.display().to_string())
                                     .unwrap_or_default(),
-                            ),
+                                title: title.clone(),
+                            },
                             id: format!("del-cached-{}", track.id),
-                            label: "Delete",
+                            label: "Delete…",
                             a11y_label: format!("Delete cached file for {title}"),
                             availability: if execution.is_ok() && path.is_some() {
                                 StartupAvailability::Available
@@ -98,7 +116,7 @@ impl CachedFilesVm {
         self.has_files().then(|| CachedFileActionDisplay {
             action: CachedFileAction::DeleteAll,
             id: "delete-all-cached-settings".into(),
-            label: "Delete All Cached",
+            label: "Delete All Cached…",
             a11y_label: "Delete all cached music files".into(),
             availability: if execution.is_ok() {
                 StartupAvailability::Available
@@ -108,15 +126,54 @@ impl CachedFilesVm {
         })
     }
 
+    /// The confirmation that `action` opens, or `None` when it has no file.
+    pub(crate) fn delete_confirmation(
+        &self,
+        action: &CachedFileAction,
+        audio_cache_dir: &std::path::Path,
+    ) -> Option<CachedFileDeleteConfirmation> {
+        let (title, confirm_label, paths) = match action {
+            CachedFileAction::Delete { path, title } => (
+                format!("Delete the cached file of \"{title}\"?"),
+                "Delete",
+                vec![path.clone()],
+            ),
+            CachedFileAction::DeleteAll => {
+                let paths: Vec<String> = self
+                    .tree
+                    .artists
+                    .iter()
+                    .flat_map(|artist| &artist.albums)
+                    .flat_map(|album| &album.tracks)
+                    .filter_map(|track| track.local_path.as_ref())
+                    .map(|path| path.resolve(audio_cache_dir).display().to_string())
+                    .collect();
+                let noun = if paths.len() == 1 { "file" } else { "files" };
+                let title = format!("Delete {} cached {noun}?", paths.len());
+                (title, "Delete All", paths)
+            }
+        };
+        if paths.iter().all(String::is_empty) {
+            return None;
+        }
+        Some(CachedFileDeleteConfirmation {
+            confirm_a11y_label: title.trim_end_matches('?').to_owned(),
+            title,
+            message: "You cannot undo this. To use the music again, download it again.",
+            cancel_button_id: "cached-delete-cancel",
+            cancel_label: "Cancel",
+            cancel_a11y_label: "Keep the cached files",
+            confirm_button_id: "cached-delete-confirm",
+            confirm_label,
+            paths,
+        })
+    }
+
     /// Ordinary entry admits the first read or a failed-read retry, never a refresh of valid data.
     pub(crate) fn enter(&mut self) {
         if matches!(self.state, LoadState::NotRequested | LoadState::Failed) {
             self.invalidate();
         }
-    }
-
-    pub(crate) fn tree(&self) -> &LibraryTree {
-        &self.tree
     }
 
     pub(crate) fn has_files(&self) -> bool {
@@ -189,6 +246,77 @@ impl CachedFilesVm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::TrackRow;
+    use crate::library_path::LibraryRelativePath;
+    use crate::view_models::library::{AlbumNode, ArtistNode};
+    use crate::views::{FeedMetadataFacts, LocalIdentityFacts};
+
+    fn tree(files: &[(i64, &str)]) -> LibraryTree {
+        let tracks = files
+            .iter()
+            .map(|(id, path)| TrackRow {
+                id: *id,
+                track_title: Some(format!("Track {id}")),
+                local_path: Some(LibraryRelativePath::for_test(path)),
+                ..TrackRow::default()
+            })
+            .collect();
+        LibraryTree {
+            artists: vec![ArtistNode {
+                name: "Artist".into(),
+                albums: vec![AlbumNode {
+                    name: "Album".into(),
+                    feed_id: None,
+                    feed_guid: None,
+                    feed_url: None,
+                    language: None,
+                    description: None,
+                    image_href: None,
+                    named_feeds: Vec::new(),
+                    identity_facts: LocalIdentityFacts::default(),
+                    metadata_facts: Box::<FeedMetadataFacts>::default(),
+                    stored_values: None,
+                    tracks,
+                }],
+            }],
+        }
+    }
+
+    /// ADR 0124, musicindex ADR 0080 R-ACT-3 item 4: each delete asks first,
+    /// and the confirmation holds exactly the files that it names.
+    #[test]
+    fn adr_0124_a_cached_file_delete_names_its_files() {
+        const FIX: &str = "musicindex ADR 0080 R-ACT-3 item 4: a delete with no undo asks first. Give each delete its confirmation.";
+        let dir = std::path::Path::new("/cache");
+        let mut vm = CachedFilesVm::default();
+        assert!(vm
+            .delete_confirmation(&CachedFileAction::DeleteAll, dir)
+            .is_none());
+        vm.invalidate();
+        assert!(vm.begin_load());
+        vm.complete(Ok((2, tree(&[(1, "a/1.mp3"), (2, "a/2.mp3")]))));
+
+        let all = vm.delete_all_action(Ok(())).expect("the cache has files");
+        assert_eq!(all.label, "Delete All Cached…", "{FIX}");
+        let confirmation = vm.delete_confirmation(&all.action, dir).expect(FIX);
+        assert_eq!(confirmation.title, "Delete 2 cached files?");
+        assert_eq!(confirmation.confirm_label, "Delete All");
+        assert_eq!(confirmation.cancel_label, "Cancel");
+        assert_eq!(confirmation.paths, ["/cache/a/1.mp3", "/cache/a/2.mp3"]);
+
+        let rows = vm.rows(dir, Ok(()));
+        let Some(CachedFileRow::Track { title, delete }) = rows.last() else {
+            panic!("the last row is a track");
+        };
+        assert_eq!(delete.label, "Delete…", "{FIX}");
+        let confirmation = vm.delete_confirmation(&delete.action, dir).expect(FIX);
+        assert_eq!(
+            confirmation.title,
+            format!("Delete the cached file of \"{title}\"?")
+        );
+        assert_eq!(confirmation.confirm_label, "Delete");
+        assert_eq!(confirmation.paths, ["/cache/a/2.mp3"]);
+    }
 
     #[test]
     fn adr_0069_cache_entry_reuses_valid_and_in_flight_observations() {

@@ -256,14 +256,14 @@ own scrolling.
    library.rs` (the read); `src/ui/composites/settings.rs`
    (`settings_row`, `settings_cached_row`).
 3. **Layout.** A section of the Library form: the row "Cached files (N)" with
-   its hint and the "Delete All Cached" button → flat rows (artist name rows,
+   its hint and the "Delete All Cached…" button → flat rows (artist name rows,
    then track rows under each artist) → status line.
 4. **Elements.** Artist-name rows are plain caption text; track rows show a
-   compact title plus a per-row "Delete" button. No artwork, no provenance
+   compact title plus a per-row "Delete…" button. No artwork, no provenance
    columns — this is a local-file presence list, not a metadata view.
-5. **Actions.** Per-track "Delete" (destructive, `ControlStyle::Destructive` via
-   `cached_action`) removes one cached file; "Delete All Cached" (destructive)
-   removes all. Both require the background runtime to be available.
+5. **Actions.** Per-track "Delete…" (destructive, `ControlStyle::Destructive` via
+   `cached_action`) removes one cached file; "Delete All Cached…" (destructive)
+   removes all. Each opens a confirmation first (ADR 0124). Both require the background runtime to be available.
 6. **Data.** Reads the Library tree filtered to tracks with a bound local file
    (`library_service`/`LibraryTree`), i.e. database + filesystem presence, not
    RSS/MusicIndex/ID3 content.

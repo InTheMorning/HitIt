@@ -927,13 +927,17 @@ Task: [ADR 0093 task 003](tasks/adr-0093-task-003-audio-cache-in-library.md).
 
 1. Compile HitIt with `cargo build --release --bin hitit`.
 2. Start HitIt with `target/release/hitit`.
-3. Open Settings and select Library. Scroll to the end. Make sure that the section "Audio cache" comes after "Files". It shows "Cached files (N)", a hint and "Delete All Cached" (V1).
-4. Make sure that the list of cached files is below that row, with "Delete" on each file. Do not select "Delete" on a file that you want to keep (V2).
+3. Open Settings and select Library. Scroll to the end. Make sure that the section "Audio cache" comes after "Files". It shows "Cached files (N)", a hint and "Delete All Cached…" (V1).
+4. Make sure that the list of cached files is below that row, with "Delete…" on each file (V2).
 5. Select Diagnostics. Open the page menu. Make sure that it shows Database, Configuration, Background tools and App session, and no "Cached files" (V3).
-6. Do steps 3 to 5 in Light and Dark, at the usual width and at 390 px.
-- Incorrect: no "Audio cache" section in Library, a file list that is not below its row, or "Cached files" in the Diagnostics page menu.
+6. Select Library. Click "Delete…" on one file. Make sure that a sheet asks "Delete the cached file of ..." with "Delete" at the left and "Cancel" at the right. Click "Cancel". Make sure that the file stays in the list (V4).
+7. Click "Delete All Cached…". Make sure that the sheet gives the number of the files. Click "Cancel" (V4).
+8. Do steps 3 to 7 in Light and Dark, at the usual width and at 390 px.
+- Incorrect: no "Audio cache" section in Library, a file list that is not below its row, "Cached files" in the Diagnostics page menu, or a delete with no confirmation.
 
 Agent check, 2026-11-18: V1 and V3 passed in Dark at 1440 px and at 390 px, with one scratch cache file. The [third agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-third.md) passed V1 to V3 in Light at 1440 px and at 390 px. "Delete" on one scratch cache file at 390 px set the count to 0 and removed the file from the cache folder.
+
+Agent check, 2026-12-11: V4 passed with three scratch cache files, in Dark for one file and in Light for all files, in a window 1120 px wide. Enter on the first focus selected "Cancel" and kept the files. Each confirm button deleted only the files that the sheet named. The sheet at 390 px waits for [ADR 0097 task 011](tasks/adr-0097-task-011-overlay-content-and-window-margins-fit.md), as each other confirmation does.
 
 ## 37. ADR 0074 Task 001 The Restore Band Scrolls At 390 px - 2026-11-18
 

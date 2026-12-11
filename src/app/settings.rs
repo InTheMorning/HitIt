@@ -8,6 +8,9 @@ use gpui::{AnyElement, ClipboardItem, Context, Empty, IntoElement, ParentElement
 
 use crate::config;
 use crate::theme_profile::ThemeProfile;
+use crate::ui::composites::confirmation_dialog::{
+    open_confirmation_dialog, ConfirmationDialogDisplay, ConfirmationDialogHandlers,
+};
 use crate::ui::composites::maintenance_page::PageNavigation;
 use crate::ui::composites::selectable_text::SelectableText;
 use crate::ui::composites::settings::{
@@ -18,7 +21,10 @@ use crate::ui::composites::settings::{
 use crate::ui::composites::settings_row::{settings_row, SettingsRowDisplay};
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::primitives::Button;
-use crate::view_models::cached_files::{CachedFileAction, CachedFileActionDisplay, CachedFileRow};
+use crate::view_models::cached_files::{
+    CachedFileAction, CachedFileActionDisplay, CachedFileDeleteConfirmation, CachedFileRow,
+};
+use crate::view_models::form_field::FormSubmitState;
 use crate::view_models::settings::SettingsGroup;
 use crate::view_models::settings::{
     SettingsAction, SettingsContent, SettingsEffect, SettingsRowControl, SettingsVm,
@@ -31,6 +37,32 @@ const MPV_CHECK_WORKER_ERROR: &str = "the background worker is not available.";
 use super::TopApp;
 
 impl TopApp {
+    /// Asks before a delete in the audio cache (ADR 0124). Only the confirm
+    /// button deletes.
+    pub(super) fn confirm_cached_delete(
+        &mut self,
+        action: &CachedFileAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(confirmation) = self
+            .cached_files
+            .delete_confirmation(action, &self.audio_cache_dir)
+        else {
+            return;
+        };
+        let display = cached_delete_display(&confirmation);
+        let owner = cx.weak_entity();
+        let handlers = ConfirmationDialogHandlers::new(
+            |_, _| {},
+            move |_, cx| {
+                let paths = confirmation.paths.clone();
+                let _ = owner.update(cx, |this, cx| this.delete_cached_files(paths, cx));
+            },
+        );
+        open_confirmation_dialog(window, cx, display, handlers);
+    }
+
     pub(super) fn maintenance_navigation(&self, cx: &mut Context<Self>) -> PageNavigation {
         let owner = cx.weak_entity();
         PageNavigation {
@@ -616,7 +648,7 @@ fn render_session_tools(
 }
 
 /// The Audio cache section of Library (ADR 0100 Decision 6, ADR 0093
-/// Decision 7): one row with the count and "Delete All Cached", then one row
+/// Decision 7): one row with the count and "Delete All Cached…", then one row
 /// for each cached file.
 fn render_cached_files(app: &TopApp, cx: &mut Context<TopApp>) -> Vec<AnyElement> {
     let execution = app.command_runner.availability();
@@ -660,10 +692,28 @@ fn cached_action(display: CachedFileActionDisplay, cx: &mut Context<TopApp>) -> 
     .label(display.label)
     .a11y_label(display.a11y_label)
     .disabled(display.availability != StartupAvailability::Available)
-    .on_activate(move |_, cx| {
-        let _ = entity.update(cx, |this, cx| match &display.action {
-            CachedFileAction::Delete(path) => this.delete_cached_file(path.clone(), cx),
-            CachedFileAction::DeleteAll => this.delete_all_cached(cx),
+    .on_activate(move |window, cx| {
+        let _ = entity.update(cx, |this, cx| {
+            this.confirm_cached_delete(&display.action, window, cx);
         });
     })
+}
+
+fn cached_delete_display(confirmation: &CachedFileDeleteConfirmation) -> ConfirmationDialogDisplay {
+    ConfirmationDialogDisplay {
+        title: confirmation.title.clone().into(),
+        message: confirmation.message.into(),
+        cancel_button_id: confirmation.cancel_button_id.into(),
+        cancel_label: confirmation.cancel_label.into(),
+        cancel_a11y_label: confirmation.cancel_a11y_label.into(),
+        confirm_button_id: confirmation.confirm_button_id.into(),
+        confirm_label: confirmation.confirm_label.into(),
+        confirm_a11y_label: confirmation.confirm_a11y_label.clone().into(),
+        destructive: true,
+        selection_error: None,
+        confirm_state: FormSubmitState::On,
+        items: Vec::new(),
+        section: None,
+        form: None,
+    }
 }

@@ -1729,27 +1729,6 @@ impl TopApp {
         );
     }
 
-    fn delete_cached_file(&mut self, path: String, cx: &mut Context<Self>) {
-        self.delete_cached_files(vec![path], cx);
-    }
-
-    fn delete_all_cached(&mut self, cx: &mut Context<Self>) {
-        let paths: Vec<String> = self
-            .cached_files
-            .tree()
-            .artists
-            .iter()
-            .flat_map(|a| &a.albums)
-            .flat_map(|a| &a.tracks)
-            .filter_map(|t| {
-                t.local_path
-                    .as_ref()
-                    .map(|path| path.resolve(&self.audio_cache_dir).display().to_string())
-            })
-            .collect();
-        self.delete_cached_files(paths, cx);
-    }
-
     fn delete_cached_files(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
         if paths.is_empty() {
             return;

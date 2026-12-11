@@ -81,9 +81,10 @@ The scope `In Library` of Releases and Artists shows the local library.
 
 Use it to:
 
-- delete one cached file with `Delete`
-- delete all cached files with `Delete All Cached`
+- delete one cached file with `Delete…`
+- delete all cached files with `Delete All Cached…`
 
+Each delete asks for a confirmation, because you cannot undo it.
 A delete removes the file from disk and deletes its `cached_files` entry. It does not remove the feed or track rows.
 
 ## Feed Refresh Workflow

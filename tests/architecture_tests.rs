@@ -5562,7 +5562,7 @@ fn adr_0040_settings_cache_reads_leave_the_render_thread() {
             "Situational ADR 0040: Settings must paint cached observations without database work: {forbidden}"
         );
     }
-    let load = source_between(&app, "fn reload_cached(", "fn delete_cached_file(");
+    let load = source_between(&app, "fn reload_cached(", "fn delete_cached_files(");
     assert!(load.contains("present_command(") && load.contains("LoadCachedTracksTree::new("));
     assert!(!load.contains(".lock()") && !load.contains("build_tree("));
     assert!(render.contains("app.cached_files.status()"));
@@ -5575,6 +5575,28 @@ fn adr_0040_settings_cache_reads_leave_the_render_thread() {
         assert!(read_source(&manifest_path(path)).contains("self.reload_cached(cx);"),
             "Situational ADR 0040: mutations and runtime recovery must refresh the mounted Settings observation");
     }
+}
+
+#[test]
+fn adr_0124_a_cached_file_delete_asks_first() {
+    const FIX: &str = "ADR 0124, musicindex ADR 0080 R-ACT-3 item 4: a delete in the audio cache has no undo, so it must ask first. Call `confirm_cached_delete`, and call `delete_cached_files` only from its confirm handler.";
+    let settings = read_source(&manifest_path("src/app/settings.rs"));
+    let button = source_between(&settings, "fn cached_action(", "fn cached_delete_display(");
+    assert!(button.contains("this.confirm_cached_delete("), "{FIX}");
+    let confirm = source_between(
+        &settings,
+        "fn confirm_cached_delete(",
+        "fn maintenance_navigation(",
+    );
+    assert!(confirm.contains("open_confirmation_dialog("), "{FIX}");
+    let app = read_source(&manifest_path("src/app.rs"));
+    assert_eq!(
+        settings.matches(".delete_cached_files(").count()
+            + app.matches(".delete_cached_files(").count(),
+        1,
+        "{FIX}"
+    );
+    assert!(confirm.contains("this.delete_cached_files("), "{FIX}");
 }
 
 #[test]

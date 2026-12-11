@@ -22,7 +22,8 @@ Use it to find music, manage a local library, make playlists and run a show.
 - `Remove Track…` and `Remove from Library…` move the audio file from the music
   folder to the audio cache. The database rows of the feed and the track stay.
 - `Settings`, `Library`, `Audio cache`, `Cached files` lists the files in the
-  audio cache. `Delete` and `Delete All Cached` remove them from the disk.
+  audio cache. `Delete…` and `Delete All Cached…` ask for a
+  confirmation and then remove them from the disk.
 - Local track inspectors can compare embedded ID3 data against RSS-derived
   metadata and stage explicit ID3v2.4 edits.
 - Local track and album inspectors can run metadata-based MusicBrainz lookups.

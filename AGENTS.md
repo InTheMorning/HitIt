@@ -221,6 +221,9 @@ The app name is HitIt, with the machine name `hitit`
   moves the report to the status bar and the Inbox.
   [Task 001](docs/tasks/adr-0119-task-001-tag-write-report-in-status-bar-and-inbox.md)
   implements the fix. Its checks are open in section 52.
+- "Delete…" and "Delete All Cached…" in Settings, Library must ask for a
+  confirmation (ADR 0124, musicindex ADR 0080 R-ACT-3). The fix is implemented.
+  Its check V4 is open in section 36.
 
 A defect stays in this list until the operator passes its checks.
 

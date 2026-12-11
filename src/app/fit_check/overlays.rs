@@ -40,6 +40,7 @@ enum Surface {
     RemoveSelection,
     DeleteSearch,
     Defaults,
+    DeleteCached,
     ClearCue,
     CopyPlaylist,
     Playlist,
@@ -112,6 +113,7 @@ const SHEETS: &[SheetCase] = &[
     sheet!("Delete Saved Search, row", Surface::DeleteSearch),
     sheet!("Delete Saved Search, page", Surface::DeleteSearch),
     sheet!("Use Defaults", Surface::Defaults),
+    sheet!("Delete cached file", Surface::DeleteCached),
     sheet!("Clear the Show Cue", Surface::ClearCue),
     sheet!("All Live Items", Surface::StudioAll),
     sheet!("Prepare Live Item", Surface::StudioEdit(false)),
@@ -282,6 +284,11 @@ impl Host {
                 window, cx, crate::view_models::search_results::delete_saved_search_confirmation(LONG_TITLE), |_, _| {}),
             Surface::Defaults => crate::ui::shells::settings_defaults_confirmation::open_use_defaults_dialog(
                 window, cx, crate::view_models::settings::use_defaults_confirmation(), |_, _, _| {}),
+            Surface::DeleteCached => self.app.update(cx, |app, cx| {
+                app.confirm_cached_delete(&crate::view_models::cached_files::CachedFileAction::Delete {
+                    path: "/cache/track.flac".into(), title: LONG_TITLE.into(),
+                }, window, cx);
+            }),
             Surface::RemoveEverywhere => crate::ui::shells::playlist_removal_confirmation::open_remove_from_all_playlists_dialog(
                 window, cx, crate::view_models::playlist_rss_check::remove_from_all_playlists_confirmation(
                     LONG_TITLE, &[(1, LONG_TITLE.to_owned()), (2, LONG_TITLE.to_owned()), (3, LONG_TITLE.to_owned())]), |_, _| {}),
@@ -856,6 +863,12 @@ const KNOWN_FAULTS: &[(&str, &[&str])] = &[
         "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
         "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" enters the window margin of 16 px.",
         "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" is 448 px wide, and the window allows 358 px.",
+    ]),
+    ("Delete cached file, 390 px", &[
+        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"You cannot undo this. To use the music again, download it again.\"",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"You cannot undo this. To use the music again, download it again.\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete cached file\" enters the window margin of 16 px.",
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete cached file\" is 448 px wide, and the window allows 358 px.",
     ]),
     ("Start in Studio, 390 px", &[
         "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Studio announces \"Supercalifragilisticexpialidociousness40\" as live to podcast apps.\"",
