@@ -8044,6 +8044,46 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn adr_0116_task_004_sort_requests_top_only_for_a_change(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (root, cx) = cx.add_window_view(|window, cx| {
+            let conn = rusqlite::Connection::open_in_memory().expect("an in-memory database");
+            crate::db::init_schema(&conn).expect("the schema");
+            crate::db::migrate_schema(&conn).expect("the migrations");
+            let dir = std::env::temp_dir().join("hitit-sort-top-test");
+            let services = crate::application::ApplicationServices::local_with_service_adapters()
+                .expect("the local services");
+            let library = cx.new(|cx| {
+                LibraryApp::new(
+                    std::sync::Arc::new(std::sync::Mutex::new(conn)),
+                    crate::media::ImageCache::new(dir.join("cache")),
+                    "http://127.0.0.1:9".into(),
+                    dir,
+                    std::sync::Arc::new(services),
+                    None,
+                    window,
+                    cx,
+                )
+            });
+            ListColumnRoot { library }
+        });
+        let library = root.read_with(cx, |root, _| root.library.clone());
+        library.update(cx, |app, cx| {
+            let key = ListPageKey::Releases;
+            let old = app.vm.list_sort(key).expect("the releases sort");
+            app.set_list_sort(key, old, cx);
+            assert!(!app.releases_list_state.has_scroll_to_top_request());
+            let new = if old == ListSort::AToZ {
+                ListSort::Newest
+            } else {
+                ListSort::AToZ
+            };
+            app.set_list_sort(key, new, cx);
+            assert!(app.releases_list_state.has_scroll_to_top_request());
+        });
+    }
+
     /// musicindex ADR 0026 R-FOCUS-1, walk of 2026-11-15 (pending human
     /// checks section 17 V1): with the focus on the sort menu of Artists, the
     /// marked row also showed a ring. A control of the page header is in the

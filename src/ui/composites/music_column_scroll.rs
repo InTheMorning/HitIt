@@ -16,8 +16,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    canvas, div, point, prelude::*, AnyElement, App, Div, Entity, List, ListAlignment, ListState,
-    Pixels, ScrollHandle, Window,
+    canvas, div, point, prelude::*, AnyElement, App, Div, Entity, List, ListAlignment, ListOffset,
+    ListState, Pixels, ScrollHandle, Window,
 };
 use gpui_component::scroll::ScrollableElement;
 
@@ -259,6 +259,7 @@ impl ListBarPin {
 pub(crate) struct MusicColumnList {
     state: ListState,
     ids: Vec<String>,
+    scroll_to_top: bool,
     /// The height that an item counts before its first layout, so the
     /// scrollbar thumb has its correct size.
     item_height: Pixels,
@@ -275,6 +276,7 @@ impl MusicColumnList {
         Self {
             state: ListState::new(0, ListAlignment::Top, Size::ListOverdraw.scaled(cx)),
             ids: Vec::new(),
+            scroll_to_top: false,
             item_height: Size::MinHitTarget.scaled(cx),
             hinted_width: None,
         }
@@ -298,6 +300,14 @@ impl MusicColumnList {
             }
             self.ids = ids.to_vec();
         }
+        // An empty list keeps the request until its rows come in.
+        if self.scroll_to_top && !ids.is_empty() {
+            self.scroll_to_top = false;
+            self.state.scroll_to(ListOffset {
+                item_ix: 0,
+                offset_in_item: Pixels::ZERO,
+            });
+        }
         // An item has no height until its first layout, so the scrollbar
         // counts it as 0 px. A splice gives a new item no height, and a
         // layout at a new width removes the height of each item. This call
@@ -319,6 +329,16 @@ impl MusicColumnList {
         if new_width {
             window.request_animation_frame();
         }
+    }
+
+    /// Scrolls to the first item after the next sync.
+    pub(crate) fn scroll_to_top_after_sync(&mut self) {
+        self.scroll_to_top = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn has_scroll_to_top_request(&self) -> bool {
+        self.scroll_to_top
     }
 
     /// Scrolls the list by the smallest distance that shows the item
@@ -710,7 +730,7 @@ pub(crate) fn key_scroll(scroll: &ScrollHandle, key: FocusStep, step: Pixels) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{list, px, ListOffset, TestAppContext};
+    use gpui::{list, px, TestAppContext};
 
     /// The window of the R37-07 and R37-08 tests: a virtual Music list of
     /// constructed rows, 40 px high each, in a column 600 px high.
@@ -1305,6 +1325,34 @@ mod tests {
             Some(top.top()),
             "row 500 does not move"
         );
+    }
+
+    #[gpui::test]
+    fn adr_0116_task_004_sort_request_shows_the_first_item(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, cx| VirtualListTest {
+            list: MusicColumnList::new(cx),
+            ids: row_ids(1_000),
+        });
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        view.update(cx, |test, cx| {
+            test.list.state().scroll_to(ListOffset {
+                item_ix: 499,
+                offset_in_item: px(0.),
+            });
+            test.ids.reverse();
+            test.list.scroll_to_top_after_sync();
+            cx.notify();
+        });
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let top = view.update(cx, |test, _| test.list.state().logical_scroll_top());
+        assert_eq!(top.item_ix, 0);
+        assert_eq!(top.offset_in_item, px(0.));
+        assert!(cx.debug_bounds("r37-row-1000").is_some());
     }
 
     /// R18-09: the focused row scrolls into view by the smallest distance,

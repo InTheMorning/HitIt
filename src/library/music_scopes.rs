@@ -123,6 +123,7 @@ impl LibraryApp {
         if self.vm.list_sort(key) == Some(sort) {
             return;
         }
+        self.scroll_sorted_list_to_top(key);
         // Musicindex ADR 0053 R-LIST-9: a group page, the tracks of a release
         // and the entries of a playlist sort rows that the app already holds. No request starts and the selection stays,
         // because it is by item.
@@ -212,9 +213,37 @@ impl LibraryApp {
         if self.vm.list_page_reversed_state(key) == reversed {
             return;
         }
+        self.scroll_sorted_list_to_top(key);
         self.vm.set_list_reversed(key, reversed);
         self.restart_index_list_for_reverse(key, cx);
         cx.notify();
+    }
+
+    fn scroll_sorted_list_to_top(&mut self, key: ListPageKey) {
+        let top = gpui::Point::default();
+        match key {
+            ListPageKey::Releases => {
+                self.releases_list_state.scroll_to_top_after_sync();
+                self.releases_tiles_scroll.set_offset(top);
+            }
+            ListPageKey::Artists => {
+                self.artists_list_state.scroll_to_top_after_sync();
+                self.artists_tiles_scroll.set_offset(top);
+            }
+            ListPageKey::PublicPlaylists => {
+                self.public_playlists_list_state.scroll_to_top_after_sync();
+                self.public_playlists_tiles_scroll.set_offset(top);
+            }
+            ListPageKey::PublicPlaylistItems => self.public_playlist_page_scroll.set_offset(top),
+            ListPageKey::SinglesGroup | ListPageKey::WindowGroup | ListPageKey::ReleaseTracks => {
+                self.detail_column_scroll.set_offset(top);
+            }
+            ListPageKey::MyPlaylists
+            | ListPageKey::Live
+            | ListPageKey::Results
+            | ListPageKey::SavedSearch
+            | ListPageKey::ReleaseSection => {}
+        }
     }
 
     /// The sort and the direction of the Artists node request now. A change

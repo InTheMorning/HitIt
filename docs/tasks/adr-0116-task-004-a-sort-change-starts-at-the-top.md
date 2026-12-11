@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defect 6 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. The visual check is open. It corrects defect 6 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 ## Goal
 
@@ -48,3 +48,28 @@ Each fact is from HitIt `35d976c`, read or seen on 2026-12-11 by the main sessio
 ## Visual Criteria
 
 - V1: on Releases, "In Library", change Newest to A to Z, then to Oldest, then to Z to A. Each change shows the first row of the new sort. Do it again after a scroll to the middle of the list, and with Tiles.
+
+## Implementation report
+
+The sort and direction controls move the virtual lists to the top. The tile
+scroll handles also move to the top. Search results, group pages, release tracks
+and public playlist items use their held scroll handles. The virtual list keeps
+its splice behavior when the sort does not change.
+
+The release sections of an artist page have their own sort controls. Their
+scroll behavior is not changed.
+
+Main session review: an empty list keeps the scroll request until its rows
+come in. The request goes to the top with `Pixels::ZERO`, because the ADR 0034
+guard refuses a numeric `px(...)` literal in a composite. The format check,
+clippy, `cargo test` and the guards are Green. The visual check is open.
+
+## Operator visual check
+
+1. Start the app in a desktop session with a Library that has many releases.
+2. Open Releases and select In Library.
+3. Change Newest to A to Z, then Oldest, then Z to A.
+4. Make sure that each sort shows its first row.
+5. Scroll to the middle and repeat the sort changes.
+6. Select Tiles and repeat the sort changes.
+7. Close the app.

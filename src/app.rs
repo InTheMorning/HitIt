@@ -1095,9 +1095,14 @@ impl TopApp {
         let Some(page) = self.search_page_mut(slot) else {
             return;
         };
+        let state = page.list_state();
+        let changed = state.sort != Some(sort) || state.reversed != reversed;
         let before = page.index_order();
         page.set_list_sort(sort);
         page.set_list_reversed(reversed);
+        if changed {
+            self.scroll_search_page_to_top(slot);
+        }
         self.restart_index_search_for_order(slot, before, cx);
         cx.notify();
     }
