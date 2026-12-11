@@ -8,7 +8,7 @@ Operator choice, 2026-12-11: the defect gets a fix task.
 
 ## Goal
 
-The failure line of a download names the host, the HTTP status and what the app did. It does not show "feed command failed".
+The failure line of a download names the cause and what the app did. For an HTTP error, the cause is the host and the HTTP status. It does not show "feed command failed".
 
 ## Authority
 
@@ -25,18 +25,25 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 - `download_failed` (`src/application/ports/download_manager.rs`, near line 297) keeps a type for HTTP 429 of the RSS host. Each other error becomes text.
 - `CommandError::fmt` (`src/application/errors/command.rs`, near line 188) adds "feed command failed:". `command_error_detail` (`src/library/app_impl.rs`, line 223) gives the message with no prefix.
 - `DownloadFailure::words` (`src/view_models/download_progress.rs`, near line 244) makes "The app could not download LABEL: ERROR".
-- The cause of the failed download in the walk is not known.
+- The failed download of the walk had no HTTP error. The log of the app has "skip The Path: RSS did not identify the requested track; no file was materialized". That text comes from `subscribe_track_from_search_internal` in `src/subscribe_service.rs`.
+- The cause: MusicIndex gave the track GUID `1c61b31b-ed12-55cb-8447-07bb3e0d6243`, and the RSS feed has the item GUID `6d034fed-e5ba-5824-9383-d92ae79ba650`. MusicIndex read the feed on 2026-12-06 at 13:48 UTC, and the RSS has a `lastBuildDate` of 2026-12-07 at 07:54 UTC. MusicIndex thus held an older copy. Inference: the artist replaced the item. In 10 other Wavlake feeds, all the GUIDs agreed.
+- `db::find_track_id` (`src/db.rs`, near line 848) looks for the item GUID and then for the enclosure URL. The MusicIndex track of this feed had no enclosure URL.
 
 ## Change
 
 1. Media error: `src/remote_media.rs` returns a typed error for an HTTP status that is not a success. It holds the host and the status, and its text names the host and not the full URL.
 2. Release download: `src/subscribe_service.rs` keeps the track errors. When no track succeeded, the returned error holds the first cause and the number of tracks. Example: "media.example.org sent HTTP 403 (Forbidden). The app got none of the 3 tracks and removed the release from the Library."
    - For tracks with different causes, the text gives the first cause and the number of the other failures.
-   - An error with no HTTP status, for example a full disk or a tag write error, gives its own words.
+   - A track that the RSS feed does not hold has its own typed error and its own words. Example: "The feed of The Path at wavlake.com no longer holds this track. MusicIndex has an older copy of the feed. The app removed the release from the Library."
+   - Another error with no HTTP status, for example a full disk or a tag write error, gives its own words.
 3. Prefix: the download queue gets the words of `command_error_detail`, so no failure line has a "command failed" prefix. Find each path that makes a `DownloadOutcome::Failed`, and use one function for all of them.
 4. A release that gets a part of its tracks stays as it is today. If no text tells the user which tracks failed, record it as an open point in the report. Do not change it here.
 5. Keep the `eprintln!` line of each track.
 6. Documents in the same change: the status and the report of this file, and the V3 line of section 8 in [pending human checks](../pending-human-checks.md).
+
+## Open Points
+
+1. A release download gets the tracks that MusicIndex lists. Must it get the tracks that the RSS feed holds now? RSS is the source, and MusicIndex is a cache of it (ADR 0075 Decision I). Recommendation: yes, in a separate task. The operator decides. This task changes only the words.
 
 ## Base components
 
@@ -54,7 +61,8 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 2. A test: a release of 3 tracks with the causes 403, 403 and 500 gives the first cause and the number of the other failures.
 3. A test: the failure words of the queue for a `CommandError::Feed` do not contain "command failed".
 4. A test: after the failure, the release is not in the Library.
-5. The commit checks of `AGENTS.md` pass.
+5. A test with a feed document whose item GUID is different from the track GUID: the error says that the feed no longer holds the track, and it names the host.
+6. The commit checks of `AGENTS.md` pass.
 
 ## Visual Criteria
 

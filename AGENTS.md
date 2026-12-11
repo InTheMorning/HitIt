@@ -225,15 +225,24 @@ The app name is HitIt, with the machine name `hitit`
   confirmation (ADR 0124, musicindex ADR 0080 R-ACT-3). The fix is implemented.
   Its check V4 is open in section 36.
 - The [agent walk of 2026-12-11](docs/reviews/agent-walk-2026-12-11.md) found
-  five defects. Their fix tasks are Ready:
+  nine defects. Their fix tasks are Ready:
   [ADR 0063 task 006](docs/tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md)
   (the Show cards beside the open panel, and their cut status lines),
   [ADR 0124 task 002](docs/tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md)
   (an animated cover),
   [ADR 0116 task 001](docs/tasks/adr-0116-task-001-a-failed-download-names-its-cause.md)
-  (the cause of a failed download) and
+  (the cause of a failed download),
   [ADR 0116 task 002](docs/tasks/adr-0116-task-002-an-http-error-shows-no-page-source.md)
-  (the HTML of an HTTP error).
+  (the HTML of an HTTP error),
+  [ADR 0116 task 004](docs/tasks/adr-0116-task-004-a-sort-change-starts-at-the-top.md)
+  (the first row after a sort change),
+  [ADR 0116 task 005](docs/tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md)
+  (the sidebar mark after Back, and the drag from a playlist page) and
+  [ADR 0124 task 003](docs/tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md)
+  (the position of the drag preview).
+- The title of a singles group or a window group changes after a download.
+  [ADR 0116 task 003](docs/tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md)
+  is Ready.
 - The Source card counts the Library when HitIt is the player. It must count
   the cue. [ADR 0107 task 002](docs/tasks/adr-0107-task-002-the-source-card-counts-the-cue.md)
   is Ready.

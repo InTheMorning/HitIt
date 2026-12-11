@@ -80,24 +80,22 @@ Open Settings with the sidebar row "Settings". Select "Theme", then "Light" or "
 
 The agent checks run on an Xvfb display with scratch `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` folders. They do not touch the Library of the operator. These items need the operator:
 
-1. **The Library downloads.** The scratch Library has no release with 8 tracks or more and no feed with 8 releases or more. Section 12 packets 5 and 6 need them. Find candidates in your Library:
+1. **The Library downloads.** Section 12 packet 6 needs a feed with 8 releases or more in the Library. The copy of the operator database of 2026-12-11 has none. Find candidates in your Library:
 
    ```bash
-   sqlite3 -readonly ~/.local/share/hitit/hitit.sqlite "SELECT f.title, count(*) FROM tracks t JOIN feeds f ON f.id = t.feed_id WHERE t.is_in_library = 1 GROUP BY f.id HAVING count(*) >= 8 ORDER BY count(*) DESC LIMIT 10;"
    sqlite3 -readonly ~/.local/share/hitit/hitit.sqlite "SELECT album_artist_name, count(DISTINCT feed_id) FROM tracks WHERE is_in_library = 1 GROUP BY album_artist_name HAVING count(DISTINCT feed_id) >= 8 ORDER BY 2 DESC LIMIT 10;"
    ```
 
-   If a query gives no row, download one Index release with 8 tracks or more before the check.
-2. **The packet 3 migration on the operator database.** Migration 24 ran only on scratch databases. Only the operator database shows that the stored playlist sequence stays. Use "Before A Migration" first.
-3. **A hardware keyboard with the Menu key.** The agent sends keys with `xdotool`. ADR 0092 needs a person to push Shift+F10 and the Menu key on a hardware keyboard.
-4. **A feed with more than 1 shared release.** The agent saw only the row text "1 shared release". The plural row text needs a feed page with 2 or more. On 2026-11-09, `/v1/artist-names` of the live node gives no `two_way_link_count`, so no command finds such a feed. If you know such a feed, open its page, or give its name to the agent.
-5. **Names with numbers in the Library.** The scratch Library has no names such as "Track 2" and "Track 10". Packet 7 of section 12 needs them. Find candidates:
+   If the query gives no row, download 8 releases of one artist before the check.
+2. **A hardware keyboard with the Menu key.** The agent sends keys with `xdotool`. ADR 0092 needs a person to push Shift+F10 and the Menu key on a hardware keyboard.
+3. **A feed with more than 1 shared release.** The agent saw only the row text "1 shared release". The plural row text needs a feed page with 2 or more. On 2026-11-09, `/v1/artist-names` of the live node gives no `two_way_link_count`, so no command finds such a feed. If you know such a feed, open its page, or give its name to the agent.
+4. **Names with numbers in the Library.** The Library had only one release name with a number on 2026-12-11. Packet 7 of section 12 needs them. Find candidates:
 
    ```bash
    sqlite3 -readonly ~/.local/share/hitit/hitit.sqlite "SELECT DISTINCT track_title FROM tracks WHERE is_in_library = 1 AND track_title GLOB '*[0-9]*' LIMIT 20;"
    ```
 
-6. **Audio, mpv, a macOS desktop and `musicbrainz.org`.** Sections 1, 4 and 5 need them. The agent display has no audio, and the agent has no macOS desktop.
+5. **Audio, mpv, a macOS desktop and `musicbrainz.org`.** Sections 1, 4 and 5 need them. The agent display has no audio, and the agent has no macOS desktop.
 
 ### Decisions For The Operator
 
@@ -191,6 +189,14 @@ target/debug/hitit &
   - [ADR 0084 packet 034](tasks/adr-0084-task-034-store-feed-links-on-download.md) V1 to V4
 - Packet 024 adds migration 20, and packet 012 adds migration 21. Before the first start of the new build, make the backup of the Rollback section of packet 012.
 - Part B holds the deferred visual requirements of the overhaul plan that present screens can show.
+
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-the-same-database) used a copy of the operator database. Its table gives the result of each check that it walked. These checks were not correct:
+
+- ADR 0083 task 008 V1d, V4 and V5: [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) owns the fix.
+- The drag preview of ADR 0083 task 008 V1: [ADR 0124 task 003](tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) owns the fix.
+- Packet 030 V4: open point 5 of the walk record waits for the operator.
+
+[ADR 0116](adr/0116-the-music-shell-pages-lists-and-search.md) Decision 1 retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
 
 ## Method: Reach A Publisher Service State
 
@@ -379,7 +385,7 @@ target/debug/hitit &
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) could not download from `wavlake.com` (HTTP 403 in the sandbox). Each check of this section stays open for the operator desktop. Packet 038 V1 also needs feeds 109 to 128 of the operator database.
 
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) downloaded from Wavlake with no HTTP 403. Packet 038 V4 and packet 039 V2 and V4 passed. **Packet 039 V3 failed:** a failure line shows "feed command failed" and gives no host and no HTTP status. Packet 039 V1 stays open: 57 Fountain singles completed with no failure, but the check asks for Wavlake singles. Packet 038 V1 needs the operator database.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) downloaded from Wavlake with no HTTP 403. Packet 038 V4 and packet 039 V2 and V4 passed. **Packet 039 V3 failed:** a failure line shows "feed command failed" and gives no host and no HTTP status. Packet 039 V1 stays open: 57 Fountain singles completed with no failure, but the check asks for Wavlake singles. The subsequent walk with a copy of the operator database showed the two Haleen groups of packet 038 V1 correctly.
 
 ## 9. ADR 0087 Packets 009 And 010 - 2026-10-25
 
@@ -508,7 +514,7 @@ target/debug/hitit &
   | Packet 4 | Click Releases, then the row "Advocateworldwide · 6 singles". Use `v4w 900 845`, `v4w 420 845` and `v4w 300 845` |
   | Packet 5 | Click Releases and open "Reward". For the public playlist, click Public playlists, then "Boostagram Ball Playlist 1 to 25" |
   | Packet 6 | On the release page "Reward", click the artist link "Advocateworldwide" |
-  | Packet 7 | Use item 5 of "What The Agent Could Not Run" to find names with numbers. Open a Library list that shows them, and select A to Z |
+  | Packet 7 | Use item 4 of "What The Agent Could Not Run" to find names with numbers. Open a Library list that shows them, and select A to Z |
   | Packets 8 and 9, R-WORD-9, musicindex ADR 0057 | Click Artists and select "All". For R-WORD-9, click the letter `#` |
   | Packet 3 and ADR 0092 | Click My playlists. Push Tab until a row shows the focus |
   | The search pins | Click the empty search field. For `kind:foo` and `-remix`, push Ctrl+F, type the text and push Enter |
@@ -555,6 +561,7 @@ target/debug/hitit &
   - The agent Xvfb run of 2026-11-08 shows the two rows with this text in Dark. It shows OLAMIDE in Light. Each row is correct at full width and at 700 px.
 - [musicindex ADR 0057](adr/archive/0085-artists-by-confirmation.md) R-ARTIST-1: Artists in All, its tiles and the Artists tab of a search show three groups with a note each. The groups are "Stated artists · n", "Inferred artists" and "Artist names with no feed", in this sequence.
   - The agent Xvfb run of 2026-11-08 shows this in Light and Dark. "Show more" in the inferred group adds rows, and the other groups stay. A search with no stated artist, such as `haleen`, shows no empty group. The tiles cut their second line, for example "2 albu…" and "by na…". A person checks that the groups are clear and that the cut text is satisfactory.
+- The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#walk-with-a-copy-of-the-operator-database) used a copy of the operator database. Packet 1 failed on Releases, "In Library": a sort change does not go to the top. [ADR 0116 task 004](tasks/adr-0116-task-004-a-sort-change-starts-at-the-top.md) owns the fix. The migration and the moves of packet 3 and the selection of packet 5 were correct. Packets 6 and 7 are not proven, because the Library has no correct data for them.
 - Wrong: a control that does nothing, rows in an incorrect sequence, or no selection after a sort. A sort control on a list that R-LIST-9 does not give one is also wrong.
 
 ## 13. musicindex ADR 0064 The Destructive Button - 2026-11-12
