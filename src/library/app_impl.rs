@@ -3035,8 +3035,10 @@ impl LibraryApp {
     pub(crate) fn hydrate_detail_from_nav(
         &mut self,
         entry: &FrameNavigationEntry,
+        root: &FrameNavigationEntry,
         cx: &mut Context<Self>,
     ) {
+        self.vm.restore_destination(root);
         // ADR 0084 packet 018: a page change clears the detail selection
         // and sets `Normal`.
         self.reset_detail_selection(entry);
@@ -3067,7 +3069,6 @@ impl LibraryApp {
             // ADR 0084 Decision 3, packet 012: a saved search is a page
             // under Discover. The top app renders it in the detail column.
             FrameNavigationEntry::SavedSearch { .. } => {
-                self.vm.set_active_destination(MusicDestination::Search);
                 self.clear_detail();
             }
             // ADR 0084 Decision 6: the group page reads the tree at each
@@ -3111,7 +3112,6 @@ impl LibraryApp {
     /// Decision 2). Each branch reuses data this entity already holds or
     /// already loads: no new query runs on the render path.
     fn show_destination_list(&mut self, destination: MusicDestination, cx: &mut Context<Self>) {
-        self.vm.set_active_destination(destination);
         // ADR 0084 Decision 10: a change of destination clears both
         // selections, including the keyboard focus: the new
         // destination's rows are a different list. Amendment,
@@ -4305,7 +4305,10 @@ impl LibraryApp {
             return;
         }
         let active = self.vm.active_destination();
-        let Some(generation) = self.spring_load.enter(destination, active, Instant::now()) else {
+        let Some(generation) =
+            self.spring_load
+                .enter(destination, active, self.music_page_open, Instant::now())
+        else {
             return;
         };
         present_after(Motion::SpringLoadDelay.duration(), cx, move |this, cx| {

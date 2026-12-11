@@ -175,6 +175,7 @@ target/debug/hitit &
   - [ADR 0084 packet 023](tasks/adr-0084-task-023-one-track-page-assembly.md) V1 to V5
   - [ADR 0083 task 007](tasks/adr-0083-task-007-list-and-playlist-row-actions.md) V1 to V11
   - [ADR 0083 task 008](tasks/adr-0083-task-008-drag-track-to-playlist.md) V1 to V9
+  - [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) V1 to V4. Implemented. Visual checks are open.
   - [ADR 0084 packet 016](tasks/adr-0084-task-016-library-and-everything-scopes.md) V1 to V8
   - [ADR 0084 packet 017](tasks/adr-0084-task-017-name-level-artist-page.md) V1 to V11
   - [ADR 0084 packet 010](tasks/adr-0084-task-010-search-results-list-column.md) V1 to V7
@@ -192,7 +193,7 @@ target/debug/hitit &
 
 The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-the-same-database) used a copy of the operator database. Its table gives the result of each check that it walked. These checks were not correct:
 
-- ADR 0083 task 008 V1d, V4 and V5: [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) owns the fix.
+- ADR 0083 task 008 V1d, V4 and V5: [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) implements the fix. Its V1 to V4 remain open.
 - The drag preview of ADR 0083 task 008 V1: [ADR 0124 task 003](tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) owns the fix.
 - Packet 030 V4: [ADR 0116 task 006](tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) owns the fix.
 

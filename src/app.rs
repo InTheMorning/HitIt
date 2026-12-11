@@ -1038,6 +1038,10 @@ impl TopApp {
                     FrameNavigationEntry::Destination(MusicDestination::Search),
                     |nav| nav.current().clone(),
                 );
+                let root = self
+                    .workspace_layout
+                    .frame_nav(content_list_id)
+                    .map_or_else(|| entry.clone(), |nav| nav.root().clone());
                 self.library.update(cx, |library, cx| {
                     if !matches!(
                         entry,
@@ -1045,7 +1049,7 @@ impl TopApp {
                             | FrameNavigationEntry::Destination(_)
                             | FrameNavigationEntry::Settings
                     ) {
-                        library.hydrate_detail_from_nav(&entry, cx);
+                        library.hydrate_detail_from_nav(&entry, &root, cx);
                     }
                     library.refresh(cx);
                 });
@@ -1225,8 +1229,12 @@ impl TopApp {
         // pending pause of the toolbar field.
         self.toolbar_search_runs.gate.cancel_pause();
         self.sync_search_results_detail_with_nav(content_list_id, cx);
+        let root = self
+            .workspace_layout
+            .frame_nav(content_list_id)
+            .map_or_else(|| entry.clone(), |nav| nav.root().clone());
         self.library.update(cx, |library, cx| {
-            library.hydrate_detail_from_nav(entry, cx);
+            library.hydrate_detail_from_nav(entry, &root, cx);
         });
         self.restore_publisher_page_for_nav(entry, cx);
         self.restore_name_level_page_for_nav(entry, cx);

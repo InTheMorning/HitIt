@@ -904,10 +904,11 @@ impl SpringLoadVm {
         &mut self,
         destination: MusicDestination,
         active_destination: MusicDestination,
+        page_open: bool,
         now: Instant,
     ) -> Option<SpringLoadGeneration> {
         if !destination_is_spring_loaded(destination)
-            || destination == active_destination
+            || (destination == active_destination && !page_open)
             || self.armed.is_some()
         {
             return None;
@@ -3492,6 +3493,19 @@ impl LibraryViewModel {
     /// 0084 Decision 2).
     pub(crate) fn set_active_destination(&mut self, destination: MusicDestination) {
         self.active_destination = destination;
+    }
+
+    /// Sets the list destination from the navigation root (ADR 0116 task 005).
+    pub(crate) fn restore_destination(&mut self, root: &FrameNavigationEntry) {
+        match root {
+            FrameNavigationEntry::Destination(destination) => {
+                self.set_active_destination(*destination);
+            }
+            FrameNavigationEntry::SavedSearch { .. } | FrameNavigationEntry::Search(_) => {
+                self.set_active_destination(MusicDestination::Search);
+            }
+            _ => {}
+        }
     }
 
     /// Always shows the Inbox track rows of `report`, whatever the
@@ -14723,6 +14737,93 @@ mod tests {
         );
     }
 
+    #[test]
+    fn adr_0116_task_005_restores_destination_after_back_and_forward() {
+        use crate::view_models::workspace::FrameNavigationState;
+
+        for (destination, page, other) in [
+            (
+                MusicDestination::Releases,
+                FrameNavigationEntry::Release(ReleaseKey::LibraryFeed(7)),
+                MusicDestination::Artists,
+            ),
+            (
+                MusicDestination::Playlists,
+                FrameNavigationEntry::PlaylistDetail(7),
+                MusicDestination::Releases,
+            ),
+            (
+                MusicDestination::Artists,
+                FrameNavigationEntry::ArtistName(ArtistNameKey::from_text("Haleen")),
+                MusicDestination::Playlists,
+            ),
+        ] {
+            let mut vm = LibraryViewModel::new();
+            let mut nav = FrameNavigationState::new(FrameNavigationEntry::Destination(destination));
+            nav.push(page.clone());
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), destination);
+            nav.start_path(FrameNavigationEntry::Destination(other), None);
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), other);
+            assert_eq!(nav.go_back().ok(), Some(&page));
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), destination);
+            nav.go_forward().expect("the other list");
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), other);
+        }
+    }
+
+    #[test]
+    fn adr_0116_task_005_search_marks_search_and_back_restores_releases() {
+        use crate::view_models::search_results::SavedSearchId;
+        use crate::view_models::workspace::FrameNavigationState;
+
+        for search in [
+            FrameNavigationEntry::Search("haleen".to_owned()),
+            FrameNavigationEntry::SavedSearch {
+                id: SavedSearchId(7),
+                query: "haleen".to_owned(),
+            },
+        ] {
+            let mut vm = LibraryViewModel::new();
+            let mut nav = FrameNavigationState::new(FrameNavigationEntry::Destination(
+                MusicDestination::Releases,
+            ));
+            nav.start_path(search, None);
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), MusicDestination::Search);
+            nav.push(FrameNavigationEntry::Release(ReleaseKey::LibraryFeed(7)));
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), MusicDestination::Search);
+            nav.go_back().expect("the search page");
+            nav.go_back().expect("the Releases list");
+            vm.restore_destination(nav.root());
+            assert_eq!(vm.active_destination(), MusicDestination::Releases);
+        }
+    }
+
+    #[test]
+    fn adr_0116_task_005_spring_load_opens_the_list_under_a_page() {
+        let mut state = SpringLoadVm::default();
+        let start = Instant::now();
+        let destination = MusicDestination::Playlists;
+        assert_eq!(state.enter(destination, destination, false, start), None);
+        let generation = state
+            .enter(destination, destination, true, start)
+            .expect("a timer over the playlist page");
+        let delay = Duration::from_millis(500);
+        assert_eq!(
+            state.fire(generation, start + delay, delay),
+            Some(destination)
+        );
+        assert_eq!(
+            state.enter(destination, destination, false, start + delay),
+            None
+        );
+    }
+
     /// R83-8-12 (decision D1): the spring-load timer with recorded times.
     #[test]
     fn adr_0083_track_drag_r83_8_12_spring_load_timer() {
@@ -14733,30 +14834,42 @@ mod tests {
         let late = start + delay;
 
         let mut state = SpringLoadVm::default();
-        let generation = state.enter(Playlists, Releases, start).expect("a timer");
-        assert_eq!(state.enter(Playlists, Releases, early), None, "one timer");
+        let generation = state
+            .enter(Playlists, Releases, false, start)
+            .expect("a timer");
+        assert_eq!(
+            state.enter(Playlists, Releases, false, early),
+            None,
+            "one timer"
+        );
         assert_eq!(state.fire(generation, early, delay), None);
         assert_eq!(state.fire(generation, late, delay), Some(Playlists));
         assert_eq!(state.fire(generation, late, delay), None, "one time only");
 
         for stop in [SpringLoadVm::leave, SpringLoadVm::end_drag] {
             let mut state = SpringLoadVm::default();
-            let generation = state.enter(Playlists, Inbox, start).expect("a timer");
+            let generation = state
+                .enter(Playlists, Inbox, false, start)
+                .expect("a timer");
             stop(&mut state);
             assert_eq!(state.fire(generation, late, delay), None);
         }
 
         let mut state = SpringLoadVm::default();
-        let first = state.enter(Playlists, Releases, start).expect("a timer");
+        let first = state
+            .enter(Playlists, Releases, false, start)
+            .expect("a timer");
         state.leave();
-        let second = state.enter(Playlists, Releases, early).expect("a timer");
+        let second = state
+            .enter(Playlists, Releases, false, early)
+            .expect("a timer");
         assert_ne!(first, second);
         assert_eq!(state.fire(first, late + delay, delay), None, "stale");
         assert_eq!(state.fire(second, late + delay, delay), Some(Playlists));
 
         let mut state = SpringLoadVm::default();
-        assert_eq!(state.enter(Releases, Inbox, start), None);
-        assert_eq!(state.enter(Playlists, Playlists, start), None);
+        assert_eq!(state.enter(Releases, Inbox, false, start), None);
+        assert_eq!(state.enter(Playlists, Playlists, false, start), None);
         for destination in MusicDestination::ALL {
             assert_eq!(
                 destination_is_spring_loaded(destination),

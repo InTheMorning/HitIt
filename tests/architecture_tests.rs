@@ -5288,10 +5288,10 @@ fn adr_0084_detail_selection_r18_08_a_page_change_clears_the_detail_selection() 
     }
     let app = read_source(&manifest_path("src/app.rs"));
     let restore = adr_0084_detail_selection_fn_body(&app, "fn restore_content_list_page(");
-    if !restore.contains("library.hydrate_detail_from_nav(entry, cx);") {
+    if !restore.contains("library.hydrate_detail_from_nav(entry, &root, cx);") {
         violations.push(
             "src/app.rs: `restore_content_list_page` must call \
-`library.hydrate_detail_from_nav(entry, cx);` for each page. `restore_content_list_nav_entry` \
+`library.hydrate_detail_from_nav(entry, &root, cx);` for each page. `restore_content_list_nav_entry` \
 and `show_toolbar_search_run` reach it (ADR 0087 packet 007)."
                 .to_owned(),
         );
@@ -25331,4 +25331,20 @@ fn adr_0124_m5_library_icons_have_no_motion_or_old_shapes() {
             assert!(!source.contains(obsolete), "ADR 0124 Decision 6: {path} uses {obsolete}. Draw the state with render_release_download_state and the circle icons of the state table.");
         }
     }
+}
+
+/// Situational guard: ADR 0116 task 005 restores the destination from the navigation root.
+#[test]
+fn adr_0116_task_005_page_restore_passes_the_navigation_root() {
+    let app = read_source(&manifest_path("src/app.rs"));
+    let restore = adr_0084_detail_selection_fn_body(&app, "fn restore_content_list_page(");
+    assert!(restore.contains("nav.root().clone()"));
+    assert!(restore.contains("library.hydrate_detail_from_nav(entry, &root, cx)"));
+    let library = read_source(&manifest_path("src/library/app_impl.rs"));
+    let hydrate =
+        adr_0084_detail_selection_fn_body(&library, "pub(crate) fn hydrate_detail_from_nav(");
+    assert!(hydrate.contains("self.vm.restore_destination(root)"));
+    let spring = adr_0084_detail_selection_fn_body(&library, "pub(crate) fn spring_load_pointer(");
+    assert!(compact_source(spring)
+        .contains(".enter(destination,active,self.music_page_open,Instant::now())"));
 }
