@@ -29,8 +29,8 @@ The operator authorized completion orchestration on 2026-09-20.
 Code packets 009, 010, 032, 033, and 037 are complete. Technical review and integrated checks are Green.
 The normal desktop binary build is Green after testing.
 
-[Packet 012](../tasks/adr-0075-task-012-provider-snapshot-migration.md) implementation, technical review, and mechanical checks are complete on 2026-09-20.
-Its repair-report and readiness presentation gate remains open and paused.
+[Packet 012](../tasks/archive/adr-0075-task-012-provider-snapshot-migration.md) implementation, technical review, and mechanical checks are complete on 2026-09-20.
+The operator retired its repair-report and readiness presentation gate on 2026-12-11.
 
 [Packet 014](../tasks/adr-0075-task-014-provider-observation-retention.md) implementation, technical review, and mechanical checks are complete on 2026-09-21.
 Its shared writer retains original Library track-detail observations. The storage-failure presentation gate moved to the [overhaul plan](design-and-cleanup-overhaul-plan.md#visual-requirements-moved-from-pending-checks---2026-10-07) on 2026-10-07.

@@ -39,7 +39,18 @@ Status: record of an agent walk. This walk closes no gate. Each visual gate stay
    full body shows below the sentence "MusicIndex did not answer the request for more releases." The walk used a
    local test endpoint. Screenshot: `releases-raw-html-error.png`.
 
+### Fix Tasks
+
+| Defect | Task |
+| --- | --- |
+| 1 and 2 | [ADR 0063 task 006](../tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md) |
+| 3 | [ADR 0124 task 002](../tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md) |
+| 4 | [ADR 0116 task 001](../tasks/adr-0116-task-001-a-failed-download-names-its-cause.md) |
+| 5 | [ADR 0116 task 002](../tasks/adr-0116-task-002-an-http-error-shows-no-page-source.md) |
+
 ## Open Points
+
+The operator accepted the recommendations of points 1, 3 and 4 on 2026-12-11. Point 2 stays open.
 
 1. **The Source card counts the full Library, not the cue.** The cue had 2 tracks, and the card showed "5 tracks
    ready". The Library had 5 tracks.
@@ -47,14 +58,21 @@ Status: record of an agent walk. This walk closes no gate. Each visual gate stay
    `src/view_models/show.rs` takes the count from the report of the Library tracks that
    have payment routes. The main agent found no rule for this count. Recommendation: count the tracks of the cue when
    HitIt is the player. Screenshot: `source-card-count.png`.
+   Answer, 2026-12-11: yes. [ADR 0107 task 002](../tasks/adr-0107-task-002-the-source-card-counts-the-cue.md) owns the change.
 2. **The heading of a window group changes after a download.** The heading changed from "zaza · 2 singles" to
-   "Zazawowow · 2 singles" after one of its singles came into the Library. The cause is not known. Screenshots:
+   "Zazawowow · 2 singles" after one of its singles came into the Library.
+
+   `row_window_facts` in `src/view_models/window_groups.rs` takes the artist name of the Library when the Library has
+   the feed, and the name of the Index row when it does not. Inference: the Library gives "Zazawowow" for this feed,
+   and the Index row gives "zaza". The walk did not read the two stored names. Screenshots:
    `window-group-before-download.png`, `window-group-after-download.png`.
 3. **Section 29 V3 and the unit of the count.** The count is of releases. A batch of 3 releases shows "1 of 3 done", but
    one album shows "0 of 1 done" until its last track. The check text speaks of an album with "1 of 9 done".
    ADR 0101 task 007 records the count of jobs as a choice of the main agent. Recommendation: change the check text.
+   Answer, 2026-12-11: yes. The text of V3 now names releases.
 4. **Section 3 has no procedure that can run.** Its fixture needs schema 12, and the app has schema 36. Decision 6
-   of the Operator Run Sheet stays open.
+   of the Operator Run Sheet asked about it.
+   Answer, 2026-12-11: retire the check.
 
 ## Results By Section
 

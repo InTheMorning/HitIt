@@ -8,7 +8,7 @@ The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) walked sections
 The [agent walk of 2026-11-18](reviews/agent-walk-2026-11-18.md) walked sections 11, 13, 15 to 17, 25 and 33. It took the items that the earlier walk left open for an agent.
 The [second agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-second.md) walked the items that the first walk of that day left open for an agent.
 The [third agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-third.md) walked the items that the second walk left open for an agent, and sections 35 and 36.
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) walked sections 4, 6 to 8, 14, 18, 19, 27 to 30, 56 and 58. It found five defects.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) walked sections 4, 6 to 8, 14, 18, 19, 27 to 30, 56 and 58. It found five defects, and its record names their fix tasks.
 
 The current evidence fixture is `/tmp/hitit-governance.ie6k8TQf`. Its cleanup remains unconfirmed.
 
@@ -23,8 +23,8 @@ check passes, do all three in the same change:
 
 1. Record it in the `Status:` line of the owning packet in `docs/tasks/`.
 2. Record it in the row in `docs/plans/broadcast-chain-delivery-order.md`.
-3. Remove the section from this file, and number the sections that stay, so the
-   order is still `1` to `n`.
+3. Remove the section from this file. Keep the numbers of the other sections,
+   because other documents cite them. Do not use a free number again.
 
 When no check is open, this file keeps the function and the method sections
 only. A closed check leaves no entry here.
@@ -110,6 +110,7 @@ Each item gives the recommendation of the agent. The operator decides.
 4. **The stale strip in Dark (section 12, packet 4).** The agent saw one stale strip after a scroll. Recommendation: walk the step on your display. If the strip shows there, open a fix packet.
 5. **Tab does not go to an artist tile (section 12, packet 8).** Recommendation: open a fix packet in ADR 0092 and ADR 0089 Decision 9. Do not close packet 8 before the fix.
 6. **Section 3, the migration repair report.** Its fixture needs schema 12, and the build has schema 24. Recommendation: revise the fixture for schema 24 in a packet, then walk the check. The agent did not examine if a database below schema 12 exists.
+   Answer, 2026-12-11: retire the check. Migrations 11 and 12 ran in September 2026, and the build has schema 36. Section 3 is removed.
 7. **Section 5, macOS.** Recommendation: keep it open until a macOS desktop is available.
 8. **The questions of the [shell run record](reviews/orchestrated-run-2026-11-05-shell.md#questions-for-the-final-walk).** The [ADR 0089 amendment of 2026-11-08](adr/archive/0089-the-shell-destinations-and-list-pages.md#amendment---2026-11-08-the-stored-curator-order) answers question 2. Questions 1 and 3 to 7 stay open. Recommendation: answer them during the walk of section 11.
 
@@ -269,18 +270,6 @@ systemctl --user reset-failed mixxx-now-playing.service
 
 - `docs/adr/0061-executable-governance.md`, for the mechanical and visual rule
 - `docs/plans/broadcast-chain-delivery-order.md`
-
-## 3. Metadata Migration Repair Report And Readiness — ADR 0075 Task 012
-
-Open and paused - implementation, technical review, and mechanical checks are complete on 2026-09-20. Operator inspection is pending.
-
-- Owner: [packet 012](tasks/adr-0075-task-012-provider-snapshot-migration.md#operator-visual-check).
-- Run: no command is available. The fixture needs schema 12, and the build has schema 24. Decision 6 of the Operator Run Sheet applies.
-- Check: separate version-11 repair and version-12 readiness reports, retained backup paths, recorded times, report copy, and normal/narrow presentation.
-- Run the packet's temporary-fixture procedure only after mechanical review and the operator resumes visual checks.
-- Preserve configuration, audio files, secret files, playlists, source records, and the selected event during the fixture check.
-- Retain a failing fixture. Confirm successful preservation and fixture cleanup before closing this gate.
-- This check has no runnable procedure and no owner (triage of 2026-10-20). The fixture checks a migration-11 ledger and migration-12 rows, and expects a separate version-12 candidate. Schema version 19 is current. The fixture needs revision for schema 19 before anyone can walk this check.
 
 ## 4. MusicBrainz URL Relations By Type — ADR 0080 Task 002
 
@@ -845,7 +834,7 @@ The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V1: one 
 Task: [ADR 0101 task 007](tasks/adr-0101-task-007-loading-states.md).
 
 - V1: in My playlists, open a playlist of more than 100 tracks and scroll down fast. The gray rows that wait for their tracks show a soft light band that moves from left to right. The tracks replace them in the same places.
-- V3: download an album of more than one track. Below the title "Downloading 2 of 9", a bar and a count such as "1 of 9 done" show. You can see the track of the bar in Dark and in Light.
+- V3: download three releases or more together. The count is of releases, not of tracks. Below the title "Downloading 2 of 3", a bar and a count such as "1 of 3 done" show. One album shows "0 of 1 done" until its last track. You can see the track of the bar in Dark and in Light.
 - V4: turn on reduced animation in the desktop settings and do V1 again. The band does not move. The words stay.
 - Incorrect: you cannot see the track of the bar, or the band moves with reduced animation on.
 
@@ -853,7 +842,7 @@ Agent walk, 2026-11-16: V1 and V3 could not be walked with the test data. V2 of 
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) could not walk V1 or V3: a local playlist has no loading rows, and only one release was downloaded.
 
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V3 for a batch of 3 releases: "1 of 3 done". The count is of releases, so one album shows "0 of 1 done". V1 and V4 stay open, because a local playlist has no loading rows.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V3 for a batch of 3 releases: "1 of 3 done". V1 and V4 stay open, because a local playlist has no loading rows.
 
 ## 30. ADR 0101 Task 002 The Page Header Glow - 2026-11-16
 
@@ -871,7 +860,7 @@ Agent walk, 2026-11-16: V1 passes in Dark and Light. The agent did not compare i
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) found no animated cover and no item with no image for V3 and V4. V6 stays open.
 
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V4 in Dark and Light, and V6. **V3 failed:** on an Index release page the glow moves, but the cover stays on its first frame.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V4 in Dark and Light, and V6. **V3 failed:** on an Index release page the glow moves, but the cover stays on its first frame. [ADR 0124 task 002](tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md) owns the fix.
 
 ## 31. ADR 0101 Task 009 Open On musicindex.org - 2026-11-16
 

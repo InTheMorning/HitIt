@@ -23,7 +23,7 @@ No collection head, selected field, discrepancy, or legacy source fact changes i
 - [Storage design](../schema/adr-0075-provider-snapshot-storage.md), exact schema and transaction boundaries.
 - [Packet 009](archive/adr-0075-task-009-rss-owner-and-nostr-extraction.md), the existing RSS observation and single document parse.
 - [Packet 011](archive/adr-0075-task-011-provider-snapshot-schema.md), reviewed storage design.
-- [Packet 012](adr-0075-task-012-provider-snapshot-migration.md), completed schema-12 implementation and technical checks.
+- [Packet 012](archive/adr-0075-task-012-provider-snapshot-migration.md), completed schema-12 implementation and technical checks.
 - [Phase plan](../plans/adr-0075-metadata-contract-phase-plan.md#packet-register), storage order 012, 014, then 013.
 
 Packet 013 later extends this writer's transaction with verified complete snapshot replacement and local reads.
@@ -669,7 +669,7 @@ At the end, report:
 
 The Library storage-failure status needs operator acceptance. Its gate remains open and paused.
 Do not request these checks until the operator resumes visual checks.
-Packet 012's presentation gate and all inherited visual gates remain open.
+The presentation gate of packet 012 is retired (2026-12-11). All other inherited visual gates remain open.
 
 The implementation report must supply an isolated fixture procedure before this gate can be offered.
 Use the completed tests' scripted endpoint and disposable database. No failed production service or hardware is required.

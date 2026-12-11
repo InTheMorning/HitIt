@@ -74,7 +74,7 @@ Visual, for the operator, in Dark and Light at M:
 
 - V1: open a long playlist. The skeleton rows show a sheen. The rows replace them in the same places.
 - V2: add a track to a playlist. The button shows a spinner and "Adding…" while the add runs.
-- V3: download a release of nine tracks. The status shows a bar and "3 of 9".
+- V3: download nine releases together. The status shows a bar and "3 of 9 done". The count is of releases, not of tracks.
 - V4: with reduced animation on in the desktop settings, the sheen and the spinner stop. The words stay.
 
 ## Test Commands
@@ -143,6 +143,8 @@ Not changed:
 - A partly downloaded release: no release row shows a download count in the code today. The progress bar is on the download status item only.
 
 Main agent choice, 2026-11-16: the count of the bar is the jobs that ended, with or without an error, of all jobs, for example "3 of 9 done". The title of the item gives the position of the current job, for example "Downloading 4 of 9". The word "done" shows the difference.
+
+Operator choice, 2026-12-11: the count of releases stays. The text of V3 now names releases.
 
 Sheen values:
 

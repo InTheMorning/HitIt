@@ -1,8 +1,8 @@
 # ADR 0075 Task 012: Provider Snapshot Migration
 
-Status: Implementation, technical review, and mechanical checks complete - 2026-09-20. The presentation gate remains open and paused.
+Status: Implementation, technical review, and mechanical checks complete - 2026-09-20. The operator retired the presentation gate on 2026-12-11.
 
-Document preparation needs no visual check. The future repair-report and readiness check remains open and paused.
+Operator choice, 2026-12-11: the repair-report and readiness check is retired, and no person walked it. Migrations 11 and 12 ran in September 2026, and the build has schema 36. The fixture needs schema 12, so its procedure cannot run.
 
 Technical review confirmed registry ownership, separate version targets, preservation before DDL, rollback verification, and receipt propagation through live callers.
 
@@ -12,16 +12,16 @@ Add migration 12, `provider_metadata_snapshots`, through the existing migration 
 Preserve existing records, interrupted migration-11 repair, and verified database restore.
 Require a durable backup before upgrading an existing database through startup or the CLI.
 
-The reviewed [storage schema](../schema/adr-0075-provider-snapshot-storage.md) owns the tables, constraints, and preservation contract.
+The reviewed [storage schema](../../schema/adr-0075-provider-snapshot-storage.md) owns the tables, constraints, and preservation contract.
 This packet implements its migration section and cases S11-01 through S11-05.
 It adds no field policy or provider observation writes.
 
 ## Read First
 
-- [AGENTS.md](../../AGENTS.md) and [source map](../architecture/source-map.md).
-- [ADR 0075](../adr/0075-metadata-ownership-and-completeness.md), [phase plan](../plans/adr-0075-metadata-contract-phase-plan.md), and [packet 011](archive/adr-0075-task-011-provider-snapshot-schema.md).
-- [Storage schema](../schema/adr-0075-provider-snapshot-storage.md), especially migration, preservation, and implementation owners.
-- [ADR 0016](../adr/archive/0016-schema-migration-discipline.md) and [ADR 0066 repair packet](archive/adr-0066-task-013-interrupted-upgrade-repair.md).
+- [AGENTS.md](../../../AGENTS.md) and [source map](../../architecture/source-map.md).
+- [ADR 0075](../../adr/0075-metadata-ownership-and-completeness.md), [phase plan](../../plans/adr-0075-metadata-contract-phase-plan.md), and [packet 011](adr-0075-task-011-provider-snapshot-schema.md).
+- [Storage schema](../../schema/adr-0075-provider-snapshot-storage.md), especially migration, preservation, and implementation owners.
+- [ADR 0016](../../adr/archive/0016-schema-migration-discipline.md) and [ADR 0066 repair packet](adr-0066-task-013-interrupted-upgrade-repair.md).
 - Shared skills: `/home/citizen/.agents/skills/asd-ste100/SKILL.md`, `/home/citizen/.agents/skills/repo-docs-organizer/SKILL.md`, and `/home/citizen/.agents/skills/feature-orchestrator/SKILL.md`.
 - Rust skill: `/home/citizen/.agents/skills/rust-skills/rust-dev/SKILL.md`.
 
@@ -29,17 +29,17 @@ It adds no field policy or provider observation writes.
 
 | Files | Required work |
 | --- | --- |
-| [src/db.rs](../../src/db.rs), [src/db/upgrades.rs](../../src/db/upgrades.rs) | Extend the registry and current-schema inspection. Bound migration execution by target version. Separate version-11 recognition from the latest schema. |
+| [src/db.rs](../../../src/db.rs), [src/db/upgrades.rs](../../../src/db/upgrades.rs) | Extend the registry and current-schema inspection. Bound migration execution by target version. Separate version-11 recognition from the latest schema. |
 | `src/db/provider_snapshot_schema.rs` | New private module containing migration-12 DDL. The registry must call its apply function. |
-| [src/db/startup.rs](../../src/db/startup.rs), [src/db/maintenance.rs](../../src/db/maintenance.rs), [preservation.rs](../../src/db/maintenance/preservation.rs) | Route preparation through guarded preservation and the existing verified SQLite snapshot builder. |
+| [src/db/startup.rs](../../../src/db/startup.rs), [src/db/maintenance.rs](../../../src/db/maintenance.rs), [preservation.rs](../../../src/db/maintenance/preservation.rs) | Route preparation through guarded preservation and the existing verified SQLite snapshot builder. |
 | `src/db/maintenance/upgrade.rs` | New private owner for guarded existing-database preparation and its typed result. Startup and CLI preparation must reach it. |
-| [restore.rs](../../src/db/maintenance/restore.rs) | Carry the exact candidate target through validation, installation, and verification. Preserve rollback checks. |
-| [src/startup.rs](../../src/startup.rs), [src/cli.rs](../../src/cli.rs), [bootstrap.rs](../../src/app/bootstrap.rs) | Connect guarded preparation to `StartupBackend::prepare`, `open_configured_db`, and `PreparedCore` consumption. Preserve preparation receipts. |
-| [maintenance commands](../../src/application/commands/maintenance.rs), [database view model](../../src/view_models/startup/database.rs), [startup view model](../../src/view_models/startup.rs), [startup callbacks](../../src/app/startup.rs) | Carry the verified target and preparation result. Report paths and actual times. Admit a normal session only after current-schema preparation. |
-| [startup fixture](../../src/startup/fixture.rs), [fixture script](../runbooks/startup-recovery-fixture.py), [fixture tests](../runbooks/test_startup_recovery_fixture.py) | Preserve supported interruption fixtures and their inspections after the latest version becomes 12. |
+| [restore.rs](../../../src/db/maintenance/restore.rs) | Carry the exact candidate target through validation, installation, and verification. Preserve rollback checks. |
+| [src/startup.rs](../../../src/startup.rs), [src/cli.rs](../../../src/cli.rs), [bootstrap.rs](../../../src/app/bootstrap.rs) | Connect guarded preparation to `StartupBackend::prepare`, `open_configured_db`, and `PreparedCore` consumption. Preserve preparation receipts. |
+| [maintenance commands](../../../src/application/commands/maintenance.rs), [database view model](../../../src/view_models/startup/database.rs), [startup view model](../../../src/view_models/startup.rs), [startup callbacks](../../../src/app/startup.rs) | Carry the verified target and preparation result. Report paths and actual times. Admit a normal session only after current-schema preparation. |
+| [startup fixture](../../../src/startup/fixture.rs), [fixture script](../../runbooks/startup-recovery-fixture.py), [fixture tests](../../runbooks/test_startup_recovery_fixture.py) | Preserve supported interruption fixtures and their inspections after the latest version becomes 12. |
 | `src/db/fixtures/adr-0075-schema-11.sql`, `src/db/fixtures/adr-0075-interrupted-11.sql` | New frozen test inputs from the version-11 implementation. Never use them to initialize an application database. |
-| [architecture tests](../../tests/architecture_tests.rs) and unit tests beside these owners | Preserve ADR 0066 guards. Add migration-specific behavioral tests and an ADR 0075 ownership guard. |
-| [Show test helper](../../src/app/show.rs), [broadcast registry test helper](../../src/broadcast/registry.rs) | Orchestrator-approved exceptions: extract the connection from `PreparedDatabase` in the two existing test helpers. Production behavior stays unchanged. |
+| [architecture tests](../../../tests/architecture_tests.rs) and unit tests beside these owners | Preserve ADR 0066 guards. Add migration-specific behavioral tests and an ADR 0075 ownership guard. |
+| [Show test helper](../../../src/app/show.rs), [broadcast registry test helper](../../../src/broadcast/registry.rs) | Orchestrator-approved exceptions: extract the connection from `PreparedDatabase` in the two existing test helpers. Production behavior stays unchanged. |
 
 Changes to other files require orchestrator review.
 Do not create observation APIs, unused storage abstractions, renderer layouts, configuration formats, or another migration ledger writer.
@@ -75,7 +75,7 @@ Versions 10, 11, and 12 are the required construction targets here.
 
 ### 3. Guard Existing-Database Preparation
 
-Follow the schema's [backup sequence](../schema/adr-0075-provider-snapshot-storage.md#backup-before-existing-database-upgrade).
+Follow the schema's [backup sequence](../../schema/adr-0075-provider-snapshot-storage.md#backup-before-existing-database-upgrade).
 
 1. Close compatibility probes before acquiring `ExclusiveDatabase`.
 2. Recheck compatibility under exclusive access.
@@ -202,7 +202,7 @@ The current binary's older-backup preparation upgrades to 12. It is not a downgr
 Packet 013 owns atomic provider replacement and complete-empty collections.
 Packet 014 owns durable raw observations and reachable evidence writes.
 The operator deleted packet 015 on 2026-09-21. No packet owns the combined isolation, restart, rollback, and superseded-response tests.
-The [plan](../plans/adr-0075-metadata-contract-phase-plan.md#unassigned-work) lists them as unassigned work.
+The [plan](../../plans/adr-0075-metadata-contract-phase-plan.md#unassigned-work) lists them as unassigned work.
 Passing this packet does not complete schema cases S11-06 through S11-23.
 
 ## Escalation Triggers
@@ -292,14 +292,13 @@ The initial sandboxed suite could not bind local fixture sockets.
 The complete unrestricted suite passed after the fixture corrections and both review corrections.
 No desktop app, production database, or external service was used.
 Final technical review passed after both corrections. No required code fix remains in this packet.
-The presentation gate remains open and paused.
+The presentation gate was open until its retirement on 2026-12-11.
 
 Successful final checks returned terminal output. The earlier `/tmp/adr0075-task012-full-tests.log` records an interrupted run.
 
 ## Operator Visual Check
 
-This future check remains open and paused. Document preparation does not require it.
-Do not request or run a visual batch now.
+This check is retired (see the status). Do not run it. The procedure below stays as a record.
 
 After mechanical review, the operator needs a desktop session and a temporary recovery fixture.
 No audio hardware, publisher, encoder, or external service is required.

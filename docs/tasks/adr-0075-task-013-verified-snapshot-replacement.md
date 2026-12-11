@@ -3,7 +3,7 @@
 Status: Implementation, technical review, and mechanical checks complete - 2026-09-21.
 Visual gates remain open and paused. Do not request a visual batch.
 
-Packet 012 passed technical and mechanical review. Its presentation gate remains open.
+Packet 012 passed technical and mechanical review. The operator retired its presentation gate on 2026-12-11.
 Packet 014 completed implementation, technical review, and mechanical checks on 2026-09-21. Its presentation gate remains open and paused.
 
 Root approved the corrected direct RSS completeness contract for this bounded implementation on 2026-09-21.
@@ -26,7 +26,7 @@ This packet does not complete active identity display, field selection, or obser
 - [Packet 004](adr-0075-task-004-collection-completeness-rules.md) and its [collection rules](../schema/adr-0075-collection-completeness-rules.md).
 - [Storage design](../schema/adr-0075-provider-snapshot-storage.md), coverage, heads, transaction boundaries, and local reads.
 - [Packet 009](archive/adr-0075-task-009-rss-owner-and-nostr-extraction.md) and the [identity syntax contract](../schema/adr-0075-identity-syntax-contract.md).
-- [Packet 012](adr-0075-task-012-provider-snapshot-migration.md), completed schema 12 and preservation.
+- [Packet 012](archive/adr-0075-task-012-provider-snapshot-migration.md), completed schema 12 and preservation.
 - [Packet 014](adr-0075-task-014-provider-observation-retention.md), the existing writer and selected Library caller.
 - [Phase plan](../plans/adr-0075-metadata-contract-phase-plan.md#packet-register), storage order and later projections.
 
@@ -457,7 +457,7 @@ Each correction retains its focused regression or architecture guard.
 Visual gates remain open and paused. This packet supplies no new display selection or layout.
 Do not request an operator session or launch the app.
 
-Packet 014 retains its storage-failure presentation procedure. Packet 012 retains its repair-report procedure.
+Packet 014 retains its storage-failure presentation procedure. The repair-report check of packet 012 is retired.
 Packet 020 must define a disposable fixture and terminal procedure before provider state changes visible identity or metadata selection.
 Mechanical command and frame tests cannot close those visual gates.
 
