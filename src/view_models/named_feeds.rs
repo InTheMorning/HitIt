@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 
 use crate::api::NamedFeedEntry;
+use crate::view_models::artist_identity::ArtistIdentity;
 use crate::view_models::role_words::{role_contains_artist, role_contains_label};
 
 /// The `role_agreement` value that tells that both sides agree on the role
@@ -36,6 +37,26 @@ pub(crate) struct NamedFeed {
     /// The channel image URL of the feed, as `MusicIndex` reports it (ADR
     /// 0084 Decision 12, migration 20). `None` when the app knows no image.
     pub(crate) image_url: Option<String>,
+}
+
+/// Gives the feed title and whether the title came from the feed (ADR 0116).
+pub(crate) fn group_title<'a>(
+    identity: &ArtistIdentity,
+    feeds: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
+    fallback: &'a str,
+) -> (&'a str, bool) {
+    if let ArtistIdentity::Publisher(guid) = identity {
+        if let Some(title) = feeds.into_iter().find_map(|(feed_guid, title)| {
+            (feed_guid == guid)
+                .then_some(title)
+                .flatten()
+                .map(str::trim)
+                .filter(|title| !title.is_empty())
+        }) {
+            return (title, true);
+        }
+    }
+    (fallback, false)
 }
 
 /// The artist feed of an album (ADR 0085 Decision 6, read above).

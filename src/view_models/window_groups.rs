@@ -31,6 +31,7 @@ use crate::view_models::library::{
     IN_LIBRARY_STATE_LABEL, NEW_RELEASE_LABEL,
 };
 use crate::view_models::list_selection::RowSelectionVm;
+use crate::view_models::named_feeds::group_title;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::search_results::FeedResultDisplay;
 use crate::view_models::singles_group::SinglesGroupKey;
@@ -568,11 +569,17 @@ impl NewReleasesLayout {
                 }
                 WindowItem::Group(group) => {
                     let anchor = rows[group.anchor];
+                    let label = group
+                        .members
+                        .iter()
+                        .map(|position| &facts[*position])
+                        .find(|fact| fact.title_from_feed)
+                        .unwrap_or(&facts[group.anchor]);
                     let tile = WindowGroupTileVm::new(
                         &group,
                         &entries,
                         &anchor.id,
-                        &facts[group.anchor].title,
+                        &label.title,
                         anchor.thumbnail_href(),
                     );
                     layout
@@ -716,6 +723,7 @@ impl NewReleasesLayout {
 struct RowWindowFacts {
     entry: WindowEntry,
     title: String,
+    title_from_feed: bool,
     /// The group key comes from a name that the tree matches to one artist
     /// feed (packet 002 decision D4).
     joined_by_name: bool,
@@ -774,16 +782,16 @@ fn row_window_facts(
         return RowWindowFacts {
             entry,
             title: UNKNOWN_ARTIST_TEXT.to_owned(),
+            title_from_feed: false,
             joined_by_name: false,
         };
     };
 
-    let (kind, identity, release_date, library_title) = match albums.get(feed_guid) {
+    let (kind, identity, release_date) = match albums.get(feed_guid) {
         Some((artist, album)) => (
             album.release_kind(),
             album.artist_identity(&artist.name),
             album.tracks.iter().filter_map(|track| track.pub_date).max(),
-            Some(artist.name.clone()),
         ),
         None => (
             release_kind_of_feed_result(display),
@@ -792,7 +800,6 @@ fn row_window_facts(
                 remote.artist.as_deref().unwrap_or_default(),
             ),
             display.newest_item_at,
-            None,
         ),
     };
     entry.release_date = release_date;
@@ -801,29 +808,30 @@ fn row_window_facts(
         (entry.group_key, joined_by_name) = group_key(identity, matches);
     }
 
-    let title = library_title.unwrap_or_else(|| {
-        let named_title = match &entry.group_key {
-            Some(SinglesGroupKey(ArtistIdentity::Publisher(guid))) => remote
-                .named_feeds
+    let fallback = remote
+        .artist
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(UNKNOWN_ARTIST_TEXT);
+    let (feeds, fallback) = albums
+        .get(feed_guid)
+        .map_or((&remote.named_feeds, fallback), |(artist, album)| {
+            (&album.named_feeds, artist.name.as_str())
+        });
+    let (title, title_from_feed) = entry.group_key.as_ref().map_or((fallback, false), |key| {
+        group_title(
+            &key.0,
+            feeds
                 .iter()
-                .find(|feed| &feed.feed_guid == guid)
-                .and_then(|feed| feed.title.clone()),
-            _ => None,
-        };
-        named_title
-            .or_else(|| {
-                remote
-                    .artist
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|artist| !artist.is_empty())
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| UNKNOWN_ARTIST_TEXT.to_owned())
+                .map(|feed| (feed.feed_guid.as_str(), feed.title.as_deref())),
+            fallback,
+        )
     });
     RowWindowFacts {
         entry,
-        title,
+        title: title.to_owned(),
+        title_from_feed,
         joined_by_name,
     }
 }
@@ -1346,6 +1354,44 @@ mod tests {
             }],
         }
     }
+    #[test]
+    fn adr_0116_task_003_window_title_survives_download() {
+        let rows = [
+            index_row(
+                "a",
+                "Zazawowow",
+                "single",
+                Some(oct(20)),
+                Some(artist_feed("z", "zaza")),
+            ),
+            index_row(
+                "b",
+                "Zazawowow",
+                "single",
+                Some(oct(19)),
+                Some(artist_feed("z", "zaza")),
+            ),
+        ];
+        assert_eq!(
+            tiles(&layout(&rows, &LibraryTree::default()))[0].title,
+            "zaza"
+        );
+        let library = tree(
+            "Zazawowow",
+            vec![library_album(
+                "a",
+                &[oct(20)],
+                Some(artist_feed("z", "zaza")),
+            )],
+        );
+        assert_eq!(tiles(&layout(&rows, &library))[0].title, "zaza");
+        let library = tree(
+            "Zazawowow",
+            vec![library_album("a", &[oct(20)], Some(artist_feed("z", "")))],
+        );
+        assert_eq!(tiles(&layout(&rows, &library))[0].title, "zaza");
+    }
+
     /// R86-2-14: a name that matches one Library artist feed joins the
     /// group of that feed. A name that matches two feeds keeps its name
     /// key.

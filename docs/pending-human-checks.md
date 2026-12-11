@@ -1416,3 +1416,9 @@ A live example is not guaranteed. The Library must contain the fetched RSS track
 The task is implemented. Visual check V1 remains open.
 The [task](tasks/adr-0116-task-002-an-http-error-shows-no-page-source.md#operator-visual-check) gives the endpoint, commands, expected result and cleanup.
 The Releases error row must show HTTP 503 and "Try again", with no HTML.
+
+## 68. ADR 0116 Task 003 Group Title - 2026-12-11
+
+The task is implemented. Visual check V1 remains open.
+The [task](tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md#operator-visual-check) gives the steps and cleanup.
+A window group title must stay the same after a single enters the Library.

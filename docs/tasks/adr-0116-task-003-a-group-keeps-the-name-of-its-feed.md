@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects open point 2 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. Visual check V1 remains open. It corrects open point 2 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 ## Goal
 
@@ -53,3 +53,20 @@ Each fact is from HitIt `35d976c`, read on 2026-12-11 by the main session.
 ## Visual Criteria
 
 - V1: on Releases, "All", "Newest", download one single of a window group. The title of the group stays the same.
+
+## Implementation Report
+
+The group title uses the named feed of the group key.
+When no member supplies a feed title, the first member supplies the artist name.
+The view model tests cover the download change and the fallback names.
+The primary session will do the visual walk.
+
+## Operator Visual Check
+
+1. Use `cargo build --bin hitit` in the HitIt directory.
+2. Use `target/debug/hitit` in a desktop session with network access.
+3. Open Releases, select All, and select Newest.
+4. Find a window group with a single that is not in the Library.
+5. Record the group title and download that single.
+6. Examine the group title again. A changed title is incorrect.
+7. Remove the downloaded single from the Library if you do not want to keep it.

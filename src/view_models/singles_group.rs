@@ -35,7 +35,7 @@ use crate::view_models::library::{
 use crate::view_models::list_page::ListSort;
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::name_order;
-use crate::view_models::named_feeds::{index_named_feeds, NamedFeed};
+use crate::view_models::named_feeds::{group_title, index_named_feeds, NamedFeed};
 use crate::view_models::publisher_page::PublisherPageVm;
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
@@ -170,10 +170,7 @@ impl GroupMember<'_, '_> {
 pub(crate) struct SinglesGroup<'a> {
     /// The artist identity of each single in the group.
     pub(crate) identity: ArtistIdentity,
-    /// The label of the group: the artist node name of the newest Library
-    /// single. A group with no Library single uses the title of the artist
-    /// feed of its newest `MusicIndex` single, else the `release_artist` of
-    /// that single (packet 026 decision D9).
+    /// The title of the group key (ADR 0116 Decision 8).
     pub(crate) display_artist: &'a str,
     /// The Library singles, newest first.
     pub(crate) singles: Vec<GroupSingle<'a>>,
@@ -355,7 +352,7 @@ pub(crate) fn singles_groups(tree: &LibraryTree) -> Vec<SinglesGroup<'_>> {
             }
             singles.sort_by(newest_first);
             matched.sort_by(newest_first);
-            let display_artist = singles.first().or(matched.first())?.artist.name.as_str();
+            let display_artist = group_display_artist(&identity, &singles, &[], &matched)?;
             let feed_image = match &identity {
                 ArtistIdentity::Publisher(feed_guid) => feed_images.get(feed_guid),
                 ArtistIdentity::Name(_) => None,
@@ -603,10 +600,8 @@ fn everything_groups<'a>(
                 ArtistIdentity::Publisher(feed_guid) => Some(feed_guid.as_str()),
                 ArtistIdentity::Name(_) => None,
             };
-            let display_artist = match singles.first().or(matched.first()) {
-                Some(newest) => newest.artist.name.as_str(),
-                None => index_group_label(&index_singles[0], feed_guid),
-            };
+            let display_artist =
+                group_display_artist(&identity, &singles, &index_singles, &matched)?;
             let feed_image = feed_guid.and_then(|guid| feed_images.get(guid));
             Some(SinglesGroup {
                 identity,
@@ -620,24 +615,63 @@ fn everything_groups<'a>(
         .collect()
 }
 
-/// The label of a group with no Library single (packet 026 decision D9):
-/// the `remote_feed_title` of the entry of the artist feed in the newest
-/// `MusicIndex` single, else its `release_artist`.
-fn index_group_label<'a>(newest: &IndexGroupSingle<'a>, feed_guid: Option<&str>) -> &'a str {
-    let feed: &'a Feed = newest.feed;
-    let feed_title = feed
-        .named_feeds
-        .as_deref()
-        .unwrap_or_default()
+fn group_display_artist<'a>(
+    identity: &ArtistIdentity,
+    singles: &[GroupSingle<'a>],
+    index: &[IndexGroupSingle<'a>],
+    matched: &[GroupSingle<'a>],
+) -> Option<&'a str> {
+    let mut members: Vec<_> = singles
         .iter()
-        .find(|entry| Some(entry.publisher_feed_guid.as_str()) == feed_guid)
-        .and_then(|entry| entry.remote_feed_title.as_deref());
-    [feed_title, feed.release_artist.as_deref()]
-        .into_iter()
-        .flatten()
-        .map(str::trim)
-        .find(|text| !text.is_empty())
-        .unwrap_or(UNKNOWN_ARTIST_TEXT)
+        .chain(matched)
+        .map(GroupMember::Library)
+        .chain(index.iter().map(GroupMember::Index))
+        .collect();
+    members.sort_by(|left, right| {
+        newest_date_first(left.date(), right.date())
+            .then_with(|| name_order::compare_names(&left.sort_key(), &right.sort_key()))
+    });
+    let mut fallback = None;
+    for member in members {
+        let (title, from_feed) = match member {
+            GroupMember::Library(single) => group_title(
+                identity,
+                single
+                    .album
+                    .named_feeds
+                    .iter()
+                    .map(|feed| (feed.feed_guid.as_str(), feed.title.as_deref())),
+                single.artist.name.as_str(),
+            ),
+            GroupMember::Index(single) => group_title(
+                identity,
+                single
+                    .feed
+                    .named_feeds
+                    .as_deref()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|feed| {
+                        (
+                            feed.publisher_feed_guid.as_str(),
+                            feed.remote_feed_title.as_deref(),
+                        )
+                    }),
+                single
+                    .feed
+                    .release_artist
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or(UNKNOWN_ARTIST_TEXT),
+            ),
+        };
+        fallback.get_or_insert(title);
+        if from_feed {
+            return Some(title);
+        }
+    }
+    fallback
 }
 
 /// Newest date first, and a missing date last.
@@ -2450,6 +2484,48 @@ mod tests {
         let mut album = single_naming("album", "An album", HALEEN, 1);
         album.episode_count = Some(11);
         assert_eq!(index_single_artist_feed(&album), None, "not a single");
+    }
+
+    #[test]
+    fn adr_0116_task_003_group_title_survives_download_and_uses_fallbacks() {
+        let mut first = single_naming("guid-1", "First", HALEEN, 200);
+        let mut second = single_naming("guid-2", "Second", HALEEN, 100);
+        for feed in [&mut first, &mut second] {
+            feed.named_feeds.as_mut().unwrap()[0].remote_feed_title = Some("zaza".into());
+        }
+        let store = fills(HALEEN, vec![first, second]);
+        assert_eq!(
+            singles_groups_everything(&LibraryTree::default(), &store)[0].display_artist,
+            "zaza"
+        );
+        let mut album = with_publisher(single("First", 1, Some(200), true), HALEEN);
+        album.named_feeds[0].title = Some("zaza".into());
+        let tree = LibraryTree {
+            artists: vec![artist("Zazawowow", vec![album.clone()])],
+        };
+        assert_eq!(
+            singles_groups_everything(&tree, &store)[0].display_artist,
+            "zaza"
+        );
+        album.named_feeds[0].title = None;
+        let tree = LibraryTree {
+            artists: vec![artist("Zazawowow", vec![album])],
+        };
+        let empty = IndexFeedSingles::default();
+        assert_eq!(
+            everything_groups(&tree, &empty, 1)[0].display_artist,
+            "Zazawowow"
+        );
+        let tree = LibraryTree {
+            artists: vec![artist(
+                "Name Artist",
+                vec![
+                    single("One", 3, Some(2), true),
+                    single("Two", 4, Some(1), true),
+                ],
+            )],
+        };
+        assert_eq!(singles_groups(&tree)[0].display_artist, "Name Artist");
     }
 
     /// R26-05: a rank 2 entry with `label` and `both` makes no group of Sir
