@@ -1410,3 +1410,9 @@ The [inspection](reviews/2026-12-09-adr-0125-view-control-and-menu.md) records t
 The task gives the commands, network needs, expected result, and cleanup.
 The check needs a release with older item GUIDs in its MusicIndex copy than in the fetched RSS document.
 A live example is not guaranteed. The Library must contain the fetched RSS tracks without a download failure.
+
+## 67. ADR 0116 Task 002 HTTP Error Body - 2026-12-11
+
+The task is implemented. Visual check V1 remains open.
+The [task](tasks/adr-0116-task-002-an-http-error-shows-no-page-source.md#operator-visual-check) gives the endpoint, commands, expected result and cleanup.
+The Releases error row must show HTTP 503 and "Try again", with no HTML.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defect 5 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. Visual check V1 is open. It corrects defect 5 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 Operator choice, 2026-12-11: the defect gets a fix task.
 
@@ -53,3 +53,35 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 ## Visual Criteria
 
 - V1: with a test endpoint that sends HTTP 503 and an HTML body, open Releases. The error row shows the sentence, the status and "Try again", with no HTML.
+
+## Implementation Report
+
+The HTTP status error selects the `error` field of a JSON response.
+It also accepts plain text with a maximum of 200 characters and no markup or control characters.
+The error row does not show other response bodies.
+The status checks for HTTP 400 and HTTP 404 stay unchanged.
+
+The focused test checks the error text and the Releases error row.
+The primary session will do the visual walk. V1 stays open.
+
+## Operator Visual Check
+
+V1 needs a desktop session and Python 3. The test endpoint runs on port 18082.
+
+1. In a terminal, start the test endpoint:
+
+   ```bash
+   python3 -c 'from http.server import BaseHTTPRequestHandler, HTTPServer
+   class Handler(BaseHTTPRequestHandler):
+       def do_GET(self):
+           self.send_response(503)
+           self.end_headers()
+           self.wfile.write(b"<html><body>Unavailable</body></html>")
+   HTTPServer(("127.0.0.1", 18082), Handler).serve_forever()'
+   ```
+
+2. In a different terminal, use `cargo build --bin hitit`, then `target/debug/hitit`.
+3. In Settings, Library, record the MusicIndex endpoint. Set it to `http://127.0.0.1:18082` and save.
+4. Open Releases. Make sure the error row shows the sentence, HTTP 503 and "Try again".
+5. An HTML tag or page source in the row is incorrect.
+6. Set the MusicIndex endpoint to the recorded value and save. Stop the test endpoint with Ctrl+C.

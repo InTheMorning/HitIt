@@ -1796,22 +1796,40 @@ fn response_text_with_status(
         return Err(HttpStatusError {
             method: method.to_owned(),
             status,
-            body,
+            detail: http_error_detail(&body),
         }
         .into());
     }
     Ok(body)
 }
 
-/// A `MusicIndex` reply with a status that is not a success. The text is
-/// the same as before this type: "GET failed with HTTP 400 Bad Request:
-/// <body>". A caller reads the status through `downcast_ref` (walk of
-/// 2026-10-21: a `400` reply to a search is a query error).
+fn http_error_detail(body: &str) -> Option<String> {
+    let body = body.trim();
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(body) {
+        return json
+            .get("error")?
+            .as_str()
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
+    }
+    if body.is_empty()
+        || body.chars().count() > 200
+        || body
+            .chars()
+            .any(|ch| matches!(ch, '<' | '>') || ch.is_control())
+        || body.starts_with(['{', '['])
+    {
+        return None;
+    }
+    Some(body.to_owned())
+}
+
+/// A `MusicIndex` reply with a status that is not a success.
 #[derive(Debug)]
 pub(crate) struct HttpStatusError {
     method: String,
     status: StatusCode,
-    body: String,
+    detail: Option<String>,
 }
 
 impl HttpStatusError {
@@ -1834,9 +1852,13 @@ impl fmt::Display for HttpStatusError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "{} failed with HTTP {}: {}",
-            self.method, self.status, self.body
-        )
+            "{} failed with HTTP {}",
+            self.method, self.status
+        )?;
+        if let Some(detail) = &self.detail {
+            write!(formatter, ": {detail}")?;
+        }
+        Ok(())
     }
 }
 
@@ -1844,6 +1866,53 @@ impl std::error::Error for HttpStatusError {}
 
 #[cfg(test)]
 pub(crate) mod tests {
+
+    #[test]
+    fn adr_0116_task_002_http_error_detail_and_releases_row() {
+        use super::{http_error_detail, HttpStatusError, StatusCode};
+        use crate::view_models::index_name_list::{
+            recent_releases_status_row, IndexListStatusRowVm,
+        };
+        use crate::view_models::recent_feeds::RecentFeedsPageVm;
+
+        let error = HttpStatusError {
+            method: "GET".into(),
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            detail: http_error_detail("<html><body>Unavailable</body></html>"),
+        };
+        let text = error.to_string();
+        assert_eq!(text, "GET failed with HTTP 503 Service Unavailable");
+        let mut page = RecentFeedsPageVm::loading();
+        let intent = page.begin_load(false).unwrap();
+        assert!(page.fail_page(intent.generation(), "Request failed", &text));
+        let Some(IndexListStatusRowVm::Failed { detail, retry, .. }) =
+            recent_releases_status_row(&page)
+        else {
+            panic!("expected the Releases error row");
+        };
+        assert!(detail.contains("HTTP 503"));
+        assert!(!detail.contains('<'));
+        assert_eq!(retry.label, "Try again");
+
+        let bad_request = HttpStatusError {
+            method: "GET".into(),
+            status: StatusCode::BAD_REQUEST,
+            detail: http_error_detail(r#"{"error":"invalid search query"}"#),
+        };
+        assert!(bad_request.is_bad_request());
+        assert_eq!(
+            bad_request.to_string(),
+            "GET failed with HTTP 400 Bad Request: invalid search query"
+        );
+        assert_eq!(http_error_detail(&"a".repeat(201)), None);
+        assert_eq!(http_error_detail(&"é".repeat(200)), Some("é".repeat(200)));
+        assert_eq!(
+            http_error_detail("Service unavailable"),
+            Some("Service unavailable".into())
+        );
+        assert_eq!(http_error_detail(r#"{"message":"no error field"}"#), None);
+        assert_eq!(http_error_detail("<html>"), None);
+    }
 
     #[test]
     fn adr_0117_task_002_m1_decodes_podroll_fields_and_absence() {
