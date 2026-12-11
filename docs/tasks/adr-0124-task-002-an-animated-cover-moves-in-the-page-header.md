@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defect 3 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md) (section 30 V3 of the pending human checks).
+Implemented - 2026-12-11. Visual checks V1 to V3 are open. It corrects defect 3 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md) (section 30 V3 of the pending human checks).
 
 Operator choice, 2026-12-11: the cover moves in the page header. With reduced motion, it stays on its first frame.
 
@@ -40,7 +40,7 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 |---|---|---|---|
 | Index detail image | extend | src/app/search_dispatch.rs | It gets the parameter `animated`. |
 | Library thumbnail | reuse | src/library/app_impl.rs | `thumbnail_for_url` has the motion check and the key. |
-| Image cache | reuse | src/media/image_cache.rs | `peek` and `peek_static` give the two forms. |
+| Image cache | extend | src/media/image_cache.rs | A still request must reject an animated GIF cache hit. |
 | Thumbnail fetch | reuse | src/application/queries/images.rs | `FetchThumbnail` takes the form as a parameter. |
 
 ## Mechanical Criteria
@@ -56,3 +56,67 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 - V1: open an Index release page with an animated cover, for example "18 Sundays". The cover and the glow move.
 - V2: download that release and open its Library page. The cover and the glow move with no pointer on the cover.
 - V3: turn on reduced animation in the desktop settings. The cover and the glow stay still.
+
+## Implementation report
+
+The Index detail image loader takes the animation request and the current motion setting.
+Its load key contains the URL and the selected animation form.
+Index release and track headers request animation. Index rows and podroll rows request still covers.
+
+Library release and track headers resolve their own image on each render.
+They use the existing Library thumbnail loader, with animation requested independently of the pointer.
+Library rows keep their pointer-controlled animation.
+The track inspector no longer stores an image from the initial page selection.
+
+The cache search found a defect in `peek_static`.
+Its fallback could return a GIF from the animated cache after the header loaded.
+The cache excludes that GIF from still requests.
+This required an extension of the existing cache component. No new component was added.
+The test loads a two-frame GIF, then requests its still form and checks the first frame.
+
+Three situational architecture guards cover the header requests, row requests, motion setting, different keys and Library image slots.
+The existing theme bridge refreshes open windows when the desktop motion setting changes.
+The loaders read that setting on each render, so an open page selects the correct form.
+
+Validation on 2026-12-11:
+
+- `cargo fmt --check`: Green.
+- `cargo clippy --all-targets -- -D warnings`: Green.
+- `cargo test --lib adr_0124_task_002`: Green, one cache regression test.
+- `cargo test --lib adr_0101_header_glow_m2_animated_cover_keeps_its_frames_and_delays`: Green, one animated-glow test.
+- `cargo test --test architecture_tests --quiet`: Green, 426 guards.
+- The base component table check and `git diff --check`: Green.
+
+The STE checker reported dictionary flags for software terms and unchanged prose.
+Confirmed defects in the changed prose were corrected.
+
+The agent did not start the app, as the operator requested. Visual checks V1 to V3 stay open.
+
+## Operator visual check
+
+These checks need a desktop session, network access and a scratch Library.
+
+1. Compile the desktop binary with `cargo build --bin hitit`.
+2. Prepare the scratch directories in the terminal:
+
+   ```sh
+   cover_check_dir="$(mktemp -d "$HOME/hitit-cover-check.XXXXXX")"
+   export XDG_CONFIG_HOME="$cover_check_dir/config"
+   export XDG_DATA_HOME="$cover_check_dir/data"
+   export XDG_CACHE_HOME="$cover_check_dir/cache"
+   ```
+
+3. Start HitIt with `target/debug/hitit` from that terminal.
+4. Open an Index release with an animated cover, such as "18 Sundays".
+5. Move the pointer away from the cover. Make sure that the cover and glow move (V1).
+6. Download the release to the scratch Library. Open its Library release page.
+7. Make sure that the cover and glow move with the pointer elsewhere (V2).
+8. Open a track with an animated cover. Make sure that its cover and glow move.
+9. Keep the page open. Enable reduced animation in the desktop settings.
+10. Make sure that the cover and glow stop on their first frame (V3).
+11. Disable reduced animation. Make sure that the cover and glow move again without navigation.
+12. Do the motion-setting changes again on the Index release page and the Library release page.
+13. Close HitIt. Set the desktop motion setting to its initial value.
+14. Remove the scratch data with `rm -r -- "$cover_check_dir"`. Close the terminal to discard its environment changes.
+
+Incorrect: the header needs pointer input, a still request moves, or navigation is necessary after a motion-setting change.

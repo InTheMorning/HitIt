@@ -10,7 +10,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, ScrollHandle};
+use gpui::{AnyElement, Context, Image, ScrollHandle};
 
 use crate::db;
 use crate::feed_service::track_row_to_track_context;
@@ -32,6 +32,7 @@ pub(crate) fn render_library_track_detail(
     chrome: &LibraryChromeDisplay,
     named_feeds: &[NamedFeed],
     release_download_active: bool,
+    hero_image: Option<Arc<Image>>,
     header_glow: Option<Arc<GlowImage>>,
     scroll: &ScrollHandle,
     cx: &mut Context<LibraryApp>,
@@ -70,7 +71,7 @@ pub(crate) fn render_library_track_detail(
     render_track_page(
         &vm,
         TrackPageImages {
-            hero_image: frame.image.clone(),
+            hero_image,
             header_glow,
             scroll_handle: scroll.clone(),
         },

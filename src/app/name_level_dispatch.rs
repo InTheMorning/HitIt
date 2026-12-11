@@ -168,7 +168,7 @@ impl TopApp {
         };
         let mut album_thumbs: BTreeMap<String, Option<Arc<Image>>> = BTreeMap::new();
         for url in vm.album_image_urls() {
-            let image = self.index_remote_detail_hero_image(&url, cx);
+            let image = self.index_remote_detail_hero_image(&url, false, cx);
             album_thumbs.insert(url, image);
         }
         // ADR 0084 Decision 12: the name level gives no image. Its art is

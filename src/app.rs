@@ -314,7 +314,7 @@ pub struct TopApp {
     add_reserved_dialog: Option<show::AddReservedDialog>,
     conn: Arc<Mutex<Connection>>,
     image_cache: Arc<ImageCache>,
-    remote_detail_thumbnails: BTreeMap<String, RemoteDetailThumbnailState>,
+    remote_detail_thumbnails: BTreeMap<(String, bool), RemoteDetailThumbnailState>,
     /// The load state of each collection art (ADR 0084 Decision 12).
     collection_art: CollectionArtLoads,
     cached_files: CachedFilesVm,
@@ -1777,7 +1777,7 @@ impl TopApp {
             if thumbnails.contains_key(&href) {
                 continue;
             }
-            let thumbnail = self.index_remote_detail_hero_image(&href, cx);
+            let thumbnail = self.index_remote_detail_hero_image(&href, false, cx);
             thumbnails.insert(href, thumbnail);
         }
         thumbnails

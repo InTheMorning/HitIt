@@ -182,7 +182,7 @@ use rusqlite::Connection;
 const RECENT_MUSIC_FAILED: &str = "Recent music unavailable";
 
 impl InspectorFrame {
-    fn for_track(track: TrackRow, image: Option<Arc<Image>>) -> Self {
+    fn for_track(track: TrackRow) -> Self {
         let title = LibraryTrackRowVm::new(&track, None).display_title();
         let local_subscription = track.is_in_library && track.local_path.is_some();
         Self {
@@ -191,7 +191,6 @@ impl InspectorFrame {
             local_subscription,
             track,
             source_context: None,
-            image,
             expanded_id3_frame_groups: BTreeSet::new(),
             expanded_metadata_cells: BTreeSet::new(),
             pending_id3_edits: BTreeMap::new(),
@@ -3311,12 +3310,7 @@ impl LibraryApp {
 
     fn select_track_detail(&mut self, track: &TrackRow, cx: &mut Context<Self>) {
         self.vm.select_library_item(track.id);
-        let image = track
-            .track_image_href
-            .as_deref()
-            .or(track.album_image_href.as_deref())
-            .and_then(|url| self.thumbnail_for_url(Some(url), true, cx));
-        let mut frame = InspectorFrame::for_track(track.clone(), image);
+        let mut frame = InspectorFrame::for_track(track.clone());
         frame.inspector_state.description_state = self.vm.track_description_state(track.id, None);
         // ADR 0083 task 006, decision D4: "Inspect sources" of a track row
         // opens this page with its "Inspect sources" disclosure open.
@@ -6985,6 +6979,19 @@ impl LibraryApp {
             }
         }
 
+        // ADR 0124 Decision 4, task 002: resolve the header on each render.
+        // Rows keep their pointer-controlled animation.
+        let hero_url = match &self.detail {
+            LibraryDetail::Album(album) => album.image_href.clone(),
+            LibraryDetail::Track(frame) => frame
+                .track
+                .track_image_href
+                .clone()
+                .or_else(|| frame.track.album_image_href.clone()),
+            _ => None,
+        };
+        let hero_image = self.thumbnail_for_url(hero_url.as_deref(), true, cx);
+
         let track_named_feeds = self.mounted_track_named_feeds();
         // ADR 0101 Decision 4, task 002: an album page and a track page
         // show a glow from their cover.
@@ -7036,6 +7043,7 @@ impl LibraryApp {
             self.playlist_actor.as_ref(),
             self.playlist_rss_snapshot.as_ref(),
             &track_named_feeds,
+            hero_image,
             header_glow,
             header_art,
             list_bar,
@@ -7386,7 +7394,6 @@ mod tests {
             title: "Track".into(),
             track,
             source_context: None,
-            image: None,
             expanded_id3_frame_groups: BTreeSet::new(),
             expanded_metadata_cells: BTreeSet::new(),
             pending_id3_edits: BTreeMap::new(),

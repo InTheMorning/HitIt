@@ -1506,7 +1506,7 @@ impl TopApp {
             row_thumbnails[index] = vm.rows[index]
                 .thumbnail_url
                 .as_deref()
-                .and_then(|url| self.index_remote_detail_hero_image(url, cx));
+                .and_then(|url| self.index_remote_detail_hero_image(url, false, cx));
         }
         let mut podroll_thumbnails = BTreeMap::new();
         if let Some(section) = &vm.podroll {
@@ -1515,8 +1515,8 @@ impl TopApp {
                 .iter()
                 .filter_map(|row| row.image_url.as_deref())
             {
-                podroll_thumbnails
-                    .insert(url.to_owned(), self.index_remote_detail_hero_image(url, cx));
+                let image = self.index_remote_detail_hero_image(url, false, cx);
+                podroll_thumbnails.insert(url.to_owned(), image);
             }
         }
         let header_glow = header_glow(self, &release_header_glow(feed), cx);
@@ -1669,7 +1669,7 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
         let url = index_feed_artwork_url(feed)?;
-        self.index_remote_detail_hero_image(url, cx)
+        self.index_remote_detail_hero_image(url, true, cx)
     }
 
     /// The Index track page (ADR 0084 Decision 4, packet 023). It builds
@@ -1854,30 +1854,37 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
         let url = index_track_artwork_url(track)?;
-        self.index_remote_detail_hero_image(url, cx)
+        self.index_remote_detail_hero_image(url, true, cx)
     }
 
     pub(super) fn index_remote_detail_hero_image(
         &mut self,
         url: &str,
+        animated: bool,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
-        if let Some(image) = self.image_cache.peek_static(url) {
+        let animated = animated && crate::ui::tokens::Environment::current(cx).allows_motion();
+        let cached = if animated {
+            self.image_cache.peek(url)
+        } else {
+            self.image_cache.peek_static(url)
+        };
+        if let Some(image) = cached {
             return Some(image);
         }
         // Do not leave a thumbnail marked Loading when dispatch cannot start.
         self.command_runner.availability().ok()?;
-        if let Some(state) = self.remote_detail_thumbnails.get(url) {
+        let key = (url.to_owned(), animated);
+        if let Some(state) = self.remote_detail_thumbnails.get(&key) {
             return match state {
                 RemoteDetailThumbnailState::Loading => None,
                 RemoteDetailThumbnailState::Loaded(image) => image.clone(),
             };
         }
 
-        let url = url.to_string();
         self.remote_detail_thumbnails
-            .insert(url.clone(), RemoteDetailThumbnailState::Loading);
-        let command = FetchThumbnail::new(Arc::clone(&self.image_cache), url.clone(), false);
+            .insert(key.clone(), RemoteDetailThumbnailState::Loading);
+        let command = FetchThumbnail::new(Arc::clone(&self.image_cache), key.0.clone(), animated);
         present_command(
             &self.command_runner,
             command,
@@ -1885,7 +1892,7 @@ impl TopApp {
             cx,
             move |this, image, cx| {
                 this.remote_detail_thumbnails
-                    .insert(url, RemoteDetailThumbnailState::Loaded(image));
+                    .insert(key, RemoteDetailThumbnailState::Loaded(image));
                 cx.notify();
             },
             |_, _, _| {},

@@ -11362,7 +11362,7 @@ fn shared_search_result_rows_accept_resolved_artwork_thumbnails() {
     for required in [
         "resolve_search_result_thumbnails(",
         "search_results.thumbnail_hrefs(&lookup)",
-        "index_remote_detail_hero_image(&href, cx)",
+        "index_remote_detail_hero_image(&href, false, cx)",
         ".with_thumbnails(thumbnails)",
     ] {
         assert!(
@@ -11383,7 +11383,7 @@ fn index_feed_detail_track_rows_preserve_artwork_fallbacks() {
         (
             "src/app/search_dispatch.rs",
             search_dispatch_source.as_str(),
-            ".and_then(|url| self.index_remote_detail_hero_image(url, cx))",
+            ".and_then(|url| self.index_remote_detail_hero_image(url, false, cx))",
         ),
         (
             "src/view_models/release_page.rs",
@@ -25349,4 +25349,137 @@ fn adr_0116_task_005_page_restore_passes_the_navigation_root() {
     let spring = adr_0084_detail_selection_fn_body(&library, "pub(crate) fn spring_load_pointer(");
     assert!(compact_source(spring)
         .contains(".enter(destination,active,self.music_page_open,Instant::now())"));
+}
+
+/// Situational guard, ADR 0124 Decision 4, task 002: headers request motion, and rows stay still.
+#[test]
+fn adr_0124_task_002_index_headers_and_rows_request_separate_forms() {
+    let source = read_source(&manifest_path("src/app/search_dispatch.rs"));
+    for name in ["fn index_feed_hero_image(", "fn index_track_hero_image("] {
+        let body = adr_0084_detail_selection_fn_body(&source, name);
+        assert!(
+            body.contains("self.index_remote_detail_hero_image(url, true, cx)"),
+            "ADR 0124 task 002: {name} must request the animated header cover."
+        );
+    }
+    for call in [
+        ".and_then(|url| self.index_remote_detail_hero_image(url, false, cx))",
+        "let image = self.index_remote_detail_hero_image(url, false, cx)",
+    ] {
+        assert!(
+            source.contains(call),
+            "ADR 0124 task 002: rows and podroll rows must request still covers: {call}"
+        );
+    }
+    for path in [
+        "src/app/publisher_dispatch.rs",
+        "src/app/name_level_dispatch.rs",
+        "src/app.rs",
+    ] {
+        let source = read_source(&manifest_path(path));
+        for line in source
+            .lines()
+            .filter(|line| line.contains("self.index_remote_detail_hero_image("))
+        {
+            assert!(
+                line.contains(", false, cx)"),
+                "ADR 0124 task 002: {path} must request still row covers."
+            );
+        }
+    }
+}
+
+/// Situational guard, ADR 0124 Decision 4, task 002: each render reads motion and keys both forms.
+#[test]
+fn adr_0124_task_002_motion_setting_selects_cache_and_load_keys() {
+    for (path, signature, cache, loads) in [
+        (
+            "src/app/search_dispatch.rs",
+            "pub(super) fn index_remote_detail_hero_image(",
+            "self.image_cache",
+            "self.remote_detail_thumbnails",
+        ),
+        (
+            "src/library/app_impl.rs",
+            "fn thumbnail_for_url(",
+            "self.cache",
+            "self.thumbnails",
+        ),
+    ] {
+        let source = read_source(&manifest_path(path));
+        let body = adr_0084_detail_selection_fn_body(&source, signature);
+        let compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        for required in [
+            "letanimated=animated&&crate::ui::tokens::Environment::current(cx).allows_motion();"
+                .to_owned(),
+            format!("ifanimated{{{cache}.peek(url)}}else{{{cache}.peek_static(url)}}"),
+            format!("{loads}.get(&key)"),
+            format!("{loads}.insert(key.clone(),"),
+            format!("{}.insert(key,", loads.replace("self.", "this.")),
+        ] {
+            assert!(
+                compact.contains(&required),
+                "ADR 0124 task 002: {path} must select the current motion form: {required}"
+            );
+        }
+        assert!(
+            compact.contains("letkey=(url.to_owned(),animated);")
+                || compact.contains("letkey=(url.to_string(),animated);"),
+            "ADR 0124 task 002: one URL needs separate load keys for its still and animated forms."
+        );
+        assert!(
+            compact.contains("key.0.clone(),animated)"),
+            "ADR 0124 task 002: the fetch must use the selected form."
+        );
+    }
+    let bridge = read_source(&manifest_path("src/ui/theme_bridge.rs"));
+    assert!(
+        bridge.contains("cx.refresh_windows()"),
+        "ADR 0124 task 002: motion changes must refresh mounted pages."
+    );
+}
+
+/// Situational guard, ADR 0124 Decision 4, task 002: Library headers load again without pointer input.
+#[test]
+fn adr_0124_task_002_library_headers_resolve_on_each_render() {
+    let source = read_source(&manifest_path("src/library/app_impl.rs"));
+    let body = adr_0084_detail_selection_fn_body(&source, "fn render_library_detail_pane(");
+    let hero = source_between(body, "let hero_url =", "let track_named_feeds =");
+    for required in [
+        "LibraryDetail::Album(album)",
+        "LibraryDetail::Track(frame)",
+        "album.image_href.clone()",
+        ".track_image_href",
+        ".album_image_href.clone()",
+        "self.thumbnail_for_url(hero_url.as_deref(), true, cx)",
+    ] {
+        assert!(
+            hero.contains(required),
+            "ADR 0124 task 002: the mounted Library header needs {required}"
+        );
+    }
+    assert!(
+        !hero.contains("hovered"),
+        "ADR 0124 task 002: header motion must not need the pointer."
+    );
+    assert!(
+        body.contains("let animated = hovered_url.as_deref() == Some(url.as_str())"),
+        "ADR 0124 task 002: Library rows keep their pointer-controlled motion."
+    );
+    for path in [
+        "src/ui/shells/library/detail.rs",
+        "src/ui/shells/library/feed_detail.rs",
+        "src/ui/shells/library/track_detail.rs",
+    ] {
+        let source = read_source(&manifest_path(path));
+        assert!(
+            source.contains("hero_image: Option<Arc<Image>>"),
+            "ADR 0124 task 002: {path} must receive the current header cover."
+        );
+        assert!(
+            !source.contains("hero_image: frame.image.clone()")
+                && !source.contains("let hero_image = thumbnail("),
+            "ADR 0124 task 002: {path} must use the separate header cover."
+        );
+    }
 }

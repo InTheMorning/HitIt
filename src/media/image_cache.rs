@@ -244,6 +244,7 @@ impl ImageCache {
             }
         }
         self.peek(url)
+            .filter(|image| image.format() != ImageFormat::Gif)
     }
 
     /// Fast path: the glow that a fetch already prepared. UI-thread safe.
@@ -570,6 +571,53 @@ mod tests {
     use std::io::{Read as _, Write as _};
 
     const TEST_IMAGE_BYTES: &[u8] = include_bytes!("../assets/hitit-icon-dark-512.png");
+
+    /// ADR 0124 task 002: reduced motion must work after the animated cover loads.
+    #[test]
+    fn adr_0124_task_002_still_cover_stays_separate_after_animated_load() {
+        let temp = tempfile::tempdir().expect("cache directory");
+        let cache = cache(temp.path());
+        let url = "https://example.test/animated.gif";
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+            for color in [[240, 10, 10, 255], [10, 10, 240, 255]] {
+                encoder
+                    .encode_frame(image::Frame::new(image::RgbaImage::from_pixel(
+                        8,
+                        8,
+                        image::Rgba(color),
+                    )))
+                    .expect("encode GIF frame");
+            }
+        }
+        store_cover(&temp.path().join("thumbnails"), url, "image/gif", &bytes);
+        let moving = cache.fetch_blocking(url).expect("animated cover");
+        assert_eq!(moving.format(), ImageFormat::Gif);
+        assert!(
+            cache.peek_static(url).is_none(),
+            "an animated cache hit is not a still cover"
+        );
+        let still = cache.fetch_static_blocking(url).expect("first frame");
+        assert_eq!(still.format(), ImageFormat::Jpeg);
+        assert!(!Arc::ptr_eq(&moving, &still));
+        let first_frame = image::load_from_memory(still.bytes())
+            .expect("decode first frame")
+            .to_rgb8();
+        let pixel = first_frame.get_pixel(0, 0);
+        assert!(
+            pixel[0] > 200 && pixel[2] < 40,
+            "the still cover uses the red first frame"
+        );
+        assert!(Arc::ptr_eq(
+            &cache.peek(url).expect("animated cache hit"),
+            &moving
+        ));
+        assert!(Arc::ptr_eq(
+            &cache.peek_static(url).expect("still cache hit"),
+            &still
+        ));
+    }
 
     fn refuse_worker(_: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>> {
         Err(std::io::Error::new(

@@ -165,7 +165,6 @@ pub(crate) struct InspectorFrame {
     pub(crate) title: String,
     pub(crate) track: TrackRow,
     pub(crate) source_context: Option<TrackContext>,
-    pub(crate) image: Option<Arc<Image>>,
     pub(crate) expanded_id3_frame_groups: BTreeSet<String>,
     pub(crate) expanded_metadata_cells: BTreeSet<String>,
     pub(crate) pending_id3_edits: BTreeMap<String, PendingId3Edit>,

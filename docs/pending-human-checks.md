@@ -873,7 +873,10 @@ Agent walk, 2026-11-16: V1 passes in Dark and Light. The agent did not compare i
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) found no animated cover and no item with no image for V3 and V4. V6 stays open.
 
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V4 in Dark and Light, and V6. **V3 failed:** on an Index release page the glow moves, but the cover stays on its first frame. [ADR 0124 task 002](tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md) owns the fix.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) passed V4 in Dark and Light, and V6. **V3 failed:** on an Index release page the glow moves, but the cover stays on its first frame. [ADR 0124 task 002](tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md) owns the fix. The fix is implemented. V3 stays open for the operator.
+
+ADR 0124 task 002 checks V1 to V3 are open for Index covers, Library covers and reduced motion.
+Its [operator procedure](tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md#operator-visual-check) includes motion-setting changes while the page stays open.
 
 ## 31. ADR 0101 Task 009 Open On musicindex.org - 2026-11-16
 

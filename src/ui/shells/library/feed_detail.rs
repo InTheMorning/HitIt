@@ -38,6 +38,7 @@ pub(crate) fn render_library_feed_detail(
     mb_status: &BTreeMap<i64, MbTrackStatus>,
     library_vm: &LibraryViewModel,
     album_thumbs: &BTreeMap<String, Option<Arc<Image>>>,
+    hero_image: Option<Arc<Image>>,
     header_glow: Option<Arc<GlowImage>>,
     list_bar: Option<ListBarVm>,
     list_bar_pin: &ListBarPin,
@@ -58,7 +59,6 @@ pub(crate) fn render_library_feed_detail(
         url.and_then(|url| album_thumbs.get(url))
             .and_then(Clone::clone)
     };
-    let hero_image = thumbnail(album.image_href.as_deref());
     let visible_rows = windowed_track_range(
         scroll,
         row_reveal,
