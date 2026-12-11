@@ -41,4 +41,5 @@ The run does the Ready fix tasks of the [agent walk of 2026-12-11](agent-walk-20
 | ADR 0116 task 002 | gpt-6.1-terra medium | 8d37919 | Green. The main session ran the full `cargo test`. |
 | ADR 0116 task 003 | gpt-6.1-terra medium | 7df6c25 | Green with no main session change. |
 | ADR 0116 task 004 | gpt-6.1-terra medium | 1be95f9 | Green. The main session kept the scroll request on an empty list and removed a `px` literal. |
-| ADR 0116 task 005 | gpt-6.1-sol medium | see git log | Green with no main session change. |
+| ADR 0116 task 005 | gpt-6.1-sol medium | f59079c | Green with no main session change. |
+| ADR 0116 task 006 | gpt-6.1-sol medium | see git log | Green with no main session change to the code. |

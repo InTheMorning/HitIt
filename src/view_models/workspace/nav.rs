@@ -476,12 +476,14 @@ impl NavigationLocationId {
     }
 }
 
-/// The memory of one history entry: its id and the scroll offset of the
-/// detail column, in whole pixels from the top.
+/// The memory of one history entry: its id, search submit flag, and detail scroll offset.
+/// The offset is in whole pixels from the top.
 #[derive(Clone, Copy, Debug)]
 struct LocationMemory {
     id: NavigationLocationId,
     detail_scroll: u32,
+    /// Enter or a result click keeps this search page (ADR 0116 Decision 24).
+    search_submitted: bool,
 }
 
 impl LocationMemory {
@@ -489,6 +491,7 @@ impl LocationMemory {
         Self {
             id: NavigationLocationId::next(),
             detail_scroll: 0,
+            search_submitted: false,
         }
     }
 }
@@ -764,6 +767,7 @@ impl FrameNavigationState {
         if self.current.page == entry {
             return;
         }
+        self.keep_search_page();
         let location = self.current.with_page(entry);
         self.move_to(location);
     }
@@ -773,6 +777,7 @@ impl FrameNavigationState {
     /// second row replaces the first row's page in the path. The move goes
     /// into the history, so Back returns to the first row's page.
     pub(crate) fn open_list_row(&mut self, entry: FrameNavigationEntry) {
+        self.keep_search_page();
         let destination = self
             .current
             .ancestors
@@ -875,23 +880,37 @@ impl FrameNavigationState {
         }
     }
 
-    /// Replaces the query of the search page, or starts a new search path.
-    ///
-    /// If the current page is `Search(_)`, this replaces the query in place.
-    /// Otherwise the search starts a new location path, as one history
-    /// entry.
-    pub(crate) fn replace_active_search_or_push(&mut self, entry: FrameNavigationEntry) {
+    /// Keeps the current search when the curator opens a result (ADR 0116 Decision 24).
+    fn keep_search_page(&mut self) {
+        if matches!(self.current.page, FrameNavigationEntry::Search(_)) {
+            self.current.memory.0.search_submitted = true;
+        }
+    }
+
+    /// Updates a live search or keeps a submitted search (ADR 0116 Decision 24).
+    /// A different query after a submitted search starts a new history entry.
+    pub(crate) fn replace_active_search_or_push(
+        &mut self,
+        entry: FrameNavigationEntry,
+        submitted: bool,
+    ) {
         debug_assert!(
             matches!(entry, FrameNavigationEntry::Search(_)),
             "replace_active_search_or_push only accepts search entries"
         );
 
-        if matches!(self.current.page, FrameNavigationEntry::Search(_)) {
-            self.replace_current(entry);
+        if self.current.page == entry {
+            self.current.memory.0.search_submitted |= submitted;
             return;
         }
-
-        self.start_path(entry, None);
+        if matches!(self.current.page, FrameNavigationEntry::Search(_))
+            && !self.current.memory.0.search_submitted
+        {
+            self.replace_current(entry);
+        } else {
+            self.start_path(entry, None);
+        }
+        self.current.memory.0.search_submitted = submitted;
     }
 
     /// Moves back one history entry and returns the page of that location.

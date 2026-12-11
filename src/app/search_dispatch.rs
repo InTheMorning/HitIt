@@ -474,7 +474,7 @@ impl TopApp {
         };
         if self
             .workspace_layout
-            .open_search_results_in_content_list(query)
+            .open_search_results_in_content_list(query, false)
             .is_err()
         {
             self.capability_vm.pending.finish(

@@ -268,12 +268,13 @@ A live run uses the same model function as Enter: `WorkspaceLayout::open_search_
 
 - When the current page is not a `Search` page, the first live run starts a new path with the
   `Search` page. This is the one entry that the typed text adds to the stack.
-- When the current page is the `Search` page, each later live run replaces its text in place. The
-  back history does not change. The forward history clears, as for Enter today.
+- A live run replaces the text of a `Search` page that the curator has not submitted.
+  The back history does not change. A different text clears the forward history.
 - The current page can be under a `Search` page, for example a release page that a result
   opened. Then a live run starts a new path, as Enter does today. Each later live run replaces it in place.
-- [ADR 0116 task 006](adr-0116-task-006-each-submitted-search-keeps-its-page.md) replaces this item. Enter on the mounted search page replaces its text in place. A click on a result pushes the
-  result page over the search page. Thus the search page stays in the stack.
+- [ADR 0116 task 006](adr-0116-task-006-each-submitted-search-keeps-its-page.md) implements the navigation rule of ADR 0116 Decision 24.
+  Enter or a result click keeps the search page. A different query then starts a new history entry.
+  Live runs replace an entry until the curator submits it. Enter with the same text adds no entry.
 
 `restore_content_list_nav_entry` calls `toolbar_search_runs.gate.cancel_pause()` first. Each page
 change thus stops a pending pause: Back, Forward, a sidebar row, a link and a click on a result.
@@ -379,10 +380,11 @@ It drops a reply when `is_current` is `false`.
 - **D4. Each search page slot has one gate.** The toolbar slot uses the pause and the generation.
   The saved search slot uses only the generation. Each run of a slot takes a new generation, also
   a restore and a retry. Thus the newest action of the curator owns the result.
-- **D5. The first live run opens the search page, and each later live run replaces it.** The live
-  run calls the same model function as Enter. That function already replaces a `Search` page in
-  place and starts a new path from any other page. Thus the typed text adds one entry at most, and
-  Back returns to the page before the typing.
+- **D5. Each submitted search keeps its page (ADR 0116 Decision 24).**
+  [ADR 0116 task 006](adr-0116-task-006-each-submitted-search-keeps-its-page.md) implements this rule.
+
+  Enter or a result click keeps the current search. A different query then starts one new entry.
+  Subsequent live runs replace that entry until the curator submits it. Enter with the same text adds no entry.
 - **D6. A live run with the text of the mounted search runs nothing.** A typed space or a deleted
   space gives the same trimmed text. A run then sends three Index requests for the same rows.
   Enter still runs the same text again, as today.

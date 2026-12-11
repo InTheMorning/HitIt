@@ -724,7 +724,7 @@ fn navigation_reset_clears_back_and_forward_history() {
 fn open_search_results_in_content_list_pushes_search_onto_content_list_nav() {
     let mut layout = WorkspaceLayout::default_layout();
 
-    let result = layout.open_search_results_in_content_list("ambient");
+    let result = layout.open_search_results_in_content_list("ambient", false);
 
     assert_eq!(
         result,
@@ -755,7 +755,7 @@ fn open_search_results_in_content_list_pushes_from_non_search_nav() {
         .reset_nav(content_list_id, FrameNavigationEntry::PlaylistDetail(7))
         .expect("should reset ContentList nav");
     layout
-        .open_search_results_in_content_list("drums")
+        .open_search_results_in_content_list("drums", false)
         .expect("should push search onto ContentList");
 
     let nav = layout
@@ -786,10 +786,10 @@ fn open_search_results_in_content_list_replaces_current_search_nav() {
         .reset_nav(content_list_id, FrameNavigationEntry::PlaylistDetail(7))
         .expect("should reset ContentList nav");
     layout
-        .open_search_results_in_content_list("drums")
+        .open_search_results_in_content_list("drums", false)
         .expect("should push the first search");
     layout
-        .open_search_results_in_content_list("survival guide")
+        .open_search_results_in_content_list("survival guide", false)
         .expect("should replace the current search");
 
     let nav = layout
@@ -818,13 +818,13 @@ fn adr_0084_search_list_new_search_keeps_no_page_of_the_earlier_search() {
     let release = FrameNavigationEntry::Release(ReleaseKey::FeedGuid("haleen-music".to_string()));
 
     layout
-        .open_search_results_in_content_list("haleen")
+        .open_search_results_in_content_list("haleen", false)
         .expect("should open the first search");
     layout
         .push_nav(content_list_id, release.clone())
         .expect("should open the release page");
     layout
-        .open_search_results_in_content_list("survival guide")
+        .open_search_results_in_content_list("survival guide", false)
         .expect("should open the second search");
 
     let nav = layout
@@ -846,7 +846,7 @@ fn open_search_results_in_content_list_replaces_search_ancestor_nav() {
         .reset_nav(content_list_id, FrameNavigationEntry::PlaylistDetail(7))
         .expect("should reset ContentList nav");
     layout
-        .open_search_results_in_content_list("heycitizen")
+        .open_search_results_in_content_list("heycitizen", false)
         .expect("should push the first search");
     layout
         .push_nav(
@@ -855,7 +855,7 @@ fn open_search_results_in_content_list_replaces_search_ancestor_nav() {
         )
         .expect("should push selected result detail");
     layout
-        .open_search_results_in_content_list("survival guide")
+        .open_search_results_in_content_list("survival guide", false)
         .expect("should replace the active search flow");
 
     let nav = layout
@@ -1021,8 +1021,8 @@ fn adr_0084_nav_search_replaces_in_place_or_adds_one_entry() {
     let mut nav = FrameNavigationState::new(discover());
     nav.push(FrameNavigationEntry::PlaylistDetail(0));
 
-    nav.replace_active_search_or_push(FrameNavigationEntry::Search("drums".to_string()));
-    nav.replace_active_search_or_push(FrameNavigationEntry::Search("bass".to_string()));
+    nav.replace_active_search_or_push(FrameNavigationEntry::Search("drums".to_string()), false);
+    nav.replace_active_search_or_push(FrameNavigationEntry::Search("bass".to_string()), false);
 
     assert_eq!(
         nav.path_entries(),
@@ -1526,7 +1526,10 @@ fn adr_0084_music_open_defects_r30_09_restored_toolbar_text() {
 fn adr_0084_music_open_defects_r30_10_pending_toolbar_text_is_taken_once() {
     use super::PendingToolbarSearchText;
     let mut nav = FrameNavigationState::new(FrameNavigationEntry::Search("haleen".to_owned()));
-    nav.replace_active_search_or_push(FrameNavigationEntry::Search("survival guide".to_owned()));
+    nav.replace_active_search_or_push(
+        FrameNavigationEntry::Search("survival guide".to_owned()),
+        false,
+    );
     nav.push(track(1));
     let mut pending = PendingToolbarSearchText::default();
 
@@ -1566,7 +1569,10 @@ fn adr_0084_music_open_defects_review_replace_current_resets_detail_scroll_memor
     assert_eq!(nav.detail_scroll_target().offset, 400);
 
     // The operator edits the query in place.
-    nav.replace_active_search_or_push(FrameNavigationEntry::Search("survival guide".to_owned()));
+    nav.replace_active_search_or_push(
+        FrameNavigationEntry::Search("survival guide".to_owned()),
+        false,
+    );
     assert_eq!(
         nav.current(),
         &FrameNavigationEntry::Search("survival guide".to_owned())
@@ -1617,7 +1623,7 @@ fn adr_0087_live_results_r87_3_12_typed_text_adds_one_entry() {
 
     for text in ["h", "ha", "hal"] {
         layout
-            .open_search_results_in_content_list(text)
+            .open_search_results_in_content_list(text, false)
             .expect("should open the search page");
     }
 
@@ -1641,7 +1647,7 @@ fn adr_0087_live_results_r87_3_13_live_run_from_a_result_page_starts_one_path() 
     let content_list_id = WorkspaceFrameId::new(2);
     let release = FrameNavigationEntry::Release(ReleaseKey::FeedGuid("haleen-music".to_owned()));
     layout
-        .open_search_results_in_content_list("hal")
+        .open_search_results_in_content_list("hal", false)
         .expect("should open the search page");
     layout
         .push_nav(content_list_id, release.clone())
@@ -1649,7 +1655,7 @@ fn adr_0087_live_results_r87_3_13_live_run_from_a_result_page_starts_one_path() 
 
     for text in ["halx", "halxy"] {
         layout
-            .open_search_results_in_content_list(text)
+            .open_search_results_in_content_list(text, false)
             .expect("should open the search page");
     }
     let search = FrameNavigationEntry::Search("halxy".to_owned());
@@ -1661,7 +1667,7 @@ fn adr_0087_live_results_r87_3_13_live_run_from_a_result_page_starts_one_path() 
     assert_eq!(layout.pop_nav(content_list_id), Some(release.clone()));
 
     layout
-        .open_search_results_in_content_list("halxy")
+        .open_search_results_in_content_list("halxy", false)
         .expect("should open the search page");
     layout
         .push_nav(content_list_id, release)
@@ -1814,4 +1820,177 @@ fn adr_0084_saved_search_r12_05_label_and_frame_title() {
     );
     assert_eq!(nav.active_saved_search(), Some(SavedSearchId(7)));
     assert_eq!(SavedSearch::FRAME_TITLE, "Saved search");
+}
+
+/// ADR 0116 Decision 24: each submitted query keeps its page and toolbar text.
+#[test]
+fn adr_0116_submitted_search_back_and_forward_restore_each_query() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    for text in ["a", "b"] {
+        layout
+            .open_search_results_in_content_list(text, true)
+            .unwrap();
+    }
+    let nav = layout.frame_nav_mut(id).unwrap();
+    let mut pending = super::PendingToolbarSearchText::default();
+    nav.go_back().unwrap();
+    pending.record(nav.current());
+    assert_eq!(pending.take().as_deref(), Some("a"));
+    nav.go_forward().unwrap();
+    pending.record(nav.current());
+    assert_eq!(pending.take().as_deref(), Some("b"));
+    nav.go_back().unwrap();
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &discover());
+}
+
+/// ADR 0116 Decision 24: live queries replace one entry until the curator submits it.
+#[test]
+fn adr_0116_submitted_search_live_queries_add_one_entry() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    for text in ["a", "ab"] {
+        layout
+            .open_search_results_in_content_list(text, false)
+            .unwrap();
+    }
+    let nav = layout.frame_nav_mut(id).unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("ab".into()));
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &discover());
+    assert!(!nav.can_go_back());
+}
+
+/// ADR 0116 Decision 24: live queries preserve the last submitted query.
+#[test]
+fn adr_0116_submitted_search_live_queries_keep_submitted_page() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    layout
+        .open_search_results_in_content_list("a", true)
+        .unwrap();
+    for text in ["b", "bc"] {
+        layout
+            .open_search_results_in_content_list(text, false)
+            .unwrap();
+    }
+    let nav = layout.frame_nav_mut(id).unwrap();
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("a".into()));
+    nav.go_forward().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("bc".into()));
+}
+
+/// ADR 0116 Decision 24: Enter keeps a live page without another history entry.
+#[test]
+fn adr_0116_submitted_search_enter_keeps_live_page_and_repeated_text() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    layout
+        .open_search_results_in_content_list("a", false)
+        .unwrap();
+    let location = layout
+        .frame_nav(id)
+        .unwrap()
+        .detail_scroll_target()
+        .location;
+    for _ in 0..2 {
+        layout
+            .open_search_results_in_content_list("a", true)
+            .unwrap();
+        assert_eq!(
+            layout
+                .frame_nav(id)
+                .unwrap()
+                .detail_scroll_target()
+                .location,
+            location
+        );
+    }
+    layout
+        .open_search_results_in_content_list("b", false)
+        .unwrap();
+    let nav = layout.frame_nav_mut(id).unwrap();
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("a".into()));
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &discover());
+    assert!(!nav.can_go_back());
+}
+
+/// ADR 0116 Decision 24: Enter with changed text submits the current live entry.
+#[test]
+fn adr_0116_submitted_search_enter_replaces_unsubmitted_text() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    layout
+        .open_search_results_in_content_list("a", false)
+        .unwrap();
+    layout
+        .open_search_results_in_content_list("ab", true)
+        .unwrap();
+    layout
+        .open_search_results_in_content_list("b", true)
+        .unwrap();
+    let nav = layout.frame_nav_mut(id).unwrap();
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("ab".into()));
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &discover());
+}
+
+/// ADR 0116 Decision 24: a result click keeps the search after Back.
+#[test]
+fn adr_0116_submitted_search_result_click_keeps_live_page() {
+    for list_row in [false, true] {
+        let mut layout = WorkspaceLayout::default_layout();
+        let id = WorkspaceFrameId::new(2);
+        layout.reset_nav(id, discover()).unwrap();
+        layout
+            .open_search_results_in_content_list("a", false)
+            .unwrap();
+        let nav = layout.frame_nav_mut(id).unwrap();
+        if list_row {
+            nav.open_list_row(track(1));
+        } else {
+            nav.push(track(1));
+        }
+        nav.go_back().unwrap();
+        layout
+            .open_search_results_in_content_list("b", false)
+            .unwrap();
+        let nav = layout.frame_nav_mut(id).unwrap();
+        assert!(!nav.can_go_forward());
+        nav.go_back().unwrap();
+        assert_eq!(nav.current(), &FrameNavigationEntry::Search("a".into()));
+    }
+}
+
+/// ADR 0116 Decision 24: restored submitted entries keep their state after a history branch.
+#[test]
+fn adr_0116_submitted_search_back_then_new_query_clears_forward_history() {
+    let mut layout = WorkspaceLayout::default_layout();
+    let id = WorkspaceFrameId::new(2);
+    layout.reset_nav(id, discover()).unwrap();
+    for text in ["a", "b"] {
+        layout
+            .open_search_results_in_content_list(text, true)
+            .unwrap();
+    }
+    layout.frame_nav_mut(id).unwrap().go_back().unwrap();
+    layout
+        .open_search_results_in_content_list("c", false)
+        .unwrap();
+    let nav = layout.frame_nav_mut(id).unwrap();
+    assert!(!nav.can_go_forward());
+    nav.go_back().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("a".into()));
+    nav.go_forward().unwrap();
+    assert_eq!(nav.current(), &FrameNavigationEntry::Search("c".into()));
 }

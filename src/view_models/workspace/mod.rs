@@ -318,9 +318,9 @@ impl WorkspaceLayout {
     ///
     /// A search from a non-search page starts a new location path with
     /// [`FrameNavigationEntry::Search`], as one history entry, so the user can
-    /// navigate back to their previous content. A search submitted on the
-    /// search page replaces its query in place. The `ContentList` frame
-    /// must exist in a valid layout; it is not auto-created.
+    /// navigate back to their previous content. A submitted search keeps
+    /// its entry when a different query runs (ADR 0116 Decision 24).
+    /// The `ContentList` frame must exist in a valid layout.
     ///
     /// # Errors
     ///
@@ -329,6 +329,7 @@ impl WorkspaceLayout {
     pub(crate) fn open_search_results_in_content_list(
         &mut self,
         query: impl Into<String>,
+        submitted: bool,
     ) -> Result<WorkspaceFrameId, WorkspaceModelError> {
         let query = query.into();
         let content_list_frame_id = self
@@ -341,7 +342,7 @@ impl WorkspaceLayout {
         let nav = self
             .frame_nav_mut(content_list_frame_id)
             .ok_or(WorkspaceModelError::FrameNotFound(content_list_frame_id))?;
-        nav.replace_active_search_or_push(FrameNavigationEntry::Search(query));
+        nav.replace_active_search_or_push(FrameNavigationEntry::Search(query), submitted);
         self.focus_frame(content_list_frame_id)?;
         Ok(content_list_frame_id)
     }

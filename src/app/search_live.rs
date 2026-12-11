@@ -27,7 +27,8 @@ use crate::view_models::list_page::ListScope;
 use crate::view_models::live_run::{LiveRunGate, PauseTicket, RunGeneration};
 use crate::view_models::search_query::with_library_scope;
 use crate::view_models::search_results::{
-    live_run_step_with, IndexResultStopReason, LiveRunStep, SearchResultsInspectorPageVm, SearchRun,
+    live_run_step_with, IndexResultStopReason, LiveRunStep, SearchResultsInspectorPageVm,
+    SearchRun, SearchRunTrigger,
 };
 use crate::view_models::workspace::{FrameNavigationEntry, FrameNavigationState};
 
@@ -221,16 +222,16 @@ impl TopApp {
     }
 
     /// Shows the toolbar search page of `run` in the one navigation stack.
-    /// A current `Search` page changes its text in place. Each other page
-    /// starts a new path with the `Search` page (ADR 0084 Decision 9). The
+    /// A live search changes its text until Enter or a result click keeps it.
+    /// A different query then starts a new path (ADR 0116 Decision 24). The
     /// function takes no `Window` and moves no focus (packet 003 decision
     /// D9).
     pub(super) fn show_toolbar_search_run(&mut self, run: &SearchRun, cx: &mut Context<Self>) {
         let query = run.text().to_owned();
-        match self
-            .workspace_layout
-            .open_search_results_in_content_list(query.clone())
-        {
+        match self.workspace_layout.open_search_results_in_content_list(
+            query.clone(),
+            run.trigger() == SearchRunTrigger::Command,
+        ) {
             Ok(content_list_id) => {
                 let page = self
                     .search_results_detail_for_run(run, cx)

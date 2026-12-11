@@ -4027,7 +4027,7 @@ fn adr_0047_task_015_search_submit_commands() {
         "pub(crate) fn replace_nav(",
         "pub(crate) fn open_search_results_in_content_list(",
         "FrameNavigationEntry::Search(query)",
-        "nav.replace_active_search_or_push(FrameNavigationEntry::Search(query));",
+        "nav.replace_active_search_or_push(FrameNavigationEntry::Search(query), submitted);",
         "pub(crate) fn replace_active_search_or_push(",
         "self.focus_frame(content_list_frame_id)?;",
         "pub(crate) fn display_label(&self) -> String",
@@ -17303,12 +17303,14 @@ fn adr_0060_search_uses_music_section_navigation() {
     // `show_toolbar_search_run`.
     let push = open.find("self.show_toolbar_search_run(&run, cx)").unwrap();
     let live = read_source(&manifest_path("src/app/search_live.rs"));
-    assert!(source_between(
+    let show = source_between(
         &live,
         "pub(super) fn show_toolbar_search_run(",
-        "#[cfg(test)]"
-    )
-    .contains(".open_search_results_in_content_list(query.clone())"));
+        "#[cfg(test)]",
+    );
+    assert!(show.contains(".open_search_results_in_content_list("));
+    // ADR 0116 Decision 24: Enter keeps the search, and a pause updates a live entry.
+    assert!(show.contains("run.trigger() == SearchRunTrigger::Command"));
     assert!(
         empty < select && select < push,
         "Ignore empty input, restore Music navigation, then open the query"
