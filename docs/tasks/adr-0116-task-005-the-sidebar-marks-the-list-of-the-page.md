@@ -33,12 +33,12 @@ Each fact is from HitIt `35d976c`, read or seen on 2026-12-11 by the main sessio
 
 1. When the app restores or opens a location, set the active destination from the root of its path, when that root is a destination or a saved search. Do this at one place for each entry type. Do not run the side effects of `show_destination_list` for an item page.
 2. Give `spring_load_pointer` the fact that a page is open over the list. `SpringLoadVm::enter` starts no timer only when the list itself is on the screen.
-3. Examine each reader of `active_destination`, and report if its result changes after Back.
-4. Documents in the same change: the status and the report of this file, and the two lines of section 2 in the pending human checks.
+3. A results page of a typed search sets the destination Search.
+4. Examine each reader of `active_destination`, and report if its result changes after Back.
+5. Documents in the same change: the status and the report of this file, and the two lines of section 2 in the pending human checks.
 
-## Open Points
+Operator choice, 2026-12-11: a results page marks "Search", as a saved search does.
 
-1. The results page of a typed search has no list. Today the mark of the list before it stays. Recommendation: mark "Search", as a saved search does. The operator decides, and this task does not change it.
 
 ## Base components
 
@@ -52,11 +52,13 @@ Each fact is from HitIt `35d976c`, read or seen on 2026-12-11 by the main sessio
 
 1. A test: the path Releases, release page, Artists, Back gives the active destination Releases. Forward gives Artists.
 2. A test: the same for a playlist page under My playlists and for an artist page under Artists.
-3. A test: `SpringLoadVm::enter` for My playlists starts a timer when a playlist page is open, and starts none when the list My playlists is on the screen.
-4. The commit checks of `AGENTS.md` pass.
+3. A test: a search from Releases gives the active destination Search, and Back gives Releases.
+4. A test: `SpringLoadVm::enter` for My playlists starts a timer when a playlist page is open, and starts none when the list My playlists is on the screen.
+5. The commit checks of `AGENTS.md` pass.
 
 ## Visual Criteria
 
 - V1: open a release from Releases, click Artists, then Back. The sidebar marks Releases.
 - V2: on a playlist page, drag an entry by its handle and hold it over "My playlists". The list opens. Drop the entry on a different playlist. Its count increases by 1, and the first playlist does not change.
-- V3: during the same drag, the row of the first playlist accepts no drop (ADR 0083 task 008 V5).
+- V3: open Releases and search "haleen". The sidebar marks Search. Push Back. The sidebar marks Releases.
+- V4: during the same drag, the row of the first playlist accepts no drop (ADR 0083 task 008 V5).

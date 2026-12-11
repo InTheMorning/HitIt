@@ -61,6 +61,8 @@ Status: record of an agent walk. This walk closes no gate. Each visual gate stay
 | 6 | [ADR 0116 task 004](../tasks/adr-0116-task-004-a-sort-change-starts-at-the-top.md) |
 | 7 and 8 | [ADR 0116 task 005](../tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) |
 | 9 | [ADR 0124 task 003](../tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) |
+| Open point 5 | [ADR 0116 task 006](../tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) |
+| ADR 0116 task 001, open point 1 | [ADR 0116 task 007](../tasks/adr-0116-task-007-a-release-download-takes-the-present-rss.md) |
 | Open point 2 | [ADR 0116 task 003](../tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md) |
 
 ## Open Points
@@ -96,9 +98,11 @@ The operator accepted the recommendations of points 1, 3 and 4 on 2026-12-11.
    The records do not agree. ADR 0087 task 003 says that Enter on the search page replaces its text in place, and
    `replace_active_search_or_push` in `src/view_models/workspace/nav.rs` does this. ADR 0116 Decision 24 says that Enter
    keeps the page in the stack. Recommendation: after Enter, the next different search gets a new history entry. A run
-   while the curator types still replaces the text in place. This point is open for the operator.
+   while the curator types still replaces the text in place.
+   Answer, 2026-12-11: yes. [ADR 0116 task 006](../tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) owns the change.
 6. **The sidebar mark of the results page.** A results page keeps the mark of the list before it. Recommendation: mark
-   "Search". This point is open for the operator.
+   "Search".
+   Answer, 2026-12-11: yes. [ADR 0116 task 005](../tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) owns the change.
 
 ## Results By Section
 

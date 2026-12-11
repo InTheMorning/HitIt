@@ -194,7 +194,7 @@ The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-t
 
 - ADR 0083 task 008 V1d, V4 and V5: [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) owns the fix.
 - The drag preview of ADR 0083 task 008 V1: [ADR 0124 task 003](tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) owns the fix.
-- Packet 030 V4: open point 5 of the walk record waits for the operator.
+- Packet 030 V4: [ADR 0116 task 006](tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) owns the fix.
 
 [ADR 0116](adr/0116-the-music-shell-pages-lists-and-search.md) Decision 1 retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
 

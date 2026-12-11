@@ -272,7 +272,7 @@ A live run uses the same model function as Enter: `WorkspaceLayout::open_search_
   back history does not change. The forward history clears, as for Enter today.
 - The current page can be under a `Search` page, for example a release page that a result
   opened. Then a live run starts a new path, as Enter does today. Each later live run replaces it in place.
-- Enter on the mounted search page replaces its text in place. A click on a result pushes the
+- [ADR 0116 task 006](adr-0116-task-006-each-submitted-search-keeps-its-page.md) replaces this item. Enter on the mounted search page replaces its text in place. A click on a result pushes the
   result page over the search page. Thus the search page stays in the stack.
 
 `restore_content_list_nav_entry` calls `toolbar_search_runs.gate.cancel_pause()` first. Each page

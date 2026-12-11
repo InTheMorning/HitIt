@@ -240,6 +240,12 @@ The app name is HitIt, with the machine name `hitit`
   (the sidebar mark after Back, and the drag from a playlist page) and
   [ADR 0124 task 003](docs/tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md)
   (the position of the drag preview).
+- Back after a second submitted search does not show the first search.
+  [ADR 0116 task 006](docs/tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md)
+  is Ready.
+- A release download fails when MusicIndex holds an older copy of the feed.
+  [ADR 0116 task 007](docs/tasks/adr-0116-task-007-a-release-download-takes-the-present-rss.md)
+  takes the tracks of the present RSS. It is Ready.
 - The title of a singles group or a window group changes after a download.
   [ADR 0116 task 003](docs/tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md)
   is Ready.
