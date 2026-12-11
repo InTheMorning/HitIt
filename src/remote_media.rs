@@ -23,6 +23,44 @@ use reqwest::Url;
 /// Maximum redirect hops for any media fetch.
 const MAX_REDIRECTS: usize = 10;
 
+/// The host and HTTP status of a refused media request (ADR 0116 task 001).
+#[derive(Debug)]
+pub struct MediaHttpError {
+    pub host: String,
+    pub status: u16,
+}
+
+impl MediaHttpError {
+    /// Makes the error from the refused URL. The text keeps only its host.
+    #[must_use]
+    pub fn from_url(url: &str, status: u16) -> Self {
+        Self {
+            host: Url::parse(url)
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_owned))
+                .unwrap_or_else(|| "unknown host".to_owned()),
+            status,
+        }
+    }
+}
+
+impl std::fmt::Display for MediaHttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} sent HTTP {} ({}).",
+            self.host,
+            self.status,
+            reqwest::StatusCode::from_u16(self.status)
+                .ok()
+                .and_then(|status| status.canonical_reason())
+                .unwrap_or("Unknown Status")
+        )
+    }
+}
+
+impl std::error::Error for MediaHttpError {}
+
 /// Shared client for media fetches.
 ///
 /// Redirects are disabled so this module is the only thing that resolves them.
@@ -67,10 +105,11 @@ pub fn fetch(url: &str, what: &str) -> Result<Response> {
         }
 
         if !response.status().is_success() {
-            return Err(anyhow!(
-                "download {what} {parsed} failed with HTTP {}",
-                response.status()
-            ));
+            return Err(MediaHttpError {
+                host: parsed.host_str().unwrap_or("unknown host").to_owned(),
+                status: response.status().as_u16(),
+            }
+            .into());
         }
 
         return Ok(response);
@@ -110,6 +149,41 @@ fn redirect_url(base: &Url, response: &Response, what: &str) -> Result<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0116_task_001_http_error_keeps_host_and_status_without_the_url() {
+        use std::io::{Read, Write};
+
+        let listener = crate::test_ports::fresh_local_listener().unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                let mut byte = [0_u8; 1];
+                stream.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let error = fetch(
+            &format!("http://{address}/private?token=secret"),
+            "enclosure",
+        )
+        .unwrap_err();
+        server.join().unwrap();
+        let http = error.downcast_ref::<MediaHttpError>().unwrap();
+        assert_eq!(http.host, "127.0.0.1");
+        assert_eq!(http.status, 403);
+        assert_eq!(error.to_string(), "127.0.0.1 sent HTTP 403 (Forbidden).");
+    }
 
     /// Pins the behavior the removed space-repair fallback used to guard.
     ///

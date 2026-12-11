@@ -58,6 +58,58 @@ pub struct SubscribeFeedOutcome {
     pub skipped: usize,
 }
 
+/// The track causes of a failed release download (ADR 0116 task 001).
+#[derive(Debug)]
+struct ReleaseDownloadError {
+    track_count: usize,
+    failures: Vec<anyhow::Error>,
+}
+
+impl std::fmt::Display for ReleaseDownloadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(first) = self.failures.first() {
+            write!(f, "{first:#} ")?;
+        }
+        if self.failures.len() > 1 {
+            let other = self.failures.len() - 1;
+            let failures = if other == 1 { "failure" } else { "failures" };
+            write!(f, "{other} other track {failures} occurred. ")?;
+        }
+        if self.track_count == 1 {
+            return write!(
+                f,
+                "The app did not get the track and removed the release from the Library."
+            );
+        }
+        write!(
+            f,
+            "The app got none of the {} tracks and removed the release from the Library.",
+            self.track_count
+        )
+    }
+}
+
+impl std::error::Error for ReleaseDownloadError {}
+
+/// The requested track is not in the feed (ADR 0116 task 001).
+#[derive(Debug)]
+struct MissingRssTrack {
+    title: String,
+    host: String,
+}
+
+impl std::fmt::Display for MissingRssTrack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "The feed of {} at {} no longer holds this track. MusicIndex may have an older copy of the feed. No file was made.",
+            self.title, self.host
+        )
+    }
+}
+
+impl std::error::Error for MissingRssTrack {}
+
 struct SearchTrackSubscription {
     track_context: TrackContext,
     persistence_track: Option<Track>,
@@ -196,6 +248,7 @@ pub(crate) fn subscribe_feed_retaining_observed(
     let mut downloaded = 0usize;
     let mut applied_edits = 0usize;
     let mut skipped = 0usize;
+    let mut failures = Vec::new();
     let local_tracks = local_feed_tracks(&conn, &feed_url)?;
     let tracks = feed.tracks.clone().unwrap_or_default();
     let track_count = tracks.len();
@@ -280,6 +333,7 @@ pub(crate) fn subscribe_feed_retaining_observed(
                     return Err(err);
                 }
                 eprintln!("skip {}: {err:#}", error_title);
+                failures.push(err);
                 skipped += 1;
             }
         }
@@ -288,9 +342,11 @@ pub(crate) fn subscribe_feed_retaining_observed(
     if track_count > 0 && downloaded == 0 {
         let db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
         db::set_feed_subscribed_by_url(&db, &feed_url, false)?;
-        return Err(anyhow!(
-            "Downloaded feed had {track_count} tracks but none could be downloaded/tagged; reverted download"
-        ));
+        return Err(ReleaseDownloadError {
+            track_count,
+            failures,
+        }
+        .into());
     }
 
     Ok(SubscribeFeedOutcome {
@@ -465,8 +521,16 @@ fn subscribe_track_from_search_internal(
             track.track_guid.as_deref(),
             track.enclosure_url.as_deref(),
         )?
-        .ok_or_else(|| {
-            anyhow!("RSS did not identify the requested track; no file was materialized")
+        .ok_or_else(|| MissingRssTrack {
+            title: feed
+                .as_ref()
+                .and_then(|feed| feed.title.clone())
+                .or_else(|| track.title.clone())
+                .unwrap_or_else(|| "the requested track".to_owned()),
+            host: reqwest::Url::parse(&feed_url)
+                .ok()
+                .and_then(|url| url.host_str().map(str::to_owned))
+                .unwrap_or_else(|| "unknown host".to_owned()),
         })?;
         db::track_row_by_id(&db, id)?.ok_or_else(|| anyhow!("original track no longer exists"))?
     };
@@ -1025,6 +1089,15 @@ mod tests {
 
     impl FixtureServer {
         fn start(routes: impl Fn(&str, &str) -> Option<Vec<u8>> + Send + 'static) -> Self {
+            Self::start_with_status(move |base, path| match routes(base, path) {
+                Some(body) => ("200 OK", body),
+                None => ("404 Not Found", Vec::new()),
+            })
+        }
+
+        fn start_with_status(
+            routes: impl Fn(&str, &str) -> (&'static str, Vec<u8>) + Send + 'static,
+        ) -> Self {
             use std::io::{Read, Write};
             use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -1054,10 +1127,7 @@ mod tests {
                     }
                     let text = String::from_utf8_lossy(&request);
                     let path = text.split_whitespace().nth(1).unwrap_or("/").to_owned();
-                    let (status, body) = match routes(&worker_base, &path) {
-                        Some(body) => ("200 OK", body),
-                        None => ("404 Not Found", Vec::new()),
-                    };
+                    let (status, body) = routes(&worker_base, &path);
                     let _ = write!(
                         stream,
                         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -1084,6 +1154,135 @@ mod tests {
     }
 
     const CHANNEL_LINK: &str = "https://v4vmusic.com/?publisher=fixture-publisher";
+
+    #[test]
+    fn adr_0116_task_001_release_keeps_http_causes_and_removes_library_membership() {
+        let server = FixtureServer::start_with_status(|base, path| match path {
+            "/feed.xml" => {
+                let document = String::from_utf8(rss_document(base)).unwrap();
+                let second = document
+                    .split("<item>")
+                    .nth(2)
+                    .unwrap()
+                    .split("</item>")
+                    .next()
+                    .unwrap();
+                let third = second
+                    .replace("item-2", "item-3")
+                    .replace("song-2", "song-3");
+                (
+                    "200 OK",
+                    document
+                        .replace("</channel>", &format!("<item>{third}</item></channel>"))
+                        .into_bytes(),
+                )
+            }
+            "/song-1.mp3" | "/song-2.mp3" => ("403 Forbidden", b"private error body".to_vec()),
+            "/song-3.mp3" => ("500 Internal Server Error", Vec::new()),
+            _ => ("404 Not Found", Vec::new()),
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        let tracks = feed.tracks.as_mut().unwrap();
+        let mut third = tracks[1].clone();
+        third.track_guid = Some("item-3".into());
+        third.enclosure_url = Some(format!("{}/song-3.mp3", server.base));
+        tracks.push(third);
+        let error = subscribe_feed_retaining(
+            Arc::clone(&conn),
+            &cfg(temp.path()),
+            SubscribeFeedRequest {
+                feed,
+                musicindex_endpoint: server.base.as_str().into(),
+            },
+            |_, _, _| Ok(()),
+        )
+        .err()
+        .expect("all audio requests fail");
+        let failure = error.downcast_ref::<ReleaseDownloadError>().unwrap();
+        assert_eq!(failure.track_count, 3);
+        let statuses: Vec<_> = failure
+            .failures
+            .iter()
+            .map(|error| {
+                let http = error
+                    .downcast_ref::<crate::remote_media::MediaHttpError>()
+                    .unwrap();
+                assert_eq!(http.host, "127.0.0.1");
+                http.status
+            })
+            .collect();
+        assert_eq!(statuses, [403, 403, 500]);
+        let words = error.to_string();
+        assert!(
+            words.starts_with("127.0.0.1 sent HTTP 403 (Forbidden)."),
+            "{words}"
+        );
+        assert!(words.contains("2 other track failures"), "{words}");
+        assert!(words.contains("none of the 3 tracks"), "{words}");
+        assert!(
+            words.contains("removed the release from the Library"),
+            "{words}"
+        );
+        assert!(!words.contains("/song-1.mp3"));
+        assert!(!words.contains("private error body"));
+        let db = conn.lock().unwrap();
+        assert!(!db::feed_is_subscribed_by_url(&db, &format!("{}/feed.xml", server.base)).unwrap());
+        assert!(db::library_tracks(&db).unwrap().is_empty());
+    }
+
+    #[test]
+    fn adr_0116_task_001_missing_rss_track_names_the_track_and_host() {
+        let server =
+            FixtureServer::start(|base, path| (path == "/feed.xml").then(|| rss_document(base)));
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let conn = Arc::new(Mutex::new(conn));
+        let mut feed = request_feed(&server.base);
+        let mut track = feed.tracks.as_mut().unwrap().remove(0);
+        track.track_guid = Some("older-item-guid".into());
+        track.enclosure_url = None;
+        let mut retained = None;
+        let error = subscribe_track_retaining(
+            conn,
+            &cfg(temp.path()),
+            SubscribeTrackRequest::SearchTrack {
+                track_context: Box::new(TrackContext::new(track, Some(feed))),
+                musicindex_endpoint: server.base.as_str().into(),
+                mark_feed_subscribed: false,
+                return_tag_compare: false,
+            },
+            &mut retained,
+        )
+        .err()
+        .expect("the RSS track GUID differs");
+        assert!(error.downcast_ref::<MissingRssTrack>().is_some());
+        let words = error.to_string();
+        assert!(
+            words.contains("The feed of Album One at 127.0.0.1 no longer holds this track"),
+            "{words}"
+        );
+        assert!(
+            words.contains("MusicIndex may have an older copy"),
+            "{words}"
+        );
+        assert!(retained.is_none());
+    }
+
+    #[test]
+    fn adr_0116_task_001_release_keeps_non_http_error_words() {
+        let error = ReleaseDownloadError {
+            track_count: 1,
+            failures: vec![anyhow!("The disk has no free space.")],
+        };
+        assert_eq!(error.to_string(), "The disk has no free space. The app did not get the track and removed the release from the Library.");
+    }
     const MP3_BODY: &[u8] = b"ID3\x04\x00\x00\x00\x00\x00\x00mp3data";
 
     /// An ID3v2.3 tag with two `PRIV` frames of size 0, as in the two Strange

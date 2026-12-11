@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defect 4 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md), which is check V3 of [ADR 0084 task 039](adr-0084-task-039-download-queue-host-limit.md).
+Implemented - 2026-12-11. Operator visual check V1 remains open. It corrects defect 4 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md), which is check V3 of [ADR 0084 task 039](adr-0084-task-039-download-queue-host-limit.md).
 
 Operator choice, 2026-12-11: the defect gets a fix task.
 
@@ -68,3 +68,79 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 ## Visual Criteria
 
 - V1: make a download fail with HTTP 403. The progress item and the status bar event name the item, the host, the status and what the app did.
+
+
+## Implementation Report - 2026-12-11
+
+The media error holds the host and HTTP status. The release error keeps each track cause and the track count.
+
+The failure line gives the first cause, the other failure count, and the Library removal.
+A missing RSS track has a typed error that names the track and the host.
+The words preserve uncertainty about an older MusicIndex copy.
+Each queue command error uses `command_error_detail`. Each track reports its cause to stderr.
+
+Base component search: examined `src/remote_media.rs`, `src/subscribe_service.rs`, `src/track_compare.rs`, and `~/build/musicindex-lib/fetch/src/download.rs`.
+The existing download adapter, media fetch, and release download were extended. No new base component was made.
+
+Deviation: audio uses `musicindex-fetch`, rather than `remote_media::fetch`.
+The existing adapter in `src/track_compare.rs` converts its typed HTTP status to the media error of this task.
+No shared crate changed.
+
+Open point: a release download with some tracks downloaded continues to succeed. The queue does not name the tracks with errors.
+Their causes remain on stderr. This task does not change that behavior.
+ADR 0116 task 007 owns downloads from the current RSS track list.
+
+The ChatGPT implementer walked HTTP 403 on Xvfb :77 with openbox and scratch XDG folders.
+The progress item and status bar event named Forbidden Release, 127.0.0.1, HTTP 403, and the Library removal.
+The displays showed no command prefix or audio URL.
+Screenshot: `/tmp/hitit-0116-001-failed.png`.
+This agent check closes no operator gate.
+
+Main session review, 2026-12-11: the missing track error names the feed title and not the track title. `MediaHttpError::from_url` keeps the URL parse in `src/remote_media.rs`, so the guard `adr_0056_artifact_owners_do_not_speak_http` passes.
+
+## Verification
+
+The focused unit run passed 68 tests:
+
+```bash
+cargo test --lib -- subscribe_service::tests remote_media::tests track_compare::tests library::download_queue adr_0116_task_001
+```
+
+The checks also include these commands:
+
+```bash
+cargo test --test architecture_tests adr_0116_task_001
+cargo check
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo build --bin hitit
+python3 ~/.agents/skills/project-baseline/scripts/check_adr_links.py --bar-from 0100 .
+python3 ~/.agents/skills/feature-orchestrator/scripts/check_base_components.py docs/tasks/adr-0116-task-001-a-failed-download-names-its-cause.md
+```
+
+The shared STE checker examined the task report, the pending-check index, and the added comments.
+The checker reports findings in existing prose. It also reports technical terms such as failure, progress item, and status bar event.
+Confirmed defects in the added prose were corrected. Unrelated prose was not changed.
+The full test suite was not run. This task used focused tests as requested.
+
+## Operator visual check
+
+This check needs Python 3, a desktop session, and the rebuilt `target/debug/hitit` binary.
+It needs no audio hardware or external host.
+The retained fixture is `/tmp/claude-1000/hitit-startup-6avcttxt`.
+The local server and its launcher remain in `/tmp/hitit-download-failure-walk.py`.
+Keep these temporary files until the check is complete.
+
+1. From `~/build/HitIt`, run `python3 /tmp/hitit-download-failure-walk.py` in a desktop terminal.
+   The launcher uses scratch folders and supplies HTTP 403 for the audio file.
+2. On Releases, select All. Push the download button for Forbidden Release.
+   Examine the progress item and the status bar event.
+   The displays must name the release, 127.0.0.1, HTTP 403, and the Library removal.
+   A missing cause, a command prefix, or a full audio URL is incorrect.
+3. Close the fixture app. The launcher stops its local server.
+4. Remove the scratch files after the check:
+
+   ```bash
+   python3 docs/runbooks/startup-recovery-fixture.py cleanup /tmp/claude-1000/hitit-startup-6avcttxt
+   rm /tmp/hitit-download-failure-walk.py /tmp/hitit-0116-001-fixture-path
+   ```

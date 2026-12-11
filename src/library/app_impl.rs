@@ -3606,7 +3606,7 @@ impl LibraryApp {
                     return;
                 }
                 let outcome = DownloadOutcome::Failed {
-                    error: error.to_string(),
+                    error: command_error_detail(error),
                 };
                 this.finish_download(&failed_identity, outcome, cx);
             },
@@ -3873,7 +3873,12 @@ impl LibraryApp {
                     this.finish_host_throttled(&failed_identity, job, host, *retry_after, cx);
                     return;
                 }
-                this.fail_library_track_job(&failed_identity, track_id, error.to_string(), cx);
+                this.fail_library_track_job(
+                    &failed_identity,
+                    track_id,
+                    command_error_detail(error),
+                    cx,
+                );
             },
         );
     }
@@ -7104,6 +7109,22 @@ mod tests {
         apply_local_track_metadata_defaults, fetch_library_track_context_with_local_fallback,
     };
     use crate::metadata::TrackContext;
+
+    #[test]
+    fn adr_0116_task_001_queue_failure_has_no_command_prefix() {
+        let failure = crate::view_models::download_progress::DownloadFailure {
+            label: "Album One".into(),
+            error: super::command_error_detail(
+                crate::application::errors::command::CommandError::Feed(
+                    "media.example.org sent HTTP 403 (Forbidden). The app removed the release from the Library.".into(),
+                ),
+            ),
+        };
+        let words = failure.words();
+        assert!(!words.contains("command failed"));
+        assert!(words.contains("Album One: media.example.org sent HTTP 403"));
+        assert!(words.contains("removed the release from the Library"));
+    }
 
     fn test_track(id: i64, feed_id: i64, is_in_library: bool) -> TrackRow {
         TrackRow {

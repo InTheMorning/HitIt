@@ -24404,6 +24404,26 @@ fn task_039_host_gate_violations(files: &BTreeMap<String, String>) -> Vec<String
     violations
 }
 
+/// Situational ADR 0116 task 001: download errors use the shared detail words.
+/// Delete this guard when ADR 0116 is superseded.
+#[test]
+fn adr_0116_task_001_download_failures_use_command_error_detail() {
+    for path in ["src/library/downloads.rs", "src/library/app_impl.rs"] {
+        let source = read_source(&manifest_path(path));
+        for block in source.split("DownloadOutcome::Failed {").skip(1) {
+            let block = block.split('}').next().unwrap();
+            assert!(
+                !block.contains("error.to_string()") && !block.contains("{error"),
+                "ADR 0116 task 001: {path} must use command_error_detail for a command error."
+            );
+        }
+    }
+    let source = read_source(&manifest_path("src/library/app_impl.rs"));
+    let body = adr_0084_detail_selection_fn_body(&source, "fn run_library_track_job(");
+    assert!(body.contains("command_error_detail(error)"));
+    assert!(!body.contains("error.to_string()"));
+}
+
 /// The failure message of R87-9-07 (ADR 0087 Decision 4, packet 009).
 fn one_index_error_message(file: &str, violation: &str) -> String {
     format!(

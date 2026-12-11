@@ -385,7 +385,11 @@ target/debug/hitit &
 
 The [agent walk of 2026-11-17](reviews/agent-walk-2026-11-17.md) could not download from `wavlake.com` (HTTP 403 in the sandbox). Each check of this section stays open for the operator desktop. Packet 038 V1 also needs feeds 109 to 128 of the operator database.
 
-The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) downloaded from Wavlake with no HTTP 403. Packet 038 V4 and packet 039 V2 and V4 passed. **Packet 039 V3 failed:** a failure line shows "feed command failed" and gives no host and no HTTP status. Packet 039 V1 stays open: 57 Fountain singles completed with no failure, but the check asks for Wavlake singles. The subsequent walk with a copy of the operator database showed the two Haleen groups of packet 038 V1 correctly.
+The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md) downloaded from Wavlake with no HTTP 403. Packet 038 V4 and packet 039 V2 and V4 passed.
+
+Packet 039 V3 remains open for the operator. [ADR 0116 task 001](tasks/adr-0116-task-001-a-failed-download-names-its-cause.md) implements the cause text. Its Xvfb check showed the item, host, HTTP 403, and Library removal in both failure displays. The task report gives the operator steps.
+
+Packet 039 V1 stays open: 57 Fountain singles completed with no failure, but the check asks for Wavlake singles. The subsequent walk with a copy of the operator database showed the two Haleen groups of packet 038 V1 correctly.
 
 ## 9. ADR 0087 Packets 009 And 010 - 2026-10-25
 

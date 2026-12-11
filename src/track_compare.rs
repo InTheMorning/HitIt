@@ -523,9 +523,16 @@ fn download_track_with(
         } else {
             err
         };
-        return Err(cleanup_on_err(
-            anyhow::Error::new(err).context(format!("download enclosure {}", enclosure.url)),
-        ));
+        // ADR 0116 task 001: keep the host and status without the full URL.
+        let error = match err {
+            musicindex_fetch::DownloadError::Status { url, status } => {
+                crate::remote_media::MediaHttpError::from_url(&url, status).into()
+            }
+            error => {
+                anyhow::Error::new(error).context(format!("download enclosure {}", enclosure.url))
+            }
+        };
+        return Err(cleanup_on_err(error));
     }
 
     // The bytes must be a container we support. Falling back to the declared

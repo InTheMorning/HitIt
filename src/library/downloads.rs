@@ -19,6 +19,7 @@ use std::time::Duration;
 use chrono::{DateTime, Local};
 use gpui::{AnyElement, Context, IntoElement};
 
+use super::app_impl::command_error_detail;
 use super::download_queue::{
     DownloadJob, DownloadOutcome, DownloadRefusal, HostTurn, JobIdentity, QueuedJob,
     HOST_BUSY_RECHECK,
@@ -589,7 +590,7 @@ impl LibraryApp {
                     return;
                 }
                 let outcome = DownloadOutcome::Failed {
-                    error: error.to_string(),
+                    error: command_error_detail(error),
                 };
                 this.finish_index_download(&failed_identity, failed_job, outcome, cx);
             },
@@ -675,7 +676,7 @@ impl LibraryApp {
                     return;
                 }
                 let outcome = DownloadOutcome::Failed {
-                    error: error.to_string(),
+                    error: command_error_detail(error),
                 };
                 this.finish_index_download(&failed_identity, failed_job, outcome, cx);
             },
@@ -714,7 +715,10 @@ impl LibraryApp {
             },
             move |this, error, cx| {
                 let outcome = DownloadOutcome::Failed {
-                    error: format!("the app could not read the release from Music Index. {error}"),
+                    error: format!(
+                        "the app could not read the release from Music Index. {}",
+                        command_error_detail(error)
+                    ),
                 };
                 this.finish_index_download(&failed_identity, failed_job, outcome, cx);
             },
@@ -774,7 +778,10 @@ impl LibraryApp {
             },
             move |this, error, cx| {
                 let outcome = DownloadOutcome::Failed {
-                    error: format!("the app could not read the track from Music Index. {error}"),
+                    error: format!(
+                        "the app could not read the track from Music Index. {}",
+                        command_error_detail(error)
+                    ),
                 };
                 this.finish_index_download(&failed_identity, failed_job, outcome, cx);
             },
