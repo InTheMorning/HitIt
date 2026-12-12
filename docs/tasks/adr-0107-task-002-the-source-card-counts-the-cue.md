@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It answers open point 1 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. Visual checks V1 and V2 remain open. It answers open point 1 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 Operator choice, 2026-12-11: when HitIt is the player, the Source card counts the tracks of the cue, not the full Library.
 
@@ -43,7 +43,7 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 ## Open Points
 
 1. The action of the card opens the list of Library tracks that are not ready. With the player HitIt, the list can hold tracks that are not in the cue. This task does not change the list. The implementer reports what the list shows.
-2. The main session selected the words of steps 3 and 4. The operator has not confirmed them.
+2. Operator choice, 2026-12-11: use the recommended words of steps 3 and 4.
 
 ## Base components
 
@@ -68,3 +68,63 @@ Each fact is from HitIt `55472e8`, read on 2026-12-11 by the main session.
 
 - V1: put 2 tracks of a larger Library in the cue. The Source card shows 2 tracks. Add one more. The count changes in place.
 - V2: set the player to Mixxx. The card names the Library tracks.
+
+## Implementation Report
+
+The readiness report gives a summary for the requested track IDs without a new scan.
+Each cue entry counts as one track.
+Two entries for the same track count as two tracks.
+An entry missing from the report counts as not checked.
+
+The Source readiness display selects the cue for HitIt and the Library for Mixxx.
+The Show projection supplies the current player and rebuilds the card count.
+The existing cue and player changes rebuild this projection without navigation.
+The cue text filter does not change the count.
+The display uses the recommended words of steps 3 and 4.
+
+The report and display extend the components in the table above.
+The display uses the existing cue IDs and selected player.
+No new component was necessary.
+
+The Open control opens the Library readiness list in the Inbox.
+That list can include tracks that are not in the cue.
+An unchecked cue entry can be missing from that list.
+
+The focused tests cover the player counts, duplicate entries, empty cue, unchecked entries, and filtered cue.
+They also cover problems with tracks that are not in the cue.
+Mechanical checks:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --check` | Green |
+| `cargo clippy --all-targets -- -D warnings` | Green |
+| `cargo test --lib view_models::show::tests` | Green: 114 tests |
+| `cargo test --lib application::queries::broadcast::tests` | Green: 12 tests |
+| `cargo test --test architecture_tests` | Green: 426 tests |
+| `cargo build --bin hitit` | Green |
+
+Visual checks V1 and V2 remain open in section 70 of [pending human checks](../pending-human-checks.md).
+
+## Operator Visual Check
+
+Requirements: a desktop session, a stopped Show, and a configured Source host.
+The check needs a Library with five or more tracks with payment routes.
+Keep the initial cue in a playlist before this check.
+The check needs no broadcast or Studio connection.
+
+1. In the HitIt directory, run `cargo build --bin hitit`.
+2. Start `target/debug/hitit` in the desktop session.
+3. Record the selected player and the initial cue playlist.
+4. Make a test playlist with two Library tracks that have payment routes.
+5. Use "Load into Show cue" on the test playlist.
+6. Select HitIt as the player.
+7. For V1, examine the Source card. It must show "2 tracks ready".
+8. Open the Source panel. Its text must say "Each track in the cue has payment routes."
+9. Add a third track with payment routes to the test playlist and use "Load into Show cue" again.
+10. Examine the Source card without leaving Show. It must show "3 tracks ready".
+11. For V2, select Mixxx as the player.
+12. The card must name the full Library count, such as "5 Library tracks ready".
+13. A stale count, a cue count for Mixxx, or a Library count for HitIt is incorrect.
+14. Use "Load into Show cue" on the initial cue playlist.
+15. Select the initial player again.
+16. Remove the test playlist and close HitIt.

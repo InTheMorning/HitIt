@@ -349,7 +349,7 @@ pub(crate) struct SourceSectionDisplay {
     pub(crate) host_name: String,
     /// Host reachability display.
     pub(crate) reachability: SourceReachabilityDisplay,
-    /// Local library payment-route readiness display.
+    /// Payment-route readiness for the cue or Library.
     pub(crate) readiness: Option<SourceReadinessDisplay>,
     /// Player and show instance setting (ADR 0111 Decision 6). The on-air projection sets it.
     pub(crate) player: Option<ShowPlayerDisplay>,
@@ -460,7 +460,7 @@ pub(crate) enum SourceReachabilityState {
     Unknown,
 }
 
-/// Display-ready local library readiness state for the Source section.
+/// Source readiness for the cue or Library (ADR 0107 task 002).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SourceReadinessDisplay {
     /// Stable row identifier.
@@ -475,14 +475,14 @@ pub(crate) struct SourceReadinessDisplay {
     pub(crate) action: SourceReadinessActionDisplay,
 }
 
-/// Stable local library readiness state for the Source section.
+/// Stable readiness state for the cue or Library.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SourceReadinessState {
     /// Readiness scan is pending.
     Checking,
-    /// No local library tracks are present.
+    /// No tracks are present in the selected source.
     Empty,
-    /// Every scanned local library track is ready.
+    /// Each track in the selected source is ready.
     Ready,
     /// Some scanned tracks need routes or files.
     NeedsAttention,
@@ -2732,6 +2732,26 @@ impl ShowPageVm {
         }
     }
 
+    /// Selects the cue or Library readiness count (ADR 0107 task 002)
+    #[must_use]
+    pub(crate) fn with_source_readiness(
+        mut self,
+        snapshot: Option<&BroadcastReadinessSnapshot>,
+        player: ShowPlayer,
+    ) -> Self {
+        if let Some(source) = &mut self.source {
+            let cue = (player == ShowPlayer::HitIt).then(|| self.queue.track_ids());
+            source.readiness = snapshot
+                .map(|snapshot| SourceReadinessDisplay::for_tracks(snapshot, cue.as_deref()));
+            self.cards = show_cards(
+                self.source.as_ref(),
+                self.publisher.as_ref(),
+                self.stream.as_ref(),
+            );
+        }
+        self
+    }
+
     /// Projects the on-air band and card state from readiness and host facts.
     #[must_use]
     #[expect(
@@ -3491,6 +3511,19 @@ impl SourceReadinessDisplay {
     const ACTION_ID: &'static str = "source-readiness-open";
 
     fn from_snapshot(snapshot: &BroadcastReadinessSnapshot) -> Self {
+        Self::for_tracks(snapshot, None)
+    }
+
+    fn for_tracks(snapshot: &BroadcastReadinessSnapshot, cue: Option<&[i64]>) -> Self {
+        if cue.is_some_and(<[i64]>::is_empty) {
+            return Self {
+                id: Self::ID,
+                count_label: "No tracks in the cue".to_owned(),
+                detail: "Add tracks to the cue.".to_owned(),
+                state: SourceReadinessState::Empty,
+                action: Self::action(SourceReadinessActionAvailability::Unavailable),
+            };
+        }
         if let Some(error) = snapshot.error.as_ref() {
             return Self {
                 id: Self::ID,
@@ -3504,7 +3537,19 @@ impl SourceReadinessDisplay {
             return Self::checking();
         };
 
-        let total = report.summary.ready + report.problem_count();
+        let summary = cue.map_or(report.summary, |ids| report.summary_for_tracks(ids));
+        let problem_count = summary.problem_count();
+        let total = summary.ready + problem_count + summary.not_checked;
+        let count_label = |count| {
+            if cue.is_some() {
+                track_count_label(count)
+            } else {
+                format!(
+                    "{count} Library {}",
+                    if count == 1 { "track" } else { "tracks" }
+                )
+            }
+        };
         if total == 0 {
             return Self {
                 id: Self::ID,
@@ -3515,12 +3560,16 @@ impl SourceReadinessDisplay {
             };
         }
 
-        let problem_count = report.problem_count();
-        if problem_count == 0 {
+        if problem_count == 0 && summary.not_checked == 0 {
             return Self {
                 id: Self::ID,
-                count_label: format!("{} ready", track_count_label(report.summary.ready)),
-                detail: "Every scanned track carries payment routes.".to_owned(),
+                count_label: format!("{} ready", count_label(summary.ready)),
+                detail: if cue.is_some() {
+                    "Each track in the cue has payment routes."
+                } else {
+                    "Every scanned Library track carries payment routes."
+                }
+                .to_owned(),
                 state: SourceReadinessState::Ready,
                 action: Self::action(SourceReadinessActionAvailability::Unavailable),
             };
@@ -3528,8 +3577,12 @@ impl SourceReadinessDisplay {
 
         Self {
             id: Self::ID,
-            count_label: format!("{} not ready", track_count_label(problem_count)),
-            detail: readiness_detail_label(&report.summary),
+            count_label: if summary.not_checked > 0 {
+                format!("{} not checked", count_label(summary.not_checked))
+            } else {
+                format!("{} not ready", count_label(problem_count))
+            },
+            detail: readiness_detail_label(&summary),
             state: SourceReadinessState::NeedsAttention,
             action: Self::action(SourceReadinessActionAvailability::Available),
         }
@@ -4150,8 +4203,12 @@ fn readiness_detail_label(summary: &BroadcastReadinessSummary) -> String {
         route_out_of_date,
         removed_from_feed,
         ready: _,
+        not_checked,
     } = *summary;
     let mut parts = Vec::new();
+    if not_checked > 0 {
+        parts.push(format!("{not_checked} not checked"));
+    }
     if removed_from_feed > 0 {
         parts.push(format!("{removed_from_feed} removed from feed"));
     }
@@ -6508,6 +6565,113 @@ mod tests {
         );
     }
 
+    fn cue_readiness_page(
+        ids: &[i64],
+        snapshot: &BroadcastReadinessSnapshot,
+        player: ShowPlayer,
+        filter: bool,
+    ) -> ShowPageVm {
+        let publisher = publisher_snapshot([(
+            PublisherServiceRole::Publisher,
+            "musicindex-live-publisher@mixxx.service",
+            ServiceState::Active,
+        )]);
+        let tracks = ids
+            .iter()
+            .map(|id| track(*id, "Cue track", false))
+            .collect::<Vec<_>>();
+        let mut queue = QueueNowPlayingPageVm::builder().tracks(tracks).build();
+        if filter {
+            queue.set_text_filter(Some("absent".to_owned()));
+            assert!(queue.rows.is_empty());
+        }
+        ShowPageVm::from_queue_publisher_and_readiness(
+            queue,
+            Some(&publisher),
+            ShowLogPaneDisplay::closed(),
+            Some(snapshot),
+        )
+        .with_source_readiness(Some(snapshot), player)
+    }
+
+    fn cue_readiness_snapshot() -> BroadcastReadinessSnapshot {
+        BroadcastReadinessSnapshot {
+            report: Some(BroadcastReadinessReport {
+                summary: BroadcastReadinessSummary {
+                    ready: 5,
+                    ..Default::default()
+                },
+                tracks: (1..=5)
+                    .map(|id| readiness_track(id, BroadcastReadinessState::Ready))
+                    .collect(),
+            }),
+            error: None,
+        }
+    }
+
+    #[test]
+    fn adr_0107_source_counts_cue_or_library_and_refreshes_card() {
+        let snapshot = cue_readiness_snapshot();
+        for (ids, player, label) in [
+            (vec![1, 2], ShowPlayer::HitIt, "2 tracks ready"),
+            (vec![1, 2], ShowPlayer::Mixxx, "5 Library tracks ready"),
+            (vec![1, 2, 3], ShowPlayer::HitIt, "3 tracks ready"),
+            (vec![1, 1], ShowPlayer::HitIt, "2 tracks ready"),
+        ] {
+            let page = cue_readiness_page(&ids, &snapshot, player, false);
+            let display = page.source.as_ref().unwrap().readiness.as_ref().unwrap();
+            assert_eq!(display.count_label, label);
+            assert_eq!(display.state, SourceReadinessState::Ready);
+            if player == ShowPlayer::HitIt {
+                assert_eq!(display.detail, "Each track in the cue has payment routes.");
+            }
+            assert!(page
+                .cards
+                .iter()
+                .find(|card| card.kind == ShowCardKind::Source)
+                .unwrap()
+                .secondary
+                .contains(label));
+        }
+    }
+
+    #[test]
+    fn adr_0107_source_ignores_problem_outside_cue_and_text_filter() {
+        let mut snapshot = cue_readiness_snapshot();
+        let report = snapshot.report.as_mut().unwrap();
+        report
+            .tracks
+            .push(readiness_track(6, BroadcastReadinessState::FileMissing));
+        report.summary.file_missing = 1;
+        for filter in [false, true] {
+            let page = cue_readiness_page(&[1, 2], &snapshot, ShowPlayer::HitIt, filter);
+            let display = page.source.unwrap().readiness.unwrap();
+            assert_eq!(display.count_label, "2 tracks ready");
+            assert_eq!(display.state, SourceReadinessState::Ready);
+        }
+        let page = cue_readiness_page(&[6], &snapshot, ShowPlayer::HitIt, false);
+        let display = page.source.unwrap().readiness.unwrap();
+        assert_eq!(display.count_label, "1 track not ready");
+        assert_eq!(display.detail, "1 with a missing file.");
+        assert_eq!(display.state, SourceReadinessState::NeedsAttention);
+        assert!(!display.action.disabled());
+    }
+
+    #[test]
+    fn adr_0107_source_empty_and_unchecked_cue_never_show_ready() {
+        let snapshot = cue_readiness_snapshot();
+        let page = cue_readiness_page(&[], &snapshot, ShowPlayer::HitIt, false);
+        let display = page.source.unwrap().readiness.unwrap();
+        assert_eq!(display.count_label, "No tracks in the cue");
+        assert_eq!(display.state, SourceReadinessState::Empty);
+        for ids in [&[9][..], &[1, 9][..]] {
+            let page = cue_readiness_page(ids, &snapshot, ShowPlayer::HitIt, false);
+            let display = page.source.unwrap().readiness.unwrap();
+            assert_eq!(display.count_label, "1 track not checked");
+            assert_eq!(display.state, SourceReadinessState::NeedsAttention);
+        }
+    }
+
     #[test]
     fn source_section_projects_cached_broadcast_readiness() {
         let snapshot = publisher_snapshot([(
@@ -6542,7 +6706,7 @@ mod tests {
             .readiness
             .expect("readiness display");
 
-        assert_eq!(readiness.count_label, "3 tracks not ready");
+        assert_eq!(readiness.count_label, "3 Library tracks not ready");
         assert_eq!(
             readiness.detail,
             "1 without payment routes, 1 need relay sender routes, 1 with a missing file."
@@ -6588,7 +6752,7 @@ mod tests {
             .readiness
             .expect("readiness display");
 
-        assert_eq!(readiness.count_label, "3 tracks not ready");
+        assert_eq!(readiness.count_label, "3 Library tracks not ready");
         assert_eq!(
             readiness.detail,
             "1 removed from feed, 2 with an out-of-date payment route."

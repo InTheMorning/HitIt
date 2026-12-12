@@ -1438,3 +1438,13 @@ Examine the summary ellipsis at 940, 1120 and 1440 px.
 Examine the card sequence and transport after the panel closes.
 
 The panel placement below the cards at narrow widths needs operator approval.
+
+## 70. ADR 0107 Task 002 Source Card Cue Count - 2026-12-11
+
+The task is implemented. Visual checks V1 and V2 remain open.
+The [task](tasks/adr-0107-task-002-the-source-card-counts-the-cue.md#operator-visual-check) gives the commands, Library requirements, expected results, and cleanup.
+With HitIt, the Source card must count the cue and change without navigation after a cue change.
+With Mixxx, the Source card must name the Library count.
+
+The Open control lists Library readiness problems.
+The list can include tracks that are not in the cue.

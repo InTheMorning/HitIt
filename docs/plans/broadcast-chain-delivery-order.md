@@ -644,6 +644,11 @@ same instants under different local/remote timezone settings, with explicit
 UTC output by default. Add mechanical and operator checks to those future
 packets; current fixture acceptance does not prove upstream timestamp behavior.
 
+## Source Card Cue Count - 2026-12-11
+
+[ADR 0107 task 002](../tasks/adr-0107-task-002-the-source-card-counts-the-cue.md) is implemented.
+Visual checks V1 and V2 remain open in section 70 of [pending human checks](../pending-human-checks.md).
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

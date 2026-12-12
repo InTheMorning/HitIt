@@ -11,6 +11,7 @@
 
 #![warn(clippy::pedantic)]
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -41,6 +42,25 @@ pub(crate) struct BroadcastReadinessReport {
 }
 
 impl BroadcastReadinessReport {
+    /// Counts each requested entry from the stored report (ADR 0107 task 002)
+    #[must_use]
+    pub(crate) fn summary_for_tracks(&self, track_ids: &[i64]) -> BroadcastReadinessSummary {
+        let states: HashMap<_, _> = self
+            .tracks
+            .iter()
+            .map(|track| (track.track_id, track.state))
+            .collect();
+        let mut summary = BroadcastReadinessSummary::default();
+        for track_id in track_ids {
+            if let Some(state) = states.get(track_id) {
+                summary.record(*state);
+            } else {
+                summary.not_checked += 1;
+            }
+        }
+        summary
+    }
+
     /// Returns tracks that are not ready for broadcast payment routing.
     #[must_use]
     pub(crate) fn problem_tracks(&self) -> Vec<&BroadcastReadinessTrack> {
@@ -49,22 +69,14 @@ impl BroadcastReadinessReport {
             .filter(|track| !matches!(track.state, BroadcastReadinessState::Ready))
             .collect()
     }
-
-    /// Returns the number of tracks that need curator attention.
-    #[must_use]
-    pub(crate) const fn problem_count(&self) -> usize {
-        self.summary.no_route_tag
-            + self.summary.no_routes_upstream
-            + self.summary.route_out_of_date
-            + self.summary.removed_from_feed
-            + self.summary.file_missing
-            + self.summary.not_downloaded
-    }
 }
 
 /// Count summary by readiness state.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub(crate) struct BroadcastReadinessSummary {
+    /// Requested entries absent from the stored report (ADR 0107 task 002).
+    #[serde(skip)]
+    pub(crate) not_checked: usize,
     /// Tracks with a non-empty parsed payment-route array.
     pub(crate) ready: usize,
     /// Tracks whose local file lacks a usable value-routes tag.
@@ -82,6 +94,17 @@ pub(crate) struct BroadcastReadinessSummary {
 }
 
 impl BroadcastReadinessSummary {
+    /// Returns the number of tracks that need curator attention.
+    #[must_use]
+    pub(crate) const fn problem_count(&self) -> usize {
+        self.no_route_tag
+            + self.no_routes_upstream
+            + self.route_out_of_date
+            + self.removed_from_feed
+            + self.file_missing
+            + self.not_downloaded
+    }
+
     fn record(&mut self, state: BroadcastReadinessState) {
         match state {
             BroadcastReadinessState::Ready => self.ready += 1,
@@ -696,7 +719,7 @@ mod tests {
         assert_eq!(report.summary.no_route_tag, 0);
         assert_eq!(report.summary.no_routes_upstream, 1);
         assert_eq!(report.summary.file_missing, 0);
-        assert_eq!(report.problem_count(), 1);
+        assert_eq!(report.summary.problem_count(), 1);
         assert_eq!(
             report.tracks[0].state,
             BroadcastReadinessState::NoRoutesUpstream
@@ -935,7 +958,7 @@ mod tests {
         assert_eq!(report.summary.route_out_of_date, 1);
         assert_eq!(report.summary.removed_from_feed, 1);
         assert_eq!(report.summary.ready, 1);
-        assert_eq!(report.problem_count(), 2);
+        assert_eq!(report.summary.problem_count(), 2);
         assert_eq!(report.problem_tracks().len(), 2);
         Ok(())
     }

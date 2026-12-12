@@ -1410,6 +1410,7 @@ impl TopApp {
             self.broadcast_readiness_snapshot.as_ref(),
             self.event_section_input.as_ref(),
         )
+        .with_source_readiness(self.broadcast_readiness_snapshot.as_ref(), self.show_player)
         .with_command_state(&self.show_commands)
         .with_status_message(&self.settings_status)
         .with_execution_availability(self.command_runner.availability())
