@@ -248,7 +248,7 @@ pub(crate) fn classify_index_artist(row: &ArtistNameRow) -> IndexArtistClass {
 }
 
 /// The row of one shown `MusicIndex` artist (packet 016 decisions D12 and
-/// D14). No row shows a level word. A feed row shows the image of its feed
+/// D14). Inferred rows show their level (ADR 0126 Decision 11.8). A feed row shows its image
 /// (ADR 0084 Decision 12). A name row shows the entity color.
 #[must_use]
 pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
@@ -280,6 +280,7 @@ pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
             selection: RowSelectionVm::none(),
             release_kind: None,
             duration_label: None,
+            role_from_release: false,
             feed_roles: Vec::new(),
             menu: None,
             download_state: None,
@@ -296,7 +297,15 @@ pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
                     row.two_way_link_count,
                     row.two_way_playlist_link_count,
                 ),
-                a11y_label: format!("Artist: {}", row.name),
+                a11y_label: if classify_index_artist(row) == IndexArtistClass::UnverifiedArtist {
+                    format!(
+                        "{}: {}",
+                        crate::view_models::library::ARTIST_FROM_RELEASE_WORD,
+                        row.name
+                    )
+                } else {
+                    format!("Artist: {}", row.name)
+                },
                 thumbnail_href: None,
                 art: Some(CollectionArtVm::resolve(
                     row.image_url.as_deref(),
@@ -307,6 +316,7 @@ pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
                 selection: RowSelectionVm::none(),
                 release_kind: None,
                 duration_label: None,
+                role_from_release: classify_index_artist(row) == IndexArtistClass::UnverifiedArtist,
                 feed_roles: Vec::new(),
                 menu: None,
                 download_state: None,
@@ -534,6 +544,7 @@ mod tests {
                 selection: RowSelectionVm::none(),
                 release_kind: None,
                 duration_label: None,
+                role_from_release: false,
                 feed_roles: Vec::new(),
                 menu: None,
                 download_state: None,
@@ -701,6 +712,25 @@ mod tests {
                 );
             }
             assert!(!row.a11y_label.contains("Unverified"));
+        }
+    }
+
+    #[test]
+    fn adr_0126_inferred_artist_rows_use_hollow_type() {
+        for fact in recorded_rows() {
+            let row = index_artist_row(&fact);
+            let inferred = classify_index_artist(&fact) == IndexArtistClass::UnverifiedArtist;
+            let tag = row.type_tag().expect("artist type");
+            assert_eq!(tag.hollow, inferred);
+            if inferred {
+                assert_eq!(tag.word, "Artist \u{b7} role from the release");
+                assert!(row.a11y_label.contains("role from the release"));
+            } else {
+                assert_eq!(tag.word, "Artist");
+            }
+            let tile = crate::view_models::artists_tiles::ArtistsTileVm::of(&row);
+            assert!(tile.second_line.starts_with(&tag.word));
+            assert_eq!(tile.a11y_label, row.a11y_label);
         }
     }
 

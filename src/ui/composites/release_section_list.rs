@@ -288,7 +288,7 @@ fn render_release_row(
             ),
         );
     }
-    // ADR 0085 Decision 3: a "Role not confirmed" row names who stated
+    // ADR 0126 Decision 11.3: a one-side or conflict row names who stated
     // which role. ADR 0084 Decision 7: a "Matched by name" row tells that
     // the relation is inferred. A row in each other section shows no
     // detail line: its section already tells the relation.

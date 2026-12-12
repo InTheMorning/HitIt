@@ -173,6 +173,7 @@ impl PlaylistCurators {
                         selection: RowSelectionVm::none(),
                         release_kind: None,
                         duration_label: None,
+                        role_from_release: false,
                         feed_roles: roles,
                         menu: None,
                         download_state: None,

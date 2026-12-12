@@ -16,6 +16,7 @@ Accepted - 2026-12-12.
 - Restates: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`) in Decision 26. Public playlists gives one row for each curator feed, then "Other playlists".
 - Restates: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`) in Decisions 3, 22, 23 and 25.
 - Restates: musicindex ADR 0143 R-LINKSTATE-1 and R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) in Decisions 11.2, 11.3, 11.6, 11.8 and 26. Decision 26 also restates musicindex ADR 0081 R-CURATOR-5 item 3.
+- Changed by: musicindex ADR 0132 items 83, 84 and 89, with ADR 0143 R-LINKSTATE-3 - 2026-12-12, in Decisions 11.2, 11.3, 11.6, 11.7 and 11.8. The orchestrator session sent this choice on 2026-12-12, after its review of HitIt commit `f4a35e0`. A link with a role from one side only is state 2, "role from the release". A link whose two sides give different roles has no state of ADR 0143 and does not count. A row of the artist group "Artists · role from the release" shows a hollow dot and the level words.
 
 ## Context
 
@@ -272,7 +273,7 @@ Each feed and each credit name in Artists has one level. The level comes from th
 - A one-side `artist` role does not confirm an artist. The feed stays at the level "Artist · role from the release", and its page shows the stated role with its side.
 - A feed that albums name only after their primary named feed, with no agreed role, is not in Artists. The release page shows it (Decision 11.6).
 - A feed that no album names is not in Artists. Its page opens from "Shares releases with" and from search.
-- The Artists list shows no level word. Only the artist page shows the level (Decision 11.3).
+- A row of the group "Artists · role from the release" shows the level, as Decision 11.8 gives. The rows of the other groups show no level word. The artist page shows the level in its header (Decision 11.3).
 - The level words follow musicindex ADR 0143 R-LINKSTATE-2 item 2: the role word first, then the state when it is not Confirmed. "Role from the release" tells that the two feeds name each other and that the role comes only from the release. The app uses "artist" as its default word for a named feed, not as a derived fact.
 - The level "Artist · role from the release" is state 2 of musicindex ADR 0143 R-LINKSTATE-1. The level "Name only" is state 4.
 
@@ -284,14 +285,17 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 |---|---|
 | "Albums and EPs", then "Singles" (Decision 8) | The release names the feed, and the link has an agreed role set that contains `artist`, or no stated role. This is the discography of the feed |
 | "As <roles>", for example "As label" or "As label and producer" | The release names the feed, and the link has an agreed role set with a known role and without `artist`. One section for each different set of known roles |
-| "Role not confirmed" | The release names the feed, and the link has `role_agreement` `one_side` or `conflict` |
+| "Role from the release" | The release names the feed, and the link has `role_agreement` `one_side`. A role that only one side gives is not a role (musicindex ADR 0132 item 83). This is the state "Role from the release" of musicindex ADR 0143 R-LINKSTATE-1 |
+| "Links that disagree on the role" | The release names the feed, and the two sides give different role sets: `role_agreement` `conflict`, or a value that the app does not know. The link does not count (musicindex ADR 0132 item 84). It has no state of musicindex ADR 0143 |
 | "Claims" | The feed lists the release, and the release does not name the feed (`album_names_as` is null). This is the state Claim of musicindex ADR 0143 R-LINKSTATE-1: only one feed names the other |
 
 - No section heading names the relation "artist". On an artist page, the heading is the release kind.
 - An "As <roles>" heading gives only the known roles, in the sequence of musicindex ADR 0097 R-ROLE-1. It joins the last two words with "and" (musicindex ADR 0097 R-ROLE-6).
   A link with an agreed role set that has no known role has no role (musicindex ADR 0097 R-ROLE-4). Its release goes in "Albums and EPs" or "Singles". The agreement of the two sides compares the words of the feeds, so "label" and "recordLabel" on the two sides gives the agreement `conflict`.
-- Each row in "Role not confirmed" tells who stated which role, by feed title. A known word stays a role word. The unknown words of one side show as RSS text in one `rel="…"` (musicindex ADR 0097 R-ROLE-5 items 3 and 4). Examples: "Sir Libre Records: label · the album: rel="recordLabel"" and "The album: label · Sir Libre Records: no role".
+- Each row in "Role from the release" and in "Links that disagree on the role" tells who stated which role, by feed title. A known word stays a role word. The unknown words of one side show as RSS text in one `rel="…"` (musicindex ADR 0097 R-ROLE-5 items 3 and 4). Examples: "Sir Libre Records: label · the album: rel="recordLabel"" and "The album: label · Sir Libre Records: no role".
+- The section "Links that disagree on the role" has the note "The two feeds give different roles. These links do not count."
 - A row in another section shows no role line. Its section already tells the relation.
+- A playlist link uses the same two sections. A playlist link with `role_agreement` `one_side` stays in "Playlists" (musicindex ADR 0081 R-CURATOR-3). A playlist link with `conflict` goes in "Links that disagree on the role".
 - A release appears one time. A section with no release is absent.
 
 #### 11.4 Other Roles Appear When A Feed States Them
@@ -316,6 +320,7 @@ The named feeds of an album keep the sequence of the RSS: the `position` of each
 - Sometimes no named feed has an agreed `artist` role, and the primary named feed has an agreed role set without `artist`. Then the album has no artist feed. The artist name opens the name level, and the primary named feed shows as a role row.
 - Each other named feed with a stated role shows as a role row of Decision 11.5, for example "Label: Sir Libre Records".
 - Each other named feed with no stated role shows as an "Also named" row with its feed title. The row opens the page of that feed.
+- A named feed with `role_agreement` `one_side` shows as a row with the label "Role from the release". A named feed with `role_agreement` `conflict` shows as a row with the label "Disagrees on the role". Its detail line ends with "the link does not count" (musicindex ADR 0132 item 84). Each of the two rows tells who stated which role, as Decision 11.3 gives.
 - Sometimes no named feed has an agreed `artist` role, and the link of the primary named feed is not confirmed. Then the album has no artist feed. The artist name opens the name level. The primary named feed shows as an "Also named" row.
 - An observation time never selects a named feed. `owned_publisher_feed_guid` uses the artist feed of this decision.
 
@@ -337,12 +342,15 @@ The frame title of a feed page is the type label of musicindex ADR 0102 R-WORD-3
 - A type label and its dot use only the known roles of musicindex ADR 0097 R-ROLE-1 items 1 and 2. They ignore each other role word, and the compare ignores capital letters (musicindex ADR 0097 R-ROLE-3). A feed with only unknown role words has no role (R-ROLE-4).
 - The badge has one dot. The dot has the color of the first role in the label, in the R-ROLE-1 sequence. It is filled when the two sides give that role (musicindex ADR 0097 R-WORD-8). A feed with no role has a hollow dot, with the word "Publisher" or "Feed" of this decision.
 - Each interface text that names the roles of a feed uses only the known roles, in the R-ROLE-1 sequence. The "Roles" fact joins them with ", ", and the "As <roles>" heading of Decision 11.3 joins them with "and". A text that only lists the roles does not show when no known role stays (musicindex ADR 0097 R-ROLE-6).
-- A text that tells what one source states, such as the line of a "Role not confirmed" row, shows an unknown word as RSS text in the form `rel="…"` (R-ROLE-5 items 3 and 4). Inspect sources shows each role word as RSS text (R-ROLE-5).
+- A text that tells what one source states, such as the line of a "Role from the release" row, shows an unknown word as RSS text in the form `rel="…"` (R-ROLE-5 items 3 and 4). Inspect sources shows each role word as RSS text (R-ROLE-5).
 - The header, the sections and the rows keep Decision 11.1.
 
 #### 11.8 Each Artist List Has Three Groups
 
-musicindex ADR 0057 R-ARTIST-1 gives each artist list three groups: the stated artists, the inferred artists, and the artist names with no feed. These lists are the Artists list in each scope, its tiles and the Artists tab of the search results. Each group has a heading that gives its type: "Stated artists", "Artists · role from the release" and "Artist names with no feed" (musicindex ADR 0057 R-SITE-15 item 3 and ADR 0143 R-LINKSTATE-2). The rows show no level word.
+musicindex ADR 0057 R-ARTIST-1 gives each artist list three groups: the stated artists, the inferred artists, and the artist names with no feed. These lists are the Artists list in each scope, its tiles and the Artists tab of the search results. Each group has a heading that gives its type: "Stated artists", "Artists · role from the release" and "Artist names with no feed" (musicindex ADR 0057 R-SITE-15 item 3 and ADR 0143 R-LINKSTATE-2).
+
+- A row of the group "Artists · role from the release" shows a hollow dot and the type "Artist · role from the release", then its counts (musicindex ADR 0132 item 89 and ADR 0143 R-LINKSTATE-3). An example is "○ Artist · role from the release · Not in Library · 1 album". Its accessible label also gives "role from the release".
+- A row of the other groups shows no level word.
 
 In the scope All, each group loads its own pages of 200 rows, and the stated group sends `stated_rel=artist`. The inferred group and the names group show 20 rows and a "Show more" button, as musicindex ADR 0057 R-SITE-15 gives.
 
@@ -572,6 +580,8 @@ Differences 1 and 5 closed on 2026-11-07, and the numbers stay so that a citatio
 
 ## Open Points
 
+- The header counts and the Overview counts of a feed page come from the API. HitIt does not remove a link of "Links that disagree on the role" from them (musicindex ADR 0132 item 84). The orchestrator decides if the API or HitIt removes them.
+- A feed whose confirmed links all have `role_agreement` `conflict` is in the group "Artists · role from the release" now. musicindex ADR 0132 item 84 removes such a link from the artists. The orchestrator decides if HitIt moves the feed out of the group.
 - A one-time action "A to Z" or "Newest" for My playlists (musicindex ADR 0098 R-LIST-15 item 5). The action writes a new Curator Order after a confirmation that states that the current order is lost. HitIt does not give it now. The operator decides if HitIt gives it.
 - The folders and the subfolders of My playlists (musicindex ADR 0098 Open Point 3). HitIt designs them first. If a feed holds the folders, or Studio shows them, the design goes to the orchestrator before the code.
 
@@ -697,7 +707,7 @@ Visual criteria, for the operator, in Light and Dark, at normal and narrow width
 - The window group page and the link to the full group.
 - The Settings row of the window length, and the change of Releases after a change of the value.
 - HeyCitizen shows "Artist" and its five roles. DETOX shows "Artist · role from the release".
-- The frame title of the Sir Libre Records page is "Label". Sir Libre Records shows "As label", "Role not confirmed" and "Claims". Its release shows the "Label:" row.
+- The frame title of the Sir Libre Records page is "Label". Sir Libre Records shows "As label", "Links that disagree on the role" and "Claims". Its release shows the "Label:" row.
 - The field list opens under the field on a click. The focus stays in the field while the curator moves through the list with the keys.
 - The values of `artist:` and `playlist:` show and update while the curator types.
 - The results change in place while the curator types, with no flash of old results.

@@ -809,12 +809,11 @@ pub fn funding_link_display(link: &FundingLink) -> FundingLinkDisplay {
 /// other than the artist feed (ADR 0085 Decisions 5 and 6).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NamedFeedRowVm {
-    /// The role list text with a capital letter, "Role not confirmed", or
-    /// "Also named".
+    /// The role or link state label (ADR 0126 Decision 11.6).
     pub label: String,
     /// The title of the named feed.
     pub value: String,
-    /// The stated-sides text, only for a "Role not confirmed" row.
+    /// The stated-sides text for a one-side or conflict row (ADR 0126 Decision 11.6).
     pub detail: Option<String>,
     /// The accessibility label of the row's open action.
     pub a11y_label: String,
@@ -1037,9 +1036,10 @@ impl<'a> ReleaseDetailVm<'a> {
     /// The note of the artist link, when the release has an unverified
     /// artist feed (ADR 0085 Decisions 5 and 6).
     pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
-    /// The label of a named feed row with an agreed role, when the agreed
-    /// role is not stated (never shown: an agreed row always has a role).
-    const ROLE_NOT_CONFIRMED_LABEL: &'static str = "Role not confirmed";
+    /// The label of a named feed link that disagrees (ADR 0126 Decision 11.6).
+    const CONFLICT_LABEL: &'static str = "Disagrees on the role";
+    const CONFLICT_DETAIL_SUFFIX: &'static str = " \u{b7} the link does not count";
+    const ROLE_FROM_RELEASE_LABEL: &'static str = "Role from the release";
     /// The label of a named feed row with no stated agreement.
     const ALSO_NAMED_LABEL: &'static str = "Also named";
 
@@ -1128,10 +1128,16 @@ impl<'a> ReleaseDetailVm<'a> {
             feed.role_agreement.as_deref(),
             Some("one_side" | "conflict")
         ) {
-            let detail =
+            let mut detail =
                 stated_sides_text(&title, feed.feed_rel.as_deref(), feed.album_rel.as_deref());
+            let label = if feed.role_agreement.as_deref() == Some("conflict") {
+                detail.push_str(Self::CONFLICT_DETAIL_SUFFIX);
+                Self::CONFLICT_LABEL
+            } else {
+                Self::ROLE_FROM_RELEASE_LABEL
+            };
             return NamedFeedRowVm {
-                label: Self::ROLE_NOT_CONFIRMED_LABEL.to_owned(),
+                label: label.to_owned(),
                 value: title,
                 detail: Some(detail),
                 a11y_label,
@@ -2710,7 +2716,7 @@ mod tests {
         assert_eq!(rows[1].label, "Also named");
     }
 
-    /// R85-3-13: a `conflict` link gives a "Role not confirmed" row, and a
+    /// ADR 0126 Decision 11.6: a conflict row states the disagreement. A
     /// link with no stated agreement gives an "Also named" row.
     #[test]
     fn adr_0085_named_feeds_role_rows_for_conflict_and_also_named() {
@@ -2739,16 +2745,31 @@ mod tests {
         let rows = ReleaseDetailVm::new(&feed, EntitySurfaceContext::Library).named_feed_rows();
 
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].label, "Role not confirmed");
+        assert_eq!(rows[0].label, "Disagrees on the role");
         assert_eq!(rows[0].value, "Sir Libre Records");
         assert_eq!(
             rows[0].detail.as_deref(),
-            Some("Sir Libre Records: label \u{b7} the album: rel=\"recordLabel\""),
+            Some("Sir Libre Records: label \u{b7} the album: rel=\"recordLabel\" \u{b7} the link does not count"),
             "musicindex ADR 0097 R-ROLE-5 item 4: an unknown word shows as RSS text"
         );
         assert_eq!(rows[1].label, "Also named");
         assert_eq!(rows[1].value, "Quiet Feed");
         assert_eq!(rows[1].detail, None);
+    }
+
+    #[test]
+    fn adr_0126_one_side_named_feed_keeps_stated_sides() {
+        let feed = NamedFeed {
+            role_agreement: Some("one_side".to_owned()),
+            album_rel: Some("label".to_owned()),
+            ..named_feed("one-side", Some("One Side"), false)
+        };
+        let row = ReleaseDetailVm::named_feed_row(&feed);
+        assert_eq!(row.label, "Role from the release");
+        assert_eq!(
+            row.detail.as_deref(),
+            Some("The album: label \u{b7} One Side: no role")
+        );
     }
 
     /// R85-3-15: no release name link and no named feed row has the label

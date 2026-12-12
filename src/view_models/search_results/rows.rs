@@ -287,6 +287,7 @@ pub(super) fn release_row_vm(
     let (type_tag, secondary_text, badge) = match placement {
         ReleaseKindPlacement::Subtitle => (
             Some(RowTypeTag {
+                hollow: false,
                 kind: if row.playlist {
                     RowTypeKind::Playlist
                 } else {
@@ -424,6 +425,7 @@ pub(super) fn track_row_vm(
         id: row.id.clone(),
         label: row.label.clone(),
         type_tag: Some(RowTypeTag {
+            hollow: false,
             kind: RowTypeKind::Track,
             word: "Track".to_owned(),
         }),
@@ -452,15 +454,16 @@ pub(super) fn artist_tab(row: &ArtistResultDisplay) -> SearchResultsTab {
     }
 }
 
-/// The visible row of an artist result. A feed row has the badge "Artist",
-/// the role words or "Feed" (packet 029 "The badge"). The accessibility
-/// label of a feed row ends with the badge word (packet 029 decision D7).
-/// A name row has no badge. The Artists tab has no selection model.
+/// The visible artist result (ADR 0126 Decision 11.8).
+/// An inferred row shows its hollow type and level before its counts.
+/// Other feed rows keep their badge. The accessible label includes the type word.
 pub(super) fn artist_row_vm(
     row: &ArtistResultDisplay,
     lookup: &dyn SearchLibraryLookup,
 ) -> SearchResultRowVm {
+    let inferred = !row.playlist_feed && row.link_class == Some(FeedLinkClass::UnverifiedArtist);
     let badge = match SearchResultTarget::from_row_id(SearchResultsTab::Artists, &row.id) {
+        _ if inferred => None,
         // Musicindex ADR 0081 R-CURATOR-3: a feed with playlist links only
         // is a feed.
         Some(SearchResultTarget::FeedPage(_)) if row.playlist_feed => Some(SearchRowBadge::Feed),
@@ -472,6 +475,11 @@ pub(super) fn artist_row_vm(
     };
     let a11y_label = match &badge {
         Some(badge) => format!("{}, {}", row.a11y_label, badge.label()),
+        None if inferred => format!(
+            "{}, {}",
+            row.a11y_label,
+            crate::view_models::library::ARTIST_FROM_RELEASE_WORD
+        ),
         None => row.a11y_label.clone(),
     };
     SearchResultRowVm {
@@ -479,11 +487,16 @@ pub(super) fn artist_row_vm(
         marked: false,
         id: row.id.clone(),
         label: row.label.clone(),
-        // A feed row shows its type as the trailing badge. A name row has
-        // no badge, so it shows the artist word in its second line.
+        // Inferred rows and name rows use the shared second line (ADR 0126 Decision 11.8).
         type_tag: badge.is_none().then(|| RowTypeTag {
+            hollow: inferred,
             kind: RowTypeKind::Artist,
-            word: "Artist".to_owned(),
+            word: if inferred {
+                crate::view_models::library::ARTIST_FROM_RELEASE_WORD
+            } else {
+                "Artist"
+            }
+            .to_owned(),
         }),
         secondary_text: row.secondary_text.clone(),
         thumbnail_href: row.thumbnail_href.clone(),

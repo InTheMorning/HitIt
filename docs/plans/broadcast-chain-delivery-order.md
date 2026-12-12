@@ -649,6 +649,11 @@ packets; current fixture acceptance does not prove upstream timestamp behavior.
 [ADR 0107 task 002](../tasks/adr-0107-task-002-the-source-card-counts-the-cue.md) is implemented.
 Visual checks V1 and V2 remain open in section 70 of [pending human checks](../pending-human-checks.md).
 
+## Link Role Checks - 2026-12-12
+
+[ADR 0126 task 002](../tasks/adr-0126-task-002-one-side-and-conflict-links.md) is implemented.
+Operator visual checks V1 and V2 remain open in section 72 of [pending human checks](../pending-human-checks.md).
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

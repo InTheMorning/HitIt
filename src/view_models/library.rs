@@ -2008,6 +2008,8 @@ pub(crate) struct DestinationListRowVm {
     /// (ADR 0085 Decision 7, musicindex ADR 0102 R-WORD-7). Empty for a name
     /// row and for a feed with no confirmed role.
     pub(crate) feed_roles: Vec<KnownRole>,
+    /// The inferred artist state (ADR 0126 Decision 11.8).
+    pub(crate) role_from_release: bool,
 }
 
 /// The kind of a list row, for its type dot (musicindex ADR 0032 R-DOT-1).
@@ -2020,10 +2022,15 @@ pub(crate) enum RowTypeKind {
     Playlist,
 }
 
-/// The type dot and type word of a list row (ADR 0089 Decision 6, musicindex
-/// ADR 0038 R-DOT-4). The word comes from the view model, not the renderer.
+/// The inferred artist type word (ADR 0126 Decision 11.8).
+pub(crate) const ARTIST_FROM_RELEASE_WORD: &str = "Artist \u{b7} role from the release";
+
+/// The type dot and word of a list row (ADR 0126 Decision 11.8).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RowTypeTag {
+    /// `true` for a hollow dot: nothing confirms the role (musicindex ADR
+    /// 0143 R-LINKSTATE-3).
+    pub(crate) hollow: bool,
     pub(crate) kind: RowTypeKind,
     pub(crate) word: String,
 }
@@ -2033,6 +2040,7 @@ pub(crate) struct RowTypeTag {
 #[must_use]
 pub(crate) fn singles_type_tag() -> RowTypeTag {
     RowTypeTag {
+        hollow: false,
         kind: RowTypeKind::Release,
         word: "Singles".to_owned(),
     }
@@ -2069,20 +2077,25 @@ impl DestinationListRowVm {
     pub(crate) fn type_tag(&self) -> Option<RowTypeTag> {
         match &self.open {
             DestinationListRowTarget::Release(_) => self.release_kind.map(|kind| RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Release,
                 word: kind.label().to_owned(),
             }),
             DestinationListRowTarget::ArtistName(_)
             | DestinationListRowTarget::Publisher(_)
             | DestinationListRowTarget::IndexPublisher(_) => Some(RowTypeTag {
+                hollow: self.role_from_release,
                 kind: RowTypeKind::Artist,
-                word: if self.feed_roles.is_empty() {
+                word: if self.role_from_release {
+                    ARTIST_FROM_RELEASE_WORD.to_owned()
+                } else if self.feed_roles.is_empty() {
                     "Artist".to_owned()
                 } else {
                     type_label(&self.feed_roles)
                 },
             }),
             DestinationListRowTarget::PublicPlaylist(_) => Some(RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Playlist,
                 word: "Playlist".to_owned(),
             }),
@@ -2514,6 +2527,7 @@ pub(crate) fn destination_release_row(
         selection: RowSelectionVm::none(),
         release_kind: Some(album.release_kind()),
         duration_label: album_total_duration_label(album),
+        role_from_release: false,
         feed_roles: Vec::new(),
         menu: None,
         download_state: None,
@@ -2643,6 +2657,7 @@ fn artist_name_row(
             selection: RowSelectionVm::none(),
             release_kind: None,
             duration_label: None,
+            role_from_release: false,
             feed_roles: Vec::new(),
             menu: None,
             download_state: None,
@@ -2803,13 +2818,18 @@ fn artist_feed_row(
             element_id: format!("music-artist-row-publisher:{feed_guid}"),
             label: title.clone(),
             secondary_text: artist_row_count_text(members.len() + matched_count, scope),
-            a11y_label: format!("Artist: {title}"),
+            a11y_label: if group == ArtistGroup::Inferred {
+                format!("{ARTIST_FROM_RELEASE_WORD}: {title}")
+            } else {
+                format!("Artist: {title}")
+            },
             thumbnail_href: None,
             art,
             open: DestinationListRowTarget::Publisher(feed_guid),
             selection: RowSelectionVm::none(),
             release_kind: None,
             duration_label: None,
+            role_from_release: group == ArtistGroup::Inferred,
             feed_roles,
             menu: None,
             download_state: None,
@@ -4083,6 +4103,7 @@ impl LibraryViewModel {
                         count => format!("{count} tracks"),
                     },
                     type_tag: RowTypeTag {
+                        hollow: false,
                         kind: RowTypeKind::Playlist,
                         word: "Playlist".to_owned(),
                     },
@@ -5179,7 +5200,7 @@ impl LibraryViewModel {
     /// feed with only an agreed role other than `artist`, for example a
     /// label, never resolves to it, so it gets no row. An album whose
     /// artist feed has no row falls to the name level of its artist text,
-    /// the same resolve. No row shows a level word.
+    /// the same resolve. Inferred rows show their level (ADR 0126 Decision 11.8).
     ///
     /// [`Self::name_level_members_by_key`] gives the members of each name,
     /// and [`Self::name_feed_matches`] gives its match. A name that matches
@@ -11437,10 +11458,30 @@ mod tests {
         assert!(confirmed_feed_roles(&[&unknown_only], "feed-guid").is_empty());
     }
 
+    fn assert_adr_0126_artist_row_types(
+        artist_row: &DestinationListRowVm,
+        unverified_row: &DestinationListRowVm,
+        name_row: &DestinationListRowVm,
+    ) {
+        assert!(
+            unverified_row
+                .type_tag()
+                .expect("inferred artist type")
+                .hollow
+        );
+        assert_eq!(type_word(unverified_row), ARTIST_FROM_RELEASE_WORD);
+        assert!(unverified_row.a11y_label.contains("role from the release"));
+        assert!(!artist_row.type_tag().expect("stated artist type").hollow);
+        assert_eq!(type_word(artist_row), "Artist");
+        assert!(!name_row.type_tag().expect("name type").hollow);
+        let tile = crate::view_models::artists_tiles::ArtistsTileVm::of(unverified_row);
+        assert!(tile.second_line.starts_with(ARTIST_FROM_RELEASE_WORD));
+        assert_eq!(tile.a11y_label, unverified_row.a11y_label);
+    }
+
     /// R85-8-10: `artists_list` gives a feed row for an `Artist` feed and
     /// for an `UnverifiedArtist` feed, and a name row for a name identity.
-    /// An agreed `label` feed has no row. No row text contains a level
-    /// word.
+    /// An agreed `label` feed has no row. Inferred rows show their level (ADR 0126 Decision 11.8).
     #[test]
     fn adr_0085_feed_page_artists_list_feed_and_name_rows_r85_8_10() {
         let artist_feed_album = with_named_feed(
@@ -11529,6 +11570,7 @@ mod tests {
             .iter()
             .find(|row| row.label == "Night Owl")
             .expect("the unverified artist feed has a row");
+        assert_adr_0126_artist_row_types(artist_row, unverified_row, name_row);
         assert_eq!(
             unverified_row.open,
             DestinationListRowTarget::Publisher("unverified-guid".to_owned())
@@ -15533,6 +15575,7 @@ mod marked_row_tests {
             selection: RowSelectionVm::none(),
             release_kind: None,
             duration_label: None,
+            role_from_release: false,
             feed_roles: Vec::new(),
             menu: None,
             download_state: None,
@@ -15555,6 +15598,7 @@ mod marked_row_tests {
         assert_eq!(
             row.type_tag(),
             Some(RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Release,
                 word: "Single".to_owned(),
             })
@@ -15563,6 +15607,7 @@ mod marked_row_tests {
         assert_eq!(
             row.type_tag(),
             Some(RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Playlist,
                 word: "Playlist".to_owned(),
             })
@@ -15571,6 +15616,7 @@ mod marked_row_tests {
         assert_eq!(
             row.type_tag(),
             Some(RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Artist,
                 word: "Artist".to_owned(),
             })
@@ -15580,6 +15626,7 @@ mod marked_row_tests {
         assert_eq!(
             row.type_tag(),
             Some(RowTypeTag {
+                hollow: false,
                 kind: RowTypeKind::Artist,
                 word: "Artist \u{b7} Label".to_owned(),
             })

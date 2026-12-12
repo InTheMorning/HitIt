@@ -163,6 +163,7 @@ fn live_row(item: &LiveItem) -> Option<LiveRowVm> {
         selection: RowSelectionVm::none(),
         release_kind: None,
         duration_label: None,
+        role_from_release: false,
         feed_roles: Vec::new(),
         menu: None,
         download_state: None,

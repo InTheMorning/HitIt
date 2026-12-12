@@ -621,10 +621,10 @@ The [third agent walk of 2026-11-18](reviews/agent-walk-2026-11-18-third.md) pas
 
 - V1: the page of Sir Libre Records shows the badge and the title "Label". Its shared releases heading is "Artists on these releases".
 - V2: a feed page with two or more known roles shows each role with " · ", and the dot has the color of the first role.
-- V3: the page of Sir Libre Records still shows the role word `recordLabel` as RSS text, as `rel="recordLabel"` in a "Role not confirmed" row. Operator choice of 2026-11-18: this check names the publisher page in place of Inspect sources.
+- V3: the page of Sir Libre Records still shows the role word `recordLabel` as RSS text, as `rel="recordLabel"` in a "Links that disagree on the role" row (ADR 0126 task 002). Operator choice of 2026-11-18: this check names the publisher page in place of Inspect sources.
 - V4: on a feed page with an agreed role other than artist, the "Roles" fact and the "As" heading show only known roles, in the sequence artist, label, hosting, producer, host, author, network, sponsor (musicindex ADR 0066 R-ROLE-6).
-- V5: a "Role not confirmed" row of a feed page or a release page shows an unknown word as `rel="…"`, for example "Sir Libre Records: label · the album: rel="recordLabel"" (R-ROLE-5 item 4).
-- Wrong: a page shows "Publisher" for a feed with a known role, the Sir Libre Records page hides the role word `recordLabel`, a "Roles" fact or an "As" heading shows an unknown word, or a "Role not confirmed" row shows an unknown word without `rel="…"`.
+- V5: a "Role from the release" or "Links that disagree on the role" row of a feed page, or a role row of a release page, shows an unknown word as `rel="…"`, for example "Sir Libre Records: label · the album: rel="recordLabel"" (R-ROLE-5 item 4).
+- Wrong: a page shows "Publisher" for a feed with a known role, the Sir Libre Records page hides the role word `recordLabel`, a "Roles" fact or an "As" heading shows an unknown word, or a row that tells who stated which role shows an unknown word without `rel="…"`.
 
 The [agent walk of 2026-11-18](reviews/agent-walk-2026-11-18.md) passed the badge and the title of V1, and V4 and V5, on Sir Libre Records. The heading of V1, V2 and V3 stay open.
 
@@ -1458,3 +1458,14 @@ The [task](tasks/adr-0126-task-001-the-link-states-use-the-shared-words.md#visua
 - V3: Music, Artists, scope All. The second group has the heading "Artists · role from the release".
 
 The agent walked V2 and V3 on Xvfb in Dark and Light, and both passed. V1 remains open because no live public playlist has a one-way link.
+
+## 72. ADR 0126 Task 002 One-Side Links And Links That Disagree - 2026-12-12
+
+The task is implemented. Operator visual checks V1 and V2 remain open.
+The [task](tasks/adr-0126-task-002-one-side-and-conflict-links.md#operator-visual-check) gives the commands, expected results and cleanup.
+
+- V1: Music, Artists, scope All, in Dark and Light. Each row of the group "Artists · role from the release" shows a hollow dot and "Artist · role from the release", then its counts.
+- V2: the page of Sir Libre Records, in Dark and Light. It shows "As label", "Links that disagree on the role" with its note, and "Claims".
+
+The agent inspected V1 and V2 on Xvfb in Dark and Light on 2026-12-12. V1 and V2 were Green.
+The agent also inspected the Artists search tab. These results close no operator gate.

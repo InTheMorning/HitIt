@@ -326,6 +326,7 @@ fn adr_0089_search_list_release_kind_is_the_type_tag_of_the_row() {
     assert_eq!(
         list[0].type_tag,
         Some(RowTypeTag {
+            hollow: false,
             kind: RowTypeKind::Release,
             word: "Album".to_owned(),
         })
@@ -1582,11 +1583,8 @@ fn recorded_link_fact_rows() -> SearchResultsInspectorPageVm {
     vm
 }
 
-/// R29-07 and R29-09: the badge sequence gives "Label" for Sir Libre
-/// Records, "Artist" for Kolomona Myer, each Haleen row and `HeyCitizen`, and
-/// "Feed" for TJ Wong. The rows keep the rank order (decision D5). The
-/// accessibility label of each feed row ends with its badge word. No text
-/// of the view model says "Publisher" or "Unverified".
+/// ADR 0126 Decision 11.8: inferred search rows show a hollow artist type and level words.
+/// Stated artists and other feeds keep their type words.
 #[test]
 fn adr_0084_search_link_facts_r29_07_badge_sequence() {
     let mut vm = recorded_link_fact_rows();
@@ -1598,16 +1596,23 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
         .map(|row| {
             (
                 row.label.as_str(),
-                row.badge.as_ref().map_or("", SearchRowBadge::label),
+                row.badge
+                    .as_ref()
+                    .map(SearchRowBadge::label)
+                    .or_else(|| row.type_tag.as_ref().map(|tag| tag.word.as_str()))
+                    .unwrap_or(""),
             )
         })
         .collect();
     assert_eq!(
         labels,
         [
-            ("Kolomona Myer - AKA Sir Libre", "Artist"),
-            ("Haleen", "Artist"),
-            ("Haleen", "Artist"),
+            (
+                "Kolomona Myer - AKA Sir Libre",
+                "Artist \u{b7} role from the release"
+            ),
+            ("Haleen", "Artist \u{b7} role from the release"),
+            ("Haleen", "Artist \u{b7} role from the release"),
             ("HeyCitizen", "Artist"),
             ("TJ Wong", "Feed"),
         ],
@@ -1630,9 +1635,15 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
     vm.set_tab(SearchResultsTab::All);
     let all_rows = rows(&vm, &RecordedLibrary::default());
     for row in &all_rows {
-        let badge = row.badge.as_ref().expect("a feed row has a badge");
+        let word = if let Some(tag) = &row.type_tag {
+            assert!(tag.hollow);
+            assert_eq!(tag.word, "Artist \u{b7} role from the release");
+            tag.word.as_str()
+        } else {
+            row.badge.as_ref().expect("a feed row has a badge").label()
+        };
         assert!(
-            row.a11y_label.ends_with(&format!(", {}", badge.label())),
+            row.a11y_label.ends_with(&format!(", {word}")),
             "{}",
             row.a11y_label
         );
@@ -1640,7 +1651,9 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
             assert!(!row.label.contains(word), "{}", row.label);
             assert!(!row.secondary_text.contains(word), "{}", row.secondary_text);
             assert!(!row.a11y_label.contains(word), "{}", row.a11y_label);
-            assert!(!badge.label().contains(word), "{}", badge.label());
+            if let Some(badge) = &row.badge {
+                assert!(!badge.label().contains(word), "{}", badge.label());
+            }
         }
     }
 }
@@ -2931,6 +2944,7 @@ fn musicindex_adr_0118_playlist_row_uses_playlist_word_and_no_download() {
     assert_eq!(
         row.type_tag,
         Some(RowTypeTag {
+            hollow: false,
             kind: RowTypeKind::Playlist,
             word: "Playlist".into()
         })

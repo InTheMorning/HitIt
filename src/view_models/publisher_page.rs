@@ -264,8 +264,7 @@ pub(crate) struct PublisherPageAlbumVm {
     /// fact for a release named by another feed, so the icon is always
     /// the binary [`ReleaseDownloadStateVm::in_library`] (Flag).
     pub(crate) download_state: ReleaseDownloadStateVm,
-    /// The detail line of a row. A "Role not confirmed" row tells who
-    /// stated which role, by feed title (ADR 0085 Decision 3). A row of
+    /// A one-side or conflict row names each stated role and its feed (ADR 0126 Decision 11.3). A row of
     /// the section "Matched by name" tells that the relation is inferred
     /// from the name (ADR 0084 Decision 7). `None` in every other section:
     /// its heading already tells the relation.
@@ -364,8 +363,7 @@ fn album_track_count(album: &PublisherPageAlbumFact) -> usize {
 pub(crate) struct PublisherPageSectionVm {
     pub(crate) heading: String,
     pub(crate) rows: Vec<PublisherPageAlbumVm>,
-    /// The note under the heading. Only the section "Matched by name" has
-    /// one.
+    /// The optional note under the heading (ADR 0126 Decision 11.3).
     pub(crate) note: Option<&'static str>,
     /// The status of the `MusicIndex` part of the section. Only the
     /// section "Matched by name" has one.
@@ -769,7 +767,10 @@ impl PublisherPageVm {
     /// 0081 R-CURATOR-3).
     pub(crate) const PLAYLISTS_HEADING: &'static str = "Playlists";
     /// Heading of the section for a stated role that is not confirmed.
-    pub(crate) const ROLE_NOT_CONFIRMED_HEADING: &'static str = "Role not confirmed";
+    pub(crate) const ROLE_FROM_RELEASE_HEADING: &'static str = "Role from the release";
+    pub(crate) const CONFLICT_NOTE: &'static str =
+        "The two feeds give different roles. These links do not count.";
+    pub(crate) const CONFLICT_HEADING: &'static str = "Links that disagree on the role";
     /// Heading of the section for one-way links.
     pub(crate) const CLAIMS_HEADING: &'static str = "Claims";
 
@@ -1056,7 +1057,8 @@ impl PublisherPageVm {
         let mut albums_and_eps = Vec::new();
         let mut singles = Vec::new();
         let mut as_roles: BTreeMap<String, Vec<PublisherPageAlbumVm>> = BTreeMap::new();
-        let mut role_not_confirmed = Vec::new();
+        let mut conflicts = Vec::new();
+        let mut one_side = Vec::new();
         let mut listed_only = Vec::new();
         let mut playlists = Vec::new();
         let feed_title_text = self.title_text();
@@ -1084,32 +1086,36 @@ impl PublisherPageVm {
                         .or_default()
                         .push(Self::album_vm(album, None));
                 }
-                SectionBucket::RoleNotConfirmed => {
+                bucket @ (SectionBucket::OneSide | SectionBucket::Conflict) => {
                     let role_line = stated_sides_text(
                         &feed_title_text,
                         album.publisher_rel.as_deref(),
                         album.music_rel.as_deref(),
                     );
-                    role_not_confirmed.push(Self::album_vm(album, Some(role_line)));
+                    let rows = if bucket == SectionBucket::OneSide {
+                        &mut one_side
+                    } else {
+                        &mut conflicts
+                    };
+                    rows.push(Self::album_vm(album, Some(role_line)));
                 }
                 SectionBucket::ListedOnly => {
                     listed_only.push(Self::album_vm(album, None));
                 }
             }
         }
-        // musicindex ADR 0081 R-CURATOR-3 and the orchestrator choice 1 of
-        // task 002: a confirmed playlist goes into "Playlists", a conflict
-        // into "Role not confirmed", and a one-way link into "Claims".
+        // ADR 0126 Decision 11.3: conflicts share one section across release kinds.
+        // One-side playlists stay in "Playlists" (musicindex ADR 0081 R-CURATOR-3).
         for playlist in &self.facts.playlists {
             match Self::playlist_bucket(playlist) {
                 PlaylistBucket::Confirmed => playlists.push(Self::playlist_vm(playlist, None)),
-                PlaylistBucket::RoleNotConfirmed => {
+                PlaylistBucket::Conflict => {
                     let role_line = stated_sides_text(
                         &feed_title_text,
                         playlist.publisher_rel.as_deref(),
                         playlist.music_rel.as_deref(),
                     );
-                    role_not_confirmed.push(Self::playlist_vm(playlist, Some(role_line)));
+                    conflicts.push(Self::playlist_vm(playlist, Some(role_line)));
                 }
                 PlaylistBucket::ListedOnly => listed_only.push(Self::playlist_vm(playlist, None)),
             }
@@ -1124,17 +1130,15 @@ impl PublisherPageVm {
         // The release sections come first (R-CURATOR-3 item 4).
         .chain([
             (Self::PLAYLISTS_HEADING.to_owned(), playlists),
-            (
-                Self::ROLE_NOT_CONFIRMED_HEADING.to_owned(),
-                role_not_confirmed,
-            ),
+            (Self::ROLE_FROM_RELEASE_HEADING.to_owned(), one_side),
+            (Self::CONFLICT_HEADING.to_owned(), conflicts),
             (Self::CLAIMS_HEADING.to_owned(), listed_only),
         ])
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(heading, rows)| PublisherPageSectionVm {
+            note: (heading == Self::CONFLICT_HEADING).then_some(Self::CONFLICT_NOTE),
             heading,
             rows,
-            note: None,
             status: None,
             controls: None,
             view: ListView::Rows,
@@ -1211,7 +1215,7 @@ impl PublisherPageVm {
             return PlaylistBucket::ListedOnly;
         }
         if playlist.role_agreement == Some(RoleAgreement::Conflict) {
-            PlaylistBucket::RoleNotConfirmed
+            PlaylistBucket::Conflict
         } else {
             PlaylistBucket::Confirmed
         }
@@ -1235,9 +1239,8 @@ impl PublisherPageVm {
                     SectionBucket::AsRoles
                 }
             }
-            Some(RoleAgreement::OneSide | RoleAgreement::Conflict | RoleAgreement::Unknown(_)) => {
-                SectionBucket::RoleNotConfirmed
-            }
+            Some(RoleAgreement::OneSide) => SectionBucket::OneSide,
+            Some(RoleAgreement::Conflict | RoleAgreement::Unknown(_)) => SectionBucket::Conflict,
         }
     }
 
@@ -1386,8 +1389,8 @@ impl PublisherPageVm {
 enum PlaylistBucket {
     /// "Playlists".
     Confirmed,
-    /// "Role not confirmed".
-    RoleNotConfirmed,
+    /// "Links that disagree on the role".
+    Conflict,
     /// "Claims".
     ListedOnly,
 }
@@ -1402,8 +1405,10 @@ enum SectionBucket {
     Discography,
     /// "As <roles>".
     AsRoles,
-    /// "Role not confirmed".
-    RoleNotConfirmed,
+    /// "Role from the release".
+    OneSide,
+    /// "Links that disagree on the role".
+    Conflict,
     /// "Claims".
     ListedOnly,
 }
@@ -1461,16 +1466,13 @@ mod tests {
             .collect()
     }
 
-    /// musicindex ADR 0081 R-CURATOR-3: a feed that lists only playlists
-    /// is a curator. Its page has "Playlists" and no release section. A
-    /// conflict link goes into "Role not confirmed", and a one-way link into
-    /// "Claims".
+    /// ADR 0126 Decision 11.3: one-side playlists count, and conflicts have their own section.
     #[test]
     fn musicindex_adr_0081_curator_3_curator_only_feed_shows_playlists() {
         let vm = PublisherPageVm::new(PublisherPageFacts {
             playlists: vec![
                 playlist("iam", true, Some(RoleAgreement::Both)),
-                playlist("itdv", true, None),
+                playlist("itdv", true, Some(RoleAgreement::OneSide)),
                 playlist("clash", true, Some(RoleAgreement::Conflict)),
                 playlist("one-way", false, Some(RoleAgreement::Both)),
             ],
@@ -1480,11 +1482,14 @@ mod tests {
             headings(&vm),
             [
                 PublisherPageVm::PLAYLISTS_HEADING.to_owned(),
-                PublisherPageVm::ROLE_NOT_CONFIRMED_HEADING.to_owned(),
+                PublisherPageVm::CONFLICT_HEADING.to_owned(),
                 PublisherPageVm::CLAIMS_HEADING.to_owned(),
             ]
         );
         assert_eq!(vm.sections()[0].rows.len(), 2);
+        assert_eq!(vm.sections()[0].rows[1].feed_guid.as_deref(), Some("itdv"));
+        assert_eq!(vm.sections()[1].rows[0].feed_guid.as_deref(), Some("clash"));
+        assert_eq!(vm.sections()[1].note, Some(PublisherPageVm::CONFLICT_NOTE));
         assert_eq!(vm.header_badge().word, "Curator");
         assert_eq!(vm.header_badge().role, HeaderRole::Curator);
     }
@@ -1985,9 +1990,8 @@ mod tests {
         );
     }
 
-    /// R85-8-03: the Sir Libre Records facts of 2026-10-18 give "As
-    /// label", "Role not confirmed" and "Claims", in that sequence,
-    /// with 3, 3 and 1 rows. No level fact.
+    /// ADR 0126 Decision 11.3: Sir Libre Records has label, conflict and claim sections.
+    /// The sections have 3, 3 and 1 rows, respectively.
     #[test]
     fn adr_0085_feed_page_sir_libre_records_sections_r85_8_03() {
         let mut albums = Vec::new();
@@ -2024,7 +2028,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 "As label".to_owned(),
-                "Role not confirmed".to_owned(),
+                "Links that disagree on the role".to_owned(),
                 "Claims".to_owned(),
             ]
         );
@@ -2033,7 +2037,7 @@ mod tests {
         assert_eq!(sections[2].rows.len(), 1);
         assert!(
             sections[1].rows.iter().all(|row| row.detail_line.is_some()),
-            "each Role not confirmed row exposes a detail line"
+            "each Links that disagree on the role row exposes a detail line"
         );
         assert!(vm
             .header_facts()
@@ -2167,8 +2171,7 @@ mod tests {
         assert_eq!(sections[1].rows[0].feed_guid.as_deref(), Some("single-1"));
     }
 
-    /// R85-8-06: a "Role not confirmed" row exposes the `stated_sides_text`
-    /// detail. A row in each other section exposes no role line.
+    /// ADR 0126 Decision 11.3: one-side and conflict rows keep the stated-sides detail.
     #[test]
     fn adr_0085_feed_page_role_line_only_on_role_not_confirmed_r85_8_06() {
         let mut one_side = album_with_guid(
@@ -2180,17 +2183,41 @@ mod tests {
         one_side.music_rel = Some("label".into());
         let discography = album_with_guid("disc", Some(AlbumNamesAs::Publisher), None, None);
 
-        let mut page_facts = facts(vec![one_side, discography]);
+        let conflict = album_with_guid(
+            "conflict",
+            Some(AlbumNamesAs::Publisher),
+            Some(RoleAgreement::Conflict),
+            None,
+        );
+        let unknown = album_with_guid(
+            "unknown",
+            Some(AlbumNamesAs::Publisher),
+            Some(RoleAgreement::Unknown("future".to_owned())),
+            None,
+        );
+        let mut page_facts = facts(vec![one_side, discography, conflict, unknown]);
         page_facts.feed_title = Some("Sir Libre Records".into());
         let vm = PublisherPageVm::new(page_facts);
         let sections = vm.sections();
-
-        let role_not_confirmed = sections
-            .iter()
-            .find(|section| section.heading == PublisherPageVm::ROLE_NOT_CONFIRMED_HEADING)
-            .expect("a one-side row must give a Role not confirmed section");
         assert_eq!(
-            role_not_confirmed.rows[0].detail_line.as_deref(),
+            headings(&vm),
+            [
+                PublisherPageVm::ALBUMS_AND_EPS_HEADING,
+                PublisherPageVm::ROLE_FROM_RELEASE_HEADING,
+                PublisherPageVm::CONFLICT_HEADING
+            ]
+        );
+        assert_eq!(sections[2].note, Some(PublisherPageVm::CONFLICT_NOTE));
+        assert_eq!(sections[2].rows.len(), 2);
+        assert_eq!(sections[2].rows[0].feed_guid.as_deref(), Some("conflict"));
+        assert!(sections[2].rows.iter().all(|row| row.detail_line.is_some()));
+
+        let one_side_section = sections
+            .iter()
+            .find(|section| section.heading == PublisherPageVm::ROLE_FROM_RELEASE_HEADING)
+            .expect("a one-side row has its own section");
+        assert_eq!(
+            one_side_section.rows[0].detail_line.as_deref(),
             Some("The album: label \u{b7} Sir Libre Records: no role")
         );
         let discography_section = sections

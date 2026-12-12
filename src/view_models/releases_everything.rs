@@ -170,6 +170,7 @@ pub(crate) fn index_release_row(
         selection: RowSelectionVm::none(),
         release_kind: Some(release_kind),
         duration_label: None,
+        role_from_release: false,
         feed_roles: Vec::new(),
         menu: None,
         // ADR 0084 task 033, Flag: a `MusicIndex` row that the Library
@@ -221,6 +222,7 @@ pub(crate) fn recent_release_row(
         selection: RowSelectionVm::none(),
         release_kind: Some(display.kind),
         duration_label: None,
+        role_from_release: false,
         feed_roles: Vec::new(),
         menu: None,
         download_state: Some(download_state_of_phase(phase).with_failure(failed)),
@@ -872,6 +874,7 @@ pub(crate) mod tests {
                 selection: RowSelectionVm::none(),
                 release_kind: None,
                 duration_label: None,
+                role_from_release: false,
                 feed_roles: Vec::new(),
                 menu: None,
                 download_state: None,

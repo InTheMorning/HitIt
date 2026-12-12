@@ -96,6 +96,10 @@ The app name is HitIt, with the machine name `hitit`
 - [ADR 0126 task 001](docs/tasks/adr-0126-task-001-the-link-states-use-the-shared-words.md)
   applies the link state words of musicindex ADR 0143. Its checks are open in
   section 71.
+- [ADR 0126 task 002](docs/tasks/adr-0126-task-002-one-side-and-conflict-links.md)
+  divides the links with no agreed role: a one-side link is "Role from the
+  release", and a link whose two sides disagree does not count. Its checks are
+  open in section 72.
 - The packets of the [ADR 0084 phase plan](docs/plans/adr-0084-music-column-browser-phase-plan.md)
   and the [ADR 0089 phase plan](docs/plans/adr-0089-shell-phase-plan.md) are
   implemented, but not ADR 0089 packet 016. Their checks are open in sections
@@ -294,7 +298,7 @@ page, whatever its origin. The Library is a state that each page and list shows,
 
 **The words of a feed role.** A feed shows the word of its role, not the RSS word. The word rules are a convention
 with no word guard: musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7, and ADR 0126 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, with a confirmed role or with the role from the release.
-A link state uses the words of musicindex ADR 0143 R-LINKSTATE-2: "Artist · role from the release" and "claim" (ADR 0126 Decisions 11 and 26).
+A link state uses the words of musicindex ADR 0143 R-LINKSTATE-2: "Artist · role from the release" and "claim" (ADR 0126 Decisions 11 and 26). A role that only one side gives is "role from the release". A link whose two sides give different roles does not count, and its section is "Links that disagree on the role" (musicindex ADR 0132 items 83 and 84, ADR 0126 Decision 11.3).
 Each artist list shows the stated artists, then the artists with a role from the release, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0126 Decision 11.8).
 
 **Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0124 Decision 11 own the interface rules that

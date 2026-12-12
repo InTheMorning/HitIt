@@ -431,6 +431,7 @@ mod tests {
             name: "Focus".to_owned(),
             track_count_label: "3 tracks".to_owned(),
             type_tag: RowTypeTag {
+                hollow: false,
                 kind: crate::view_models::library::RowTypeKind::Playlist,
                 word: "Playlist".to_owned(),
             },

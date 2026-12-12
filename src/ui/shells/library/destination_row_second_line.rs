@@ -21,10 +21,11 @@ pub(crate) fn destination_row_second_line(
     secondary_text: String,
 ) -> Option<AnyElement> {
     let badge = type_tag.map(|tag| {
-        TagBadge::new(TagBadgeDisplay {
+        let badge = TagBadge::new(TagBadgeDisplay {
             kind: row_type_entity_kind(tag.kind),
             label: Some(SharedString::from(tag.word)),
-        })
+        });
+        badge.hollow(tag.hollow)
     });
     destination_row_second_line_with_badge(badge, secondary_text)
 }

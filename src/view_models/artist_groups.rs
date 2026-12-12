@@ -653,6 +653,7 @@ mod tests {
             download_state: None,
             marked: false,
             duration_label: None,
+            role_from_release: false,
             feed_roles: Vec::new(),
         }
     }
