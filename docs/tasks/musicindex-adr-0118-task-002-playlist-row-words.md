@@ -12,7 +12,7 @@ In the search results, a `musicL` feed row shows "Playlist", not a release kind.
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 25 makes `kind:playlist` find `musicL` feeds. Musicindex ADR 0119 lets HitIt select its own row text. The orchestrator session sent this choice on 2026-12-05: HitIt uses the words of the website (musicindex `search.html`), "Playlist · {artist}", or "Playlist" when `release_artist_source` is `placeholder`. No HitIt record gives other words.
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 25 makes `kind:playlist` find `musicL` feeds. Musicindex ADR 0119 lets HitIt select its own row text. The orchestrator session sent this choice on 2026-12-05: HitIt uses the words of the website (musicindex `search.html`), "Playlist · {artist}", or "Playlist" when `release_artist_source` is `placeholder`. No HitIt record gives other words.
 
 Operator choice: none. This is a defect correction. No ADR is necessary.
 

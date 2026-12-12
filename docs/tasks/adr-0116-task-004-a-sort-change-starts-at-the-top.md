@@ -10,7 +10,7 @@ After a sort change, a Music list shows its first row.
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 5 owns the sorts. Section 12, packet 1 of the [pending human checks](../pending-human-checks.md) gives the expected result: "Oldest" starts at the oldest release. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 5 owns the sorts. Section 12, packet 1 of the [pending human checks](../pending-human-checks.md) gives the expected result: "Oldest" starts at the oldest release. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports.
 

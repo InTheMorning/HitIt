@@ -1,29 +1,32 @@
-# ADR 0116: The Music Shell, Its Pages, Its Lists And Its Search
+# ADR 0126: The Music Shell, Its Pages, Its Lists And Its Search
 
 ## Status
 
-Accepted - 2026-11-25.
+Accepted - 2026-12-12.
 
-- Accepted: 2026-11-25. This ADR restates each live rule of ADR 0098 with the same decision numbers. It applies the three changes that ADR 0098 recorded, and the operator decision of 2026-11-25 on My playlists (Decision 5). The orchestrator session sent that decision on 2026-11-25.
-- Supersedes: [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.
+- Accepted: 2026-12-12. This ADR restates each live rule of ADR 0116 with the same decision numbers. It applies the three changes that ADR 0116 recorded, and the link state words of musicindex ADR 0143. The orchestrator session sent that change on 2026-12-12, after the operator accepted musicindex ADR 0143 on 2026-12-12.
+- Bar: crosses repositories. musicindex owns the words of the link states, and musicindex.org, Studio and Rainbrook use the same words. An agent can also make the opposite choice by mistake: HitIt showed "Unverified artist" and "(unverified link)" for two of the states.
+- Supersedes: [ADR 0116](archive/0116-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.
 - Restates: [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md). The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. ADR 0091 stays current.
 - Restates: musicindex ADR 0097 R-WORD-15 (musicindex commit `4d19352`) in Decision 11.7.
-- Revised: 2026-11-26. musicindex ADR 0102 (musicindex commit `0bcdda9`) supersedes musicindex ADR 0033, 0035 and 0037. Its word rules are a convention, with no word guard. Decision 11.1 and the verification list cite ADR 0102, and the guard of the word "publisher" is deleted. The orchestrator sent this change on 2026-11-26.
+- Restates: musicindex ADR 0102 (musicindex commit `0bcdda9`) in Decision 11.1 and in the verification list. Its word rules are a convention, with no word guard.
 - Restates: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`) in Decision 5.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
-- Changed by: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md), 2026-12-01, Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it. The operator chose this on 2026-12-01.
-- Changed by: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`), 2026-12-05, Decision 26. Public playlists gives one row for each curator feed, then "Other playlists". This replaces the groups of musicindex ADR 0081 R-CURATOR-5 item 1. The orchestrator session sent this change on 2026-12-05.
-- Changed by: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`), 2026-12-05, Decisions 3, 22, 23 and 25. A list of example queries replaces "How to Search". `kind:` gets the value `playlist`, and the field `role:` is new. Each follows a capability of the node. The orchestrator session sent this change on 2026-12-05.
+- Restates: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) in Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it.
+- Restates: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`) in Decision 26. Public playlists gives one row for each curator feed, then "Other playlists".
+- Restates: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`) in Decisions 3, 22, 23 and 25.
+- Restates: musicindex ADR 0143 R-LINKSTATE-1 and R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) in Decisions 11.2, 11.3, 11.6, 11.8 and 26. Decision 26 also restates musicindex ADR 0081 R-CURATOR-5 item 3.
 
 ## Context
 
 musicindex ADR 0080 owns the shell, the back control, sort, view and the toolbar of the three apps. musicindex ADR 0028 owns the sections and the header actions of an item page. This ADR cites them, and does not state their rules again. It states only what those records leave to HitIt (R-LIST-1 item 6), and the Music rules of HitIt.
 
-ADR 0098 held these rules from 2026-11-14 to 2026-11-25. It had three "Changed by" lines, the limit of the governance rules. The operator decision of 2026-11-25 is a fourth change, so this ADR replaces ADR 0098.
+ADR 0098 held these rules from 2026-11-14 to 2026-11-25. ADR 0116 held them from 2026-11-25 to 2026-12-12. ADR 0116 had three "Changed by" lines, the limit of the governance rules. The link state words of musicindex ADR 0143 are a fourth change, so this ADR replaces ADR 0116.
 
-- Each decision, section and invariant keeps its number. A citation of "ADR 0098 Decision 5" finds its rule in Decision 5 of this ADR. The [item map](#item-map) gives the items that changed.
+- Each decision, section and invariant keeps its number. A citation of "ADR 0116 Decision 5" or "ADR 0098 Decision 5" finds its rule in Decision 5 of this ADR. The [item map](#item-map) gives the items that changed.
 - ADR 0098 replaced the ADRs 0084, 0085, 0086, 0087, 0089 and 0090. Its item map stays in the archived ADR 0098, and resolves a citation of those six ADRs.
-- A code comment, a test name or a task file that cites ADR 0098 stays as it is.
+- A code comment, a test name or a task file that cites ADR 0116 or ADR 0098 stays as it is.
+- musicindex ADR 0143 gives each link of a person or a page one of four states: Confirmed, Role from the release, Claim and Name. Decision 11.2 gives the level of each state in HitIt.
 - The known roles are the nine roles of musicindex ADR 0081 R-CURATOR-1. When the node lists `playlist_links`, the pages and the lists also show the playlist links of musicindex ADR 0081 R-CURATOR-3 to R-CURATOR-6.
 
 The app has the name HitIt (ADR 0096).
@@ -262,15 +265,16 @@ Each feed and each credit name in Artists has one level. The level comes from th
 | Level | Rule |
 |---|---|
 | Artist | One link or more of the feed has `role_agreement` `both`, and its role set contains `artist` |
-| Unverified artist | A confirmed link (`two_way_validated` true) makes the feed the primary named feed of one album or more. No link of the feed has `role_agreement` `both` |
+| Artist · role from the release | A confirmed link (`two_way_validated` true) makes the feed the primary named feed of one album or more. No link of the feed has `role_agreement` `both` |
 | Name only | An artist text that names no feed. This is the name level of Decision 10 |
 
 - A feed with agreed roles, none of which is `artist`, is not in Artists. Decision 11.4 shows it.
-- A one-side `artist` role does not confirm an artist. The feed stays an unverified artist, and its page shows the stated role with its side.
+- A one-side `artist` role does not confirm an artist. The feed stays at the level "Artist · role from the release", and its page shows the stated role with its side.
 - A feed that albums name only after their primary named feed, with no agreed role, is not in Artists. The release page shows it (Decision 11.6).
 - A feed that no album names is not in Artists. Its page opens from "Shares releases with" and from search.
 - The Artists list shows no level word. Only the artist page shows the level (Decision 11.3).
-- "Unverified" tells that nothing confirms the role. The app uses "artist" as its default word for a named feed, not as a derived fact.
+- The level words follow musicindex ADR 0143 R-LINKSTATE-2 item 2: the role word first, then the state when it is not Confirmed. "Role from the release" tells that the two feeds name each other and that the role comes only from the release. The app uses "artist" as its default word for a named feed, not as a derived fact.
+- The level "Artist · role from the release" is state 2 of musicindex ADR 0143 R-LINKSTATE-1. The level "Name only" is state 4.
 
 #### 11.3 Each Page Section Names One Relation
 
@@ -281,7 +285,7 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 | "Albums and EPs", then "Singles" (Decision 8) | The release names the feed, and the link has an agreed role set that contains `artist`, or no stated role. This is the discography of the feed |
 | "As <roles>", for example "As label" or "As label and producer" | The release names the feed, and the link has an agreed role set with a known role and without `artist`. One section for each different set of known roles |
 | "Role not confirmed" | The release names the feed, and the link has `role_agreement` `one_side` or `conflict` |
-| "Listed by <feed title> only" | The feed lists the release, and the release does not name the feed (`album_names_as` is null) |
+| "Claims" | The feed lists the release, and the release does not name the feed (`album_names_as` is null). This is the state Claim of musicindex ADR 0143 R-LINKSTATE-1: only one feed names the other |
 
 - No section heading names the relation "artist". On an artist page, the heading is the release kind.
 - An "As <roles>" heading gives only the known roles, in the sequence of musicindex ADR 0097 R-ROLE-1. It joins the last two words with "and" (musicindex ADR 0097 R-ROLE-6).
@@ -308,7 +312,7 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 
 The named feeds of an album keep the sequence of the RSS: the `position` of each item with `source` `podcast_publisher`. The first one is the primary named feed.
 
-- The artist feed of the album is the first named feed with an agreed role set that contains `artist`. Else it is the primary named feed with a confirmed link. The release page then says that the artist is unverified.
+- The artist feed of the album is the first named feed with an agreed role set that contains `artist`. Else it is the primary named feed with a confirmed link. The release page then gives the note "Artist · role from the release".
 - Sometimes no named feed has an agreed `artist` role, and the primary named feed has an agreed role set without `artist`. Then the album has no artist feed. The artist name opens the name level, and the primary named feed shows as a role row.
 - Each other named feed with a stated role shows as a role row of Decision 11.5, for example "Label: Sir Libre Records".
 - Each other named feed with no stated role shows as an "Also named" row with its feed title. The row opens the page of that feed.
@@ -321,8 +325,8 @@ The frame title of a feed page is the type label of musicindex ADR 0102 R-WORD-3
 
 | Page | Frame title |
 |---|---|
-| A side states one or more roles | The label of musicindex ADR 0102 R-WORD-7. When the level is Artist or Unverified artist (Decision 11.2) and no side states `artist`, "Artist" comes first |
-| No side states a role, and the level is Artist or Unverified artist | "Artist" |
+| A side states one or more roles | The label of musicindex ADR 0102 R-WORD-7. When the level is "Artist" or "Artist · role from the release" (Decision 11.2) and no side states `artist`, "Artist" comes first |
+| No side states a role, and the level is "Artist" or "Artist · role from the release" | "Artist" |
 | No role, no side states `artist`, and each named link has a known rank that is not 1 | "Publisher" |
 | Each other page | "Feed" |
 
@@ -338,7 +342,7 @@ The frame title of a feed page is the type label of musicindex ADR 0102 R-WORD-3
 
 #### 11.8 Each Artist List Has Three Groups
 
-musicindex ADR 0057 R-ARTIST-1 gives each artist list three groups: the stated artists, the inferred artists, and the artist names with no feed. These lists are the Artists list in each scope, its tiles and the Artists tab of the search results. Each group has a heading that gives its type. The rows show no level word.
+musicindex ADR 0057 R-ARTIST-1 gives each artist list three groups: the stated artists, the inferred artists, and the artist names with no feed. These lists are the Artists list in each scope, its tiles and the Artists tab of the search results. Each group has a heading that gives its type: "Stated artists", "Artists · role from the release" and "Artist names with no feed" (musicindex ADR 0057 R-SITE-15 item 3 and ADR 0143 R-LINKSTATE-2). The rows show no level word.
 
 In the scope All, each group loads its own pages of 200 rows, and the stated group sends `stated_rel=artist`. The inferred group and the names group show 20 rows and a "Show more" button, as musicindex ADR 0057 R-SITE-15 gives.
 
@@ -546,7 +550,7 @@ These rules of sort apply to the results:
 musicindex ADR 0119 R-CURATOR-7 gives the layout of the list. HitIt applies R-CURATOR-8 and R-CURATOR-9 of that ADR with the changes in items 5 to 7. Each rule here is situational. It holds while musicindex ADR 0119 is current.
 
 1. **The curator rows come first.** When the node lists `playlist_links`, the list has one curator row for each row of `GET /v1/feeds/playlist-publishers`. A curator row opens the publisher page of its feed. The list does not show a playlist that has a confirmed link.
-2. **"Other playlists" comes after the curator rows.** The heading "Other playlists" comes after the last curator row. Below it are the playlists with no confirmed link. A playlist with a one-way link has the note "(unverified link)". The curator rows have no heading.
+2. **"Other playlists" comes after the curator rows.** The heading "Other playlists" comes after the last curator row. Below it are the playlists with no confirmed link. A playlist with a one-way link has the note "(claim)" (musicindex ADR 0081 R-CURATOR-5 item 3 and ADR 0143 R-LINKSTATE-2). Its accessible label ends with ", claim". The curator rows have no heading.
 3. **A curator row gives the role, the count and the date.** A row in the Rows view shows the image of the feed, its title and the dot of its first role. Its second line gives the role label, the count of its confirmed playlists and the date of its newest playlist, for example "Curator · 4 playlists · 3 Dec 2026". The count is `two_way_playlist_link_count`, and the date is `newest_playlist_at`. A row with a null date shows no date. A tile shows the image, the title and the dot. The roles come from the `agreed_roles` of the route row and from the `confirmed_publisher` role of each loaded playlist that names the feed with `role_agreement` `both` (musicindex ADR 0081 R-CURATOR-3 items 2 and 5). With no role, the row shows "Feed" with a hollow dot.
 4. **The sort and the view do not change.** Newest stays the default sort, and A to Z is the other sort. Tiles stay the default view (Decision 4). With Newest, the curator rows keep the sequence of `playlist-publishers`. With A to Z, they follow the titles of the feeds.
 5. **Reverse applies to each part.** The Reverse toggle reverses the curator rows and the rows of "Other playlists". The curator rows stay first. With Newest, a curator row with a null date stays last.
@@ -625,8 +629,8 @@ The research request of ADR 0089 leaves these open, and this ADR does not decide
 ## Consequences
 
 - One record owns the Music shell, the item pages, the lists, the selection and the search of HitIt. It has no "Changed by" line.
-- The rationale, the operator answers and the rejected alternatives stay in ADR 0098 and in the six ADRs that it replaced, out of the reading path.
-- A guard name or a code comment that cites ADR 0098 or one of those six ADRs stays as it is. The decision numbers and the item maps resolve it.
+- The rationale, the operator answers and the rejected alternatives stay in ADR 0116, ADR 0098 and the six ADRs that ADR 0098 replaced, out of the reading path.
+- A guard name or a code comment that cites ADR 0116, ADR 0098 or one of those six ADRs stays as it is. The decision numbers and the item maps resolve it.
 - The curator cannot sort My playlists. A playlist moves only by a drag, "Move up", "Move down" or Alt+Up and Alt+Down in the Rows view.
 - A change to a rule here changes this ADR, with a "Changed by" line. A subsequent consolidation follows the same rule when this ADR reaches the limit.
 
@@ -692,8 +696,8 @@ Visual criteria, for the operator, in Light and Dark, at normal and narrow width
 - Releases with the sort Newest in Tiles and in Rows, with an artist that has many singles, such as jSmovie: the group tile, its logo frame, title, date span, "n Singles" badge and state word, the "+" of an open group and its change when the next page loads, and the loading state while the pager loads extra pages.
 - The window group page and the link to the full group.
 - The Settings row of the window length, and the change of Releases after a change of the value.
-- HeyCitizen shows "Artist" and its five roles. DETOX shows "Unverified artist".
-- The frame title of the Sir Libre Records page is "Label". Sir Libre Records shows "As label", "Role not confirmed" and "Listed by Sir Libre Records only". Its release shows the "Label:" row.
+- HeyCitizen shows "Artist" and its five roles. DETOX shows "Artist · role from the release".
+- The frame title of the Sir Libre Records page is "Label". Sir Libre Records shows "As label", "Role not confirmed" and "Claims". Its release shows the "Label:" row.
 - The field list opens under the field on a click. The focus stays in the field while the curator moves through the list with the keys.
 - The values of `artist:` and `playlist:` show and update while the curator types.
 - The results change in place while the curator types, with no flash of old results.
@@ -702,18 +706,16 @@ Visual criteria, for the operator, in Light and Dark, at normal and narrow width
 
 ## Item Map
 
-Each decision, section and invariant of [ADR 0098](archive/0098-the-music-shell-pages-lists-and-search.md) has the same number and name here. Only these items change:
+Each decision, section and invariant of [ADR 0116](archive/0116-the-music-shell-pages-lists-and-search.md) has the same number and name here. Only these items change:
 
-| Item of ADR 0098 | Change in this ADR |
+| Item of ADR 0116 | Change in this ADR |
 | --- | --- |
-| Status, the "Changed by" lines and the "Revised" lines | The "Restates" lines of the Status, and the Context |
-| Decision 4, the row "My playlists" | The sort column says that the page has no sort menu |
-| Decision 5, item 3 | The drag applies in the Rows view, with no sort condition |
-| Decision 5, item 4, Newest uses `created_at` | Not restated. My playlists has no sort Newest |
-| Decision 5, item 5, each sort has a reversed entry | Not restated. My playlists has no Reverse |
-| Decision 5, item 6 | Decision 5, item 5 |
-| None | Decision 5, item 4, the Tiles view |
-| Decision 13, item 2 | My playlists has no sort control and no "Reverse" |
-| Open Points | Two new points: the one-time sort action, and the folders |
-| Non-Goals, the folders of My playlists | The folders are an operator goal. A separate decision gives them |
-| Item map of the six ADRs | Not restated. It stays in ADR 0098 |
+| Status, the "Changed by" lines and the "Revised" line | The "Restates" lines of the Status, and the Context |
+| Decision 11.2, the level "Unverified artist" | The level "Artist · role from the release" |
+| Decision 11.3, the section "Listed by <feed title> only" | The section "Claims" |
+| Decision 11.6, "the artist is unverified" | The note "Artist · role from the release" |
+| Decision 11.7, the rows that name the level | The new level words |
+| Decision 11.8 | The headings of the three groups |
+| Decision 26, item 2, the note "(unverified link)" | The note "(claim)" |
+| Verification, the visual rows of DETOX and Sir Libre Records | The new words |
+| Item map of ADR 0098 | Not restated. It stays in ADR 0116 |

@@ -10,7 +10,7 @@ After Back and Forward, the sidebar marks the list that holds the page. A drag h
 
 ## Authority
 
-- [ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 1: an item opens over its list. Decision 12: one navigation stack. The main session found no HitIt text that states the sidebar mark of an item page. This task uses the mark that a click path shows today.
+- [ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 1: an item opens over its list. Decision 12: one navigation stack. The main session found no HitIt text that states the sidebar mark of an item page. This task uses the mark that a click path shows today.
 - [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) Decision 6: "While a track is held over it, the page opens My playlists, and the track drops on a playlist row there."
 
 The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).

@@ -383,7 +383,7 @@ pub fn render_album_name_links(
             let Some(note) = note else {
                 return button.into_any_element();
             };
-            // ADR 0085 Decision 6: "Unverified artist" reads as text, not
+            // ADR 0085 Decision 6: "Artist · role from the release" reads as text, not
             // through color alone.
             div()
                 .flex()

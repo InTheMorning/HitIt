@@ -26,7 +26,7 @@ pub(crate) const CURATOR_ROW_LABEL: &str = "Curator";
 /// The note after the author text of a playlist with a one-way link
 /// (R-CURATOR-4 item 2), and after a row of "Other playlists" with
 /// `unconfirmed_publisher` (musicindex ADR 0119 R-CURATOR-7).
-pub(crate) const UNVERIFIED_LINK_NOTE: &str = "(unverified link)";
+pub(crate) const CLAIM_NOTE: &str = "(claim)";
 /// The heading of the last group of the Public playlists list
 /// (musicindex ADR 0119 R-CURATOR-7).
 pub(crate) const OTHER_PLAYLISTS_HEADING: &str = "Other playlists";
@@ -248,7 +248,7 @@ pub(crate) enum PlaylistCuratorVm {
         a11y_label: String,
     },
     /// No confirmed link: the author text of the playlist. It ends with
-    /// [`UNVERIFIED_LINK_NOTE`] for a one-way link.
+    /// [`CLAIM_NOTE`] for a one-way link.
     Author { text: String },
 }
 
@@ -310,7 +310,7 @@ impl PlaylistCuratorFacts {
             .clone()
             .or_else(|| self.link.as_ref().map(|link| link.title.clone()))?;
         let text = if one_way {
-            format!("{text} {UNVERIFIED_LINK_NOTE}")
+            format!("{text} {CLAIM_NOTE}")
         } else {
             text
         };
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(
             one_way.row(Some(&curators())),
             Some(PlaylistCuratorVm::Author {
-                text: "ChadF (unverified link)".to_owned()
+                text: "ChadF (claim)".to_owned()
             })
         );
         let conflict =

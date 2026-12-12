@@ -12,7 +12,7 @@ When MusicIndex sends an error with an HTML body, the page shows the HTTP status
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) owns the lists and their error rows. `AGENTS.md` §Conventions tells that a MusicIndex response is untrusted input. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) owns the lists and their error rows. `AGENTS.md` §Conventions tells that a MusicIndex response is untrusted input. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports.
 

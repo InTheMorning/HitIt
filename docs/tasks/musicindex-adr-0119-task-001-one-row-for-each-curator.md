@@ -4,11 +4,11 @@ Status: Implemented - 2026-12-05. Mechanical checks are Green. Operator checks V
 
 ## Goal
 
-The Public playlists list follows [ADR 0116 Decision 26](../adr/0116-the-music-shell-pages-lists-and-search.md#26-public-playlists-gives-each-curator-one-row). When the node lists `playlist_links`, the list shows one curator row for each row of `GET /v1/feeds/playlist-publishers`, then the heading "Other playlists", then each playlist with no confirmed link. The curator groups of musicindex ADR 0081 R-CURATOR-5 item 1 go away.
+The Public playlists list follows [ADR 0116 Decision 26](../adr/archive/0116-the-music-shell-pages-lists-and-search.md#26-public-playlists-gives-each-curator-one-row). When the node lists `playlist_links`, the list shows one curator row for each row of `GET /v1/feeds/playlist-publishers`, then the heading "Other playlists", then each playlist with no confirmed link. The curator groups of musicindex ADR 0081 R-CURATOR-5 item 1 go away.
 
 ## Authority
 
-- [ADR 0116 Decision 26](../adr/0116-the-music-shell-pages-lists-and-search.md), items 1 to 8. Read all of it before you change code.
+- [ADR 0116 Decision 26](../adr/archive/0116-the-music-shell-pages-lists-and-search.md), items 1 to 8. Read all of it before you change code.
 - musicindex ADR 0119 R-CURATOR-7 to R-CURATOR-9: `/home/citizen/build/musicindex/docs/adr/0119-the-playlists-browse-gives-each-curator-one-row.md`. Read only. Do not change a file in that repository.
 
 ## Read First

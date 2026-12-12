@@ -2866,7 +2866,8 @@ fn musicindex_adr_0081_curator_3_playlist_feed_is_in_the_feeds_group_of_all_only
     );
     assert_eq!(all[all.len() - 2], "Feeds");
     assert!(
-        !all.iter().any(|word| word == "Inferred artists"),
+        !all.iter()
+            .any(|word| word == "Artists \u{b7} role from the release"),
         "the playlist feed is in no artist group: {all:?}"
     );
     assert_eq!(vm.tab_count(SearchResultsTab::Artists).count, 1);

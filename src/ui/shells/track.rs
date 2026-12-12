@@ -98,7 +98,7 @@ pub(crate) fn render_track_name_links(
             let Some(note) = note else {
                 return TrackSurfaceElement::from_element(button.into_any_element());
             };
-            // ADR 0085 Decision 6: "Unverified artist" reads as text, not
+            // ADR 0085 Decision 6: "Artist · role from the release" reads as text, not
             // through color alone.
             TrackSurfaceElement::from_element(
                 div()

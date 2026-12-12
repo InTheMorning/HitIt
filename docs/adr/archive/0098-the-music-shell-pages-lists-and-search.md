@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0116 - 2026-11-25. [ADR 0116](../0116-the-music-shell-pages-lists-and-search.md) restates each live rule with the same decision numbers, and its item map gives the items that changed. Accepted - 2026-11-14.
+Superseded by ADR 0116 - 2026-11-25. [ADR 0116](0116-the-music-shell-pages-lists-and-search.md) restates each live rule with the same decision numbers, and its item map gives the items that changed. Accepted - 2026-11-14.
 
 - Accepted: 2026-11-14, by the consolidation rule that the operator accepted on 2026-11-14 (musicindex-research commit `df7b823`). This ADR makes no new decision. It restates each live rule of the six ADRs below, and the [item map](#item-map) gives the new place of each old item.
 - Supersedes: [ADR 0084](../archive/0084-music-column-browser.md), Music is a column browser.

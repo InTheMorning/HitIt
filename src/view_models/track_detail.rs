@@ -448,7 +448,7 @@ impl<'a> TrackDetailVm<'a> {
 
     /// The note of the artist feed link, when the release has an unverified
     /// artist feed (ADR 0085 Decisions 5 and 6).
-    pub const UNVERIFIED_ARTIST_NOTE: &'static str = "Unverified artist";
+    pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
 
     /// The name links under the title (ADR 0101 Decision 5: navigation is a
     /// link on the text). The album name links to its album page. When the
@@ -499,7 +499,7 @@ impl<'a> TrackDetailVm<'a> {
             links.push(TrackNameLinkVm {
                 a11y_label: format!("Open the artist page of {title}"),
                 label: title,
-                note: unverified.then(|| Self::UNVERIFIED_ARTIST_NOTE.to_owned()),
+                note: unverified.then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
                 target: TrackNameLinkTarget::Publisher(feed.feed_guid.clone()),
             });
         }
@@ -1066,7 +1066,7 @@ pub struct TrackNameLinkVm {
     pub label: String,
     /// The accessibility label.
     pub a11y_label: String,
-    /// The note under the link, for example "Unverified artist" (ADR 0085
+    /// The note under the link, for example "Artist · role from the release" (ADR 0085
     /// Decision 6). `None` when the link has no note.
     pub note: Option<String>,
     /// The page that the link opens.
@@ -1698,8 +1698,7 @@ mod tests {
         );
     }
 
-    /// R85-3-16: an unverified artist feed gives the note "Unverified
-    /// artist" on its link.
+    /// R85-3-16: a link with no agreed role gives the role from the release note.
     #[test]
     fn adr_0085_named_feeds_track_name_link_shows_unverified_artist_note() {
         let track = track_with_identity();
@@ -1712,7 +1711,10 @@ mod tests {
             .name_links();
 
         assert_eq!(links.len(), 1);
-        assert_eq!(links[0].note.as_deref(), Some("Unverified artist"));
+        assert_eq!(
+            links[0].note.as_deref(),
+            Some("Artist \u{b7} role from the release")
+        );
     }
 
     /// R85-3-15: no track name link has the label "Publisher" or an

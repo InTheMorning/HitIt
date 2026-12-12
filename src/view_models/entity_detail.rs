@@ -1036,7 +1036,7 @@ impl<'a> ReleaseDetailVm<'a> {
     const ROLE_AGREEMENT_BOTH: &'static str = "both";
     /// The note of the artist link, when the release has an unverified
     /// artist feed (ADR 0085 Decisions 5 and 6).
-    pub const UNVERIFIED_ARTIST_NOTE: &'static str = "Unverified artist";
+    pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
     /// The label of a named feed row with an agreed role, when the agreed
     /// role is not stated (never shown: an agreed row always has a role).
     const ROLE_NOT_CONFIRMED_LABEL: &'static str = "Role not confirmed";
@@ -1061,13 +1061,13 @@ impl<'a> ReleaseDetailVm<'a> {
             ),
             ArtistFeed::Unverified(index) => (
                 AlbumNameLinkTarget::Publisher(feeds[index].feed_guid.clone()),
-                Some(Self::UNVERIFIED_ARTIST_NOTE.to_owned()),
+                Some(Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
             ),
             ArtistFeed::None => (AlbumNameLinkTarget::Artist(artist.to_owned()), None),
         };
         let a11y_label = match &target {
             AlbumNameLinkTarget::Publisher(_) if note.is_some() => {
-                format!("Open the artist page of {artist}, unverified artist")
+                format!("Open the artist page of {artist}, role from the release")
             }
             AlbumNameLinkTarget::Publisher(_) => format!("Open the artist page of {artist}"),
             _ => format!("Open the artist {artist}"),
@@ -2565,7 +2565,7 @@ mod tests {
     }
 
     /// R85-3-14: with an unverified artist feed, the artist link gives the
-    /// note "Unverified artist".
+    /// note "Artist · role from the release".
     #[test]
     fn adr_0085_named_feeds_release_artist_link_notes_an_unverified_artist_feed() {
         let mut feed = feed_view();
@@ -2574,10 +2574,13 @@ mod tests {
         let links = ReleaseDetailVm::new(&feed, EntitySurfaceContext::Library).name_links();
 
         assert_eq!(links.len(), 1);
-        assert_eq!(links[0].note.as_deref(), Some("Unverified artist"));
+        assert_eq!(
+            links[0].note.as_deref(),
+            Some("Artist \u{b7} role from the release")
+        );
         assert_eq!(
             links[0].a11y_label,
-            "Open the artist page of Artist, unverified artist"
+            "Open the artist page of Artist, role from the release"
         );
         assert_eq!(
             links[0].target,

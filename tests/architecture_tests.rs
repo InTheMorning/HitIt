@@ -19230,9 +19230,9 @@ writing the word, the composed string or the glyph directly in the screen.";
         "\"Role not confirmed\"",
         "\"Shares albums with\"",
         "\"As \"",
-        "\"Listed by \"",
+        "\"Claims\"",
         "\"Artist\"",
-        "\"Unverified artist\"",
+        "role from the release",
         "\"Confirmation\"",
     ];
     /// A `\u{...}` escape is a glyph, such as an em dash, composed straight
@@ -24406,7 +24406,7 @@ fn task_039_host_gate_violations(files: &BTreeMap<String, String>) -> Vec<String
 }
 
 /// Situational ADR 0116 task 001: download errors use the shared detail words.
-/// Delete this guard when ADR 0116 is superseded.
+/// ADR 0126 restates ADR 0116. Delete this guard when ADR 0126 is superseded.
 #[test]
 fn adr_0116_task_001_download_failures_use_command_error_detail() {
     for path in ["src/library/downloads.rs", "src/library/app_impl.rs"] {

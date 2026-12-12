@@ -21,7 +21,7 @@ use crate::view_models::list_page::{in_shown_order, ListPageKey, ListPageState, 
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::playlist_curators::{
     PlaylistCuratorFacts, PlaylistCuratorOrder, PlaylistCurators, PlaylistGroupHeadingVm,
-    PlaylistPublishersState, PublicPlaylistCuratorVm, UNVERIFIED_LINK_NOTE,
+    PlaylistPublishersState, PublicPlaylistCuratorVm, CLAIM_NOTE,
 };
 use crate::view_models::release_page::{public_playlist_copy_menu_vm, TrackRowMenuVm};
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey, TrackKey};
@@ -174,7 +174,7 @@ pub(crate) fn public_playlist_list_items(
         let secondary_text = if busy {
             COPYING_TEXT.to_owned()
         } else if unverified {
-            [row.secondary_text.as_str(), UNVERIFIED_LINK_NOTE]
+            [row.secondary_text.as_str(), CLAIM_NOTE]
                 .iter()
                 .filter(|text| !text.is_empty())
                 .copied()
@@ -184,7 +184,7 @@ pub(crate) fn public_playlist_list_items(
             row.secondary_text.clone()
         };
         let a11y_label = if unverified && !busy {
-            format!("{}, unverified link", row.a11y_label)
+            format!("{}, claim", row.a11y_label)
         } else {
             row.a11y_label.clone()
         };
@@ -1020,7 +1020,8 @@ mod tests {
             panic!("playlist row");
         };
         assert_eq!(other.row.label, "Third");
-        assert_eq!(other.row.secondary_text, UNVERIFIED_LINK_NOTE);
+        assert_eq!(other.row.secondary_text, "(claim)");
+        assert!(other.row.a11y_label.ends_with(", claim"));
         let PublicPlaylistListItemVm::Row(last) = &items[5] else {
             panic!("playlist row");
         };

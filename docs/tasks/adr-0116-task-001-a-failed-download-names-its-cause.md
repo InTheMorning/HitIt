@@ -12,7 +12,7 @@ The failure line of a download names the cause and what the app did. For an HTTP
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 14 owns the download queue and its failure list. Check V3 of ADR 0084 task 039 gives the content of the line. `AGENTS.md` §Working Rules, "Write reports for the operator", applies to the words. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 14 owns the download queue and its failure list. Check V3 of ADR 0084 task 039 gives the content of the line. `AGENTS.md` §Working Rules, "Write reports for the operator", applies to the words. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports.
 

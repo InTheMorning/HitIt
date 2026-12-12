@@ -198,7 +198,7 @@ The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-t
 - Packet 030 V4: [ADR 0116 task 006](tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) is Implemented.
   Its V1 and V2 are open. Each submitted search keeps its history entry. The agent did not start the app.
 
-[ADR 0116](adr/0116-the-music-shell-pages-lists-and-search.md) Decision 1 retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
+[ADR 0126](adr/0126-the-music-shell-pages-lists-and-search.md) Decision 1 (restated from ADR 0116) retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
 
 ## Method: Reach A Publisher Service State
 
@@ -565,7 +565,7 @@ target/debug/hitit &
 - musicindex ADR 0085 R-WORD-9: open Artists, select All, and go to the letter #. The agent Xvfb run of 2026-11-08 shows these two rows with the text below in Dark. The row "$2 Holla" reads "Not in Library · by name · 1 album · 2 singles". The row "0$" reads "Not in Library · 1 album · 18 singles".
 - R-WORD-9, search: search `olamide` and open the Artists tab. The feed row of OLAMIDE reads "14 albums · 38 singles". Search `jsmovie`. Its feed row reads "17 singles". Make sure that the text does not overflow in a narrow window, in Light and Dark.
   - The agent Xvfb run of 2026-11-08 shows the two rows with this text in Dark. It shows OLAMIDE in Light. Each row is correct at full width and at 700 px.
-- [musicindex ADR 0057](adr/archive/0085-artists-by-confirmation.md) R-ARTIST-1: Artists in All, its tiles and the Artists tab of a search show three groups with a note each. The groups are "Stated artists · n", "Inferred artists" and "Artist names with no feed", in this sequence.
+- [musicindex ADR 0057](adr/archive/0085-artists-by-confirmation.md) R-ARTIST-1: Artists in All, its tiles and the Artists tab of a search show three groups with a note each. The groups are "Stated artists · n", "Artists · role from the release" and "Artist names with no feed", in this sequence. Section 71 changed the second heading on 2026-12-12.
   - The agent Xvfb run of 2026-11-08 shows this in Light and Dark. "Show more" in the inferred group adds rows, and the other groups stay. A search with no stated artist, such as `haleen`, shows no empty group. The tiles cut their second line, for example "2 albu…" and "by na…". A person checks that the groups are clear and that the cut text is satisfactory.
 - The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#walk-with-a-copy-of-the-operator-database) used a copy of the operator database. Packet 1 failed on Releases, "In Library": a sort change does not go to the top. [ADR 0116 task 004](tasks/adr-0116-task-004-a-sort-change-starts-at-the-top.md) owns the fix. Its visual check remains open. The migration and the moves of packet 3 and the selection of packet 5 were correct. Packets 6 and 7 are not proven, because the Library has no correct data for them.
 - Wrong: a control that does nothing, rows in an incorrect sequence, or no selection after a sort. A sort control on a list that R-LIST-9 does not give one is also wrong.
@@ -1448,3 +1448,13 @@ With Mixxx, the Source card must name the Library count.
 
 The Open control lists Library readiness problems.
 The list can include tracks that are not in the cue.
+
+## 71. ADR 0126 Task 001 Link State Words - 2026-12-12
+
+The [task](tasks/adr-0126-task-001-the-link-states-use-the-shared-words.md#visual-criteria) gives V1 to V3. HitIt uses the words of musicindex ADR 0143 for the link states.
+
+- V1: Music, Public playlists, in Dark and Light. A row of "Other playlists" with a one-way link shows "(claim)" in the muted text color.
+- V2: an artist page with no agreed role, such as DETOX, in Dark and Light. The header shows "Artist · role from the release" next to the hollow dot.
+- V3: Music, Artists, scope All. The second group has the heading "Artists · role from the release".
+
+The agent walked V2 and V3 on Xvfb in Dark and Light, and both passed. V1 remains open because no live public playlist has a one-way link.

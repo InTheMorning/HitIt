@@ -10,7 +10,7 @@ The title of a singles group and of a window group does not change when one of i
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 9.3 gives the title: "The artist name of the key." Decision 8 gives the same for a singles group, and its key is the artist identity of Decision 10. The key of an artist feed is its GUID. The name of that key is thus the title of the feed. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 9.3 gives the title: "The artist name of the key." Decision 8 gives the same for a singles group, and its key is the artist identity of Decision 10. The key of an artist feed is its GUID. The name of that key is thus the title of the feed. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports.
 

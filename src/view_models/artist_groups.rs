@@ -54,7 +54,7 @@ impl ArtistGroup {
     pub(crate) const fn heading(self) -> &'static str {
         match self {
             Self::Stated => "Stated artists",
-            Self::Inferred => "Inferred artists",
+            Self::Inferred => "Artists \u{b7} role from the release",
             Self::Names => "Artist names with no feed",
         }
     }
@@ -126,7 +126,7 @@ pub(crate) struct ArtistGroupHeadingVm {
     /// The group.
     pub(crate) group: ArtistGroup,
     /// The heading words, with the count when it is known, for example
-    /// "Inferred artists · 1,773".
+    /// "Artists · role from the release · 1,773".
     pub(crate) title: String,
     /// The line under the heading.
     pub(crate) intro: &'static str,
@@ -593,6 +593,18 @@ fn scoped(row: IndexListStatusRowVm, group: ArtistGroup) -> IndexListStatusRowVm
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0126_inferred_heading_names_the_role_and_count() {
+        assert_eq!(
+            ArtistGroup::Inferred.heading(),
+            "Artists \u{b7} role from the release"
+        );
+        assert_eq!(
+            ArtistGroupHeadingVm::new(ArtistGroup::Inferred, Some(1_773)).title,
+            "Artists \u{b7} role from the release \u{b7} 1,773"
+        );
+    }
 
     /// Musicindex ADR 0057 R-SITE-15 item 3: a count has a comma between
     /// each three digits.

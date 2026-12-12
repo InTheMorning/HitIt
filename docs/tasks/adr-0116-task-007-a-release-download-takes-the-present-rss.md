@@ -12,7 +12,7 @@ A download of a release gets the items of the RSS document that it reads, also w
 
 ## Authority
 
-[ADR 0075](../adr/0075-metadata-ownership-and-completeness.md) Decision I: RSS is the source, and MusicIndex is a cache of RSS. [ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 14 owns the download queue. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0075](../adr/0075-metadata-ownership-and-completeness.md) Decision I: RSS is the source, and MusicIndex is a cache of RSS. [ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 14 owns the download queue. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports.
 

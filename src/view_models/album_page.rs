@@ -221,7 +221,7 @@ pub struct AlbumNameLinkVm {
     pub label: String,
     /// The accessibility label.
     pub a11y_label: String,
-    /// The note under the link, for example "Unverified artist" (ADR 0085
+    /// The note under the link, for example "Artist · role from the release" (ADR 0085
     /// Decision 6). `None` when the link has no note.
     pub note: Option<String>,
     /// The page that the link opens.

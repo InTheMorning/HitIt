@@ -584,14 +584,14 @@ impl FeedLevel {
     /// `Artist` and `UnverifiedArtist` levels (ADR 0085 Decision 7).
     pub(crate) const ARTIST_LABEL: &'static str = "Artist";
     /// The header text of the `UnverifiedArtist` level.
-    pub(crate) const UNVERIFIED_ARTIST_LABEL: &'static str = "Unverified artist";
+    pub(crate) const ROLE_FROM_RELEASE_LABEL: &'static str = "Artist \u{b7} role from the release";
 
     /// The header fact value of this level. `None` adds no header fact.
     #[must_use]
     pub(crate) const fn header_text(self) -> Option<&'static str> {
         match self {
             Self::Artist => Some(Self::ARTIST_LABEL),
-            Self::UnverifiedArtist => Some(Self::UNVERIFIED_ARTIST_LABEL),
+            Self::UnverifiedArtist => Some(Self::ROLE_FROM_RELEASE_LABEL),
             Self::None => None,
         }
     }
@@ -770,9 +770,8 @@ impl PublisherPageVm {
     pub(crate) const PLAYLISTS_HEADING: &'static str = "Playlists";
     /// Heading of the section for a stated role that is not confirmed.
     pub(crate) const ROLE_NOT_CONFIRMED_HEADING: &'static str = "Role not confirmed";
-    /// The fallback name of this feed in its "Listed by … only" heading,
-    /// when the feed states no title.
-    const LISTED_ONLY_FALLBACK_NAME: &'static str = "this feed";
+    /// Heading of the section for one-way links.
+    pub(crate) const CLAIMS_HEADING: &'static str = "Claims";
 
     /// The frame title of a feed that is never the first named feed of an
     /// album, with no agreed role and no side that states `artist` (ADR
@@ -902,7 +901,7 @@ impl PublisherPageVm {
         let level = self.level();
         let mut roles = agreed.clone();
         roles.extend(known_roles(Some(&self.side_role_words().join(","))));
-        // The level Artist or Unverified artist gives "Artist" when no side
+        // The level Artist or role from the release gives "Artist" when no side
         // states it (ADR 0085 Decision 7).
         if level != FeedLevel::None {
             roles.push(KnownRole::Artist);
@@ -1100,8 +1099,7 @@ impl PublisherPageVm {
         }
         // musicindex ADR 0081 R-CURATOR-3 and the orchestrator choice 1 of
         // task 002: a confirmed playlist goes into "Playlists", a conflict
-        // into "Role not confirmed", and a one-way link into "Listed by
-        // <feed title> only", with the releases.
+        // into "Role not confirmed", and a one-way link into "Claims".
         for playlist in &self.facts.playlists {
             match Self::playlist_bucket(playlist) {
                 PlaylistBucket::Confirmed => playlists.push(Self::playlist_vm(playlist, None)),
@@ -1130,7 +1128,7 @@ impl PublisherPageVm {
                 Self::ROLE_NOT_CONFIRMED_HEADING.to_owned(),
                 role_not_confirmed,
             ),
-            (self.listed_only_heading(), listed_only),
+            (Self::CLAIMS_HEADING.to_owned(), listed_only),
         ])
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(heading, rows)| PublisherPageSectionVm {
@@ -1203,18 +1201,6 @@ impl PublisherPageVm {
     pub(crate) fn with_matched_by_name(mut self, facts: MatchedByNameFacts) -> Self {
         self.matched_by_name = Some(facts);
         self
-    }
-
-    /// The heading "Listed by <feed title> only" (ADR 0085 Decision 3).
-    /// With no title, it is "Listed by this feed only".
-    fn listed_only_heading(&self) -> String {
-        format!(
-            "Listed by {} only",
-            match self.title() {
-                TitleDisplay::Stated(title) => title,
-                TitleDisplay::Missing(_) => Self::LISTED_ONLY_FALLBACK_NAME.to_owned(),
-            }
-        )
     }
 
     /// The section of a playlist row (Stophammer ADR 0102 §2). A link is
@@ -1402,7 +1388,7 @@ enum PlaylistBucket {
     Confirmed,
     /// "Role not confirmed".
     RoleNotConfirmed,
-    /// "Listed by <feed title> only".
+    /// "Claims".
     ListedOnly,
 }
 
@@ -1418,7 +1404,7 @@ enum SectionBucket {
     AsRoles,
     /// "Role not confirmed".
     RoleNotConfirmed,
-    /// "Listed by <feed title> only".
+    /// "Claims".
     ListedOnly,
 }
 
@@ -1478,7 +1464,7 @@ mod tests {
     /// musicindex ADR 0081 R-CURATOR-3: a feed that lists only playlists
     /// is a curator. Its page has "Playlists" and no release section. A
     /// conflict link goes into "Role not confirmed", and a one-way link into
-    /// "Listed by ... only".
+    /// "Claims".
     #[test]
     fn musicindex_adr_0081_curator_3_curator_only_feed_shows_playlists() {
         let vm = PublisherPageVm::new(PublisherPageFacts {
@@ -1495,7 +1481,7 @@ mod tests {
             [
                 PublisherPageVm::PLAYLISTS_HEADING.to_owned(),
                 PublisherPageVm::ROLE_NOT_CONFIRMED_HEADING.to_owned(),
-                vm.listed_only_heading(),
+                PublisherPageVm::CLAIMS_HEADING.to_owned(),
             ]
         );
         assert_eq!(vm.sections()[0].rows.len(), 2);
@@ -2000,8 +1986,8 @@ mod tests {
     }
 
     /// R85-8-03: the Sir Libre Records facts of 2026-10-18 give "As
-    /// label", "Role not confirmed" and "Listed by Sir Libre Records
-    /// only", in that sequence, with 3, 3 and 1 rows. No level fact.
+    /// label", "Role not confirmed" and "Claims", in that sequence,
+    /// with 3, 3 and 1 rows. No level fact.
     #[test]
     fn adr_0085_feed_page_sir_libre_records_sections_r85_8_03() {
         let mut albums = Vec::new();
@@ -2039,7 +2025,7 @@ mod tests {
             vec![
                 "As label".to_owned(),
                 "Role not confirmed".to_owned(),
-                "Listed by Sir Libre Records only".to_owned(),
+                "Claims".to_owned(),
             ]
         );
         assert_eq!(sections[0].rows.len(), 3);

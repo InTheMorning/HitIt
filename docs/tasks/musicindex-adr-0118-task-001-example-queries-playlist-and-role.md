@@ -12,7 +12,7 @@ HitIt applies musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 with the crate `music
 
 ## Authority
 
-[ADR 0116](../adr/0116-the-music-shell-pages-lists-and-search.md) Decision 3, Decision 22, Decision 23 and Decision 25, with the "Changed by" line of musicindex ADR 0118. Read these four decisions before you change code. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0116](../adr/archive/0116-the-music-shell-pages-lists-and-search.md) Decision 3, Decision 22, Decision 23 and Decision 25, with the "Changed by" line of musicindex ADR 0118. Read these four decisions before you change code. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. If a step needs a decision that this file and ADR 0116 do not give, the implementer stops and reports. Do not change a file in a different repository. Do not change `src/assets/tokens.json`. Do not change a file in `docs/plans/`.
 
