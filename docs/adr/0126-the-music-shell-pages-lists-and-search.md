@@ -580,8 +580,7 @@ Differences 1 and 5 closed on 2026-11-07, and the numbers stay so that a citatio
 
 ## Open Points
 
-- The header counts and the Overview counts of a feed page come from the API. HitIt does not remove a link of "Links that disagree on the role" from them (musicindex ADR 0132 item 84). The orchestrator decides if the API or HitIt removes them.
-- A feed whose confirmed links all have `role_agreement` `conflict` is in the group "Artists · role from the release" now. musicindex ADR 0132 item 84 removes such a link from the artists. The orchestrator decides if HitIt moves the feed out of the group.
+- Owner: stophammer. The API puts a link with `role_agreement` `conflict` in `unconfirmed_release_artists` and in its count. Thus a feed page counts the link, and a feed whose links all have `conflict` is in the group "Artists · role from the release". musicindex ADR 0132 item 84 says that such a link does not count. The orchestrator chose on 2026-12-12 that the API removes these links, because a list row has no publisher rows to count from. HitIt reads the API fields and adds no filter of its own. When the stophammer change comes, the agent examines the Artists group and the page of Sir Libre Records again.
 - A one-time action "A to Z" or "Newest" for My playlists (musicindex ADR 0098 R-LIST-15 item 5). The action writes a new Curator Order after a confirmation that states that the current order is lost. HitIt does not give it now. The operator decides if HitIt gives it.
 - The folders and the subfolders of My playlists (musicindex ADR 0098 Open Point 3). HitIt designs them first. If a feed holds the folders, or Studio shows them, the design goes to the orchestrator before the code.
 
