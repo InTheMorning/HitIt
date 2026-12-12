@@ -225,33 +225,34 @@ The app name is HitIt, with the machine name `hitit`
   confirmation (ADR 0124, musicindex ADR 0080 R-ACT-3). The fix is implemented.
   Its check V4 is open in section 36.
 - The [agent walk of 2026-12-11](docs/reviews/agent-walk-2026-12-11.md) found
-  nine defects. Their fix tasks are Ready:
+  nine defects, and three more defects were known. The
+  [orchestrated run of 2026-12-11](docs/reviews/orchestrated-run-2026-12-11.md)
+  implements the eleven fix tasks. The checks of each task are open in its task
+  file:
   [ADR 0063 task 006](docs/tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md)
   (the Show cards beside the open panel, and their cut status lines),
   [ADR 0124 task 002](docs/tasks/adr-0124-task-002-an-animated-cover-moves-in-the-page-header.md)
   (an animated cover),
+  [ADR 0124 task 003](docs/tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md)
+  (the position of the drag preview),
   [ADR 0116 task 001](docs/tasks/adr-0116-task-001-a-failed-download-names-its-cause.md)
   (the cause of a failed download),
   [ADR 0116 task 002](docs/tasks/adr-0116-task-002-an-http-error-shows-no-page-source.md)
   (the HTML of an HTTP error),
+  [ADR 0116 task 003](docs/tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md)
+  (the title of a group after a download),
   [ADR 0116 task 004](docs/tasks/adr-0116-task-004-a-sort-change-starts-at-the-top.md)
   (the first row after a sort change),
   [ADR 0116 task 005](docs/tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md)
-  (the sidebar mark after Back, and the drag from a playlist page) and
-  [ADR 0124 task 003](docs/tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md)
-  (the position of the drag preview).
-- Back after a second submitted search does not show the first search.
+  (the sidebar mark after Back, and the drag from a playlist page),
   [ADR 0116 task 006](docs/tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md)
-  is Ready.
-- A release download fails when MusicIndex holds an older copy of the feed.
+  (Back after a second submitted search),
   [ADR 0116 task 007](docs/tasks/adr-0116-task-007-a-release-download-takes-the-present-rss.md)
-  takes the tracks of the present RSS. It is Ready.
-- The title of a singles group or a window group changes after a download.
-  [ADR 0116 task 003](docs/tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md)
-  is Ready.
-- The Source card counts the Library when HitIt is the player. It must count
-  the cue. [ADR 0107 task 002](docs/tasks/adr-0107-task-002-the-source-card-counts-the-cue.md)
-  is Ready.
+  (a release download when MusicIndex holds an older copy of the feed) and
+  [ADR 0107 task 002](docs/tasks/adr-0107-task-002-the-source-card-counts-the-cue.md)
+  (the Source card counts the cue when HitIt is the player).
+- ADR 0063 task 006 open point 1 waits for the operator: the panel goes below
+  the cards at a narrow width.
 
 A defect stays in this list until the operator passes its checks.
 
