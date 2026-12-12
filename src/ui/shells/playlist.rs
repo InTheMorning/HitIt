@@ -963,7 +963,7 @@ fn render_playlist_drag_handle(
     .on_drag(
         payload,
         |payload: &PlaylistTrackDragPayload,
-         _position: Point<Pixels>,
+         offset: Point<Pixels>,
          window: &mut Window,
          cx: &mut App| {
             note_row_drag(
@@ -972,7 +972,7 @@ fn render_playlist_drag_handle(
                 },
                 cx,
             );
-            TrackDragPreview::build(&payload.title, window, cx)
+            TrackDragPreview::build(&payload.title, offset, window, cx)
         },
     );
     #[cfg(test)]

@@ -231,6 +231,7 @@ pub(crate) type PlaylistReorderHandler = Rc<dyn Fn(&PlaylistReorder, &mut Window
 /// the count of a selection.
 pub(crate) struct TrackDragPreview {
     title: SharedString,
+    offset: Point<Pixels>,
 }
 
 impl TrackDragPreview {
@@ -241,18 +242,23 @@ impl TrackDragPreview {
     /// a deferred call sets the closed hand when the drag is active. A GPUI
     /// drag in the window is not a native drag of the platform, so item 6
     /// does not apply.
-    pub(crate) fn build(title: &SharedString, window: &mut Window, cx: &mut App) -> Entity<Self> {
+    pub(crate) fn build(
+        title: &SharedString,
+        offset: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
         window.defer(cx, |window, cx| {
             cx.set_active_drag_cursor_style(CursorStyle::ClosedHand, window);
         });
         let title = title.clone();
-        cx.new(|_| Self { title })
+        cx.new(|_| Self { title, offset })
     }
 }
 
 impl Render for TrackDragPreview {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let label = div()
             .rounded(Radius::MD.scaled(cx))
             .border_1()
             .border_color(color::accent())
@@ -262,7 +268,13 @@ impl Render for TrackDragPreview {
             .text_size(FontSize::Micro.scaled(cx))
             .font_weight(FontWeight::BOLD)
             .text_color(color::text_primary())
-            .child(self.title.clone())
+            .child(self.title.clone());
+        #[cfg(test)]
+        let label = label.debug_selector(|| "track-drag-preview-label".to_owned());
+        div()
+            .pl(self.offset.x + Spacing::SM.scaled(cx))
+            .pt(self.offset.y + Spacing::SM.scaled(cx))
+            .child(label)
     }
 }
 
@@ -323,9 +335,12 @@ pub(crate) fn attach_track_drag(el: Stateful<Div>, payload: TrackDragPayload) ->
         })
         .on_drag(
             payload,
-            |payload: &TrackDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+            |payload: &TrackDragPayload,
+             offset: Point<Pixels>,
+             window: &mut Window,
+             cx: &mut App| {
                 note_row_drag(RowDragKind::Tracks, cx);
-                TrackDragPreview::build(&payload.label, window, cx)
+                TrackDragPreview::build(&payload.label, offset, window, cx)
             },
         )
 }
@@ -338,9 +353,12 @@ pub(crate) fn attach_playlist_row_drag(
 ) -> Stateful<Div> {
     handle.on_drag(
         payload,
-        |payload: &PlaylistRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+        |payload: &PlaylistRowDragPayload,
+         offset: Point<Pixels>,
+         window: &mut Window,
+         cx: &mut App| {
             note_row_drag(RowDragKind::Reorder, cx);
-            TrackDragPreview::build(&payload.label, window, cx)
+            TrackDragPreview::build(&payload.label, offset, window, cx)
         },
     )
 }
@@ -353,9 +371,9 @@ pub(crate) fn attach_cue_row_drag(
 ) -> Stateful<Div> {
     handle.on_drag(
         payload,
-        |payload: &CueRowDragPayload, _: Point<Pixels>, window: &mut Window, cx: &mut App| {
+        |payload: &CueRowDragPayload, offset: Point<Pixels>, window: &mut Window, cx: &mut App| {
             note_row_drag(RowDragKind::Reorder, cx);
-            TrackDragPreview::build(&payload.label, window, cx)
+            TrackDragPreview::build(&payload.label, offset, window, cx)
         },
     )
 }
@@ -488,12 +506,37 @@ mod track_drag_tests {
         VisualTestContext,
     };
 
-    use super::{playlist_drop_target, PlaylistDrop, PlaylistDropHandler};
+    use super::{playlist_drop_target, PlaylistDrop, PlaylistDropHandler, TrackDragPreview};
     use crate::ui::composites::{ListRow, SelectableText, TrackRow};
     use crate::view_models::library::TrackDragVm;
     use crate::view_models::list_selection::RowSelectionVm;
     use crate::view_models::playlist_curation::PlaylistRowDragVm;
     use crate::view_models::track_detail::TrackRowVm;
+
+    #[gpui::test]
+    fn adr_0124_task_003_preview_label_keeps_its_distance_from_the_pointer(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(gpui_component::init);
+        let (view, cx) = cx.add_window_view(|_, _| TrackDragPreview {
+            title: "Track".into(),
+            offset: gpui::point(gpui::px(20.), gpui::px(10.)),
+        });
+        let mut distances = Vec::new();
+        for x in [20., 190.] {
+            view.update(cx, |preview, cx| {
+                preview.offset.x = gpui::px(x);
+                cx.notify();
+            });
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            let label = cx.debug_bounds("track-drag-preview-label").unwrap();
+            distances.push(label.left() - gpui::px(x));
+        }
+        assert_eq!(distances[0], distances[1]);
+        assert!(distances[0] > gpui::px(0.));
+    }
 
     /// The recorded results of one test window.
     #[derive(Default)]

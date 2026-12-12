@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defect 9 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. Visual checks V1 to V3 are open. It corrects defect 9 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 ## Goal
 
@@ -47,3 +47,25 @@ Each fact is from HitIt `35d976c`, read or seen on 2026-12-11 by the main sessio
 - V1: drag a track row from its left side, its middle and its right side. Each time, the label stays near the pointer.
 - V2: do it again with a playlist entry, a row of My playlists and a cue row.
 - V3: do V1 in Light and Dark. The label does not cover the mark of the drop target.
+
+## Implementation Report
+
+The four drag sources give their grab offset to the shared drag preview.
+The preview moves its label by that offset and a scaled distance token.
+A render test checks the label distance at two grab positions.
+The architecture guard checks that the four sources pass the offset.
+The agent did not start the app. Visual checks V1 to V3 stay open.
+
+## Operator Visual Check
+
+Use a desktop session with tracks, a playlist with entries, and a cue with entries.
+
+1. Use the command `cargo build --bin hitit` from the repository.
+2. Use the command `target/debug/hitit`.
+3. Move a track row from its left side, middle and right side.
+4. Make sure that the label stays near the pointer at each position. A distant label is incorrect.
+5. Do the drag again with a playlist entry, a My playlists row and a cue row.
+6. Make sure that each label stays near the pointer. A distant label is incorrect.
+7. Do the track row check again in Light and Dark.
+8. Examine the drop target mark. A label that hides the mark is incorrect.
+9. Cancel each drag before its drop. Close HitIt when the checks are complete.

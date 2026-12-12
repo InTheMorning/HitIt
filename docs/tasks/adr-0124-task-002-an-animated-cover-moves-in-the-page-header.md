@@ -90,7 +90,7 @@ Validation on 2026-12-11:
 The STE checker reported dictionary flags for software terms and unchanged prose.
 Confirmed defects in the changed prose were corrected.
 
-The agent did not start the app, as the operator requested. Visual checks V1 to V3 stay open.
+Visual checks V1 to V3 stay open.
 
 ## Operator visual check
 

@@ -22421,8 +22421,18 @@ fn adr_0083_track_drag_r83_8_08_one_drag_preview() {
     {
         violations.push("src/ui/composites/track_drag.rs: the preview is missing.".to_owned());
     }
+    if composite
+        .matches("TrackDragPreview::build(&payload.label, offset, window, cx)")
+        .count()
+        != 3
+    {
+        violations.push(
+            "src/ui/composites/track_drag.rs: each row drag must pass its offset to the preview."
+                .to_owned(),
+        );
+    }
     let playlist = read_source(&manifest_path("src/ui/shells/playlist.rs"));
-    if !playlist.contains("TrackDragPreview::build(&payload.title, window, cx)") {
+    if !playlist.contains("TrackDragPreview::build(&payload.title, offset, window, cx)") {
         violations.push(
             "src/ui/shells/playlist.rs: the drag handle must show `TrackDragPreview`.".to_owned(),
         );

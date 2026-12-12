@@ -194,7 +194,7 @@ target/debug/hitit &
 The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-the-same-database) used a copy of the operator database. Its table gives the result of each check that it walked. These checks were not correct:
 
 - ADR 0083 task 008 V1d, V4 and V5: [ADR 0116 task 005](tasks/adr-0116-task-005-the-sidebar-marks-the-list-of-the-page.md) implements the fix. Its V1 to V4 remain open.
-- The drag preview of ADR 0083 task 008 V1: [ADR 0124 task 003](tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) owns the fix.
+- The drag preview of ADR 0083 task 008 V1: [ADR 0124 task 003](tasks/adr-0124-task-003-the-drag-preview-stays-at-the-pointer.md) implements the fix. Its V1 to V3 are open.
 - Packet 030 V4: [ADR 0116 task 006](tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) is Implemented.
   Its V1 and V2 are open. Each submitted search keeps its history entry. The agent did not start the app.
 
