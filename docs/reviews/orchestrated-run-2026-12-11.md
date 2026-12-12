@@ -44,4 +44,5 @@ The run does the Ready fix tasks of the [agent walk of 2026-12-11](agent-walk-20
 | ADR 0116 task 005 | gpt-6.1-sol medium | f59079c | Green with no main session change. |
 | ADR 0116 task 006 | gpt-6.1-sol medium | 56f374d | Green with no main session change to the code. |
 | ADR 0124 task 002 | gpt-6.1-sol medium | c5a15dc | Green. The main session removed a wrong sentence that said the operator asked for no app run. |
-| ADR 0124 task 003 | gpt-6.1-terra medium | see git log | Green with no main session change. |
+| ADR 0124 task 003 | gpt-6.1-terra medium | c2f6155 | Green with no main session change. |
+| ADR 0063 task 006 | gpt-6.1-sol medium | see git log | Green. The main session wrote the ADR 0063 sentence for the panel position and added the failure message of the new guard. |

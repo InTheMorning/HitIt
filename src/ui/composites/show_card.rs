@@ -172,21 +172,21 @@ fn render_summary_lines(primary: String, secondary: String, cx: &App) -> impl In
 }
 
 fn render_summary_line(value: String, text_color: SemanticColor, cx: &App) -> impl IntoElement {
-    // ADR 0039 task 002: single-line discipline, following the playlist row's
-    // mechanism (src/ui/shells/playlist.rs:754-755,764-765) — a silent clip
-    // with no ellipsis. Tail truncation would fail
-    // `adr_0063_column_text_does_not_truncate` here: this div chain has none
-    // of `flex_1()`/`max_w(`/`.w(`, so tail truncation would render an
-    // ellipsis and drop the text (ADR 0063). `overflow_hidden()` on the card
-    // (line 85 above) already clips a wrapped second line silently;
-    // `whitespace_nowrap()` here stops that wrap from ever happening.
+    // ADR 0063 task 006 gives the text a definite width inside a flex row.
     div()
+        .flex()
+        .flex_row()
+        .min_w_0()
         .min_h(FontSize::Body.scaled(cx))
-        .whitespace_nowrap()
-        .overflow_hidden()
-        .text_size(FontSize::Body.scaled(cx))
-        .text_color(color(cx, text_color))
-        .child(SharedString::from(value))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(FontSize::Body.scaled(cx))
+                .text_color(color(cx, text_color))
+                .truncate()
+                .child(SharedString::from(value)),
+        )
 }
 
 const fn show_card_id(kind: ShowCardKind) -> &'static str {
@@ -233,14 +233,7 @@ mod tests {
         }
     }
 
-    /// ADR 0039 task 002 M1/M4: `ShowCard`'s fixed
-    /// `.h(Size::MenuCompact.scaled(cx))` height (pinned by
-    /// `adr_0063_show_card_grid_shell_uses_vm_contract`) does not depend on
-    /// summary-line string length or selection state. Long text clips
-    /// silently (`render_summary_line`'s `whitespace_nowrap()` +
-    /// `overflow_hidden()`) instead of growing the card — this is the
-    /// mechanical proof for the M4 single-line fix, at every case a
-    /// visual inspector could not distinguish by outer bounds alone.
+    /// ADR 0039: summary length and selection do not change the card height.
     #[gpui::test]
     fn adr_0039_show_card_height_is_independent_of_summary_length(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);

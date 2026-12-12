@@ -26,7 +26,7 @@ use crate::view_models::queue_now_playing::CueMoveTarget;
 use crate::view_models::show::{
     EndShowAction, EventControlIntent, OnAirBandDisplay, PublisherServiceRole, ShowCardDisplay,
     ShowCardKind, ShowEmptyStateDisplay, ShowNowPlayingDisplay, ShowPageVm, ShowPanelMode,
-    ShowPlaylistRowDisplay, ShowWidthClass,
+    ShowPanelPlacement, ShowPlaylistRowDisplay, ShowWidthClass,
 };
 
 /// Callback slots supplied by the application-owned Show screen.
@@ -446,6 +446,8 @@ impl RenderOnce for ShowShell {
             stream,
             cards,
             width_class,
+            card_area_width: _,
+            panel_placement,
             panel_mode,
             panel_open,
             panel_chrome,
@@ -497,7 +499,12 @@ impl RenderOnce for ShowShell {
                 div()
                     .id("show-dashboard-body")
                     .flex()
-                    .flex_row()
+                    .when(panel_placement == ShowPanelPlacement::Beside, |el| {
+                        el.flex_row()
+                    })
+                    .when(panel_placement == ShowPanelPlacement::Below, |el| {
+                        el.flex_col()
+                    })
                     .flex_1()
                     .min_h_0()
                     .min_w_0()
@@ -532,6 +539,7 @@ impl RenderOnce for ShowShell {
                         ShowDetailPanelDisplay {
                             panel_mode,
                             panel_open,
+                            panel_placement,
                             panel_chrome,
                             queue,
                             source,
@@ -904,6 +912,7 @@ fn render_show_card_grid(
     let select_handler = slots.select.clone();
     div()
         .id("show-card-grid")
+        .debug_selector(|| "show-card-grid".to_owned())
         .flex_shrink_0()
         .grid()
         .grid_cols(width_class.columns())

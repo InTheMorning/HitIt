@@ -27,7 +27,7 @@ use crate::view_models::show::{
     EventActionDisplay, EventControlDisplay, EventControlIntent, EventSectionDisplay,
     PublisherActionDisplay, PublisherSectionDisplay, PublisherServiceDisplay, PublisherServiceRole,
     ShowCardDisplay, ShowCardKind, ShowItemBadge, ShowPanelActionDisplay, ShowPanelChromeDisplay,
-    ShowPanelMode, ShowPlayer, ShowPlayerDisplay, SourceReadinessActionDisplay,
+    ShowPanelMode, ShowPanelPlacement, ShowPlayer, ShowPlayerDisplay, SourceReadinessActionDisplay,
     SourceSectionDisplay, StreamActionDisplay, StreamSectionDisplay,
 };
 
@@ -52,6 +52,8 @@ pub(crate) struct ShowDetailPanelDisplay {
     pub(crate) panel_mode: ShowPanelMode,
     /// Whether the trailing panel is open.
     pub(crate) panel_open: bool,
+    /// Panel placement supplied by the view model.
+    pub(crate) panel_placement: ShowPanelPlacement,
     /// Display-ready panel chrome actions.
     pub(crate) panel_chrome: ShowPanelChromeDisplay,
     /// Queue display used by cuelist mode.
@@ -338,6 +340,7 @@ impl RenderOnce for ShowDetailPanel {
         let ShowDetailPanelDisplay {
             panel_mode,
             panel_open,
+            panel_placement,
             panel_chrome,
             queue,
             source,
@@ -360,14 +363,24 @@ impl RenderOnce for ShowDetailPanel {
 
         div()
             .id("show-detail-panel")
-            .h_full()
-            .w(Size::ColumnRegular.scaled(cx))
-            .min_w(Size::ColumnShort.scaled(cx))
+            .debug_selector(|| "show-detail-panel".to_owned())
+            .when(panel_placement == ShowPanelPlacement::Beside, |el| {
+                el.h_full()
+                    .w(Size::ColumnRegular.scaled(cx))
+                    .min_w(Size::ColumnShort.scaled(cx))
+                    .flex_shrink_0()
+                    .border_l_1()
+            })
+            .when(panel_placement == ShowPanelPlacement::Below, |el| {
+                el.w_full()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .border_t_1()
+            })
             .flex()
             .flex_col()
-            .flex_shrink_0()
             .min_h_0()
-            .border_l_1()
             .border_color(color(cx, SemanticColor::Separator))
             .bg(color(cx, SemanticColor::GroupBackground))
             .child(render_panel_header(panel_mode, panel_chrome, &slots, cx))

@@ -900,7 +900,14 @@ pub(super) fn build_show_screen(
                 this.studio_show_action(action, guid.as_deref(), window, cx);
             });
         });
-    let mut page = app.show_page.clone().with_window_width(window_width);
+    let metrics = crate::view_models::show::ShowLayoutMetrics {
+        sidebar_width: f32::from(crate::ui::layouts::MUSIC_SIDEBAR_WIDTH),
+        sidebar_breakpoint: f32::from(crate::ui::layouts::SHELL_TAB_BAR_BREAKPOINT),
+        panel_width: f32::from(crate::ui::tokens::Size::ColumnRegular.scaled(cx)),
+        closed_panel_width: f32::from(crate::ui::tokens::Size::MinHitTarget.scaled(cx)),
+    };
+    let page = app.show_page.clone();
+    let mut page = page.with_window_width(window_width, metrics);
     if let Some(publisher) = &mut page.publisher {
         publisher.studio = app.studio_show_display();
     }

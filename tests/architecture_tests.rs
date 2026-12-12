@@ -14761,7 +14761,11 @@ fn adr_0063_show_card_contract_is_renderer_free_and_column_only() {
         "const SHOW_GRID_WIDE_MIN: f32 = 1_056.0;",
         "pub(crate) fn for_window_width(window_width: f32) -> Self",
         "pub(crate) const fn columns(self) -> u16",
-        "pub(crate) fn with_window_width(mut self, window_width: f32) -> Self",
+        "pub(crate) fn with_window_width(",
+        "metrics: ShowLayoutMetrics",
+        "pub(crate) enum ShowPanelPlacement",
+        "pub(crate) card_area_width: f32",
+        "ShowWidthClass::for_window_width(self.card_area_width)",
         "Self::Compact => 1",
         "Self::Medium => 2",
         "Self::Wide => 3",
@@ -14863,7 +14867,7 @@ fn adr_0063_show_card_grid_shell_uses_vm_contract() {
 
     for required in [
         "window_width: f32",
-        "app.show_page.clone().with_window_width(window_width)",
+        "page.with_window_width(window_width, metrics)",
         ".on_select_card(",
     ] {
         if !show_adapter_source.contains(required) {
@@ -18008,43 +18012,28 @@ fn adr_0039_capped_surfaces_use_the_shared_reservation() {
     );
 }
 
-/// Situational ADR 0039 task 002 M4: `render_summary_line`
-/// (`src/ui/composites/show_card.rs`) matches the playlist/now-playing
-/// single-line pattern — a silent clip via `whitespace_nowrap()` +
-/// `overflow_hidden()`, never `.truncate()`. `.truncate()` here would fail
-/// `adr_0063_column_text_does_not_truncate`: this div chain has none of
-/// `flex_1()`/`max_w(`/`.w(`. Mechanical, not visual — the defect and its
-/// correction are independent of scale.
+/// Situational ADR 0063 task 006: summary text gets a definite width in a row.
 #[test]
-fn adr_0039_show_card_summary_line_matches_single_line_pattern() {
-    const FIX: &str = "Fix: give `render_summary_line` (src/ui/composites/show_card.rs) `whitespace_nowrap()` + `overflow_hidden()`, following the playlist row (src/ui/shells/playlist.rs:754-755,764-765). Do not use `.truncate()` there — ADR 0039 task 002.";
-
+fn adr_0063_summary_line_uses_a_row_for_ellipsis() {
     let source = read_source(&manifest_path("src/ui/composites/show_card.rs"));
-    let function = code_only(source_between(
+    let function = compact_source(&code_only(source_between(
         &source,
         "fn render_summary_line(",
         "const fn show_card_id(",
-    ));
-    let mut violations = Vec::new();
-
-    for required in [".whitespace_nowrap()", ".overflow_hidden()"] {
-        if !function.contains(required) {
-            violations.push(format!(
-                "src/ui/composites/show_card.rs: render_summary_line is missing `{required}`. {FIX}"
-            ));
-        }
-    }
-    if function.contains(".truncate()") {
-        violations.push(format!(
-            "src/ui/composites/show_card.rs: render_summary_line must not call `.truncate()`. {FIX}"
-        ));
-    }
-
+    )));
+    const FIX: &str = "ADR 0063 task 006: put the summary text of a Show card in a \
+`flex_row().min_w_0()` row, with a `flex_1().min_w_0()` child that calls `.truncate()`. \
+Change `render_summary_line` in src/ui/composites/show_card.rs.";
     assert!(
-        violations.is_empty(),
-        "Situational ADR 0039 task 002 ShowCard single-line violations:\n{}",
-        violations.join("\n")
+        function.contains("div().flex().flex_row().min_w_0()"),
+        "{FIX}"
     );
+    assert!(
+        function.contains(".child(div().flex_1().min_w_0()"),
+        "{FIX}"
+    );
+    assert!(function.contains(".truncate()"), "{FIX}");
+    assert!(!function.contains(".flex_col()"), "{FIX}");
 }
 
 /// Situational ADR 0039 task 002 M2: the FLOOR/uncapped fixed-height row

@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-11. It corrects defects 1 and 2 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
+Implemented - 2026-12-11. Visual checks V1 to V3 remain open. It corrects defects 1 and 2 of the [agent walk of 2026-12-11](../reviews/agent-walk-2026-12-11.md).
 
 Operator choice, 2026-12-11: the two defects get a fix task.
 
@@ -68,3 +68,98 @@ In Dark and Light:
 - V1: at 390 px with the panel open, the three cards are readable, and the panel is below them. Scroll each area.
 - V2: at 940, 1120 and 1440 px, a status line that does not fit ends with an ellipsis. No line shows only "...".
 - V3: select a card, then close the panel. The cards keep their order, and the transport stays visible.
+
+
+## Implementation Report
+
+The view model selects the column count from the card area width.
+The app supplies plain dimensions from the existing sidebar and panel tokens.
+The closed panel rail also reduces the card area width.
+
+Below 356 px adjacent to the open panel, the panel moves below the cards.
+The shell and panel share the available height.
+Each area scrolls independently.
+The transport stays in the primary area.
+
+Each summary line has a flex row with a text child of definite width.
+The child uses an ellipsis when the text exceeds its width.
+The card accessibility label held the two full lines before this change.
+The shared card test checks the two lines in that label.
+
+The fit fixture supplied the Source section but no card summaries.
+The cards also had no text probes that could report their narrow width.
+The fixture supplies all three cards.
+The fit check asserts their minimum width and checks the panel placement at 390 px.
+The view model tests cover 390, 940, 1120 and 1440 px, the placement boundary, and the closed rail.
+
+The architecture guard requires the row structure for summary text.
+The existing column guard rejects truncation without a definite width.
+
+Components extended: width class, Show shell, `ShowDetailPanel`, Show card, and fit check.
+No new component was needed.
+At 390 px, card padding and scrollbar clearance leave 318 px for each card.
+The layout test accepts that full content width as criterion 4 permits.
+
+Mechanical checks:
+
+| Command | Result |
+|---|---|
+| `cargo fmt --check` | Green |
+| `cargo clippy --all-targets -- -D warnings` | Green |
+| `cargo test --lib view_models::show::tests` | Green, 111 tests |
+| `cargo test --lib adr_0063` | Green, 7 tests |
+| `cargo test --lib adr_0039_show_card_height_is_independent_of_summary_length` | Green, 1 test |
+| `cargo test --lib adr_0097_settings_show_and_recovery_fit_at_the_two_widths` | Green, 1 test |
+| `cargo test --test architecture_tests` | Green, 426 tests |
+
+The shared STE checker found no defects in the added report and operator steps.
+Existing findings in unchanged prose were not corrected.
+Visual checks V1 to V3 and open point 1 remain open.
+
+## Operator Visual Check
+
+These checks need a Linux desktop, Python 3, and the usual Rust compiler tools.
+The existing fixture supplies service and encoder stubs.
+No broadcast hardware or service changes are needed.
+
+1. Open a terminal in `/home/citizen/build/HitIt`.
+2. Use this command to prepare the desktop binary:
+
+   ```bash
+   cargo build --bin hitit
+   ```
+
+3. Make an isolated fixture below the target directory:
+
+   ```bash
+   show_cards_dir=$(mktemp -d "$PWD/target/show-cards.XXXXXX")
+   python3 docs/runbooks/show-action-feedback-fixture.py setup "$show_cards_dir"
+   python3 docs/runbooks/show-action-feedback-fixture.py verify "$show_cards_dir"
+   ```
+
+4. Start the isolated app in the same terminal:
+
+   ```bash
+   env -u WAYLAND_DISPLAY \
+     XDG_CONFIG_HOME="$show_cards_dir/config" \
+     XDG_DATA_HOME="$show_cards_dir/data" \
+     XDG_CACHE_HOME="$show_cards_dir/cache" \
+     PATH="$show_cards_dir/bin:$PATH" target/debug/hitit
+   ```
+
+5. Open Show. Select Source to open the panel.
+6. Set the window width to 390 px. Examine all three cards and scroll the card area.
+   V1 fails if a card is unreadable or the panel is adjacent to the cards.
+7. Scroll the panel separately. V1 fails if panel scrolling moves the cards.
+8. Set the window width to 940, 1120, then 1440 px.
+   V2 fails if a long summary ends without an ellipsis or shows only an ellipsis.
+   Use a narrow width with a summary that exceeds the available width.
+9. Select each card, then close the panel.
+   V3 fails if the card sequence changes or the transport disappears.
+10. Repeat steps 5 to 9 in Dark and Light through Settings.
+11. Close the isolated app. Remove its fixture in the same terminal:
+
+    ```bash
+    python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$show_cards_dir"
+    unset show_cards_dir
+    ```

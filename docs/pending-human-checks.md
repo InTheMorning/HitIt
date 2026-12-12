@@ -1427,3 +1427,14 @@ The Releases error row must show HTTP 503 and "Try again", with no HTML.
 The task is implemented. Visual check V1 remains open.
 The [task](tasks/adr-0116-task-003-a-group-keeps-the-name-of-its-feed.md#operator-visual-check) gives the steps and cleanup.
 A window group title must stay the same after a single enters the Library.
+
+
+## 69. ADR 0063 Task 006 Show Cards And Panel - 2026-12-11
+
+The task is implemented. Visual checks V1 to V3 and open point 1 remain open.
+The [task](tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md#operator-visual-check) gives the commands, fixture needs, expected results and cleanup.
+Examine the cards and scroll areas at 390 px in Dark and Light.
+Examine the summary ellipsis at 940, 1120 and 1440 px.
+Examine the card sequence and transport after the panel closes.
+
+The panel placement below the cards at narrow widths needs operator approval.

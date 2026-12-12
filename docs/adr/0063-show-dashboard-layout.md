@@ -127,6 +127,13 @@ returns the panel to `Cuelist`. The panel never shows both at once.
 The panel closes. When it is closed, the card grid takes the whole width.
 Selecting a card while the panel is closed opens the panel in `Detail`.
 
+The open panel is beside the cards while the card area keeps 356 px or more.
+At a narrower width, the panel goes below the cards with the full width. The
+cards and the panel each scroll in their own area. The panel does not cover
+the cards. The column count comes from the width of the card area
+([task 006](../tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md),
+open point 1 waits for the operator).
+
 ### Live Metadata Has Three Compact Items
 
 Amended 2026-09-09.

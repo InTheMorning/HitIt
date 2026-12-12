@@ -194,6 +194,23 @@ fn put_show_data(app: &mut TopApp, text: String) {
         }),
     });
     app.show_page = app.show_page.clone().show_card_detail(ShowCardKind::Source);
+    // ADR 0063 task 006: section fixtures must also supply their card summaries.
+    app.show_page.cards = [
+        ShowCardKind::Source,
+        ShowCardKind::LiveMetadata,
+        ShowCardKind::Stream,
+    ]
+    .into_iter()
+    .map(|kind| crate::view_models::show::ShowCardDisplay {
+        kind,
+        title: kind.title(),
+        state_label: "Unknown".into(),
+        state: crate::view_models::show::ShowCardStateKind::Unknown,
+        primary: LONG_TITLE.into(),
+        secondary: text.clone(),
+        a11y_label: format!("{}, Unknown, {LONG_TITLE}, {text}", kind.title()),
+    })
+    .collect();
     app.show_page.title = LONG_TITLE;
     app.show_page.status_message = Some(text.clone());
     app.show_page.log_pane.open = true;
@@ -317,6 +334,29 @@ fn app_faults(width: Pixels, surface: Surface) -> (usize, Vec<String>) {
         });
     });
     let result = draw_and_read(window);
+    if matches!(surface, Surface::Show) {
+        // ADR 0063 task 006 permits full content width when it is below 320 px.
+        let grid = window
+            .debug_bounds("show-card-grid")
+            .expect("the card grid");
+        let padding = window.update(|_, cx| crate::ui::tokens::Spacing::XL.scaled(cx));
+        let minimum = gpui::px(320.0).min(grid.size.width - padding - padding);
+        for id in [
+            "show-card-source",
+            "show-card-live-metadata",
+            "show-card-stream",
+        ] {
+            let bounds = window.debug_bounds(id).expect("the Show card is mounted");
+            assert!(bounds.size.width >= minimum, "{id}: {bounds:?}");
+        }
+        if width == WIDTHS[0] {
+            let card = window.debug_bounds("show-card-source").unwrap();
+            let panel = window.debug_bounds("show-detail-panel").unwrap();
+            assert!(panel.top() >= card.bottom());
+            assert!(panel.size.height > Pixels::ZERO);
+            assert!(panel.size.width >= gpui::px(320.0));
+        }
+    }
     cx.quit();
     result
 }

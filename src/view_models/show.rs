@@ -2404,6 +2404,25 @@ impl Default for ShowPanelChromeDisplay {
     }
 }
 
+/// Panel placement from the available card width (ADR 0063 task 006).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum ShowPanelPlacement {
+    /// The panel is beside the cards.
+    #[default]
+    Beside,
+    /// The panel is below the cards.
+    Below,
+}
+
+/// Plain layout dimensions supplied by the app (ADR 0063 task 006).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ShowLayoutMetrics {
+    pub(crate) sidebar_width: f32,
+    pub(crate) sidebar_breakpoint: f32,
+    pub(crate) panel_width: f32,
+    pub(crate) closed_panel_width: f32,
+}
+
 /// Width class for the Show dashboard card grid.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum ShowWidthClass {
@@ -2470,6 +2489,10 @@ pub(crate) struct ShowPageVm {
     pub(crate) cards: Vec<ShowCardDisplay>,
     /// Checklist and controls above the cards (ADR 0105).
     pub(crate) on_air: Option<OnAirBandDisplay>,
+    /// Available width before card padding and scrollbar clearance.
+    pub(crate) card_area_width: f32,
+    /// Panel placement from the available width.
+    pub(crate) panel_placement: ShowPanelPlacement,
     /// Dashboard width class.
     pub(crate) width_class: ShowWidthClass,
     /// Current side-panel mode.
@@ -2697,6 +2720,8 @@ impl ShowPageVm {
             stream,
             cards,
             on_air: None,
+            card_area_width: 0.0,
+            panel_placement: ShowPanelPlacement::default(),
             width_class: ShowWidthClass::default(),
             panel_mode: ShowPanelMode::default(),
             panel_open: true,
@@ -3090,8 +3115,32 @@ impl ShowPageVm {
 
     /// Applies a window-width projection to the Show dashboard.
     #[must_use]
-    pub(crate) fn with_window_width(mut self, window_width: f32) -> Self {
-        self.width_class = ShowWidthClass::for_window_width(window_width);
+    pub(crate) fn with_window_width(
+        mut self,
+        window_width: f32,
+        metrics: ShowLayoutMetrics,
+    ) -> Self {
+        let content_width = (window_width
+            - if window_width >= metrics.sidebar_breakpoint {
+                metrics.sidebar_width
+            } else {
+                0.0
+            })
+        .max(0.0);
+        self.panel_placement = if self.panel_open
+            && content_width - metrics.panel_width < SHOW_GRID_MEDIUM_MIN / 2.0
+        {
+            ShowPanelPlacement::Below
+        } else {
+            ShowPanelPlacement::Beside
+        };
+        self.card_area_width = match (self.panel_open, self.panel_placement) {
+            (true, ShowPanelPlacement::Below) => content_width,
+            (true, ShowPanelPlacement::Beside) => content_width - metrics.panel_width,
+            (false, _) => content_width - metrics.closed_panel_width,
+        }
+        .max(0.0);
+        self.width_class = ShowWidthClass::for_window_width(self.card_area_width);
         self
     }
 
@@ -6115,6 +6164,35 @@ mod tests {
         );
     }
 
+    fn layout_metrics() -> ShowLayoutMetrics {
+        ShowLayoutMetrics {
+            sidebar_width: 220.0,
+            sidebar_breakpoint: 940.0,
+            panel_width: 320.0,
+            closed_panel_width: 44.0,
+        }
+    }
+
+    #[test]
+    fn adr_0063_task_006_card_area_selects_placement_and_columns() {
+        for (width, open, placement, area, columns) in [
+            (390.0, true, ShowPanelPlacement::Below, 390.0, 1),
+            (940.0, true, ShowPanelPlacement::Beside, 400.0, 1),
+            (1120.0, true, ShowPanelPlacement::Beside, 580.0, 1),
+            (1440.0, true, ShowPanelPlacement::Beside, 900.0, 2),
+            (1440.0, false, ShowPanelPlacement::Beside, 1176.0, 3),
+            (675.0, true, ShowPanelPlacement::Below, 675.0, 1),
+            (676.0, true, ShowPanelPlacement::Beside, 356.0, 1),
+        ] {
+            let vm = ShowPageVm::idle()
+                .with_panel_state(ShowPanelMode::Cuelist, open)
+                .with_window_width(width, layout_metrics());
+            assert_eq!(vm.panel_placement, placement, "width={width}, open={open}");
+            assert!((vm.card_area_width - area).abs() < f32::EPSILON);
+            assert_eq!(vm.width_class.columns(), columns);
+        }
+    }
+
     #[test]
     fn show_width_classes_return_column_counts() {
         assert_eq!(ShowWidthClass::Compact.columns(), 1);
@@ -6141,7 +6219,9 @@ mod tests {
             ShowWidthClass::Wide
         );
         assert_eq!(
-            ShowPageVm::idle().with_window_width(711.0).width_class,
+            ShowPageVm::idle()
+                .with_window_width(711.0, layout_metrics())
+                .width_class,
             ShowWidthClass::Compact
         );
     }
@@ -7832,6 +7912,8 @@ mod tests {
     }
 
     fn assert_uniform_card(card: &ShowCardDisplay) {
+        assert!(card.a11y_label.contains(&card.primary));
+        assert!(card.a11y_label.contains(&card.secondary));
         assert!(
             !card.title.trim().is_empty(),
             "card {card:?} has an empty title"
