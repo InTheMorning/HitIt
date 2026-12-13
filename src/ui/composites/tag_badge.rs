@@ -42,6 +42,9 @@ pub enum EntityKind {
     /// A publisher feed that lists playlists (musicindex ADR 0081
     /// R-CURATOR-1). It is not a first-class role (R-CURATOR-1 item 4).
     Curator,
+    /// A person feed (musicindex ADR 0144). Its color is the shared
+    /// `person` entity color (musicindex ADR 0132 item 39).
+    Person,
     Label,
     /// The shared `publisher` entity color. The label is "feed" here. A
     /// screen that shows this kind reads musicindex ADR 0102 R-WORD-3 item 3
@@ -94,6 +97,7 @@ impl EntityKind {
             "host" => Self::Host,
             "author" => Self::Author,
             "curator" => Self::Curator,
+            "person" => Self::Person,
             "label" => Self::Label,
             "producer" => Self::Producer,
             "network" => Self::Network,
@@ -116,6 +120,7 @@ impl EntityKind {
             Self::Host => "Host",
             Self::Author => "Author",
             Self::Curator => "Curator",
+            Self::Person => "Person",
             Self::Label => "Label",
             // ADR 0102 R-WORD-3 item 3: the word of a feed that is definitely
             // not an artist. It is the frame title constant of ADR 0085 Decision 7.
@@ -147,6 +152,7 @@ impl EntityKind {
             Self::Host => SemanticColor::EntityHost,
             Self::Author => SemanticColor::EntityAuthor,
             Self::Curator => SemanticColor::EntityCurator,
+            Self::Person => SemanticColor::EntityPerson,
             Self::Label => SemanticColor::EntityLabel,
             Self::Publisher => SemanticColor::EntityPublisher,
             Self::Producer => SemanticColor::EntityProducer,
@@ -350,7 +356,7 @@ impl RenderOnce for TagBadge {
 mod tests {
     use super::*;
 
-    const ALL_KINDS: [EntityKind; 17] = [
+    const ALL_KINDS: [EntityKind; 18] = [
         EntityKind::Artist,
         EntityKind::Feed,
         EntityKind::Track,
@@ -361,6 +367,7 @@ mod tests {
         EntityKind::Host,
         EntityKind::Author,
         EntityKind::Curator,
+        EntityKind::Person,
         EntityKind::Label,
         EntityKind::Publisher,
         EntityKind::Producer,
@@ -408,6 +415,7 @@ mod tests {
             EntityKind::Host,
             EntityKind::Author,
             EntityKind::Curator,
+            EntityKind::Person,
             EntityKind::Label,
             EntityKind::Publisher,
             EntityKind::Producer,
@@ -513,6 +521,7 @@ mod tests {
             "host" => EntityKind::Host,
             "author" => EntityKind::Author,
             "curator" => EntityKind::Curator,
+            "person" => EntityKind::Person,
             "label" => EntityKind::Label,
             "publisher" => EntityKind::Publisher,
             "producer" => EntityKind::Producer,

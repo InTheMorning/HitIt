@@ -679,6 +679,30 @@ pub const REQUIRED_PAIRS: &[ContrastPair] = &[
         level: ContrastLevel::LargeOrGraphic,
         note: "curator entity dot on sidebar surface",
     },
+    ContrastPair {
+        fg: SemanticColor::EntityPerson,
+        bg: SemanticColor::SystemBackground,
+        level: ContrastLevel::LargeOrGraphic,
+        note: "person entity dot on canvas",
+    },
+    ContrastPair {
+        fg: SemanticColor::EntityPerson,
+        bg: SemanticColor::GroupBackground,
+        level: ContrastLevel::LargeOrGraphic,
+        note: "person entity dot on group level",
+    },
+    ContrastPair {
+        fg: SemanticColor::EntityPerson,
+        bg: SemanticColor::HoverBackground,
+        level: ContrastLevel::LargeOrGraphic,
+        note: "person entity dot on hover fill",
+    },
+    ContrastPair {
+        fg: SemanticColor::EntityPerson,
+        bg: SemanticColor::SidebarBackground,
+        level: ContrastLevel::LargeOrGraphic,
+        note: "person entity dot on sidebar surface",
+    },
     // musicindex ADR 0045 R-ELEVATION-2: text on the group and open entry levels.
     ContrastPair {
         fg: SemanticColor::Label,
