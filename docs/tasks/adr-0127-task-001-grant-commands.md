@@ -145,6 +145,8 @@ Mechanical checks are Green:
 
 The checks reported no warnings.
 
+Contract check, from the orchestrator session on 2026-12-15: musicindex-live-publisher `e1c5cbc` (`tests/hitit_grant_contract.rs`) runs the real publisher with a stubbed relay and the local arguments of this module. The JSON keys and types, the error form and exits 1 and 3 to 10 agree with this module. An old publisher gives `unexpected argument grant` on stderr. The SSH transport was not part of that check.
+
 The ADR 0127 manual integration check remains open in section 73 of [pending human checks](../pending-human-checks.md).
 It waits for the publisher grant commands, relay deploy and a caller for these commands.
 This task has no visual criterion.

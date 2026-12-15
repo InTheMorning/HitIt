@@ -64,7 +64,7 @@ The operator chose this design on 2026-12-15.
 - The station line in Show (ADR 0112 §4) gets the button "DJ grants…". The button opens a panel for the grants of the station target. A show instance line has no grant button, although the publisher lets each target with a reserved event have grants.
 - The panel lists each grant with its label, its issue time and its end time, or "no end time". Each row has "Revoke". "Revoke" asks for a confirmation first.
 - The panel has "Issue grant…". The form asks for a label and an end time. The end time choices are 4 hours, 8 hours, 24 hours, 7 days and "No end time". The form selects 4 hours first, so a grant that the operator forgets ends after one set.
-- After an issue, the panel shows the full path of the grant token file on the radio host, and a "Copy path" button. It does not show the token text.
+- After an issue, the panel shows the full path of the grant token file on the radio host, and a "Copy path" button. The path is the `token_file` of the JSON output, which the publisher gives as an absolute path. It is not the `~/` path that HitIt sent. The panel does not show the token text.
 
 ## Invariants
 
