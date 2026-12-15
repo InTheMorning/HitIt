@@ -215,6 +215,14 @@ impl ShowSlots {
         self
     }
 
+    pub(crate) fn on_dj_grants(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.panel = self.panel.on_dj_grants(handler);
+        self
+    }
+
     pub(crate) fn on_retry_show(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

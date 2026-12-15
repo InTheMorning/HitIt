@@ -342,6 +342,7 @@ fn studio_pairing_display(
         copy_text: None,
         result: state.error.clone().map(|error| (error.into(), true)),
         keeps_open: true,
+        hide_confirm: false,
     });
     display
 }

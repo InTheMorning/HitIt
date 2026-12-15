@@ -216,6 +216,7 @@ fn make_display(
             copy_text: None,
             result: result.map(|(text, failure)| (text.into(), failure)),
             keeps_open: true,
+            hide_confirm: false,
         }),
     }
 }

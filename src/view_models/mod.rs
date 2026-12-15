@@ -304,3 +304,5 @@ pub(crate) mod settings;
 
 pub(crate) mod log_view;
 pub(crate) mod maintenance;
+
+pub(crate) mod dj_grants;

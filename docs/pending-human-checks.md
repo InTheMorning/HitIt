@@ -1474,11 +1474,27 @@ The agent also inspected the Artists search tab. These results close no operator
 
 [Task 001](tasks/adr-0127-task-001-grant-commands.md) adds the publisher grant command code without a caller or screen.
 The ADR 0127 manual integration check remains open.
-It waits for the publisher grant commands, relay deploy and a caller for these commands.
+It waits for the operator check of task 002. The relay grant routes are deployed. On 2026-12-15 the publisher session passed the grant check of relay ADR 0017 and publisher ADR 0051 on the test station (musicindex-live-publisher `97d733f`).
 The orchestrator supplies the publisher and relay commits.
 
 The operator must issue a grant on the test station, list it, then revoke it.
 The operator must examine the grant path and the typed command results.
 HitIt must not read token text during this check.
-The subsequent caller task must supply terminal commands and cleanup before this check can continue.
-This task has no visual criterion.
+Task 002 supplies the panel and the isolated visual procedure.
+Task 001 has no visual criterion.
+
+## 74. ADR 0127 DJ Grants Panel - 2026-12-15
+
+[Task 002](tasks/adr-0127-task-002-the-dj-grants-panel.md) is implemented.
+Operator checks V1 to V5 remain open.
+The task ends with the terminal commands and cleanup for an isolated fixture.
+
+- V1: Only the station line shows "DJ grants…". A Mixxx host has no grant button.
+- V2: Each grant shows its label, issue time, end time and Revoke action.
+- V3: Revoke asks for confirmation with the required message.
+- V4: The issue form has a required label and five end time choices. It selects 4 hours first.
+- V5: The panel shows the publisher path after an issue. "Copy path" copies the same path.
+
+The main session walked V1 to V5 on Xvfb on 2026-12-15 with the fixture of the task. V1 to V5 were Green, also the Mixxx host without the button. These results close no operator gate.
+The fixture issued and revoked metadata only. It created no token file.
+The test station integration check in section 73 remains open.

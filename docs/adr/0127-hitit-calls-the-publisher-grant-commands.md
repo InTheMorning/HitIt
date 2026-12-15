@@ -81,7 +81,7 @@ Mechanical, unit tests with a fake command runner:
 - One test for each exit code of Decision 4.
 - A guard test: no grant code names the relay admin credential or reads a grant token file.
 
-Manual, after the publisher implementation and the relay deploy: issue a grant on the test station, list it, and revoke it. The orchestrator sends the two commits.
+Manual, after task 002: issue a grant on the test station, list it, and revoke it. The relay grant routes are deployed, and the publisher session passed its grant check on the test station on 2026-12-15 (musicindex-live-publisher `97d733f`).
 
 ## Open Points
 

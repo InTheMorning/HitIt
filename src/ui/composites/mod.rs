@@ -142,3 +142,5 @@ pub(crate) mod settings;
 pub(crate) mod settings_row;
 
 pub(crate) mod log_frame;
+
+pub(crate) mod dj_grants;

@@ -184,8 +184,11 @@ The app name is HitIt, with the machine name `hitit`
   R-GRANT-4).
   [Task 001](docs/tasks/adr-0127-task-001-grant-commands.md), the command
   calls, is Implemented. The operator chose the screen on 2026-12-15
-  (Decision 5): "DJ grants…" on the station line. The screen task is next.
-  The manual check waits for the relay deploy.
+  (Decision 5): "DJ grants…" on the station line.
+  [Task 002](docs/tasks/adr-0127-task-002-the-dj-grants-panel.md), the panel,
+  is Implemented. Its operator visual checks are open in section 74.
+  The relay grant routes are deployed, and the publisher grant check passed.
+  The manual integration check waits for the operator check of task 002.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and

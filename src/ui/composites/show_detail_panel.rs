@@ -95,6 +95,7 @@ pub(crate) struct ShowDetailPanelSlots {
     select_player: Option<PlayerSelectHandler>,
     select_instance: Option<EventSelectHandler>,
     make_instance: Option<PanelClickHandler>,
+    dj_grants: Option<PanelClickHandler>,
     retry_show: Option<PanelClickHandler>,
 }
 
@@ -293,6 +294,14 @@ impl ShowDetailPanelSlots {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.make_instance = Some(Rc::new(handler));
+        self
+    }
+
+    pub(crate) fn on_dj_grants(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.dj_grants = Some(Rc::new(handler));
         self
     }
 
@@ -771,7 +780,27 @@ fn render_publisher_detail(
         );
     }
     for line in &section.instances {
-        detail = detail.child(compact_detail(line.text(), cx));
+        let mut row = detail_stack(cx).child(compact_detail(line.text(), cx));
+        if let Some(action) = section.dj_grants.as_ref().filter(|_| {
+            section
+                .stop_confirmation
+                .as_ref()
+                .is_some_and(|station| station.instance == line.name)
+        }) {
+            let handler = slots.dj_grants.clone();
+            row = row.child(
+                Button::plain(action.id.clone())
+                    .label(action.label)
+                    .a11y_label(action.a11y_label.clone())
+                    .disabled(action.disabled())
+                    .on_click(move |event, window, cx| {
+                        if let Some(handler) = &handler {
+                            handler(event, window, cx);
+                        }
+                    }),
+            );
+        }
+        detail = detail.child(row);
     }
     if let Some(text) = section.service_refusal.clone() {
         detail = detail.child(

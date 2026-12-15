@@ -658,8 +658,12 @@ Operator visual checks V1 and V2 remain open in section 72 of [pending human che
 
 [ADR 0127 task 001](../tasks/adr-0127-task-001-grant-commands.md) adds the grant command code without a caller or screen.
 The ADR 0127 manual integration check remains open in section 73 of [pending human checks](../pending-human-checks.md).
-It waits for the publisher grant commands, relay deploy and a caller for these commands.
-The grant screen also waits for an operator design.
+It waits for the operator check of task 002. The relay grant routes are deployed. On 2026-12-15 the publisher session passed the grant check of relay ADR 0017 and publisher ADR 0051 on the test station (musicindex-live-publisher `97d733f`).
+
+The operator chose the screen on 2026-12-15 (ADR 0127 Decision 5).
+[Task 002](../tasks/adr-0127-task-002-the-dj-grants-panel.md) implements the panel.
+Its operator visual checks V1 to V5 remain open in section 74 of [pending human checks](../pending-human-checks.md).
+The main session walked the panel on Xvfb with isolated publisher command stubs.
 
 ## References
 

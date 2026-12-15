@@ -77,6 +77,7 @@ When you need to look something up, consult this map first to find the right fil
 | MusicIndex HTTP client | `src/api.rs` |
 | RSS fetch + Podcasting 2.0 parse | `src/rss/` |
 | Playlist RSS check: actor, comparison, apply, holds, report (ADR 0076) | `src/runtime/playlist_rss_check.rs`, `src/rss/compare.rs`, `src/rss/check_apply.rs`, `src/db/rss_check_runs.rs`, `src/db/rss_field_holds.rs`, `src/view_models/playlist_rss_check.rs` |
+| Station DJ grants (ADR 0127) | `src/view_models/dj_grants.rs`, `src/app/show.rs`, `src/ui/composites/dj_grants.rs`, `src/broadcast/publisher_grants.rs` |
 | Publisher relationship storage (ADR 0077) | `src/db/publisher_relationships.rs` |
 | Stored value projection: hold, then MusicIndex fact, then column (ADR 0076) | `src/application/queries/stored_values.rs` |
 | Stored payment route and route converter (ADR 0076) | `src/db/payment_routes.rs`, `src/rss/value_routes.rs`, `metadata_service::with_stored_route_frame` |

@@ -1546,6 +1546,9 @@ pub(crate) struct PublisherSectionDisplay {
     /// The action "Make show instance" is available. A `liquidsoap` host has none
     /// (ADR 0112 Decision 3).
     pub(crate) make_instance_available: bool,
+    /// The button "DJ grants…" on the station line. A Mixxx host has none
+    /// (ADR 0127 Decision 5).
+    pub(crate) dj_grants: Option<PublisherActionDisplay>,
     /// Stop of a station unit asks first (ADR 0112 Decision 4). A Mixxx host has none.
     pub(crate) stop_confirmation: Option<StopConfirmationDisplay>,
 }
@@ -2949,6 +2952,12 @@ impl ShowPageVm {
         if let Some(publisher) = &mut self.publisher {
             let station = facts.show_player.producer == ProducerKind::Liquidsoap;
             publisher.make_instance_available = !station;
+            publisher.dj_grants = station.then(|| PublisherActionDisplay {
+                id: "show-dj-grants".into(),
+                label: "DJ grants…",
+                a11y_label: "Manage the station DJ grants".into(),
+                availability: PublisherActionAvailability::Available,
+            });
             publisher.stop_confirmation = station
                 .then(|| StopConfirmationDisplay::for_station(facts.show_player.private_instance));
             if station {
@@ -4062,6 +4071,7 @@ impl PublisherSectionDisplay {
             instances: ShowInstanceLine::from_snapshot(snapshot),
             service_refusal: None,
             make_instance_available: true,
+            dj_grants: None,
             stop_confirmation: None,
         };
         section.update_summary();
@@ -8680,11 +8690,15 @@ mod tests {
             true,
         );
         let page = ready_page(true, AudioSignalState::Present).with_on_air_band(facts);
-        assert!(page.publisher.unwrap().make_instance_available);
+        let publisher = page.publisher.unwrap();
+        assert!(publisher.make_instance_available);
+        assert!(publisher.dj_grants.is_none());
         let mut station = facts;
         station.show_player.producer = ProducerKind::Liquidsoap;
         let page = ready_page(true, AudioSignalState::Present).with_on_air_band(station);
-        assert!(!page.publisher.unwrap().make_instance_available);
+        let publisher = page.publisher.unwrap();
+        assert!(!publisher.make_instance_available);
+        assert!(!publisher.dj_grants.unwrap().disabled());
     }
 
     /// ADR 0112 Decision 4: a station host has no refusal text and has its controls. The line

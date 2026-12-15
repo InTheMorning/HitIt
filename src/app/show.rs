@@ -1035,12 +1035,16 @@ fn with_event_registry_slots(slots: ShowSlots, entity: &Entity<TopApp>) -> ShowS
     let player_entity = entity.clone();
     let instance_entity = entity.clone();
     let make_instance_entity = entity.clone();
+    let grants_entity = entity.clone();
     slots
         .on_select_player(move |player, _, cx| {
             player_entity.update(cx, |this, cx| this.set_show_player(player, cx));
         })
         .on_select_show_instance(move |name, _, cx| {
             instance_entity.update(cx, |this, cx| this.select_show_instance(name, cx));
+        })
+        .on_dj_grants(move |_, window, cx| {
+            grants_entity.update(cx, |this, cx| this.open_dj_grants(window, cx));
         })
         .on_make_instance(move |_, window, cx| {
             make_instance_entity.update(cx, |this, cx| this.open_make_instance_dialog(window, cx));
@@ -3398,6 +3402,570 @@ const fn event_target_operation_label(operation: EventTargetOperation) -> &'stat
     }
 }
 
+mod dj_grants {
+    //! Station grant commands and dialog wiring (ADR 0127 Decisions 1 to 5).
+
+    #![warn(clippy::pedantic)]
+
+    use std::collections::HashSet;
+    use std::sync::{LazyLock, Mutex};
+
+    use chrono::Utc;
+    use gpui::{AppContext, Context, Entity, Window};
+    use gpui_component::input::{InputEvent, InputState};
+
+    use crate::application::{ApplicationCommand, CommandContext, CommandError, CommandOutcome};
+    use crate::broadcast::control::CommandRunner;
+    use crate::broadcast::publisher_grants::{
+        grant_out_path, GrantDuration, GrantList, GrantResult, IssuedGrant,
+        PublisherGrantCommandError, PublisherGrantControl, RevokedGrant,
+    };
+    use crate::broadcast::publisher_targets::{
+        PublisherTargetCommandError, PublisherTargetControl, PublisherTargetList,
+    };
+    use crate::config::{BroadcastHostConfig, ProducerKind};
+    use crate::presentation::present_command;
+    use crate::ui::composites::confirmation_dialog::{
+        open_confirmation_dialog, open_confirmation_dialog_from, ConfirmationDialogHandlers,
+    };
+    use crate::ui::composites::dj_grants;
+    use crate::view_models::dj_grants::{DjGrantsDisplay, EndTime, IssueForm, TargetState};
+
+    use super::TopApp;
+
+    #[derive(Clone)]
+    struct Panel {
+        host: BroadcastHostConfig,
+        display: Entity<DjGrantsDisplay>,
+        input: Entity<InputState>,
+    }
+
+    impl TopApp {
+        pub(super) fn open_dj_grants(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+            let Ok(host) = self.broadcast.selected_host() else {
+                return;
+            };
+            if host.producer != ProducerKind::Liquidsoap {
+                return;
+            }
+            let panel = Panel {
+                host: host.clone(),
+                display: cx.new(|_| DjGrantsDisplay::default()),
+                input: cx.new(|cx| InputState::new(window, cx)),
+            };
+            cx.subscribe(&panel.input, |_, _, event, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.refresh_windows();
+                }
+            })
+            .detach();
+            let owner = cx.entity();
+            let submit = panel.clone();
+            let choose = panel.clone();
+            let revoke = panel.clone();
+            let check_owner = owner.clone();
+            let revoke_owner = owner.clone();
+            let read = panel.clone();
+            open_confirmation_dialog_from(
+                window,
+                cx,
+                false,
+                move |cx| dj_grants::panel(read.display.read(cx), &read.input, cx),
+                ConfirmationDialogHandlers::new(
+                    |_, _| {},
+                    move |window, cx| {
+                        owner.update(cx, |this, cx| this.issue_dj_grant(&submit, window, cx));
+                    },
+                )
+                .with_check_handler(move |check, window, cx| {
+                    let id = check.id.to_string();
+                    check_owner.update(cx, |this, cx| this.choose_grant_option(&choose, &id, cx));
+                    window.refresh();
+                })
+                .with_form_action_handler(move |action, window, cx| {
+                    revoke_owner.update(cx, |_, cx| {
+                        Self::confirm_dj_revoke(&revoke, action.id.as_ref(), window, cx);
+                    });
+                }),
+            );
+            self.read_station_targets(panel, cx);
+        }
+
+        fn read_station_targets(&self, panel: Panel, cx: &mut Context<Self>) {
+            let failure = panel.clone();
+            present_command(
+                &self.command_runner,
+                StationTargets {
+                    host: panel.host.clone(),
+                },
+                CommandContext::next(),
+                cx,
+                move |this, result, cx| {
+                    panel
+                        .display
+                        .update(cx, |display, _| display.targets_finished(result));
+                    if panel.display.read(cx).target().is_some() {
+                        this.run_dj_grant(panel, GrantOperation::List, cx);
+                    }
+                    cx.refresh_windows();
+                },
+                move |_, error, cx| {
+                    failure.display.update(cx, |display, _| {
+                        display.set_working(false);
+                        display.targets = TargetState::Failed(error.to_string());
+                    });
+                    cx.refresh_windows();
+                },
+            );
+        }
+
+        fn choose_grant_option(&self, panel: &Panel, id: &str, cx: &mut Context<Self>) {
+            if panel.display.read(cx).working {
+                return;
+            }
+            if let Some(index) = id
+                .strip_prefix("end-")
+                .and_then(|value| value.parse::<usize>().ok())
+            {
+                if let Some(end) = EndTime::ALL.get(index) {
+                    panel.display.update(cx, |display, _| {
+                        if let Some(form) = &mut display.form {
+                            form.end = *end;
+                        }
+                    });
+                }
+            } else if let Some(index) = id
+                .strip_prefix("target-")
+                .and_then(|value| value.parse::<usize>().ok())
+            {
+                let changed = panel.display.update(cx, |display, _| {
+                    let TargetState::Ready { names, selected } = &mut display.targets else {
+                        return false;
+                    };
+                    let Some(name) = names.get(index) else {
+                        return false;
+                    };
+                    if name == selected {
+                        return false;
+                    }
+                    selected.clone_from(name);
+                    display.grants.clear();
+                    display.issued_path = None;
+                    display.result = None;
+                    true
+                });
+                if changed {
+                    self.run_dj_grant(panel.clone(), GrantOperation::List, cx);
+                }
+            }
+        }
+
+        fn issue_dj_grant(&self, panel: &Panel, window: &mut Window, cx: &mut Context<Self>) {
+            if !panel.display.read(cx).issue_enabled() {
+                return;
+            }
+            let Some(form) = panel.display.read(cx).form.clone() else {
+                panel
+                    .display
+                    .update(cx, |display, _| display.form = Some(IssueForm::default()));
+                panel.input.update(cx, |input, cx| input.focus(window, cx));
+                window.refresh();
+                return;
+            };
+            let label = panel.input.read(cx).value().trim().to_owned();
+            if label.is_empty() {
+                panel.display.update(cx, |display, _| {
+                    if let Some(form) = &mut display.form {
+                        form.touched = true;
+                    }
+                });
+                panel.input.update(cx, |input, cx| input.focus(window, cx));
+                window.refresh();
+                return;
+            }
+            self.run_dj_grant(
+                panel.clone(),
+                GrantOperation::Issue {
+                    label,
+                    expires: form.end.duration(),
+                },
+                cx,
+            );
+        }
+
+        fn confirm_dj_revoke(panel: &Panel, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+            let Some(row) = panel
+                .display
+                .read(cx)
+                .grants
+                .iter()
+                .find(|row| row.id == id && row.revoke_enabled)
+                .cloned()
+            else {
+                return;
+            };
+            let panel = panel.clone();
+            let owner = cx.entity();
+            open_confirmation_dialog(
+                window,
+                cx,
+                dj_grants::revoke(&row.label),
+                ConfirmationDialogHandlers::new(
+                    |_, _| {},
+                    move |_, cx| {
+                        owner.update(cx, |this, cx| {
+                            this.run_dj_grant(
+                                panel.clone(),
+                                GrantOperation::Revoke { id: row.id.clone() },
+                                cx,
+                            );
+                        });
+                    },
+                ),
+            );
+        }
+
+        fn run_dj_grant(&self, panel: Panel, operation: GrantOperation, cx: &mut Context<Self>) {
+            if panel.display.read(cx).working {
+                return;
+            }
+            let Some(target) = panel.display.read(cx).target().map(str::to_owned) else {
+                return;
+            };
+            panel
+                .display
+                .update(cx, |display, _| display.set_working(true));
+            let failure = panel.clone();
+            present_command(
+                &self.command_runner,
+                GrantCommand {
+                    host: panel.host.clone(),
+                    target,
+                    operation,
+                },
+                CommandContext::next(),
+                cx,
+                move |this, result, cx| {
+                    let refresh = panel.display.update(cx, |display, _| {
+                        display.set_working(false);
+                        match result {
+                            Ok(GrantCompletion::Listed(list)) => {
+                                display.listed(list);
+                                false
+                            }
+                            Ok(GrantCompletion::Issued(grant)) => {
+                                display.issued(grant);
+                                true
+                            }
+                            Ok(GrantCompletion::Revoked(grant)) => {
+                                let label = display
+                                    .grants
+                                    .iter()
+                                    .find(|row| row.id == grant.grant_id)
+                                    .map_or(grant.grant_id, |row| row.label.clone());
+                                display.result =
+                                    Some((format!("The publisher revoked grant {label}."), false));
+                                true
+                            }
+                            Err(error) => {
+                                let refresh = matches!(
+                                    error,
+                                    PublisherGrantCommandError::GrantNotFound { .. }
+                                        | PublisherGrantCommandError::ResultUnknown { .. }
+                                );
+                                display.result = Some((error.to_string(), true));
+                                refresh
+                            }
+                        }
+                    });
+                    if refresh {
+                        this.run_dj_grant(panel, GrantOperation::List, cx);
+                    }
+                    cx.refresh_windows();
+                },
+                move |_, error, cx| {
+                    failure.display.update(cx, |display, _| {
+                        display.set_working(false);
+                        display.result = Some((error.to_string(), true));
+                    });
+                    cx.refresh_windows();
+                },
+            );
+            cx.refresh_windows();
+        }
+    }
+
+    #[derive(Clone, Debug)]
+    enum GrantOperation {
+        List,
+        Issue {
+            label: String,
+            expires: Option<GrantDuration>,
+        },
+        Revoke {
+            id: String,
+        },
+    }
+
+    #[derive(Debug)]
+    enum GrantCompletion {
+        Listed(GrantList),
+        Issued(IssuedGrant),
+        Revoked(RevokedGrant),
+    }
+
+    struct GrantCommand {
+        host: BroadcastHostConfig,
+        target: String,
+        operation: GrantOperation,
+    }
+
+    impl GrantCommand {
+        fn execute_with_control<R: CommandRunner + Clone>(
+            self,
+            context: &CommandContext,
+            control: &PublisherGrantControl<R>,
+        ) -> crate::application::CommandResult<GrantResult<GrantCompletion>> {
+            if context.cancellation().is_cancelled() {
+                return Err(CommandError::Cancelled);
+            }
+            let transport = &self.host.transport;
+            let instance = &self.host.instance_name;
+            let result = match self.operation {
+                GrantOperation::List => control
+                    .list_grants(transport, instance, &self.target)
+                    .map(GrantCompletion::Listed),
+                GrantOperation::Issue { label, expires } => {
+                    let path = grant_out_path(instance, &label, Utc::now());
+                    if let Err(error) = reserve_issue_path(&path) {
+                        return Ok(CommandOutcome::without_events(Err(error)));
+                    }
+                    control
+                        .issue_grant(transport, instance, &self.target, &label, expires, &path)
+                        .map(GrantCompletion::Issued)
+                }
+                GrantOperation::Revoke { id } => control
+                    .revoke_grant(transport, instance, &self.target, &id)
+                    .map(GrantCompletion::Revoked),
+            };
+            Ok(CommandOutcome::without_events(result))
+        }
+    }
+
+    impl ApplicationCommand for GrantCommand {
+        type Output = GrantResult<GrantCompletion>;
+        fn execute(
+            self,
+            context: &CommandContext,
+        ) -> crate::application::CommandResult<Self::Output> {
+            self.execute_with_control(context, &PublisherGrantControl::default())
+        }
+    }
+
+    struct StationTargets {
+        host: BroadcastHostConfig,
+    }
+
+    impl StationTargets {
+        fn execute_with_control<R: CommandRunner + Clone>(
+            self,
+            context: &CommandContext,
+            control: &PublisherTargetControl<R>,
+        ) -> crate::application::CommandResult<
+            Result<PublisherTargetList, PublisherTargetCommandError>,
+        > {
+            if context.cancellation().is_cancelled() {
+                return Err(CommandError::Cancelled);
+            }
+            Ok(CommandOutcome::without_events(control.list_targets(
+                &self.host.transport,
+                &self.host.instance_name,
+            )))
+        }
+    }
+
+    impl ApplicationCommand for StationTargets {
+        type Output = Result<PublisherTargetList, PublisherTargetCommandError>;
+        fn execute(
+            self,
+            context: &CommandContext,
+        ) -> crate::application::CommandResult<Self::Output> {
+            self.execute_with_control(context, &PublisherTargetControl::default())
+        }
+    }
+
+    fn reserve_issue_path(path: &str) -> GrantResult<()> {
+        static PATHS: LazyLock<Mutex<HashSet<String>>> =
+            LazyLock::new(|| Mutex::new(HashSet::new()));
+        let mut paths = PATHS
+            .lock()
+            .map_err(|_| PublisherGrantCommandError::InvalidInput {
+                detail: "HitIt could not reserve a new grant path.".into(),
+            })?;
+        if !paths.insert(path.to_owned()) {
+            return Err(PublisherGrantCommandError::InvalidInput {
+                detail: "HitIt already used this grant path. Wait one second before a new issue."
+                    .into(),
+            });
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::broadcast::control::CommandOutput;
+
+        #[derive(Clone)]
+        struct Stub(CommandOutput);
+
+        impl CommandRunner for Stub {
+            fn run(&self, _: &str, _: &[String]) -> anyhow::Result<CommandOutput> {
+                Ok(self.0.clone())
+            }
+        }
+
+        fn host() -> BroadcastHostConfig {
+            BroadcastHostConfig {
+                instance_name: "station".into(),
+                producer: ProducerKind::Liquidsoap,
+                ..BroadcastHostConfig::default_local()
+            }
+        }
+
+        fn issued_json() -> &'static str {
+            r#"{"target":"station","event_id":"event","grant_id":"grant","label":"DJ","issued_at":"2026-12-15T22:40:00Z","expires_at":null,"token_file":"/srv/radio/grants/dj.token"}"#
+        }
+
+        #[test]
+        fn adr_0127_issue_never_reuses_a_reserved_path() {
+            let path = "~/test-only/adr-0127-unique-path.token";
+            assert!(reserve_issue_path(path).is_ok());
+            assert!(reserve_issue_path(path).is_err());
+        }
+
+        #[test]
+        fn adr_0127_issue_completion_keeps_the_publisher_absolute_path() {
+            let control = PublisherGrantControl::new(Stub(CommandOutput::success(issued_json())));
+            let command = GrantCommand {
+                host: host(),
+                target: "station".into(),
+                operation: GrantOperation::Issue {
+                    label: "DJ".into(),
+                    expires: EndTime::default().duration(),
+                },
+            };
+            let outcome = command
+                .execute_with_control(&CommandContext::next(), &control)
+                .unwrap();
+            let Ok(GrantCompletion::Issued(grant)) = outcome.value() else {
+                panic!("issue completion expected");
+            };
+            let mut display = DjGrantsDisplay::default();
+            display.issued(grant.clone());
+            assert_eq!(
+                display.issued_path.as_deref(),
+                Some("/srv/radio/grants/dj.token")
+            );
+        }
+
+        #[test]
+        fn adr_0127_list_revoke_and_exit_six_complete_with_typed_results() {
+            let cases = [
+                (
+                    GrantOperation::List,
+                    r#"{"target":"station","event_id":"event","grants":[]}"#,
+                ),
+                (
+                    GrantOperation::Revoke { id: "grant".into() },
+                    r#"{"target":"station","event_id":"event","grant_id":"grant","revoked":true,"end_block_served":false}"#,
+                ),
+            ];
+            for (operation, json) in cases {
+                let is_list = matches!(operation, GrantOperation::List);
+                let outcome = GrantCommand {
+                    host: host(),
+                    target: "station".into(),
+                    operation,
+                }
+                .execute_with_control(
+                    &CommandContext::next(),
+                    &PublisherGrantControl::new(Stub(CommandOutput::success(json))),
+                )
+                .unwrap();
+                assert!(matches!(
+                    (is_list, outcome.value()),
+                    (true, Ok(GrantCompletion::Listed(_)))
+                        | (false, Ok(GrantCompletion::Revoked(_)))
+                ));
+            }
+            let outcome = GrantCommand {
+                host: host(),
+                target: "station".into(),
+                operation: GrantOperation::Revoke {
+                    id: "missing".into(),
+                },
+            }
+            .execute_with_control(
+                &CommandContext::next(),
+                &PublisherGrantControl::new(Stub(CommandOutput::failure(
+                    Some(6),
+                    r#"{"error":"ended"}"#,
+                    "",
+                ))),
+            )
+            .unwrap();
+            let error = outcome.value().as_ref().unwrap_err();
+            assert!(matches!(
+                error,
+                PublisherGrantCommandError::GrantNotFound { .. }
+            ));
+            assert!(error.to_string().contains("ended"));
+        }
+
+        #[test]
+        fn adr_0127_station_targets_cover_one_many_empty_and_failure() {
+            for count in [0, 1, 2] {
+                let targets: Vec<_> = (0..count).map(|index| serde_json::json!({"name":format!("station-{index}"), "event_id":"event", "token_file":"/srv/primary.token", "stream_delay_secs":0})).collect();
+                let json = serde_json::json!({"targets":targets}).to_string();
+                let result = StationTargets { host: host() }
+                    .execute_with_control(
+                        &CommandContext::next(),
+                        &PublisherTargetControl::new(Stub(CommandOutput::success(json))),
+                    )
+                    .unwrap();
+                let mut display = DjGrantsDisplay::default();
+                display.targets_finished(result.value().clone());
+                if count == 0 {
+                    assert_eq!(display.targets, TargetState::Empty);
+                } else {
+                    assert_eq!(
+                        display.targets,
+                        TargetState::Ready {
+                            names: (0..count).map(|index| format!("station-{index}")).collect(),
+                            selected: "station-0".into()
+                        }
+                    );
+                }
+            }
+            let result = StationTargets { host: host() }
+                .execute_with_control(
+                    &CommandContext::next(),
+                    &PublisherTargetControl::new(Stub(CommandOutput::failure(
+                        Some(1),
+                        "",
+                        "failed",
+                    ))),
+                )
+                .unwrap();
+            let mut display = DjGrantsDisplay::default();
+            display.targets_finished(result.value().clone());
+            assert!(matches!(display.targets, TargetState::Failed(_)));
+            assert!(!display.issue_enabled());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[gpui::test]
@@ -4847,6 +5415,7 @@ fn add_reserved_display(
                 .message()
                 .map(|(text, failure)| (text.into(), failure)),
             keeps_open: true,
+            hide_confirm: false,
         }),
     }
 }

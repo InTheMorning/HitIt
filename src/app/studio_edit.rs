@@ -441,6 +441,7 @@ fn edit_display(editor: &StudioEditDialog) -> ConfirmationDialogDisplay {
         copy_text: None,
         result: vm.message.clone().map(|text| (text.into(), true)),
         keeps_open: true,
+        hide_confirm: false,
     });
     display
 }

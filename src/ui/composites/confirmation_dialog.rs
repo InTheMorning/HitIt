@@ -73,6 +73,8 @@ pub struct ConfirmationDialogForm {
     /// `true` keeps the dialog open after a click on the confirm button, so
     /// that the result stays visible. Enter in a field then does nothing.
     pub keeps_open: bool,
+    /// Hide the confirm button when the form has no action (ADR 0127).
+    pub hide_confirm: bool,
 }
 
 /// A text field with its label.
@@ -396,6 +398,7 @@ fn confirmation_dialog(
     let escape_cancel = on_cancel.clone();
     let enter_cancel = on_cancel.clone();
     let keeps_open = display.form.as_ref().is_some_and(|form| form.keeps_open);
+    let hide_confirm = display.form.as_ref().is_some_and(|form| form.hide_confirm);
     let extended_form = display
         .form
         .as_ref()
@@ -438,6 +441,9 @@ fn confirmation_dialog(
                 }
             }),
     );
+    if hide_confirm {
+        confirm_button = None;
+    }
     let mut buttons = div()
         .flex()
         .flex_row()
@@ -538,7 +544,7 @@ fn confirmation_form(
         rows,
         copy_text,
         result,
-        keeps_open: _,
+        ..
     } = form;
     let field_labels = fields
         .iter()
@@ -1394,6 +1400,26 @@ mod tests {
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(cx.update(gpui_component::WindowExt::has_active_dialog));
+    }
+
+    /// ADR 0127: an empty target list has only the Close button.
+    #[gpui::test]
+    fn adr_0127_a_form_without_an_action_hides_confirm(cx: &mut TestAppContext) {
+        let mut display = empty_display();
+        display.destructive = false;
+        display.form = Some(ConfirmationDialogForm {
+            rows: vec![ConfirmationDialogFormRow::Note(
+                "The station instance has no target.".into(),
+            )],
+            fields: Vec::new(),
+            copy_text: None,
+            result: None,
+            keeps_open: true,
+            hide_confirm: true,
+        });
+        let (_, cx) = open_in_root(cx, display, &Calls::new());
+        assert!(cx.debug_bounds("remove").is_none());
+        assert!(cx.debug_bounds("cancel").is_some());
     }
 
     /// musicindex ADR 0064 R-ACT-9 items 1 and 2: Cancel has the focus when
