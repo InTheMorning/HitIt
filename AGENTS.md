@@ -179,6 +179,13 @@ The app name is HitIt, with the machine name `hitit`
   visual checks are open in sections 60 to 63 of
   `docs/pending-human-checks.md`. Only `src/broadcast/studio.rs` uses the
   client crate.
+- [ADR 0127](docs/adr/0127-hitit-calls-the-publisher-grant-commands.md) is
+  Accepted. HitIt calls the publisher grant commands (publisher ADR 0051
+  R-GRANT-4).
+  [Task 001](docs/tasks/adr-0127-task-001-grant-commands.md), the command
+  calls, is Implemented. The operator chose the screen on 2026-12-15
+  (Decision 5): "DJ grants…" on the station line. The screen task is next.
+  The manual check waits for the relay deploy.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and

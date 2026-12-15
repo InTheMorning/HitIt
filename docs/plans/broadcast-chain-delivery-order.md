@@ -654,6 +654,13 @@ Visual checks V1 and V2 remain open in section 70 of [pending human checks](../p
 [ADR 0126 task 002](../tasks/adr-0126-task-002-one-side-and-conflict-links.md) is implemented.
 Operator visual checks V1 and V2 remain open in section 72 of [pending human checks](../pending-human-checks.md).
 
+## Publisher Grant Commands - 2026-12-14
+
+[ADR 0127 task 001](../tasks/adr-0127-task-001-grant-commands.md) adds the grant command code without a caller or screen.
+The ADR 0127 manual integration check remains open in section 73 of [pending human checks](../pending-human-checks.md).
+It waits for the publisher grant commands, relay deploy and a caller for these commands.
+The grant screen also waits for an operator design.
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

@@ -1469,3 +1469,16 @@ The [task](tasks/adr-0126-task-002-one-side-and-conflict-links.md#operator-visua
 
 The agent inspected V1 and V2 on Xvfb in Dark and Light on 2026-12-12. V1 and V2 were Green.
 The agent also inspected the Artists search tab. These results close no operator gate.
+
+## 73. ADR 0127 Grant Command Integration - 2026-12-14
+
+[Task 001](tasks/adr-0127-task-001-grant-commands.md) adds the publisher grant command code without a caller or screen.
+The ADR 0127 manual integration check remains open.
+It waits for the publisher grant commands, relay deploy and a caller for these commands.
+The orchestrator supplies the publisher and relay commits.
+
+The operator must issue a grant on the test station, list it, then revoke it.
+The operator must examine the grant path and the typed command results.
+HitIt must not read token text during this check.
+The subsequent caller task must supply terminal commands and cleanup before this check can continue.
+This task has no visual criterion.

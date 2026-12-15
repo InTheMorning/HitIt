@@ -471,7 +471,7 @@ fn path_arg(label: &str, path: &Path) -> TargetResult<String> {
         })
 }
 
-fn normalize_required(label: &str, value: &str) -> TargetResult<String> {
+pub(crate) fn normalize_required(label: &str, value: &str) -> TargetResult<String> {
     let value = value.trim();
     if value.is_empty() {
         return Err(PublisherTargetCommandError::InvalidInput {
@@ -518,7 +518,7 @@ fn target_commands_unavailable(output: &CommandOutput) -> bool {
     message.contains(UNEXPECTED_TARGET_ARGUMENT)
 }
 
-fn command_detail(output: &CommandOutput) -> String {
+pub(crate) fn command_detail(output: &CommandOutput) -> String {
     let detail = if output.stderr.trim().is_empty() {
         output.stdout.trim()
     } else {

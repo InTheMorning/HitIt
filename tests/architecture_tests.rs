@@ -25483,3 +25483,23 @@ fn adr_0124_task_002_library_headers_resolve_on_each_render() {
         );
     }
 }
+
+#[test]
+fn adr_0127_grant_calls_use_only_the_publisher_commands() {
+    let source = read_source(&manifest_path("src/broadcast/publisher_grants.rs"));
+    let production = source.split("#[cfg(test)]").next().unwrap_or(&source);
+    let lower = production.to_ascii_lowercase();
+    for forbidden in [
+        "admin",
+        "http_client",
+        "reqwest",
+        "fs::read",
+        "read_to_string",
+        "file::open",
+    ] {
+        assert!(
+            !lower.contains(forbidden),
+            "ADR 0127 Decisions 1 and 2: grant code calls only the publisher commands and never reads a token file. Remove the relay call or the file read from src/broadcast/publisher_grants.rs."
+        );
+    }
+}
