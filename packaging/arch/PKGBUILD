@@ -32,7 +32,8 @@ depends=(
 # base-devel.
 makedepends=('freetype2' 'git' 'pkgconf' 'rustup')
 optdepends=(
-  'musicindex-live-publisher: Show page control of a publisher on this machine: event targets and the publisher and mixxx-now-playing user services'
+  'musicindex-live-publisher: Show page control of a publisher on this machine: event targets and the publisher user services'
+  'musicindex-mixxx-now-playing: Show page control of a Mixxx show on this machine: the mixxx-now-playing user services and setup-mixxx-musicindex'
   'mpv: the mpv playback driver'
   'flac: FLAC encoding of WAV downloads'
   'ffmpeg: FLAC encoding of WAV downloads when flac is missing or fails'

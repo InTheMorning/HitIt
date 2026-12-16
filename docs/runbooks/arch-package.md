@@ -51,10 +51,12 @@ Use `sudo pacman -R hitit-git` to remove the package.
 
 ## Optional Packages
 
-`musicindex-live-publisher` is a different package. The Show page needs it on
-this machine only when the publisher runs on this machine. Install it to
-control event targets and the `musicindex-live-publisher` and
-`mixxx-now-playing` user services from the Show page. A publisher on a remote
+`musicindex-live-publisher` and `musicindex-mixxx-now-playing` are different
+packages (ADR 0129). The Show page needs them on this machine only when the
+publisher runs on this machine. Install `musicindex-live-publisher` to control
+event targets and the `musicindex-live-publisher` user services from the Show
+page. Install `musicindex-mixxx-now-playing` for a Mixxx show: it gives the
+`mixxx-now-playing` user services and `setup-mixxx-musicindex`. A publisher on a remote
 host needs `openssh` on this machine. The
 [broadcast operations](broadcast-operations.md) runbook tells how to operate
 the chain.
