@@ -29,6 +29,7 @@ Proposed - 2026-12-08. The orchestrator session asked for this record on
   routes, its refusal codes and the fields that an app can set.
 - Uses: Studio ADR 0110 for the pairing text, the key pair of an app and the
   client crate `studio-app-client`.
+- Changed by: [ADR 0128](0128-the-show-recipients-get-a-part-of-each-boost.md)
 
 Sources:
 

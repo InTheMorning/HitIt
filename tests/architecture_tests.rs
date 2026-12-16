@@ -25503,3 +25503,21 @@ fn adr_0127_grant_calls_use_only_the_publisher_commands() {
         );
     }
 }
+
+#[test]
+fn adr_0128_show_value_calls_use_only_the_publisher_commands() {
+    let source = read_source(&manifest_path("src/broadcast/publisher_show_value.rs"));
+    let production = source.split("#[cfg(test)]").next().unwrap_or(&source);
+    for forbidden in [
+        "fs::write",
+        "fs::rename",
+        "fs::remove_file",
+        "File::create",
+        "show-value.json",
+    ] {
+        assert!(
+            !production.contains(forbidden),
+            "ADR 0128 Decision 4: HitIt writes the show value file only with the publisher command. Remove the file write from src/broadcast/publisher_show_value.rs."
+        );
+    }
+}
