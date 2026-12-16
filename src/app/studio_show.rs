@@ -27,6 +27,7 @@ pub(super) struct StudioShowRequest {
     pub(super) action: &'static str,
     pub(super) write: bool,
     pub(super) status: Option<(crate::view_models::show::studio::StudioStatusChange, bool)>,
+    pub(super) show_value: Option<super::studio_show_value::ShowValueSave>,
     pub(super) editor: Option<gpui::Entity<super::studio_edit::StudioEditDialog>>,
 }
 
@@ -75,6 +76,7 @@ impl TopApp {
             },
             write: true,
             editor: None,
+            show_value: None,
             status: Some((change, sequence)),
         };
         self.submit_studio_request(command, Some(request), window, cx);
@@ -117,6 +119,7 @@ impl TopApp {
             action: "Replace",
             write: true,
             editor: None,
+            show_value: None,
             status: None,
         };
         let owner = cx.weak_entity();
@@ -251,6 +254,7 @@ impl TopApp {
             action: "Refresh",
             write: false,
             editor: None,
+            show_value: None,
             status: None,
         };
         self.submit_studio_request(
@@ -271,6 +275,7 @@ impl TopApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.apply_studio_show_value(&request, result, cx);
         if let Some(editor) = &request.editor {
             if let Ok(StudioReply::Operations {
                 created_guid: Some(guid),
@@ -338,6 +343,7 @@ impl TopApp {
                 action: "Refresh",
                 write: false,
                 editor: None,
+                show_value: None,
                 status: None,
                 ..request
             };
@@ -517,6 +523,7 @@ impl TopApp {
             action: action.label(),
             write: true,
             editor: None,
+            show_value: None,
             status: None,
         };
         let guid = item.guid.clone();

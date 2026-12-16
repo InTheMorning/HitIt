@@ -17,6 +17,7 @@ pub(super) struct StudioEditDialog {
     pub(super) vm: StudioEditVm,
     fields: Vec<Option<Entity<InputState>>>,
     time_fields: Vec<Entity<InputState>>,
+    song_part: Entity<InputState>,
     recipients: Vec<Vec<Entity<InputState>>>,
     subscriptions: Vec<gpui::Subscription>,
     grant_id: i64,
@@ -28,6 +29,66 @@ impl TopApp {
     pub(super) fn open_studio_edit(
         &mut self,
         guid: Option<&str>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(feed_guid) = self
+            .event_section_input
+            .as_ref()
+            .and_then(|input| input.selected_event.as_ref())
+            .and_then(|event| event.show_feed_guid.clone())
+        else {
+            return;
+        };
+        let command = super::studio_show_value::ReadSongPart {
+            conn: std::sync::Arc::clone(&self.conn),
+            feed_guid: feed_guid.clone(),
+        };
+        let guid = guid.map(str::to_owned);
+        let owner = cx.weak_entity();
+        crate::presentation::present_command(
+            &self.command_runner,
+            command,
+            crate::application::CommandContext::next(),
+            cx,
+            move |_, part, cx| {
+                cx.defer(move |cx| {
+                    if let Some(handle) = cx.windows().first().copied() {
+                        let _ = handle.update(cx, |_, window, cx| {
+                            let _ = owner.update(cx, |this, cx| {
+                                if this
+                                    .event_section_input
+                                    .as_ref()
+                                    .and_then(|input| input.selected_event.as_ref())
+                                    .and_then(|event| event.show_feed_guid.as_ref())
+                                    == Some(&feed_guid)
+                                {
+                                    this.open_studio_edit_with_part(
+                                        guid.as_deref(),
+                                        part,
+                                        window,
+                                        cx,
+                                    );
+                                }
+                            });
+                        });
+                    }
+                });
+            },
+            |this, error, cx| {
+                this.record_studio_show_report(
+                    format!("HitIt could not read the song part: {error}"),
+                    std::time::SystemTime::now(),
+                    cx,
+                );
+            },
+        );
+    }
+
+    pub(super) fn open_studio_edit_with_part(
+        &mut self,
+        guid: Option<&str>,
+        song_part: Option<u32>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -57,7 +118,15 @@ impl TopApp {
         if guid.is_some() && editing.is_none() {
             return;
         }
-        let vm = match StudioEditVm::new(event, items, editing, chrono::Utc::now()) {
+        let vm = match StudioEditVm::new(
+            event,
+            items,
+            editing,
+            studio_edit::StudioEditDefaults {
+                now: chrono::Utc::now(),
+                song_part,
+            },
+        ) {
             Ok(vm) => vm,
             Err(message) => {
                 self.record_studio_show_report(message, std::time::SystemTime::now(), cx);
@@ -78,7 +147,9 @@ impl TopApp {
             .iter()
             .map(|value| new_input(value, window, cx))
             .collect();
+        let song_part = new_input(&vm.song_part, window, cx);
         let state = cx.new(|_| StudioEditDialog {
+            song_part: song_part.clone(),
             vm,
             fields: fields.clone(),
             time_fields: time_fields.clone(),
@@ -91,7 +162,29 @@ impl TopApp {
         self.studio_edit = Some(state.clone());
         Self::subscribe_studio_edit_fields(&state, &fields, window, cx);
         Self::subscribe_studio_time_fields(&state, &time_fields, window, cx);
+        let subscription = cx.subscribe_in(&song_part, window, |this, input, event, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                let value = input.read(cx).value().to_string();
+                if let Some(editor) = &this.studio_edit {
+                    editor.update(cx, |editor, _| {
+                        if editor.vm.controls_available() == StartupAvailability::Available {
+                            editor.vm.song_part = value;
+                        }
+                    });
+                    cx.refresh_windows();
+                }
+            }
+        });
+        state.update(cx, |editor, _| editor.subscriptions.push(subscription));
         self.build_studio_recipient_inputs(window, cx);
+        Self::show_studio_edit_dialog(state, window, cx);
+    }
+
+    fn show_studio_edit_dialog(
+        state: Entity<StudioEditDialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let cancel = cx.weak_entity();
         let save = cx.weak_entity();
         let choice = cx.weak_entity();
@@ -267,7 +360,7 @@ impl TopApp {
             // Keep the field subscriptions. Create the recipient subscriptions again.
             editor
                 .subscriptions
-                .truncate(studio_edit::FIELD_COUNT - 2 + 4);
+                .truncate(studio_edit::FIELD_COUNT - 2 + 4 + 1);
         });
         self.build_studio_recipient_inputs(window, cx);
         cx.refresh_windows();
@@ -293,6 +386,9 @@ impl TopApp {
         let state = editor.read(cx);
         if let Some(index) = (0..4).find(|&index| state.vm.time_field_error(index).is_some()) {
             let input = state.time_fields[index].clone();
+            input.update(cx, |input, cx| input.focus(window, cx));
+        } else if state.vm.song_part_error().is_some() {
+            let input = state.song_part.clone();
             input.update(cx, |input, cx| input.focus(window, cx));
         } else if let Some(index) = state.vm.errors.iter().position(Option::is_some) {
             if let Some(input) = state.fields[index].clone() {
@@ -326,6 +422,36 @@ impl TopApp {
             cx.refresh_windows();
             return;
         }
+        let host = match self.broadcast.selected_host() {
+            Ok(host) => host.clone(),
+            Err(error) => {
+                self.record_studio_show_report(
+                    format!("HitIt could not select the publisher host: {error}"),
+                    std::time::SystemTime::now(),
+                    cx,
+                );
+                return;
+            }
+        };
+        let state = editor.read(cx);
+        let show_value = super::studio_show_value::ShowValueSave {
+            host,
+            feed_guid: self
+                .event_section_input
+                .as_ref()
+                .and_then(|input| input.selected_event.as_ref())
+                .and_then(|event| event.show_feed_guid.clone())
+                .unwrap_or_default(),
+            live_values: state.vm.live_values.clone(),
+            payments: if state.vm.feed_payments {
+                None
+            } else {
+                state
+                    .vm
+                    .song_part_value()
+                    .map(|part| (part, state.vm.show_value_routes()))
+            },
+        };
         let request = StudioShowRequest {
             grant_id: state.grant_id,
             feed: state.feed.clone(),
@@ -333,6 +459,7 @@ impl TopApp {
             action: "Save",
             write: true,
             editor: Some(editor.clone()),
+            show_value: Some(show_value),
             status: None,
         };
         let command = editor.update(cx, |editor, _| editor.vm.command(editor.grant_id));
@@ -517,6 +644,23 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
                 enabled: vm.controls_available() == StartupAvailability::Available,
             },
         ));
+        rows.push(ConfirmationDialogFormRow::FieldWithUnit(
+            ConfirmationDialogField {
+                label: crate::view_models::form_field::FormFieldLabel::optional(
+                    studio_edit::SONG_PART,
+                ),
+                input: editor.song_part.clone(),
+                missing: false,
+                error: vm.song_part_error(),
+            },
+            studio_edit::SONG_PART_UNIT.into(),
+        ));
+        rows.push(ConfirmationDialogFormRow::Note(
+            studio_edit::SONG_PART_EXPLANATION.into(),
+        ));
+        if let Some(result) = vm.song_part_result() {
+            rows.push(ConfirmationDialogFormRow::Note(result.into()));
+        }
     }
     rows
 }

@@ -137,9 +137,19 @@ pub enum FormSubmitState {
     On,
     LooksOff,
     Disabled,
+    /// An invalid field disables submit and keeps the fields editable (ADR 0128 Decision 1).
+    Invalid,
 }
 
 impl FormSubmitState {
+    pub(crate) const fn disables_submit(self) -> bool {
+        matches!(self, Self::Disabled | Self::Invalid)
+    }
+
+    pub(crate) const fn disables_fields(self) -> bool {
+        matches!(self, Self::Disabled)
+    }
+
     #[must_use]
     pub(crate) const fn for_form(disabled: bool, complete: bool) -> Self {
         if disabled {
@@ -154,6 +164,19 @@ impl FormSubmitState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0128_invalid_submit_keeps_fields_editable() {
+        use super::FormSubmitState;
+        assert!(FormSubmitState::Invalid.disables_submit());
+        assert!(!FormSubmitState::Invalid.disables_fields());
+        assert!(FormSubmitState::Disabled.disables_submit());
+        assert!(FormSubmitState::Disabled.disables_fields());
+        for state in [FormSubmitState::On, FormSubmitState::LooksOff] {
+            assert!(!state.disables_submit());
+            assert!(!state.disables_fields());
+        }
+    }
+
     #[test]
     fn adr_0120_press_touches_fields_and_finds_the_first_required_value() {
         let mut state = super::RequiredFieldState::default();

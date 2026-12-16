@@ -94,6 +94,8 @@ pub struct ConfirmationDialogField {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfirmationDialogFormRow {
     Field(ConfirmationDialogField),
+    /// A field with its unit next to the input (ADR 0128 Decision 1).
+    FieldWithUnit(ConfirmationDialogField, SharedString),
     Note(SharedString),
     Heading(SharedString),
     Error(SharedString),
@@ -104,6 +106,16 @@ pub enum ConfirmationDialogFormRow {
     Action(ConfirmationDialogFormAction),
     Actions(Vec<ConfirmationDialogFormAction>),
     ReadOnly(ConfirmationDialogReadOnly),
+}
+
+impl ConfirmationDialogFormRow {
+    fn field_label(&self) -> Option<&crate::view_models::form_field::FormFieldLabel> {
+        match self {
+            Self::Field(field) | Self::FieldWithUnit(field, _) => Some(&field.label),
+            Self::ReadOnly(value) => Some(&value.label),
+            _ => None,
+        }
+    }
 }
 
 /// A labeled value that the operator cannot type (ADR 0123).
@@ -410,8 +422,7 @@ fn confirmation_dialog(
         ControlStyle::Primary
     };
 
-    let fields_enabled =
-        display.confirm_state != crate::view_models::form_field::FormSubmitState::Disabled;
+    let fields_enabled = !display.confirm_state.disables_fields();
     let mut cancel_button = Some(
         Button::styled(display.cancel_button_id, ControlStyle::Neutral)
             .size(ButtonSize::Md)
@@ -428,9 +439,7 @@ fn confirmation_dialog(
             .size(ButtonSize::Md)
             .label(display.confirm_label)
             .a11y_label(display.confirm_a11y_label)
-            .disabled(
-                display.confirm_state == crate::view_models::form_field::FormSubmitState::Disabled,
-            )
+            .disabled(display.confirm_state.disables_submit())
             .looks_off(
                 display.confirm_state == crate::view_models::form_field::FormSubmitState::LooksOff,
             )
@@ -549,11 +558,11 @@ fn confirmation_form(
     let field_labels = fields
         .iter()
         .map(|field| field.label.clone())
-        .chain(rows.iter().filter_map(|row| match row {
-            ConfirmationDialogFormRow::Field(field) => Some(field.label.clone()),
-            ConfirmationDialogFormRow::ReadOnly(value) => Some(value.label.clone()),
-            _ => None,
-        }))
+        .chain(
+            rows.iter()
+                .filter_map(ConfirmationDialogFormRow::field_label)
+                .cloned(),
+        )
         .collect::<Vec<_>>();
     let marks = crate::view_models::form_field::FormFieldLabel::shows_marks(&field_labels);
     let scrolling = !rows.is_empty();
@@ -566,7 +575,7 @@ fn confirmation_form(
     body = body.children(fields.into_iter().map(|field| {
         div()
             .flex_shrink_0()
-            .child(confirmation_form_field(&field, marks, enabled, cx))
+            .child(confirmation_form_field(&field, marks, enabled, None, cx))
     }));
     for row in rows {
         let content = confirmation_form_row(row, marks, enabled, on_check, on_action, cx);
@@ -651,7 +660,10 @@ fn confirmation_form_row(
 ) -> gpui::AnyElement {
     match row {
         ConfirmationDialogFormRow::Field(field) => {
-            confirmation_form_field(&field, marks, enabled, cx).into_any_element()
+            confirmation_form_field(&field, marks, enabled, None, cx).into_any_element()
+        }
+        ConfirmationDialogFormRow::FieldWithUnit(field, unit) => {
+            confirmation_form_field(&field, marks, enabled, Some(unit), cx).into_any_element()
         }
         ConfirmationDialogFormRow::Heading(text) => Label::new(text)
             .variant(LabelVariant::Headline)
@@ -714,6 +726,7 @@ fn confirmation_form_field(
     field: &ConfirmationDialogField,
     marks: bool,
     enabled: bool,
+    unit: Option<SharedString>,
     cx: &App,
 ) -> impl IntoElement {
     let label = &field.label;
@@ -724,8 +737,24 @@ fn confirmation_form_field(
         accessibility_label.push_str(". ");
         accessibility_label.push_str(error);
     }
+    if let Some(unit) = &unit {
+        accessibility_label.push(' ');
+        accessibility_label.push_str(unit);
+    }
     let accessibility_label: SharedString = accessibility_label.into();
     let control = settings_text_input_enabled(&field.input, Some(accessibility_label), enabled, cx);
+    let control = if let Some(unit) = unit {
+        div()
+            .flex()
+            .items_center()
+            .gap(Spacing::XS.scaled(cx))
+            .min_w_0()
+            .child(div().flex_1().min_w_0().child(control))
+            .child(Label::new(unit).variant(LabelVariant::Body))
+            .into_any_element()
+    } else {
+        control
+    };
     div()
         .flex()
         .flex_col()

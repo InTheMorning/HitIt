@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-15.
+Implemented - 2026-12-15. The visual checks V1 to V3 are open.
 
 ## Goal
 
@@ -148,3 +148,26 @@ The operator does these checks. An agent walk on Xvfb comes first.
 - V2. The text `101` shows the error line, and the save is not available.
 - V3. A save with a payable song in a Mixxx show pays the show recipients
   their part. This check needs the publisher commands and a real wallet.
+
+## Implementation Report
+
+ChatGPT `gpt-6.1-sol` wrote the change. The main session read the diff, corrected two defects and ran the checks.
+
+- `src/db/show_value_split.rs` adds migration 37 with the table `show_value_split`. It holds one song part from 0 to 100 for each show feed.
+- `src/view_models/show/studio_edit.rs` holds the song part field, its error, its result line and the routes of the show recipients. `FormSubmitState::Invalid` makes the save not available while the error shows.
+- `src/ui/composites/confirmation_dialog.rs` has the row `FieldWithUnit`. The sheet uses it for the field and the unit "%".
+- `src/app/studio_show_value.rs` reads the song part before the sheet opens. After Studio accepts the save, it stores the song part and runs `show-value set` or `show-value clear` for each applicable instance.
+- `src/app/studio_show.rs` starts that save only when `after_studio` finds that each Studio operation succeeded.
+
+Corrections of the main session:
+
+- A failed `target list` also gave the report "No show instance plays this event". That report was possibly false. Now that report shows only when each target list gave an answer.
+- A Liquidsoap host gave no report. Now it gives the same report, because the show recipients get no part.
+- The command runner starts each command on its own worker. Two fast saves could thus run their publisher commands in the wrong sequence, and an older `set` could come after a newer `clear`. ChatGPT `gpt-6-astra` found this risk in its independent review. Now `ShowValueQueue` runs one save at a time, in the sequence that Studio accepted the saves. A session change does not stop the queue.
+- With **Feed payments**, no report shows when no instance plays the event. The operator selected no part for the show recipients, so the report gives no new fact.
+
+Checks of the main session on 2026-12-15: `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` passed. The tests were 3,693 unit tests, 428 architecture tests and one CLI test. Ten documentation tests were ignored. `cargo build --bin hitit` passed.
+
+The fit check of ADR 0097 draws the sheet "Edit Live Item" with the new row at the two widths, and it passed. That check gives no picture.
+
+The main session did not walk V1 and V2 on Xvfb. The sheet needs a paired Studio, and the sandbox has none. The ChatGPT report says that its Xvfb check is Green. The main session did not verify that claim.

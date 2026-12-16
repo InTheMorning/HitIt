@@ -26,6 +26,11 @@ pub(crate) const SHOW_PAYMENTS: &str = "Payments for this show";
 pub(crate) const PAYMENT_EXPLANATION: &str =
     "Listeners pay these recipients while the show is live.";
 
+pub(crate) const SONG_PART: &str = "Song part";
+pub(crate) const SONG_PART_UNIT: &str = "%";
+pub(crate) const SONG_PART_EXPLANATION: &str = "Each boost pays the show fees first. The song gets this part of the rest. The recipients above get the remainder.";
+pub(crate) const SONG_PART_ERROR: &str = "Use a whole number from 0 to 100.";
+
 pub(crate) const ADD_RECIPIENT: &str = "Add recipient";
 pub(crate) const REMOVE_RECIPIENT: &str = "Remove recipient";
 pub(crate) const SUBJECT_CHANGED: &str =
@@ -88,6 +93,7 @@ pub(crate) struct StudioEditVm {
     pub(crate) live_values: Vec<LiveValue>,
     pub(crate) feed_payments: bool,
     pub(crate) recipients: Vec<LiveRecipient>,
+    pub(crate) song_part: String,
     pub(crate) recipient_required: Vec<[RequiredFieldState; 3]>,
     pub(crate) required: [RequiredFieldState; FIELD_COUNT],
     pub(crate) errors: Vec<Option<String>>,
@@ -100,13 +106,29 @@ pub(crate) struct StudioEditVm {
     payment_block: LiveItemValue,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct StudioEditDefaults {
+    pub(crate) now: chrono::DateTime<chrono::Utc>,
+    pub(crate) song_part: Option<u32>,
+}
+
+impl From<chrono::DateTime<chrono::Utc>> for StudioEditDefaults {
+    fn from(now: chrono::DateTime<chrono::Utc>) -> Self {
+        Self {
+            now,
+            song_part: None,
+        }
+    }
+}
+
 impl StudioEditVm {
     pub(crate) fn new(
         event: &EventSelectionInput,
         items: &[LiveItem],
         editing: Option<&LiveItem>,
-        now: chrono::DateTime<chrono::Utc>,
+        defaults: StudioEditDefaults,
     ) -> Result<Self, String> {
+        let now = defaults.now;
         let latest = items.iter().max_by_key(|item| {
             item.fields
                 .start
@@ -167,6 +189,7 @@ impl StudioEditVm {
             live_values: editing
                 .map_or_else(|| event_values(event), |item| Ok(item.live_values.clone()))?,
             feed_payments: fields.value.is_none(),
+            song_part: defaults.song_part.unwrap_or(90).to_string(),
             recipients: payment_block
                 .recipients
                 .iter()
@@ -194,6 +217,37 @@ impl StudioEditVm {
             original: editing.map(|item| item.fields.clone()).unwrap_or_default(),
             payment_block,
         })
+    }
+
+    pub(crate) fn song_part_value(
+        &self,
+    ) -> Option<crate::broadcast::publisher_show_value::RemotePercentage> {
+        let text = self.song_part.trim();
+        if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        crate::broadcast::publisher_show_value::RemotePercentage::new(text.parse().ok()?).ok()
+    }
+
+    pub(crate) fn song_part_error(&self) -> Option<String> {
+        (!self.feed_payments && self.song_part_value().is_none()).then(|| SONG_PART_ERROR.into())
+    }
+
+    pub(crate) fn song_part_result(&self) -> Option<String> {
+        if self.feed_payments {
+            return None;
+        }
+        self.song_part_value()
+            .map(|value| format!("Show recipients get {} %", 100 - value.value()))
+    }
+
+    pub(crate) fn show_value_routes(
+        &self,
+    ) -> Vec<crate::broadcast::publisher_show_value::ShowValueRoute> {
+        self.recipients
+            .iter()
+            .map(|recipient| (&recipient_route(recipient)).into())
+            .collect()
     }
 
     pub(crate) fn time_labels() -> [FormFieldLabel; 4] {
@@ -460,9 +514,13 @@ impl StudioEditVm {
     }
 
     pub(crate) fn submit_state(&self) -> FormSubmitState {
+        if !self.running && !self.worker_busy && self.song_part_error().is_some() {
+            return FormSubmitState::Invalid;
+        }
         FormSubmitState::for_form(
             self.running || self.worker_busy,
             crate::view_models::form_field::form_can_submit(&labels(), &self.values)
+                && self.song_part_error().is_none()
                 && (0..4).all(|index| self.time_field_error(index).is_none())
                 && (self.feed_payments
                     || !self.recipients.is_empty()
@@ -907,10 +965,66 @@ mod tests {
     }
 
     #[test]
+    fn adr_0128_song_part_validation_defaults_and_hidden_state() {
+        let item = item("2026-12-08T12:00:00Z");
+        let mut vm = StudioEditVm::new(
+            &event(),
+            &[],
+            Some(&item),
+            StudioEditDefaults {
+                now: now(),
+                song_part: Some(75),
+            },
+        )
+        .unwrap();
+        assert_eq!(vm.song_part, "75");
+        vm.feed_payments = false;
+        vm.recipients = vec![LiveRecipient {
+            address: Some("dj@example.com".into()),
+            split: Some("1".into()),
+            ..Default::default()
+        }];
+        vm.recipient_required = vec![[RequiredFieldState::default(); 3]];
+        assert_eq!(
+            vm.song_part_result().as_deref(),
+            Some("Show recipients get 25 %")
+        );
+        for text in ["-1", "101", "9.5", "", "+90"] {
+            vm.song_part = text.into();
+            assert_eq!(vm.song_part_error().as_deref(), Some(SONG_PART_ERROR));
+            assert_eq!(vm.submit_state(), FormSubmitState::Invalid);
+            assert!(vm.command(7).is_none());
+            assert_eq!(vm.song_part_result(), None);
+            vm.feed_payments = true;
+            assert_eq!(vm.song_part_error(), None);
+            assert_eq!(vm.song_part_result(), None);
+            assert!(vm.command(7).is_some());
+            vm.running = false;
+            vm.feed_payments = false;
+        }
+        for part in [0, 90, 100] {
+            vm.song_part = part.to_string();
+            assert_eq!(vm.song_part_error(), None);
+            assert_eq!(
+                vm.song_part_result(),
+                Some(format!("Show recipients get {} %", 100 - part))
+            );
+            assert!(vm.command(7).is_some());
+            vm.running = false;
+        }
+        assert_eq!(
+            StudioEditVm::new(&event(), &[], None, now().into())
+                .unwrap()
+                .song_part,
+            "90"
+        );
+    }
+
+    #[test]
     fn adr_0123_date_field_moves_both_instants_and_keeps_the_draft() {
         let mut item = item("2026-12-08T12:00:00Z");
         item.fields.end = Some("2026-12-08T14:00:00Z".into());
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         let start = vm.start;
         let end = vm.end.unwrap();
         vm.edit_time_field(0, "2026-12-15".into());
@@ -929,7 +1043,7 @@ mod tests {
     #[test]
     fn adr_0123_invalid_time_fields_block_commands_and_keep_the_text() {
         let item = item("2026-12-08T12:00:00Z");
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         vm.edit_time_field(2, "2026-12-07".into());
         assert_eq!(
             vm.time_field_error(3).as_deref(),
@@ -954,7 +1068,7 @@ mod tests {
     fn adr_0123_unchanged_date_and_minute_fields_keep_original_instants() {
         let mut item = item("2026-12-08T07:00:34-05:00");
         item.fields.end = Some("2026-12-08T09:00:34-05:00".into());
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         for index in 0..4 {
             vm.edit_time_field(index, vm.time_fields[index].clone());
         }
@@ -970,7 +1084,7 @@ mod tests {
         for (index, text) in [(2, "2026-12-09"), (3, "14:00")] {
             let mut item = item("2026-12-08T12:00:00Z");
             item.fields.end = None;
-            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
             assert!(vm.time_fields[2..].iter().all(String::is_empty));
             vm.edit_time_field(index, text.into());
             assert!(vm.end.is_some());
@@ -987,7 +1101,7 @@ mod tests {
 
     #[test]
     fn adr_0123_prepare_defaults_use_latest_start_and_first_feed_payments() {
-        let first = StudioEditVm::new(&event(), &[], None, now()).unwrap();
+        let first = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
         assert_eq!(first.values[0], "My show");
         assert_eq!(
             first.start,
@@ -1015,13 +1129,13 @@ mod tests {
         let mut old = item("2026-12-07T12:00:00Z");
         old.fields.description = Some("Old".into());
         let items = [latest.clone(), old];
-        let vm = StudioEditVm::new(&event(), &items, None, now()).unwrap();
+        let vm = StudioEditVm::new(&event(), &items, None, now().into()).unwrap();
         assert_eq!(vm.values[1], "Description");
         assert_eq!(vm.values[2], latest.fields.image.clone().unwrap());
         assert_eq!(vm.end.unwrap() - vm.start, chrono::Duration::hours(1));
         let mut no_end = latest.clone();
         no_end.fields.end = None;
-        assert!(StudioEditVm::new(&event(), &[no_end], None, now())
+        assert!(StudioEditVm::new(&event(), &[no_end], None, now().into())
             .unwrap()
             .end
             .is_none());
@@ -1031,8 +1145,16 @@ mod tests {
         assert_eq!(vm.values[8], "Show page");
         assert!(!vm.feed_payments);
         assert_eq!(vm.recipients, latest.fields.value.unwrap().recipients);
-        let exact = StudioEditVm::new(&event(), &[], None, "2026-12-08T12:15:00Z".parse().unwrap())
-            .unwrap();
+        let exact = StudioEditVm::new(
+            &event(),
+            &[],
+            None,
+            "2026-12-08T12:15:00Z"
+                .parse::<chrono::DateTime<chrono::Utc>>()
+                .unwrap()
+                .into(),
+        )
+        .unwrap();
         assert_eq!(
             exact.start,
             "2026-12-08T12:30:00Z"
@@ -1041,7 +1163,7 @@ mod tests {
         );
         let mut unnamed = event();
         unnamed.label = None;
-        assert!(StudioEditVm::new(&unnamed, &items, None, now())
+        assert!(StudioEditVm::new(&unnamed, &items, None, now().into())
             .unwrap()
             .values[0]
             .is_empty());
@@ -1050,7 +1172,7 @@ mod tests {
     #[test]
     fn adr_0123_edit_sends_keep_clear_and_set_and_preserves_event_values() {
         let item = item("2026-12-08T12:00:00Z");
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         assert_eq!(vm.live_values, item.live_values);
         vm.values[0] = "New title".into();
         vm.values[1].clear();
@@ -1095,7 +1217,7 @@ mod tests {
                     .collect(),
                 ..Default::default()
             });
-            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+            let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
             for (recipient, address) in vm.recipients.iter().zip(&addresses) {
                 assert_eq!(recipient.address.as_ref(), Some(address));
                 assert_eq!(recipient.recipient_type.as_deref(), recipient_type(address));
@@ -1130,7 +1252,7 @@ mod tests {
     #[test]
     fn adr_0123_time_steps_preserve_length_and_patch_instants() {
         let item = item("2026-12-08T07:00:00-05:00");
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         assert_eq!(
             patch(&item.fields, vm.fields().unwrap()).start,
             FieldPatch::Keep
@@ -1176,16 +1298,18 @@ mod tests {
         let mut invalid = item.clone();
         invalid.fields.start = Some("invalid".into());
         assert_eq!(
-            StudioEditVm::new(&event(), &[], Some(&invalid), now())
+            StudioEditVm::new(&event(), &[], Some(&invalid), now().into())
                 .unwrap()
                 .start,
-            StudioEditVm::new(&event(), &[], None, now()).unwrap().start
+            StudioEditVm::new(&event(), &[], None, now().into())
+                .unwrap()
+                .start
         );
     }
 
     #[test]
     fn adr_0123_required_fields_and_studio_refusals_have_field_error_lines() {
-        let mut vm = StudioEditVm::new(&event(), &[], None, now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
         vm.values[0].clear();
         assert_eq!(vm.submit_state(), FormSubmitState::LooksOff);
         assert!(vm.command(7).is_none());
@@ -1214,7 +1338,7 @@ mod tests {
         item.fields.description = Some(String::new());
         item.fields.image = Some(" ".into());
         item.fields.content_link = Some(LiveContentLink::default());
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         let StudioCommand::Change { fields, .. } = vm.command(7).unwrap() else {
             panic!("edit command")
         };
@@ -1229,7 +1353,7 @@ mod tests {
             recipients: vec![LiveRecipient::default()],
             ..LiveItemValue::default()
         });
-        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], Some(&item), now().into()).unwrap();
         assert_eq!(vm.submit_state(), FormSubmitState::LooksOff);
         assert!(vm.command(7).is_none());
         assert_eq!(vm.first_missing_recipient(), Some((0, 1)));
@@ -1240,7 +1364,7 @@ mod tests {
     }
     #[test]
     fn adr_0123_recipient_edits_keep_required_state_and_worker_availability_together() {
-        let mut vm = StudioEditVm::new(&event(), &[], None, now()).unwrap();
+        let mut vm = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
         vm.add_recipient();
         assert_eq!(vm.recipients.len(), 1);
         assert_eq!(vm.recipient_required.len(), 1);

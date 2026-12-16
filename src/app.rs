@@ -64,6 +64,7 @@ mod startup;
 mod studio_edit;
 mod studio_settings;
 mod studio_show;
+mod studio_show_value;
 
 mod bootstrap;
 mod detail_selection;
@@ -284,6 +285,7 @@ pub struct TopApp {
     studio_all: Option<Entity<crate::view_models::show::studio::StudioShowDisplay>>,
     studio_show: crate::view_models::show::studio::StudioShowVm,
     studio_edit: Option<Entity<studio_edit::StudioEditDialog>>,
+    show_value_saves: studio_show_value::ShowValueQueue,
     studio_settings: crate::view_models::show::studio::StudioSettingsVm,
     studio_worker: Option<crate::runtime::studio_live_items::StudioLiveItemsHandle>,
     studio_pairing: Option<studio_settings::StudioPairingDialog>,
@@ -694,6 +696,7 @@ impl TopApp {
             settings: SettingsVm::default(),
             studio_all: None,
             studio_edit: None,
+            show_value_saves: studio_show_value::ShowValueQueue::default(),
             studio_show: crate::view_models::show::studio::StudioShowVm::default(),
             studio_settings: crate::view_models::show::studio::StudioSettingsVm::default(),
             studio_worker: None,

@@ -196,7 +196,8 @@ The app name is HitIt, with the machine name `hitit`
   [Task 001](docs/tasks/adr-0128-task-001-show-value-commands.md), the command
   calls, is Implemented.
   [Task 002](docs/tasks/adr-0128-task-002-song-part-and-save.md), the field and
-  the save, is Ready. Open points 1 and 2 stay open for the operator.
+  the save, is Implemented. Its visual checks are open in section 75.
+  Open points 1 and 2 stay open for the operator.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
   003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
   are implemented. Their checks are open in sections 19 and 20. Packets 004 and

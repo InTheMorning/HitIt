@@ -347,7 +347,7 @@ impl Host {
                     });
                 }
                 let guid = editing.then(|| app.studio_show.items[0].guid.clone());
-                app.open_studio_edit(guid.as_deref(), window, cx);
+                app.open_studio_edit_with_part(guid.as_deref(), None, window, cx);
             }),
             Surface::StudioAll => self.app.update(cx, |app, cx| {
                 put_studio_show(app, "pending");

@@ -842,7 +842,10 @@ mod tests {
             },
         );
         assert!(text.contains("repaired schema version 11"));
-        assert!(text.contains("separate guarded preparation to version 36"));
+        assert!(text.contains(&format!(
+            "separate guarded preparation to version {}",
+            crate::db::CURRENT_VERSION
+        )));
         assert!(text.contains("/fixture/repair/original.sqlite"));
         assert!(!text.contains("App will open a new session"));
     }

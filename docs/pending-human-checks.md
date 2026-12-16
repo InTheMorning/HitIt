@@ -1498,3 +1498,15 @@ The task ends with the terminal commands and cleanup for an isolated fixture.
 The main session walked V1 to V5 on Xvfb on 2026-12-15 with the fixture of the task. V1 to V5 were Green, also the Mixxx host without the button. These results close no operator gate.
 The fixture issued and revoked metadata only. It created no token file.
 The test station integration check in section 73 remains open.
+
+## 75. ADR 0128 Song Part And Save - 2026-12-15
+
+[Task 002](tasks/adr-0128-task-002-song-part-and-save.md) is implemented.
+Operator checks V1 to V3 remain open.
+
+- V1: The field "Song part" with "%" shows below the recipients, with its two lines. It does not show with **Feed payments**.
+- V2: The text `101` shows the error line, and the save is not available.
+- V3: A save with a payable song in a Mixxx show pays the show recipients their part. This check needs publisher `489a8c2` and a real wallet.
+
+The main session did not walk V1 and V2 on Xvfb, because the sheet needs a paired Studio. These checks need the operator.
+
