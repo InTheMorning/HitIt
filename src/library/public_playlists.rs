@@ -387,7 +387,11 @@ impl LibraryApp {
         });
         let weak = cx.weak_entity();
         let input = self.public_playlist_copy_input.clone();
-        window.open_dialog(cx, move |dialog, _window, cx| {
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let dialog = dialog.w(crate::ui::layouts::sheet_width(
+                crate::ui::layouts::DIALOG_WIDTH,
+                window.viewport_size().width,
+            ));
             let (title, message) = weak
                 .upgrade()
                 .and_then(|app| {

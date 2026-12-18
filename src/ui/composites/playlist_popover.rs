@@ -331,7 +331,7 @@ pub(crate) fn build_list_mode(
         let label = p.name.clone();
         let on_select = on_select.clone();
         let close = controls.close.clone();
-        Button::plain(SharedString::from(format!("pl-{playlist_id}")))
+        let button = Button::plain(SharedString::from(format!("pl-{playlist_id}")))
             .full_width()
             .align_leading()
             .label(label)
@@ -341,12 +341,12 @@ pub(crate) fn build_list_mode(
                 if let Some(cb) = &on_select {
                     cb(&playlist_id, window, cx);
                 }
-            })
+            });
+        div().flex_shrink_0().min_w_0().child(button)
     });
 
     let mut content = v_flex()
         .w(Size::MenuRegular.scaled(cx))
-        .max_h(Size::ColumnRegular.scaled(cx))
         .gap(Spacing::XXS.scaled(cx))
         .when(playlists.is_empty(), |el: Div| {
             el.child(
@@ -377,7 +377,14 @@ pub(crate) fn build_list_mode(
             .child(new_btn);
     }
 
-    content
+    div().min_w_0().child(
+        div()
+            .id("playlist-choice-scroll")
+            .debug_selector(|| "playlist-choice-scroll".to_owned())
+            .max_h(Size::ColumnRegular.scaled(cx))
+            .overflow_y_scroll()
+            .child(content),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +486,63 @@ mod tests {
             .on_create(|_, _, _| {});
             div().w(px(900.0)).h(px(800.0)).p(px(100.0)).child(popover)
         }
+    }
+
+    struct PlaylistScrollTest;
+
+    impl gpui::Render for PlaylistScrollTest {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            let controls = super::PlaylistChoiceControls {
+                close: std::rc::Rc::new(|_, _| {}),
+                show_create: std::rc::Rc::new(|_, _| {}),
+                show_list: std::rc::Rc::new(|_, _| {}),
+            };
+            let playlists = (0..20)
+                .map(|id| super::PlaylistOption {
+                    id,
+                    name: format!("Playlist {id}").into(),
+                    a11y_label: format!("Add to playlist {id}").into(),
+                })
+                .collect();
+            super::build_list_mode(
+                &controls,
+                std::rc::Rc::new(playlists),
+                None,
+                false,
+                "New playlist".into(),
+                cx,
+            )
+        }
+    }
+
+    /// ADR 0124 R-SHEET-1: the playlist selections scroll to the last selection.
+    #[gpui::test]
+    fn adr_0101_playlist_choices_scroll_above_320_px(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| PlaylistScrollTest);
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let viewport = cx.debug_bounds("playlist-choice-scroll").unwrap();
+        assert!(viewport.size.height <= px(320.0));
+        let last = cx.debug_bounds("pl-19").unwrap();
+        assert!(last.bottom() > viewport.bottom());
+        cx.simulate_event(gpui::ScrollWheelEvent {
+            position: viewport.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-1000.0))),
+            modifiers: Modifiers::default(),
+            touch_phase: gpui::TouchPhase::Moved,
+        });
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let last = cx.debug_bounds("pl-19").unwrap();
+        assert!(last.top() >= viewport.top());
+        assert!(last.bottom() <= viewport.bottom());
     }
 
     fn click(cx: &mut VisualTestContext, selector: &'static str) {

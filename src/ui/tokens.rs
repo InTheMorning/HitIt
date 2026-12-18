@@ -33,6 +33,16 @@ use crate::media::logo_frame::{BakedShadow, LOGO_FRAME_ASPECT};
 use crate::theme_profile::ThemeProfile;
 use crate::ui::contrast::{delinearize, linearize};
 
+/// Returns the window margin (musicindex ADR 0068 R-SPACE-1 item 2)
+#[must_use]
+pub(crate) fn window_margin(width: Pixels) -> Pixels {
+    if width < crate::ui::layouts::SHELL_TAB_BAR_BREAKPOINT {
+        Spacing::LG.px()
+    } else {
+        Spacing::LGPlus.px()
+    }
+}
+
 /// Visual appearance scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Appearance {
@@ -3206,5 +3216,17 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sheet_margin_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0101_window_margin_changes_at_940_px() {
+        assert_eq!(window_margin(px(390.0)), px(16.0));
+        assert_eq!(window_margin(px(939.0)), px(16.0));
+        assert_eq!(window_margin(px(940.0)), px(20.0));
     }
 }

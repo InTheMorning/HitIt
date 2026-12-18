@@ -1316,9 +1316,12 @@ Incorrect: a heading ends with an ellipsis, a button text is cut, or a heading i
 Task: [ADR 0097 task 011](tasks/adr-0097-task-011-overlay-content-and-window-margins-fit.md).
 The [task 005 report](reviews/adr-0097-task-005-fit-check.md) records 148 known faults.
 
-The layout corrections have not started. The operator check waits for those corrections.
+ADR 0101 task 013 corrects the width, window margin and scroll faults. The 78 text faults remain.
+The main session walked part of the task 013 check on Xvfb. The operator visual checks remain open.
 The task gives the terminal commands, required Library data, visual criteria and cleanup.
-ADR 0101 task 013 shares the panel width correction. The width correction must remove the applicable known faults.
+[Task 013](tasks/adr-0101-task-013-sheets-fit-the-window.md) removes 98 corrected marks.
+Its V1 to V3 checks remain open.
+The [report procedure](reviews/adr-0101-task-013-sheets-fit-the-window.md#operator-visual-check) gives the commands, required data and cleanup.
 
 ## 56. ADR 0097 Task 010 Show Page Fit - 2026-12-05
 

@@ -1,6 +1,6 @@
 # ADR 0097 Task 011: The Overlay Content And Window Margins Fit
 
-Status: Ready - 2026-12-05. Task 005 records these faults as known faults. Layout corrections wait.
+Status: Ready - 2026-12-18. Task 013 corrects the width, window margin and scroll faults. The 78 text faults remain. The visual checks are open.
 
 ## Goal
 
@@ -36,6 +36,13 @@ The overlay fit test records 24 more faults from packet d part 1 of ADR 0123 tas
 The three confirmations and All Live Items use the 448 px dialog width. At 390 px, their content crosses the window edge and margin.
 The Show feed menu has text overflow with a long feed name at 390 px and 940 px.
 The shared dialog and menu corrections of this task own these faults. The test keeps each fault until its correction.
+
+## Task 013 Corrections - 2026-12-18
+
+[ADR 0101 task 013](adr-0101-task-013-sheets-fit-the-window.md) removes 98 corrected marks.
+The [report](../reviews/adr-0101-task-013-sheets-fit-the-window.md#remaining-faults) lists all 78 remaining faults.
+This task keeps their marks. They are long control text faults and word break faults.
+The report procedure checks the width and scroll changes. The visual checks remain open.
 
 ## Base components
 
@@ -92,7 +99,7 @@ Record the changed files and the method of each fix. Record the remaining known 
 
 ## Operator visual check
 
-This check waits for the layout fixes. It needs Library tracks, a public playlist and a stored Show Cue.
+This check remains open. Task 013 supplies the width and scroll fixes. It needs Library tracks, a public playlist and a stored Show Cue.
 It needs a minimum of 30 playlists, with three long names. A Library track must be in more than one playlist.
 The Show checks need a configured publisher host and stored events with long labels.
 

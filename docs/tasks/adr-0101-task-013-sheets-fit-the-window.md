@@ -1,6 +1,8 @@
 # ADR 0101 Task 013: Each Sheet Fits The Window
 
-Status: Ready - 2026-12-05. [ADR 0097 task 005](archive/adr-0097-task-005-sheets-dialogs-and-menus-fit.md) records the width faults. [ADR 0097 task 011](adr-0097-task-011-overlay-content-and-window-margins-fit.md) owns each known fault. Do the shared width correction in one task. This packet comes before ADR 0097 task 006.
+Status: Implemented - 2026-12-18. Mechanical checks are Green. The main session walked part of the visual check on Xvfb. The operator visual checks are open.
+
+[The report](../reviews/adr-0101-task-013-sheets-fit-the-window.md) records the changes. Task 011 owns the remaining text faults. This packet comes before ADR 0097 task 006.
 
 ## Goal
 
@@ -76,7 +78,7 @@ Mechanical:
 
 - M1: a test of the margin function gives 16 px at 390 px and at 939 px, and 20 px at 940 px.
 - M2: a test of the width function gives 358 px for a design width of 560 px at 390 px, and 560 px at 940 px.
-- M3: `adr_0097_the_overlays_fit_at_the_two_widths` passes with no expected fault mark.
+- M3: `adr_0097_the_overlays_fit_at_the_two_widths` passes without a width or window margin fault mark. Task 011 keeps the other text fault marks.
 - M4: a test proves that the playlist choices scroll when they are higher than 320 px.
 - M5: `cargo fmt -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo build --bin hitit` pass.
 
@@ -103,8 +105,28 @@ Give the files changed and the tests of M1 to M4 by name. Give each sheet with i
 
 A delegate does not commit. It leaves its change in the working tree and reports it. Write each comment and the report in Simplified Technical English (`/home/citizen/.agents/skills/asd-ste100/SKILL.md`).
 
+## Main Session Choices
+
+- 2026-12-18: "All Live Items" (ADR 0123 task 001) is a dialog of 448 px. It is not in "The Sheets That Differ From R-SHEET-1", but R-SHEET-1 applies to it. Give it the sheet width function in this task. "Start in Studio", "End in Studio", "Delete live item" and "Delete cached file" are confirmation dialogs, and item 2 covers them.
+- 2026-12-18: Remove each expected fault mark that the width, margin, wrap and scroll corrections of this task fix. A fault can stay after these corrections. If it is not a sheet width fault or a window margin fault, keep its mark with the owner task 011. Give each such fault in the report. M3 then passes with only these marks.
+
+## Review Finding - 2026-12-18
+
+The main session ran the app on Xvfb and found one defect in the first change.
+
+- R1: `src/ui/primitives/popover.rs` puts a padding of the window margin less 8 px on all four sides of the popover content. Thus each popover moves away from its trigger. At 940 px, the sort menu of Releases is 12 px lower and 12 px more to the left than its button. At 390 px, the space between the menu and its button is approximately 27 px. `src/ui/composites/musicbrainz_panel.rs` uses the same padding, and it has the same defect.
+- Correction: a popover keeps the position that it had at HitIt `c3c5146` relative to its trigger, when the window has space. Only the distance to the window edge changes to the window margin. Do not use a padding on the side that faces the trigger or on the side of the alignment edge.
+- M6: a test opens a popover below its trigger in a window of 940 px with sufficient space. The test proves that the space between the trigger and the popover surface is the same as at `c3c5146`. The test also proves that the popover surface starts at the alignment edge of the trigger. A second test condition in a window of 390 px proves that the surface keeps the window margin of 16 px.
+- Result: the main session put the padding only on the two sides away from the trigger and its alignment edge. The popup host of gpui-base fixes its margin at 8 px, so the alignment edge keeps 8 px. The More menu of the tab bar is a known fault of task 011. The test `adr_0101_a_popover_stays_at_its_trigger` proves M6. The overlay fit test proves the margin at 390 px.
+- Correct the incorrect text "The operator prohibited an app run" in the report, in this file and in `docs/pending-human-checks.md`. The brief of the main session told the worker not to run the app. The main session does the agent visual check.
+
 ## Stop And Ask
 
 - Stop if a `gpui-component` sheet or dialog cannot take a width that changes with the window.
 - Stop if the test of ADR 0097 task 005 finds a fault that is not in "The Sheets That Differ From R-SHEET-1".
 - Stop if a sheet needs a horizontal scroll for its content.
+
+## Operator visual check
+
+The [report procedure](../reviews/adr-0101-task-013-sheets-fit-the-window.md#operator-visual-check) gives the commands, required data and cleanup.
+V1 to V3 remain open. The report gives the results of the agent visual check.

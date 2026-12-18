@@ -597,7 +597,11 @@ impl TopApp {
         let state = cx.new(|_| display);
         self.studio_all = Some(state.clone());
         let owner = cx.entity();
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let dialog = dialog.w(crate::ui::layouts::sheet_width(
+                crate::ui::layouts::DIALOG_WIDTH,
+                window.viewport_size().width,
+            ));
             let display = state.read(cx).clone();
             let action_owner = owner.clone();
             let slots =

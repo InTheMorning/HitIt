@@ -41,7 +41,7 @@ impl<T: 'static> InspectSourcesSheet<T> {
             InspectSourcesSheetBody::new(source.clone(), body, window, cx)
         });
         let close_source = source;
-        window.open_sheet(cx, move |sheet, _window, _cx| {
+        window.open_sheet(cx, move |sheet, window, _cx| {
             let close_source = close_source.clone();
             #[cfg(test)]
             let sheet = sheet.child(crate::ui::primitives::fit_probe::panel_probe(
@@ -50,7 +50,13 @@ impl<T: 'static> InspectSourcesSheet<T> {
             ));
             sheet
                 .title(INSPECT_SOURCES_SHEET_TITLE)
-                .size(INSPECT_SOURCES_SHEET_WIDTH)
+                .size(crate::ui::layouts::sheet_width(
+                    INSPECT_SOURCES_SHEET_WIDTH,
+                    window.viewport_size().width,
+                ))
+                .mr(crate::ui::tokens::window_margin(
+                    window.viewport_size().width,
+                ))
                 .on_close(move |_, _, cx| {
                     close_source.update(cx, on_close);
                 })

@@ -35,7 +35,7 @@ use crate::ui::shells::library::index_list_status::{
     render_index_list_status_row, IndexListActions,
 };
 use crate::ui::style::spacing;
-use crate::ui::tokens::{FontSize, SemanticColor, Size};
+use crate::ui::tokens::{FontSize, SemanticColor};
 use crate::view_models::collection_art::CollectionKind;
 use crate::view_models::library::DestinationListRowVm;
 use crate::view_models::playlist_curators::{
@@ -56,12 +56,11 @@ pub(crate) fn public_playlist_copy_dialog(
     display: PublicPlaylistCopyDialogVm,
     input: &Entity<InputState>,
     weak: WeakEntity<LibraryApp>,
-    cx: &App,
+    _cx: &App,
 ) -> Dialog {
     let cancel_weak = weak.clone();
     let button_cancel_weak = weak.clone();
     let confirm_weak = weak;
-    let body_width = Size::ColumnRegular.scaled(cx);
     #[cfg(test)]
     let dialog = dialog.child(crate::ui::primitives::fit_probe::panel_probe(
         "dialog-panel",
@@ -77,7 +76,8 @@ pub(crate) fn public_playlist_copy_dialog(
         })
         .child({
             let body = div()
-                .w(body_width)
+                .w_full()
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(spacing::MD)
@@ -98,6 +98,7 @@ pub(crate) fn public_playlist_copy_dialog(
                     div()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .justify_end()
                         .gap(spacing::SM)
                         .child(

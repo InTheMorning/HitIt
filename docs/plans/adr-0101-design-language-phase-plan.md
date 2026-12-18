@@ -39,7 +39,7 @@ ADR 0101 Decision 12 gives the sequence. The packet numbers follow it.
 | [010](../tasks/adr-0101-task-010-selected-look.md) | The selected look: a gradient, an inner edge and a highlight | R-SELECT-1 | Waits for 001 |
 | [011](../tasks/adr-0101-task-011-main-action.md) | The main action in a glow header uses the text color. No next curation step is filled | R-ACT-7, R-PAGE-2 item 2 | Waits for 002 |
 | [012](../tasks/adr-0101-task-012-light-levels-on-surfaces.md) | The group level and the open entry level on the surfaces. The floating layer in Light | R-ELEVATION-1, R-ELEVATION-2 | Waits for 001 |
-| [013](../tasks/adr-0101-task-013-sheets-fit-the-window.md) | Each sheet, dialog, menu and popover fits the window less the window margin | R-SHEET-1 | Waits for ADR 0097 task 005 |
+| [013](../tasks/adr-0101-task-013-sheets-fit-the-window.md) | Each sheet, dialog, menu and popover fits the window less the window margin | R-SHEET-1 | Implemented. Mechanical checks are Green. Visual checks are open. |
 
 Each packet changes many views. Thus one coding agent works at a time on this phase (CLAUDE.md, one agent for each set of files). Packets 002 to 012 can run in a different order when the operator asks, but these orders are fixed:
 

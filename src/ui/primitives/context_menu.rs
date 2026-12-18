@@ -407,9 +407,10 @@ impl RenderOnce for PointerContextMenu {
                     .h(window.bounds().size.height)
                     .occlude()
                     .child(
-                        anchored()
-                            .position(self.position)
-                            .snap_to_window_with_margin(Spacing::SM.scaled(cx))
+                        gpui_base::Positioner::corner(gpui::Anchor::TopLeft, self.position)
+                            .margin(crate::ui::tokens::window_margin(
+                                window.viewport_size().width,
+                            ))
                             .child(menu),
                     ),
             ),

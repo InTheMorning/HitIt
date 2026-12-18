@@ -24,8 +24,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    anchored, canvas, deferred, div, prelude::*, AnyElement, App, Bounds, MouseButton, Pixels,
-    ScrollHandle, SharedString, Window,
+    canvas, deferred, div, prelude::*, AnyElement, App, Bounds, MouseButton, Pixels, ScrollHandle,
+    SharedString, Window,
 };
 use gpui_component::scroll::ScrollableElement;
 
@@ -123,8 +123,13 @@ impl RenderOnce for SearchFieldList {
             bounds,
             field_bottom,
         } = self;
-        let reserved =
-            Spacing::XS.scaled(cx) * 3.0 + Spacing::SM.scaled(cx) + SURFACE_BORDER_WIDTH * 2.0;
+        let anchor = window.use_keyed_state(FieldListVm::LIST_ID, cx, |_, _| {
+            gpui::Point::<Pixels>::default()
+        });
+        let position = *anchor.read(cx);
+        let reserved = Spacing::XS.scaled(cx) * 3.0
+            + crate::ui::tokens::window_margin(window.viewport_size().width)
+            + SURFACE_BORDER_WIDTH * 2.0;
         let max_height = row_list_max_height(
             Size::ColumnRegular.scaled(cx),
             window.viewport_size().height,
@@ -163,7 +168,10 @@ impl RenderOnce for SearchFieldList {
             .flex()
             .flex_col()
             .occlude()
-            .w(Size::ColumnTall.scaled(cx))
+            .w(crate::ui::layouts::sheet_width(
+                Size::ColumnTall.scaled(cx),
+                window.viewport_size().width,
+            ))
             .mt(Spacing::XS.scaled(cx))
             .child(
                 canvas(move |area, _, _| bounds.set(Some(area)), |_, (), _, _| {})
@@ -189,27 +197,41 @@ impl RenderOnce for SearchFieldList {
             .left_0()
             .bottom_0()
             .size_0()
-            .child(
-                canvas(
-                    move |area, window, _| {
-                        let bottom = Some(area.origin.y);
-                        if field_bottom.replace(bottom) != bottom {
-                            window.refresh();
-                        }
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(field_anchor_measurement(anchor, field_bottom))
             .child(deferred(
-                anchored()
-                    .snap_to_window_with_margin(Spacing::SM.scaled(cx))
+                gpui_base::Positioner::corner(gpui::Anchor::TopLeft, position)
+                    .margin(crate::ui::tokens::window_margin(
+                        window.viewport_size().width,
+                    ))
                     .child(surface),
             ))
     }
+}
+
+/// Measures the field position for R-SHEET-1 (ADR 0124 Decision 11).
+fn field_anchor_measurement(
+    anchor: gpui::Entity<gpui::Point<Pixels>>,
+    field_bottom: Rc<Cell<Option<Pixels>>>,
+) -> impl IntoElement {
+    canvas(
+        move |area, window, cx| {
+            anchor.update(cx, |position, cx| {
+                if *position != area.origin {
+                    *position = area.origin;
+                    cx.notify();
+                }
+            });
+            let bottom = Some(area.origin.y);
+            if field_bottom.replace(bottom) != bottom {
+                window.refresh();
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// Draws one notice. The text names the problem, so the color is not the

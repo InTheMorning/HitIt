@@ -266,7 +266,21 @@ impl RenderOnce for Popover {
                 #[cfg(test)]
                 let wrapper =
                     crate::ui::primitives::fit_probe::overlay_layer(layer.clone(), wrapper);
-                wrapper
+                // The component keeps 8 px from the window edge. This padding
+                // adds the remaining distance of R-SPACE-1 (ADR 0124 Decision 11).
+                // The padding is only on the two sides away from the trigger
+                // and its alignment edge, so the popover stays at its trigger.
+                let extra = crate::ui::tokens::window_margin(window.viewport_size().width)
+                    - crate::ui::layouts::COMPONENT_POPUP_WINDOW_MARGIN;
+                let outer = match placement {
+                    PopoverPlacement::Below => div().pb(extra),
+                    PopoverPlacement::Above => div().pt(extra),
+                };
+                let outer = match alignment {
+                    PopoverAlignment::Start | PopoverAlignment::Center => outer.pr(extra),
+                    PopoverAlignment::End => outer.pl(extra),
+                };
+                outer.child(wrapper)
             });
         }
 
@@ -329,5 +343,81 @@ fn paint_arrow(
     builder.close();
     if let Ok(path) = builder.build() {
         window.paint_path(path, color);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{
+        div, px, size, Bounds, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
+        TestAppContext,
+    };
+    use gpui_component::button::Button;
+
+    use super::{Popover, PopoverAlignment};
+
+    struct PositionTest(PopoverAlignment);
+
+    impl gpui::Render for PositionTest {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let popover = Popover::new("position-test")
+                .alignment(self.0)
+                .default_open(true)
+                .trigger(Button::new("position-trigger").label("Sort"))
+                .content(|_, _| {
+                    div()
+                        .debug_selector(|| "position-content".to_owned())
+                        .w(px(120.0))
+                        .h(px(40.0))
+                });
+            div().pt(px(40.0)).pl(px(150.0)).child(
+                div()
+                    .debug_selector(|| "position-anchor".to_owned())
+                    .child(popover),
+            )
+        }
+    }
+
+    fn offsets(
+        alignment: PopoverAlignment,
+        width: f32,
+        cx: &mut TestAppContext,
+    ) -> (Pixels, Pixels) {
+        let (_, cx) = cx.add_window_view(move |_, _| PositionTest(alignment));
+        cx.simulate_resize(size(px(width), px(600.0)));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let anchor: Bounds<Pixels> = cx
+            .debug_bounds("position-anchor")
+            .expect("the trigger draws");
+        let content = cx
+            .debug_bounds("position-content")
+            .expect("the popover is open");
+        let horizontal = match alignment {
+            PopoverAlignment::End => anchor.right() - content.right(),
+            PopoverAlignment::Start | PopoverAlignment::Center => content.left() - anchor.left(),
+        };
+        (horizontal, content.top() - anchor.bottom())
+    }
+
+    /// ADR 0124 R-SHEET-1 (ADR 0101 task 013, M6): the window margin does not
+    /// move a popover away from its trigger. The offset is the same in a wide
+    /// window and in a narrow window, where the window margin differs.
+    #[gpui::test]
+    fn adr_0101_a_popover_stays_at_its_trigger(cx: &mut TestAppContext) {
+        cx.update(gpui_component::init);
+        for alignment in [PopoverAlignment::Start, PopoverAlignment::End] {
+            let wide = offsets(alignment, 940.0, cx);
+            let narrow = offsets(alignment, 390.0, cx);
+            assert_eq!(wide, narrow, "{alignment:?}");
+            assert!(wide.0 < px(16.0), "{alignment:?}: {wide:?}");
+            assert!(wide.1 < px(24.0), "{alignment:?}: {wide:?}");
+        }
     }
 }

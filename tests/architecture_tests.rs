@@ -16040,7 +16040,9 @@ fn adr_0063_log_copy_menu_preserves_selection_and_uses_typed_actions() {
         "build_menu_level(",
         "build_menu_content(&controls.dismiss, open_level, items, cx)",
         "Surface::new(SurfaceElevation::Floating)",
-        ".snap_to_window_with_margin(Spacing::SM.scaled(cx))",
+        // ADR 0124 R-SHEET-1: the Positioner keeps the window margin.
+        "gpui_base::Positioner::corner(",
+        ".margin(crate::ui::tokens::window_margin(",
         ".on_mouse_down_out(",
         ".key_context(POINTER_MENU_KEY_CONTEXT)",
         ".on_action(move |_: &Dismiss, window, cx|",
@@ -23880,12 +23882,13 @@ fn field_list_focus_violations(composite: &str, view: &str) -> Vec<String> {
     let mut report = |file: &str, violation: &str| {
         violations.push(format!(
             "ADR 0087 Decision 3 (the field list keeps the focus in the search field): {file} \
-{violation}.\nDraw the list with deferred and anchored and no focus handle, and take each text, \
-label and id\nfrom FieldListVm. Do not use the popover primitive or truncate()."
+{violation}.\nDraw the list with deferred and Positioner. Keep the focus in the search field.\n\
+Take each text, label and id from FieldListVm. Do not use the popover primitive or truncate()."
         ));
     };
     let composite_code = code_only(production_source(composite));
-    for required in ["deferred(", "anchored("] {
+    // ADR 0124 R-SHEET-1 supplies the window margin through Positioner.
+    for required in ["deferred(", "Positioner::corner(", "window_margin("] {
         if !composite_code.contains(required) {
             report(COMPOSITE, &format!("does not call `{required}`"));
         }

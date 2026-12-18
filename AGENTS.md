@@ -55,7 +55,8 @@ The app name is HitIt, with the machine name `hitit`
   are open in its task file.
 - [Task 004](docs/tasks/adr-0101-task-004-payment-split.md), the payment split,
   is blocked until task 001 passes its checks.
-  [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) is Ready.
+  [Task 013](docs/tasks/adr-0101-task-013-sheets-fit-the-window.md) is implemented.
+  Its mechanical checks are Green. Its visual checks are open in the task file.
   ADR 0097 task 011 also records the faults of its scope.
 - [ADR 0124 task 001](docs/tasks/adr-0124-task-001-library-and-download-icon.md)
   gives one Library and download icon (musicindex ADR 0126). Part 1 and part 2

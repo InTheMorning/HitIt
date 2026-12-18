@@ -10,11 +10,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    div, AnyElement, App, FontWeight, Image, IntoElement, ParentElement, RenderOnce, SharedString,
-    Styled, Window,
+    div, AnyElement, App, Focusable, FontWeight, Image, InteractiveElement, IntoElement,
+    ParentElement, RenderOnce, SharedString, Styled, Window,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_component::{Disableable, Size};
 
 use crate::ui::layouts as layout;
@@ -124,7 +124,7 @@ fn title_bar(
     // in the normal label color.
     let track_accent = EntityKind::Track.fill_color(cx);
     let label_color = resolve_color(cx, SemanticColor::Label, appearance);
-    // CONTROL-COMPAT(reason): native Button does not yet expose dropdown_menu, full-width alignment, and custom badge fill styling.
+    // CONTROL-COMPAT(reason): The native trigger keeps the full width, left text position and custom MusicBrainz badge styles.
     let trigger = Button::new("musicbrainz-release-picker")
         .label(SharedString::from(vm.trigger_label().to_string()))
         .scaled(Size::XSmall, cx)
@@ -147,9 +147,38 @@ fn title_bar(
     }
 
     let options = vm.options().to_vec();
-    trigger
-        .dropdown_menu(move |menu, _window, _cx| {
-            release_picker_menu(menu, &options, on_select.as_ref())
+    gpui_component::popover::Popover::new("musicbrainz-release-menu")
+        .appearance(false)
+        .overlay_closable(false)
+        .trigger(trigger)
+        .content(move |_, window, cx| {
+            let popover = cx.entity();
+            let width = window.viewport_size().width;
+            let menu = window.use_keyed_state(
+                SharedString::from(format!("musicbrainz-menu-{width:?}")),
+                cx,
+                |window, cx| {
+                    let menu = PopupMenu::build(window, cx, |menu, _, _| {
+                        release_picker_menu(menu, &options, on_select.as_ref(), width)
+                    });
+                    window
+                        .subscribe(&menu, cx, move |_, _: &gpui::DismissEvent, window, cx| {
+                            popover.update(cx, |state, cx| state.dismiss(window, cx));
+                        })
+                        .detach();
+                    menu.focus_handle(cx).focus(window, cx);
+                    menu
+                },
+            );
+            // The menu opens below the trigger at its left edge. The padding is
+            // only on the sides away from the trigger (ADR 0124, R-SHEET-1).
+            let extra = crate::ui::tokens::window_margin(width)
+                - crate::ui::layouts::COMPONENT_POPUP_WINDOW_MARGIN;
+            div().pr(extra).pb(extra).child(
+                div()
+                    .debug_selector(|| "musicbrainz-picker-menu".to_owned())
+                    .child(menu.read(cx).clone()),
+            )
         })
         .into_any_element()
 }
@@ -159,10 +188,12 @@ pub(crate) fn release_picker_menu(
     menu: gpui_component::menu::PopupMenu,
     options: &[crate::view_models::musicbrainz_panel::MusicBrainzCandidateOptionVm],
     on_select: Option<&SelectHandler>,
+    window_width: gpui::Pixels,
 ) -> gpui_component::menu::PopupMenu {
+    let border = crate::ui::primitives::surface::SURFACE_BORDER_WIDTH * 2.0;
     options.iter().enumerate().fold(
-        menu.min_w(layout::MENU_MIN_WIDTH)
-            .max_w(layout::MENU_MAX_WIDTH)
+        menu.min_w(layout::sheet_width(layout::MENU_MIN_WIDTH + border, window_width) - border)
+            .max_w(layout::sheet_width(layout::MENU_MAX_WIDTH + border, window_width) - border)
             .scrollable(true),
         |menu, (idx, option)| {
             let on_select = on_select.cloned();
@@ -177,4 +208,62 @@ pub(crate) fn release_picker_menu(
             )
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct PickerTest;
+
+    impl gpui::Render for PickerTest {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let result = crate::metadata::MusicBrainzLookupResult {
+                lookup: crate::musicbrainz::MusicBrainzLookup {
+                    query: "release".into(),
+                    candidates: vec![crate::musicbrainz::MusicBrainzCandidate {
+                        title: "A long release title with several words ".repeat(5),
+                        ..Default::default()
+                    }],
+                },
+                image: None,
+            };
+            // The page padding puts the trigger inside the window margin, as in the app.
+            div().pl(gpui::px(20.0)).child(title_bar(
+                &MusicBrainzPanelVm::new(&result, 0),
+                None,
+                None,
+                cx,
+            ))
+        }
+    }
+
+    /// ADR 0124 R-SHEET-1: the native picker keeps its margin after a resize.
+    #[gpui::test]
+    fn adr_0101_musicbrainz_picker_keeps_the_window_margin(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (_, cx) = cx.add_window_view(|_, _| PickerTest);
+        cx.simulate_resize(gpui::size(gpui::px(940.0), gpui::px(700.0)));
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.simulate_click(
+            gpui::point(gpui::px(50.0), gpui::px(12.0)),
+            gpui::Modifiers::default(),
+        );
+        cx.run_until_parked();
+        for width in [940.0, 390.0, 940.0] {
+            cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(700.0)));
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            let bounds = cx
+                .debug_bounds("musicbrainz-picker-menu")
+                .expect("the picker is open");
+            let margin = crate::ui::tokens::window_margin(gpui::px(width));
+            assert!(bounds.left() >= margin);
+            assert!(bounds.right() <= gpui::px(width) - margin);
+        }
+    }
 }

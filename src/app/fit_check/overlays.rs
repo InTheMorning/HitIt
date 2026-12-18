@@ -359,10 +359,10 @@ impl Host {
                 app.studio_show_action(action, Some(&guid), window, cx);
             }),
             Surface::MusicBrainz => {
-                self.native_menu = Some(PopupMenu::build(window, cx, |menu, _, _| {
+                self.native_menu = Some(PopupMenu::build(window, cx, |menu, window, _| {
                     crate::ui::composites::musicbrainz_panel::release_picker_menu(menu, &(0..3).map(|_| {
                         crate::view_models::musicbrainz_panel::MusicBrainzCandidateOptionVm { label: LONG_TITLE.into(), selected: false }
-                    }).collect::<Vec<_>>(), None)
+                    }).collect::<Vec<_>>(), None, window.viewport_size().width)
                 }));
             }
             _ => {}
@@ -852,41 +852,10 @@ fn known_faults() -> Vec<KnownFault> {
 }
 
 const KNOWN_FAULTS: &[(&str, &[&str])] = &[
-    ("All Live Items, 390 px", &[
-        "musicindex ADR 0065 R-FIT-3: at 390 px \"Supercalifragilisticexpialidociousness40\" overflows its area",
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete…\"",
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Edit…\"",
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Refresh\"",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete…\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Edit…\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Refresh\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"All Live Items\" is 448 px wide, and the window allows 358 px.",
-    ]),
-    ("Delete cached file, 390 px", &[
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"You cannot undo this. To use the music again, download it again.\"",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"You cannot undo this. To use the music again, download it again.\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete cached file\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete cached file\" is 448 px wide, and the window allows 358 px.",
-    ]),
-    ("Start in Studio, 390 px", &[
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Studio announces \"Supercalifragilisticexpialidociousness40\" as live to podcast apps.\"",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Studio announces \"Supercalifragilisticexpialidociousness40\" as live to podcast apps.\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Start in Studio\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Start in Studio\" is 448 px wide, and the window allows 358 px.",
-    ]),
-    ("End in Studio, 390 px", &[
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"\"Supercalifragilisticexpialidociousness40\" ends in Studio. It cannot go live again.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"\"Supercalifragilisticexpialidociousness40\" ends in Studio. It cannot go live again.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"End in Studio\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"End in Studio\" is 448 px wide, and the window allows 358 px.",
-    ]),
-    ("Delete live item, 390 px", &[
-        "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete the live item \"Supercalifragilisticexpialidociousness40\" from Supercalifragilisticexpialidociousness40? Studio deletes it from the feed. You cannot undo this.\"",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete the live item \"Supercalifragilisticexpialidociousness40\" from Supercalifragilisticexpialidociousness40? Studio deletes it from the feed. You cannot undo this.\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete live item\" enters the window margin of 16 px.",
-        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete live item\" is 448 px wide, and the window allows 358 px.",
+    // The popup host of gpui-base keeps 8 px at the alignment edge of the
+    // trigger. No API changes that margin (ADR 0101 task 013, Review Finding).
+    ("Menu, tab bar More, 390 px", &[
+        "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Menu, tab bar More\" enters the window margin of 16 px.",
     ]),
     ("Menu, Show feed, 390 px", &[
         "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40\" overflows the control box",
@@ -894,113 +863,12 @@ const KNOWN_FAULTS: &[(&str, &[&str])] = &[
     ("Menu, Show feed, 940 px", &[
         "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40\" overflows the control box",
     ]),
-
-        ("Inspect Sources, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"Compare ID3\" overflows its area",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Inspect Sources\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Inspect Sources\" is 560 px wide, and the window allows 358 px.",
-        ]),
-        ("Update File Tags, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"Supercalifragilisticexpialidociousness40\" overflows its area",
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Review each change before the write.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Review each change before the write.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Update File Tags\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Update File Tags\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Delete Playlist, row, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"It has 3 entries. The tracks stay in the Library.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"It has 3 entries. The tracks stay in the Library.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Playlist, row\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Playlist, row\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Delete Playlist, page, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"It has 3 entries. The tracks stay in the Library.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"It has 3 entries. The tracks stay in the Library.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Playlist, page\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Playlist, page\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Remove from All Playlists, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"Supercalifragilisticexpialidociousness40\" overflows its area",
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"The app removes Supercalifragilisticexpialidociousness40 from 3 playlists. The track stays in the library.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"The app removes Supercalifragilisticexpialidociousness40 from 3 playlists. The track stays in the library.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from All Playlists\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from All Playlists\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Remove from Library, track, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Supercalifragilisticexpialidociousness40 is in 3 playlists.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40 is in 3 playlists.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from Library, track\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from Library, track\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Remove from Library, release, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Supercalifragilisticexpialidociousness40 is in 3 playlists.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40 is in 3 playlists.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from Library, release\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove from Library, release\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Remove the selection, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"In: Supercalifragilisticexpialidociousness40, Supercalifragilisticexpialidociousness40, Supercalifragilisticexpialidociousness40\" overflows its area",
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"Supercalifragilisticexpialidociousness40\" overflows its area",
-            "musicindex ADR 0065 R-FIT-3: at 390 px \"This track is in 3 playlists.\" overflows its area",
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Review each item below. \"Remove\" takes every one out of the Library.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"In: Supercalifragilisticexpialidociousness40, Supercalifragilisticexpialidociousness40, Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Review each item below. \"Remove\" takes every one out of the Library.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Supercalifragilisticexpialidociousness40\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"This track is in 3 playlists.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove the selection\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Remove the selection\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Delete Saved Search, row, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete the saved search \"Supercalifragilisticexpialidociousness40\"? The Library and the downloads do not change.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete the saved search \"Supercalifragilisticexpialidociousness40\"? The Library and the downloads do not change.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Saved Search, row\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Saved Search, row\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Delete Saved Search, page, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Delete the saved search \"Supercalifragilisticexpialidociousness40\"? The Library and the downloads do not change.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Delete the saved search \"Supercalifragilisticexpialidociousness40\"? The Library and the downloads do not change.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Saved Search, page\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Delete Saved Search, page\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Use Defaults, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"This resets the General and Library settings to the defaults and saves them. You cannot undo this.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"This resets the General and Library settings to the defaults and saves them. You cannot undo this.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Use Defaults\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Use Defaults\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Clear the Show Cue, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"This removes the stored cue.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"This removes the stored cue.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Clear the Show Cue\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Clear the Show Cue\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Copy Public Playlist, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Copy Supercalifragilisticexpialidociousness40 to a new local playlist. The copy downloads no file.\"",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the overlay content \"Copy Supercalifragilisticexpialidociousness40 to a new local playlist. The copy downloads no file.\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Copy Public Playlist\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Copy Public Playlist\" is 448 px wide, and the window allows 358 px.",
-        ]),
-        ("Search field list, fields, 390 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, fields\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, fields\" is 480 px wide, and the window allows 358 px.",
-        ]),
-        ("Search field list, matching fields, 390 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, matching fields\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, matching fields\" is 480 px wide, and the window allows 358 px.",
-        ]),
-        ("Search field list, error, 390 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, error\" enters the window margin of 16 px.",
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Search field list, error\" is 480 px wide, and the window allows 358 px.",
-        ]),
         ("Add to playlist, list, 390 px", &[
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 0\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 1\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 2\" overflows the control box",
         ]),
         ("Add to playlist, long list, 390 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 390 px an edge cuts \"Supercalifragilisticexpialidociousness40 12\"",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 0\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 1\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 10\" overflows the control box",
@@ -1032,23 +900,14 @@ const KNOWN_FAULTS: &[(&str, &[&str])] = &[
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 8\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 9\" overflows the control box",
         ]),
-        ("Menu, tab bar More, 390 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Menu, tab bar More\" enters the window margin of 16 px.",
-        ]),
         ("Menu, Show event picker, 390 px", &[
             "musicindex ADR 0065 R-FIT-3: at 390 px the label \"Supercalifragilisticexpialidociousness40 · Selected\" breaks inside the word \"Supercalifragilisticexpialidociousness40\".",
             "musicindex ADR 0065 R-FIT-3: at 390 px the label \"Supercalifragilisticexpialidociousness40\" breaks inside the word \"Supercalifragilisticexpialidociousness40\".",
-        ]),
-        ("Menu, Show More, 390 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 390 px the sheet \"Menu, Show More\" enters the window margin of 16 px.",
         ]),
         ("Row menu, Add to Playlist, 390 px", &[
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 0\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 1\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 390 px the text of the control \"Supercalifragilisticexpialidociousness40 2\" overflows the control box",
-        ]),
-        ("Inspect Sources, 940 px", &[
-            "musicindex ADR 0077 R-SHEET-2: at 940 px the sheet \"Inspect Sources\" enters the window margin of 20 px.",
         ]),
         ("Add to playlist, list, 940 px", &[
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 0\" overflows the control box",
@@ -1056,7 +915,6 @@ const KNOWN_FAULTS: &[(&str, &[&str])] = &[
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 2\" overflows the control box",
         ]),
         ("Add to playlist, long list, 940 px", &[
-            "musicindex ADR 0065 R-FIT-3: at 940 px an edge cuts \"Supercalifragilisticexpialidociousness40 12\"",
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 0\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 1\" overflows the control box",
             "musicindex ADR 0065 R-FIT-3: at 940 px the text of the control \"Supercalifragilisticexpialidociousness40 10\" overflows the control box",

@@ -351,24 +351,16 @@ fn open_dialog_from(
     let form_scroll = ScrollHandle::new();
     window.open_dialog(cx, move |dialog, window, cx| {
         let display = display(cx);
-        let dialog = if display
+        let design = if display
             .form
             .as_ref()
             .is_some_and(|form| !form.rows.is_empty())
         {
-            let viewport = window.viewport_size().width;
-            let padding = Spacing::LG.scaled(cx);
-            let margin = if viewport < layout::SHELL_TAB_BAR_BREAKPOINT {
-                padding
-            } else {
-                Spacing::LGPlus.scaled(cx)
-            };
-            let width =
-                (Size::ColumnRegular.scaled(cx) + padding * 2.0).min(viewport - margin * 2.0);
-            dialog.w(width)
+            Size::ColumnRegular.scaled(cx) + Spacing::LG.scaled(cx) * 2.0
         } else {
-            dialog
+            layout::DIALOG_WIDTH
         };
+        let dialog = dialog.w(layout::sheet_width(design, window.viewport_size().width));
         confirmation_dialog(
             dialog,
             display,
@@ -411,10 +403,6 @@ fn confirmation_dialog(
     let enter_cancel = on_cancel.clone();
     let keeps_open = display.form.as_ref().is_some_and(|form| form.keeps_open);
     let hide_confirm = display.form.as_ref().is_some_and(|form| form.hide_confirm);
-    let extended_form = display
-        .form
-        .as_ref()
-        .is_some_and(|form| !form.rows.is_empty());
     let row = confirmation_button_row(display.destructive);
     let confirm_style = if display.destructive {
         ControlStyle::Destructive
@@ -456,6 +444,8 @@ fn confirmation_dialog(
     let mut buttons = div()
         .flex()
         .flex_row()
+        .flex_wrap()
+        .min_w_0()
         .justify_end()
         .gap(Spacing::SM.scaled(cx));
     for (index, which) in row.order.into_iter().enumerate() {
@@ -494,8 +484,8 @@ fn confirmation_dialog(
         })
         .child({
             let body = div()
-                .w(Size::ColumnRegular.scaled(cx))
-                .when(extended_form, gpui::Styled::w_full)
+                .w_full()
+                .min_w_0()
                 .max_w(Size::ColumnTall.scaled(cx))
                 .flex()
                 .flex_col()

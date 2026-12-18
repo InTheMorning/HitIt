@@ -10,6 +10,17 @@ use gpui::{px, AbsoluteLength, App, Pixels, TextStyle};
 
 use crate::ui::tokens::{FontSize, ScaleFactor, Size, Spacing};
 
+/// Returns the sheet width between the window margins (ADR 0124, R-SHEET-1)
+#[must_use]
+pub(crate) fn sheet_width(design: Pixels, window: Pixels) -> Pixels {
+    design.min((window - crate::ui::tokens::window_margin(window) * 2.0).max(px(0.0)))
+}
+
+/// The default dialog width of gpui-component 0.6.1.
+pub(crate) const DIALOG_WIDTH: Pixels = px(448.0);
+/// The unscaled popup margin of gpui-base 0.6.1 (ADR 0124, R-SHEET-1).
+pub(crate) const COMPONENT_POPUP_WINDOW_MARGIN: Pixels = px(8.0);
+
 pub const WINDOW_WIDTH: Pixels = px(1120.0);
 pub const WINDOW_HEIGHT: Pixels = px(760.0);
 /// ADR 0097 Decision 1: the narrowest supported window width. The window
@@ -362,5 +373,17 @@ mod tests {
                 button_label_reservation(FontSize::Body, scale)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod sheet_width_tests {
+    use super::*;
+
+    #[test]
+    fn adr_0101_sheet_width_keeps_the_window_margins() {
+        assert_eq!(sheet_width(px(560.0), px(390.0)), px(358.0));
+        assert_eq!(sheet_width(px(560.0), px(940.0)), px(560.0));
+        assert_eq!(sheet_width(px(560.0), px(0.0)), px(0.0));
     }
 }
