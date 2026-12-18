@@ -202,9 +202,11 @@ pub(crate) fn stage_existing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_retained_artifact_checks_identity_and_containment() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("input.wav");

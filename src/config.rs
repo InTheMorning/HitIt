@@ -1417,15 +1417,23 @@ pub fn normalize_music_dir(music_dir: &str) -> Result<PathBuf> {
         return Err(anyhow!("music_dir is empty"));
     }
 
-    if trimmed == "~" {
+    expand_home_prefix(trimmed, cfg!(windows))
+}
+
+fn expand_home_prefix(path: &str, windows: bool) -> Result<PathBuf> {
+    if path == "~" {
         return home_dir();
     }
-
-    if let Some(rest) = trimmed.strip_prefix("~/") {
+    if let Some(rest) = path.strip_prefix("~/").or_else(|| {
+        if windows {
+            path.strip_prefix("~\\")
+        } else {
+            None
+        }
+    }) {
         return Ok(home_dir()?.join(rest));
     }
-
-    Ok(PathBuf::from(trimmed))
+    Ok(PathBuf::from(path))
 }
 
 /// Blank input clears the override (use `$PATH`). Otherwise expand `~` and
@@ -1437,15 +1445,7 @@ pub fn normalize_flac_path(flac_path: &str) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
 
-    if trimmed == "~" {
-        return Ok(Some(home_dir()?));
-    }
-
-    if let Some(rest) = trimmed.strip_prefix("~/") {
-        return Ok(Some(home_dir()?.join(rest)));
-    }
-
-    Ok(Some(PathBuf::from(trimmed)))
+    expand_home_prefix(trimmed, cfg!(windows)).map(Some)
 }
 
 /// Default config content (TOML).
@@ -1556,6 +1556,18 @@ mod tests {
         assert!(
             default_dir.starts_with(home_dir().expect("home dir")),
             "default music dir should live under the user home directory"
+        );
+    }
+
+    #[test]
+    fn windows_home_prefix_expands_and_unix_keeps_literal() {
+        assert_eq!(
+            expand_home_prefix(r"~\Music", true).unwrap(),
+            home_dir().unwrap().join("Music")
+        );
+        assert_eq!(
+            expand_home_prefix(r"~\Music", false).unwrap(),
+            PathBuf::from(r"~\Music")
         );
     }
 

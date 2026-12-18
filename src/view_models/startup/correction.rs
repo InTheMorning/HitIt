@@ -509,6 +509,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_converter_edit_test_and_guarded_save_are_separate() {
         use std::os::unix::fs::PermissionsExt;
         let (temp, path, mut vm) = loaded();

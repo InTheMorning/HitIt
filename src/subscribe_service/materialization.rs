@@ -519,6 +519,7 @@ mod tests {
     use super::*;
     use crate::audio_tags::Id3v24Edit;
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
@@ -753,6 +754,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     fn converter(directory: &Path) -> PathBuf {
         let binary = directory.join("flac-stub");
         // Real 80-sample silent FLAC, encoded once; tests need no installed encoder.
@@ -764,6 +766,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0075_rss_materialization_retry_retains_the_original_observation() {
         use std::io::{Read, Write};
 
@@ -819,6 +822,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_conversion_retry_keeps_edits_one_binding_and_original_wav() {
         let (temp, mut cfg, conn, mut operation) = fixture();
         let original = fs::read(temp.path().join("original.wav")).unwrap();
@@ -887,6 +891,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_failed_replacement_keeps_file_binding_and_retained_staging() {
         let (temp, mut cfg, conn, mut operation) = fixture();
         operation.run(&conn, &cfg, false, false).unwrap();
@@ -922,6 +927,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_database_rejection_restores_staging_and_original_binding() {
         let (temp, mut cfg, conn, mut operation) = fixture();
         operation.run(&conn, &cfg, false, false).unwrap();
@@ -1009,6 +1015,7 @@ mod tests {
     /// stored title changes after the first run, and the retry writes the
     /// new stored value. The next scan gives no changed frame.
     #[test]
+    #[cfg(unix)]
     fn adr_0076_download_stored_values_r76_9_04_retry_writes_stored_edits() {
         let (temp, mut cfg, conn, mut operation) = fixture();
         let first = operation.run(&conn, &cfg, false, false).unwrap();

@@ -500,6 +500,7 @@ pub(crate) fn prepare_local_paths(
 mod tests {
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_failed_player_and_producer_preserve_independent_resources() {
         use crate::application::capability::{
             CapabilityObservations, Dependency, FeatureAvailability,

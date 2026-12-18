@@ -366,7 +366,14 @@ fn local_status_without_a_start(
 /// The name that the kernel gives a process of `binary_path`: the file name,
 /// cut to 15 bytes. The cut keeps a whole character.
 fn process_name_of(binary_path: &str) -> &str {
-    let name = binary_path.rsplit('/').next().unwrap_or(binary_path);
+    process_name_for_platform(binary_path, cfg!(windows))
+}
+
+fn process_name_for_platform(binary_path: &str, windows: bool) -> &str {
+    let name = binary_path
+        .rsplit(|c| c == '/' || (windows && c == '\\'))
+        .next()
+        .unwrap_or(binary_path);
     let mut end = name.len().min(PROCESS_NAME_BYTES);
     while !name.is_char_boundary(end) {
         end -= 1;
@@ -375,13 +382,55 @@ fn process_name_of(binary_path: &str) -> &str {
 }
 
 fn binary_is_present(binary_path: &str, search_path: &OsStr) -> bool {
-    if binary_path.contains('/') {
-        return Path::new(binary_path).exists();
+    let extensions = std::env::var_os("PATHEXT");
+    binary_is_present_for_platform(
+        binary_path,
+        search_path,
+        cfg!(windows),
+        extensions.as_deref(),
+    )
+}
+
+fn binary_is_present_for_platform(
+    binary_path: &str,
+    search_path: &OsStr,
+    windows: bool,
+    extensions: Option<&OsStr>,
+) -> bool {
+    binary_is_present_with(binary_path, search_path, windows, extensions, Path::exists)
+}
+
+fn binary_is_present_with(
+    binary_path: &str,
+    search_path: &OsStr,
+    windows: bool,
+    extensions: Option<&OsStr>,
+    exists: impl Fn(&Path) -> bool,
+) -> bool {
+    let present = |path: &Path| {
+        exists(path)
+            || (windows
+                && path.extension().is_none()
+                && extensions.is_some_and(|value| {
+                    value
+                        .to_string_lossy()
+                        .split(';')
+                        .filter(|ext| !ext.is_empty())
+                        .any(|ext| {
+                            let mut candidate = path.as_os_str().to_os_string();
+                            candidate.push(ext);
+                            exists(Path::new(&candidate))
+                        })
+                }))
+    };
+    if binary_path.contains('/') || (windows && binary_path.contains('\\')) {
+        return present(Path::new(binary_path));
     }
-    std::env::split_paths(search_path).any(|directory| directory.join(binary_path).exists())
+    std::env::split_paths(search_path).any(|directory| present(&directory.join(binary_path)))
 }
 
 /// The name of each process, from `/proc`. `None` when `/proc` cannot be read.
+#[cfg(target_os = "linux")]
 fn running_process_names() -> Option<Vec<String>> {
     let entries = std::fs::read_dir("/proc").ok()?;
     Some(
@@ -391,6 +440,11 @@ fn running_process_names() -> Option<Vec<String>> {
             .map(|name| name.trim_end().to_owned())
             .collect(),
     )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn running_process_names() -> Option<Vec<String>> {
+    None
 }
 
 /// Connect to a configured encoder server with the real command runner.
@@ -820,6 +874,27 @@ listeners: 0
             None
         );
         Ok(())
+    }
+
+    #[test]
+    fn windows_binary_extensions_and_process_separators() {
+        let search = std::env::join_paths([Path::new("tools")]).unwrap();
+        assert!(binary_is_present_with(
+            "butt",
+            &search,
+            true,
+            Some(OsStr::new(".COM;.EXE")),
+            |path| path
+                .to_string_lossy()
+                .eq_ignore_ascii_case("tools/butt.exe")
+                || path
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case("tools\\butt.exe"),
+        ));
+        assert_eq!(
+            process_name_for_platform(r"C:\Tools\butt.exe", true),
+            "butt.exe"
+        );
     }
 
     #[test]

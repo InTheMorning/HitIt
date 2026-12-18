@@ -590,6 +590,7 @@ impl ConversionRecovery {
 mod tests {
     use super::*;
     use std::fs;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     fn fixture() -> (
@@ -631,6 +632,7 @@ mod tests {
         (temp, config, Arc::new(Mutex::new(db)), request)
     }
 
+    #[cfg(unix)]
     fn working_converter(config: &Path, hold: bool) {
         let root = config.parent().unwrap();
         fs::write(
@@ -826,6 +828,7 @@ mod tests {
 
     /// R66-14-03: a database error gives a storage report with no converter action.
     #[test]
+    #[cfg(unix)]
     fn adr_0066_download_failure_database_error_gives_storage_class() {
         use crate::application::capability::Dependency;
         let (_temp, config, conn, request) = fixture();
@@ -1001,6 +1004,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_conversion_single_flight_save_is_inert_and_playlist_append_is_not_repeated() {
         let (temp, config, conn, request) = fixture();
         let recovery = Arc::new(ConversionRecovery::default());
@@ -1058,6 +1062,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn adr_0066_conversion_missing_input_requires_explicit_redownload_of_original_enclosure() {
         use std::io::{Read, Write};
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
