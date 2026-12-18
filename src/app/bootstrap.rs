@@ -134,6 +134,7 @@ pub(super) struct NormalStartup {
     cfg_path: std::path::PathBuf,
     conn: Arc<Mutex<rusqlite::Connection>>,
     musicindex_endpoint: config::MusicIndexEndpoint,
+    session_writer_lease: crate::session_lease::SessionWriterLease,
     playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
     audition: Result<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>, String>,
     runtime_host: Option<Arc<RuntimeHost>>,
@@ -188,6 +189,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
             .at_path(db_path),
         );
     }
+    let session_writer_lease = take_startup_session_lease(db_path)?;
     crate::db::stop_playback_session_after_restart(
         &connection,
         crate::playback::DEFAULT_SESSION_ID,
@@ -234,6 +236,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
         cfg_path,
         conn,
         musicindex_endpoint,
+        session_writer_lease,
         playback_owner,
         audition,
         runtime_host,
@@ -243,6 +246,34 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
         notices,
         created_defaults,
     })
+}
+
+fn take_startup_session_lease(
+    db_path: &std::path::Path,
+) -> Result<crate::session_lease::SessionWriterLease, CoreCheckOutcome> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let cause =
+            match crate::session_lease::try_acquire(db_path, crate::playback::DEFAULT_SESSION_ID) {
+                Ok(crate::session_lease::LeaseAttempt::Acquired(lease)) => return Ok(lease),
+                Ok(crate::session_lease::LeaseAttempt::HeldByOtherProcess) => {
+                    if std::time::Instant::now() < deadline {
+                        std::thread::sleep(Duration::from_millis(25));
+                        continue;
+                    }
+                    "Another HitIt process owns the Show session of this database".to_owned()
+                }
+                Err(error) => {
+                    format!("HitIt could not lock the Show session of this database: {error:#}")
+                }
+            };
+        return Err(CoreCheckOutcome::blocked(StartupIssue::new(
+            StartupStage::Database(crate::db::startup::DbStage::Open),
+            Some(db_path),
+            cause,
+            "Close the other HitIt app or CLI command, then relaunch.",
+        )));
+    }
 }
 
 pub(super) fn mount_normal<T: 'static>(
@@ -258,6 +289,7 @@ pub(super) fn mount_normal<T: 'static>(
         cfg_path,
         conn,
         musicindex_endpoint,
+        session_writer_lease,
         playback_owner,
         audition,
         runtime_host,
@@ -294,6 +326,7 @@ pub(super) fn mount_normal<T: 'static>(
             ui_scale,
             theme_profile,
             audio_driver,
+            Some(session_writer_lease),
             playback_owner,
             runtime_host,
             session,
@@ -440,6 +473,53 @@ fn main_window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0068_startup_waits_for_a_short_cli_lease() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("library.sqlite");
+        let crate::session_lease::LeaseAttempt::Acquired(lease) =
+            crate::session_lease::try_acquire(&db, crate::playback::DEFAULT_SESSION_ID).unwrap()
+        else {
+            panic!("CLI lease");
+        };
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(lease);
+        });
+        let lease = take_startup_session_lease(&db).unwrap();
+        release.join().unwrap();
+        assert!(matches!(
+            crate::session_lease::try_acquire(&db, crate::playback::DEFAULT_SESSION_ID).unwrap(),
+            crate::session_lease::LeaseAttempt::HeldByOtherProcess
+        ));
+        drop(lease);
+    }
+
+    #[test]
+    fn adr_0068_startup_blocks_when_another_process_keeps_the_lease() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("library.sqlite");
+        let crate::session_lease::LeaseAttempt::Acquired(_lease) =
+            crate::session_lease::try_acquire(&db, crate::playback::DEFAULT_SESSION_ID).unwrap()
+        else {
+            panic!("other app lease");
+        };
+        let outcome = take_startup_session_lease(&db).unwrap_err();
+        let issue = &outcome.issues[0];
+        assert_eq!(
+            issue.stage,
+            StartupStage::Database(crate::db::startup::DbStage::Open)
+        );
+        assert_eq!(
+            issue.cause,
+            "Another HitIt process owns the Show session of this database"
+        );
+        assert_eq!(
+            issue.next_action,
+            "Close the other HitIt app or CLI command, then relaunch."
+        );
+    }
 
     /// ADR 0097 Decision 1: the window cannot become narrower than 390 px.
     #[test]

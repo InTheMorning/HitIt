@@ -165,6 +165,23 @@ impl CliConfig {
     }
 }
 
+fn take_session_writer_lease(
+    settings: &CliConfig,
+) -> Result<crate::session_lease::SessionWriterLease> {
+    let db_path = settings
+        .snapshot()?
+        .db_path
+        .as_ref()
+        .map_err(|issue| *issue)?;
+    match crate::session_lease::try_acquire(db_path, playback::DEFAULT_SESSION_ID)? {
+        crate::session_lease::LeaseAttempt::Acquired(lease) => Ok(lease),
+        crate::session_lease::LeaseAttempt::HeldByOtherProcess => anyhow::bail!(
+            "The desktop app owns the Show session of {}. Close the app. Or use a configuration whose db_path names a different database.",
+            db_path.display()
+        ),
+    }
+}
+
 fn open_configured_db(settings: &CliConfig) -> Result<Connection> {
     let snapshot = settings.snapshot()?;
     let db_path = snapshot.db_path.as_ref().map_err(|issue| *issue)?;
@@ -553,6 +570,11 @@ fn ping_player(settings: &CliConfig) -> Result<()> {
 
 fn play_playlist(settings: &CliConfig, args: &[String]) -> Result<()> {
     let options = parse_playlist_play_options(args)?;
+    let _lease = if options.dry_run {
+        None
+    } else {
+        Some(take_session_writer_lease(settings)?)
+    };
     let conn = open_configured_db(settings)?;
     let update = if options.dry_run {
         playback::dry_run_playlist_at(
@@ -573,36 +595,42 @@ fn play_playlist(settings: &CliConfig, args: &[String]) -> Result<()> {
 }
 
 fn set_track(settings: &CliConfig, track_id: i64) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let update = playback::set_track(&conn, track_id, playback::DEFAULT_SESSION_ID)?;
     print_json(&update)
 }
 
 fn update_position(settings: &CliConfig, position_ms: u64) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let update = playback::update_position(&conn, position_ms, playback::DEFAULT_SESSION_ID)?;
     print_json(&update)
 }
 
 fn pause_playback(settings: &CliConfig, paused: bool) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let update = playback::update_paused(&conn, paused, playback::DEFAULT_SESSION_ID)?;
     print_json(&update)
 }
 
 fn skip_next(settings: &CliConfig) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let update = playback::skip_next(&conn, playback::DEFAULT_SESSION_ID)?;
     print_json(&update)
 }
 
 fn skip_previous(settings: &CliConfig) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let update = playback::skip_previous(&conn, playback::DEFAULT_SESSION_ID)?;
     print_json(&update)
 }
 
 fn stop_playback(settings: &CliConfig) -> Result<()> {
+    let _lease = take_session_writer_lease(settings)?;
     let conn = open_configured_db(settings)?;
     let session = playback::stop(&conn, playback::DEFAULT_SESSION_ID)?;
     println!(
@@ -972,6 +1000,107 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn adr_0068_cli_writes_refuse_a_held_lease_without_session_changes() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let db_path = temp.path().join("library.sqlite");
+        let cfg_path = temp.path().join("config.toml");
+        std::fs::write(&cfg_path, format!("db_path = {db_path:?}\n"))?;
+        let settings = CliConfig {
+            path: Some(cfg_path),
+            ..CliConfig::default()
+        };
+        let conn = open_configured_db(&settings)?;
+        conn.execute("INSERT INTO feeds(feed_url, feed_guid, title) VALUES ('https://lease.test/feed', 'feed', 'Feed')", [])?;
+        let feed_id = conn.last_insert_rowid();
+        conn.execute("INSERT INTO tracks(feed_id, item_guid, track_title, is_in_library) VALUES (?1, 'track', 'Track', 1)", [feed_id])?;
+        let track_id = conn.last_insert_rowid();
+        db::mark_track_downloaded(
+            &conn,
+            track_id,
+            &crate::library_path::LibraryRelativePath::for_test("track.mp3"),
+            None,
+        )?;
+        let playlist_id = db::playlist_create(&conn, "Lease test")?;
+        db::playlist_append(&conn, playlist_id, track_id)?;
+        playback::play_playlist_at(&conn, playlist_id, 0, playback::DEFAULT_SESSION_ID)?;
+        let before = format!(
+            "{:?}",
+            db::playback_session(&conn, playback::DEFAULT_SESSION_ID)?
+        );
+        let crate::session_lease::LeaseAttempt::Acquired(lease) =
+            crate::session_lease::try_acquire(&db_path, playback::DEFAULT_SESSION_ID)?
+        else {
+            panic!("desktop lease");
+        };
+        let results = [
+            play_playlist(&settings, &[playlist_id.to_string()]),
+            set_track(&settings, track_id),
+            update_position(&settings, 42000),
+            skip_next(&settings),
+            skip_previous(&settings),
+            pause_playback(&settings, true),
+            pause_playback(&settings, false),
+            stop_playback(&settings),
+        ];
+        for result in results {
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains("desktop app owns the Show session"),
+                "{error}"
+            );
+            assert!(error.contains(&db_path.display().to_string()), "{error}");
+            assert!(error.contains("Close the app"), "{error}");
+            assert!(
+                error.contains("db_path names a different database"),
+                "{error}"
+            );
+        }
+        print_now_playing(&settings, &["--json".to_owned()])?;
+        play_playlist(
+            &settings,
+            &[playlist_id.to_string(), "--dry-run".to_owned()],
+        )?;
+        assert_eq!(
+            before,
+            format!(
+                "{:?}",
+                db::playback_session(&conn, playback::DEFAULT_SESSION_ID)?
+            )
+        );
+
+        let other_cfg = temp.path().join("other.toml");
+        std::fs::write(
+            &other_cfg,
+            format!("db_path = {:?}\n", temp.path().join("other.sqlite")),
+        )?;
+        let other = CliConfig {
+            path: Some(other_cfg),
+            ..CliConfig::default()
+        };
+        let other_conn = open_configured_db(&other)?;
+        let mut backup_conn = open_configured_db(&other)?;
+        let backup = rusqlite::backup::Backup::new(&conn, &mut backup_conn)?;
+        backup.run_to_completion(100, std::time::Duration::ZERO, None)?;
+        drop(backup);
+        update_position(&other, 123)?;
+        assert_eq!(
+            db::playback_session(&other_conn, playback::DEFAULT_SESSION_ID)?
+                .unwrap()
+                .position_ms,
+            123
+        );
+        drop(lease);
+        update_position(&settings, 456)?;
+        assert_eq!(
+            db::playback_session(&conn, playback::DEFAULT_SESSION_ID)?
+                .unwrap()
+                .position_ms,
+            456
+        );
+        Ok(())
+    }
 
     fn target(name: &str, event_id: &str) -> PublisherTarget {
         PublisherTarget {

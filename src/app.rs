@@ -389,6 +389,7 @@ pub struct TopApp {
     /// activation target (ADR 0084 Decision 4, ADR 0047 item 8 amended
     /// 2026-10-16). Same rule as the release state above.
     index_track_description_states: BTreeMap<IndexTrackTarget, DescriptionState>,
+    _session_writer_lease: Option<crate::session_lease::SessionWriterLease>,
 }
 
 impl TopApp {
@@ -418,6 +419,7 @@ impl TopApp {
         ui_scale: crate::config::UiScale,
         theme_profile: ThemeProfile,
         audio_driver: crate::config::PlaybackDriver,
+        session_writer_lease: Option<crate::session_lease::SessionWriterLease>,
         playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
         runtime_host: Option<Arc<crate::presentation::RuntimeHost>>,
         session: crate::application::session_lifecycle::SessionLifecycle,
@@ -712,6 +714,7 @@ impl TopApp {
             _library_sub: library_sub,
             _field_value_sub: field_value_sub,
             _appearance_sub: appearance_sub,
+            _session_writer_lease: session_writer_lease,
             playback_owner,
             playback_polling: None,
             audition_owner: None,

@@ -99,6 +99,7 @@ When you need to look something up, consult this map first to find the right fil
 | Now-playing session state | `src/playback.rs` |
 | mpv driver, IPC socket lifecycle | `src/playback_driver/` |
 | Long-running playback owner (desktop/daemon) | `src/playback_owner.rs` |
+| Show session writer lease between the desktop app and the CLI (ADR 0068 task 005) | `src/session_lease.rs`; desktop admission in `src/app/bootstrap.rs`, CLI writes in `src/cli.rs` |
 | Isolated audition state and local file validation (ADR 0068) | `src/audition_owner.rs` |
 | Audition commands and track sequence (ADR 0068) | `src/application/commands/audition.rs` |
 | Isolated audition watch (ADR 0068) | `src/runtime/audition_polling.rs` |

@@ -99,6 +99,7 @@ fn top_app(window: &mut Window, cx: &mut Context<TopApp>) -> TopApp {
         crate::config::PlaybackDriver::Mpv,
         None,
         None,
+        None,
         crate::application::session_lifecycle::SessionLifecycle::new(),
         window,
         cx,

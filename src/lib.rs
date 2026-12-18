@@ -35,6 +35,7 @@ pub mod public_playlist_copy;
 pub mod remote_media;
 pub mod rss;
 pub mod runtime;
+pub mod session_lease;
 pub mod startup;
 pub mod subscribe_service;
 #[cfg(test)]

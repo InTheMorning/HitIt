@@ -2,7 +2,9 @@
 
 ## Status
 
-Ready after packet 003 - 2026-11-11. Implementation has not started.
+Implemented - 2026-12-18. Mechanical checks are Green. This packet has no visual criterion.
+
+The lease is an exclusive advisory lock with `std::fs::File::try_lock` on the file `<database file name>.session-default.lease` beside the database (`src/session_lease.rs`). The lock is `flock` on Linux and macOS. Desktop startup waits a maximum of 2 seconds for the lease. If another process keeps it, startup stops with a database issue that names the cause and the fix. The test `adr_0068_forced_process_end_releases_lease` kills a child process that holds the lease with SIGKILL, then takes the lease.
 
 ## Goal
 
@@ -10,8 +12,8 @@ While the desktop app owns the Show session, a CLI command that changes the sess
 
 ## Authority
 
-- [ADR 0068](../adr/0068-show-cue-and-audition-isolation.md), "Persistence, Restart And CLI Compatibility".
-- [ADR 0020](../adr/0020-simulated-playlist-playback.md) and [ADR 0021](../adr/0021-mpv-playback-driver.md): the CLI stays a session simulator. Its JSON contracts stay.
+- [ADR 0068](../../adr/0068-show-cue-and-audition-isolation.md), "Persistence, Restart And CLI Compatibility".
+- [ADR 0020](../../adr/0020-simulated-playlist-playback.md) and [ADR 0021](../../adr/0021-mpv-playback-driver.md): the CLI stays a session simulator. Its JSON contracts stay.
 
 ## Recorded Facts - 2026-11-11
 
