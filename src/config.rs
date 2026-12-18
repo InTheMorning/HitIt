@@ -107,6 +107,7 @@ impl UiScale {
 pub struct PlaybackConfig {
     pub driver: PlaybackDriver,
     pub mpv_path: Option<PathBuf>,
+    pub audio_device: Option<String>,
 }
 
 impl Default for PlaybackConfig {
@@ -114,6 +115,7 @@ impl Default for PlaybackConfig {
         Self {
             driver: PlaybackDriver::Mpv,
             mpv_path: None,
+            audio_device: None,
         }
     }
 }
@@ -706,12 +708,49 @@ impl ConfigSnapshot {
         let driver = self.playback_driver?;
         Ok(PlaybackConfig {
             driver,
+            audio_device: decode_field(
+                child_table(Ok(Some(&self.document)), "playback", "playback"),
+                "audio_device",
+                "playback.audio_device",
+                "expected an audio device string",
+            )?,
             mpv_path: if driver == PlaybackDriver::Mpv {
                 self.mpv_path.clone()?
             } else {
                 None
             },
         })
+    }
+
+    /// Reads the independent monitor player settings (ADR 0068).
+    pub fn audition(&self) -> ConfigField<PlaybackConfig> {
+        let table = child_table(Ok(Some(&self.document)), "audition", "audition");
+        let config = PlaybackConfig {
+            driver: decode_field::<PlaybackDriver>(
+                table,
+                "driver",
+                "audition.driver",
+                "expected null or mpv",
+            )?
+            .unwrap_or_default(),
+            mpv_path: optional_path(table, "mpv_path", "audition.mpv_path")?,
+            audio_device: decode_field(
+                table,
+                "audio_device",
+                "audition.audio_device",
+                "expected an audio device string",
+            )?,
+        };
+        if let Some(device) = config.audio_device.as_deref() {
+            let show_device = self.playback().ok().and_then(|show| show.audio_device);
+            if show_device.as_deref() == Some(device) {
+                return Err(invalid_field(
+                    "audition.audio_device",
+                    "Audition needs a different output from Show.",
+                ));
+            }
+        }
+        Ok(config)
     }
 
     pub fn broadcast(&self) -> BroadcastCapabilities {
@@ -3210,5 +3249,77 @@ content_list_view_mode = "tiles"
         assert!(report.contains(&remaining.display().to_string()));
         assert_eq!(fs::read(&remaining).unwrap(), SNAPSHOT_CORE.as_bytes());
         assert_eq!(fs::read(&path).unwrap(), SNAPSHOT_CORE.as_bytes());
+    }
+}
+
+#[cfg(test)]
+mod audition_tests {
+    use super::*;
+    use crate::playback_driver::ConfiguredPlaybackDriver;
+
+    #[test]
+    fn adr_0068_old_configuration_stays_unchanged_and_has_no_monitor_default() {
+        let directory = tempfile::tempdir_in("target").unwrap();
+        let path = directory.path().join("config.toml");
+        let source =
+            "music_dir = '/music'\ndb_path = '/library.sqlite'\n[playback]\ndriver = 'null'\n";
+        std::fs::write(&path, source).unwrap();
+        let snapshot = ConfigSnapshot::read_existing(&path).unwrap();
+        assert_eq!(snapshot.playback().unwrap().audio_device, None);
+        assert!(
+            ConfiguredPlaybackDriver::from_audition_config(&snapshot.audition().unwrap()).is_err()
+        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), source);
+    }
+
+    #[test]
+    fn adr_0068_monitor_configuration_errors_leave_show_configuration_usable() {
+        let directory = tempfile::tempdir_in("target").unwrap();
+        let path = directory.path().join("config.toml");
+        for value in [
+            "8",
+            "''",
+            "'auto'",
+            "'pulse'",
+            "'alsa/default'",
+            "'pulse/'",
+            "'pulse/program'",
+        ] {
+            std::fs::write(&path, format!("music_dir = '/music'\ndb_path = '/library.sqlite'\n[playback]\ndriver = 'null'\naudio_device = 'pulse/program'\n[audition]\naudio_device = {value}\n")).unwrap();
+            let snapshot = ConfigSnapshot::read_existing(&path).unwrap();
+            assert_eq!(
+                snapshot.playback().unwrap().audio_device.as_deref(),
+                Some("pulse/program")
+            );
+            assert!(snapshot
+                .audition()
+                .map(|config| ConfiguredPlaybackDriver::from_audition_config(&config).is_err())
+                .unwrap_or(true));
+        }
+    }
+
+    #[test]
+    fn adr_0068_monitor_failure_never_selects_the_null_driver() {
+        let directory = tempfile::tempdir_in("target").unwrap();
+        let config = PlaybackConfig {
+            driver: PlaybackDriver::Mpv,
+            mpv_path: Some(directory.path().join("missing-mpv")),
+            audio_device: Some("pulse/monitor".into()),
+        };
+        let driver = ConfiguredPlaybackDriver::from_audition_config(&config).unwrap();
+        assert!(driver.is_live_driver());
+        assert!(driver
+            .ping()
+            .unwrap_err()
+            .to_string()
+            .contains("Audition player"));
+        let show = ConfiguredPlaybackDriver::from_config(&config).unwrap();
+        assert!(show.ping().unwrap_err().to_string().contains("Show player"));
+        let simulation = ConfiguredPlaybackDriver::from_audition_config(&PlaybackConfig {
+            driver: PlaybackDriver::Null,
+            ..config
+        })
+        .unwrap();
+        assert!(!simulation.is_live_driver());
     }
 }

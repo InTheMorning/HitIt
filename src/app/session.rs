@@ -20,12 +20,14 @@ impl TopApp {
             return None;
         }
         self.playback_polling.take();
+        self.audition_polling.take();
         self.broadcast_readiness_watch.take();
         self.publisher_service_watch.take();
         self.library
             .update(cx, |library, _| library.release_session_actors());
         Some(SessionTransition {
-            drain: SessionDrain::new(session, self.conn.clone(), self.playback_owner.take()),
+            drain: SessionDrain::new(session, self.conn.clone(), self.playback_owner.take())
+                .with_audition(self.audition_owner.take()),
             runtime: self.runtime_host.take(),
             conversions: Some(self.application_services.conversion_recovery()),
             #[cfg(debug_assertions)]

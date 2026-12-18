@@ -451,6 +451,7 @@ mod tests {
             position_ms: 7_000,
             paused: true,
             eof: false,
+            end_error: false,
             error: None,
         };
         let update =

@@ -300,6 +300,10 @@ pub struct TopApp {
     _appearance_sub: gpui::Subscription,
     playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
     playback_polling: Option<PlaybackPollingHandle>,
+    audition_owner:
+        Option<Arc<Mutex<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>>>>,
+    audition_polling: Option<crate::runtime::audition_polling::AuditionPollingHandle>,
+    audition_vm: crate::view_models::audition::AuditionVm,
     broadcast_readiness_watch: Option<BroadcastReadinessWatchHandle>,
     broadcast_readiness_snapshot: Option<BroadcastReadinessSnapshot>,
     publisher_service_watch: Option<BroadcastServiceWatchHandle>,
@@ -710,6 +714,9 @@ impl TopApp {
             _appearance_sub: appearance_sub,
             playback_owner,
             playback_polling: None,
+            audition_owner: None,
+            audition_polling: None,
+            audition_vm: crate::view_models::audition::AuditionVm::default(),
             broadcast_readiness_watch: None,
             broadcast_readiness_snapshot: None,
             publisher_service_watch: None,
@@ -758,6 +765,24 @@ impl TopApp {
             index_release_description_states: BTreeMap::new(),
             index_track_description_states: BTreeMap::new(),
         }
+    }
+
+    fn start_audition_polling(&mut self, cx: &mut Context<Self>) {
+        let (Some(host), Some(owner)) = (&self.runtime_host, &self.audition_owner) else {
+            return;
+        };
+        let _enter = host.handle().enter();
+        let handle =
+            crate::runtime::audition_polling::spawn(owner.clone(), self.command_runner.session());
+        bridge_watch(
+            handle.subscribe(),
+            |this: &mut Self, snapshot, cx| {
+                this.audition_vm.apply(snapshot);
+                cx.notify();
+            },
+            cx,
+        );
+        self.audition_polling = Some(handle);
     }
 
     fn maybe_start_playback_polling(&mut self, cx: &mut Context<Self>) {
@@ -2381,6 +2406,14 @@ impl TopApp {
 
 impl Drop for TopApp {
     fn drop(&mut self) {
+        self.audition_polling.take();
+        if let Some(owner) = self.audition_owner.take() {
+            if let Ok(mut owner) = owner.lock() {
+                if let Err(error) = owner.shutdown() {
+                    eprintln!("Audition player could not stop: {error:#}");
+                }
+            }
+        }
         if !self
             .command_runner
             .session()

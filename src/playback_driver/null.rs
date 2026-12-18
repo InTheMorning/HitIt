@@ -65,6 +65,7 @@ impl PlaybackDriver for NullDriver {
             position_ms: state.position_ms,
             paused: state.paused,
             eof: false,
+            end_error: false,
             error: None,
         })
     }

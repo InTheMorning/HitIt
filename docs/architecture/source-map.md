@@ -99,6 +99,10 @@ When you need to look something up, consult this map first to find the right fil
 | Now-playing session state | `src/playback.rs` |
 | mpv driver, IPC socket lifecycle | `src/playback_driver/` |
 | Long-running playback owner (desktop/daemon) | `src/playback_owner.rs` |
+| Isolated audition state and local file validation (ADR 0068) | `src/audition_owner.rs` |
+| Audition commands and track sequence (ADR 0068) | `src/application/commands/audition.rs` |
+| Isolated audition watch (ADR 0068) | `src/runtime/audition_polling.rs` |
+| Audition labels, command availability and header style (ADR 0068, ADR 0124 Decision 5) | `src/view_models/audition.rs` |
 | MusicBrainz query client | `src/musicbrainz.rs` |
 | Track identity, local file binding | `src/track_identity.rs` |
 | ID3 frame field types | `src/tag_field.rs` |

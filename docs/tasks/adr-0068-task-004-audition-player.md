@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready after packets 001 and 003 - 2026-11-11. Implementation has not started.
+Implemented - 2026-12-18. Mechanical checks are Green. This packet has no visual criterion. The [final gate](../plans/adr-0068-show-cue-and-audition-phase-plan.md#final-gate) of the phase plan listens to the two outputs after ADR 0089 packet 016.
 
 ## Goal
 

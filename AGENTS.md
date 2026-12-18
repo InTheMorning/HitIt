@@ -104,7 +104,7 @@ The app name is HitIt, with the machine name `hitit`
   and the [ADR 0089 phase plan](docs/plans/adr-0089-shell-phase-plan.md) are
   implemented, but not ADR 0089 packet 016. Their checks are open in sections
   8, 9 and 11. Packet 016, the now-playing panel and the row action Play, waits
-  for the ADR 0068 packets.
+  for its rewrite from ADR 0068.
 - The list controls of musicindex ADR 0053 and ADR 0054, and the release counts
   of musicindex ADR 0085 R-WORD-9, are implemented. Their checks are open in
   section 12. The [phase plan](docs/plans/musicindex-adr-0053-list-controls-phase-plan.md)
@@ -199,9 +199,10 @@ The app name is HitIt, with the machine name `hitit`
   the save, is Implemented. Its visual checks are open in section 75.
   Open points 1 and 2 stay open for the operator.
 - [ADR 0068](docs/adr/0068-show-cue-and-audition-isolation.md): packets 001 to
-  003 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
-  are implemented. Their checks are open in sections 19 and 20. Packets 004 and
-  005 are Ready.
+  004 of its [phase plan](docs/plans/adr-0068-show-cue-and-audition-phase-plan.md)
+  are implemented. The checks of packets 002 and 003 are open in sections 19
+  and 20. Packet 004, the audition player, has no page control. The final gate
+  of the phase plan checks it. Packet 005 is Ready.
 - ADRs [0104](docs/adr/0104-the-show-player-and-the-sound-setup.md),
   [0105](docs/adr/0105-go-on-air-and-end-show.md) and
   [0106](docs/adr/0106-the-cue-changes-during-a-show.md): the six tasks are

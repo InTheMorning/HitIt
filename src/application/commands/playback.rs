@@ -733,6 +733,7 @@ mod tests {
         let config = PlaybackConfig {
             driver: PlaybackDriverConfig::Mpv,
             mpv_path: None,
+            audio_device: None,
         };
         let outcome = CommandBus::new().execute(
             PlayTestSound::new(
@@ -765,6 +766,7 @@ mod tests {
                 PlaybackConfig {
                     driver: PlaybackDriverConfig::Null,
                     mpv_path: None,
+                    audio_device: None,
                 },
                 PathBuf::from("/unused"),
                 |_: &PlaybackConfig| -> anyhow::Result<RecordingDriver> {

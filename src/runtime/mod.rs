@@ -57,3 +57,5 @@ pub(crate) use tag_update::{TagUpdateHandle, TagUpdateSnapshot};
 pub use vm_bus::{VmBus, VmEvent};
 
 pub mod studio_live_items;
+
+pub mod audition_polling;

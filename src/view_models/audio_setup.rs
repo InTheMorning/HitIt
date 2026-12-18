@@ -204,6 +204,7 @@ mod tests {
         PlaybackConfig {
             driver: PlaybackDriver::Mpv,
             mpv_path: path.map(PathBuf::from),
+            audio_device: None,
         }
     }
 
@@ -310,6 +311,7 @@ mod tests {
         sound.reconcile(&PlaybackConfig {
             driver: PlaybackDriver::Null,
             mpv_path: None,
+            audio_device: None,
         });
         assert_eq!(sound.outcome(), TestSoundOutcome::NotTested);
     }

@@ -12,7 +12,7 @@ use crate::config::{PlaybackConfig, PlaybackDriver as PlaybackDriverConfig};
 
 /// The text before the path in the message of the mpv driver when mpv is missing. The playback
 /// bar reads it after the error becomes a `CommandError::Playback` string.
-pub(crate) const MPV_NOT_INSTALLED_PREFIX: &str = "mpv is not installed at ";
+pub(crate) const MPV_NOT_INSTALLED_PREFIX: &str = "Show player: mpv is not installed at ";
 
 #[cfg(unix)]
 pub mod mpv;
@@ -24,11 +24,29 @@ pub(crate) mod tone;
 pub use mpv::MpvDriver;
 pub use null::NullDriver;
 
+/// The audio purpose of one driver instance (ADR 0068).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PlaybackPurpose {
+    Show,
+    Audition,
+}
+
+impl PlaybackPurpose {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Show => "show",
+            Self::Audition => "audition",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DriverStatus {
     pub position_ms: u64,
     pub paused: bool,
     pub eof: bool,
+    /// The file ended because mpv could not play it. The audition stops on it (ADR 0068).
+    pub end_error: bool,
     pub error: Option<String>,
 }
 
@@ -38,6 +56,10 @@ pub trait PlaybackDriver: Send + Sync {
     fn pause(&self, paused: bool) -> Result<()>;
     fn stop(&self) -> Result<()>;
     fn poll(&self) -> Result<DriverStatus>;
+    /// Releases this player after a failure or app shutdown (ADR 0068).
+    fn shutdown(&self) -> Result<()> {
+        self.stop()
+    }
 }
 
 #[derive(Debug)]
@@ -60,7 +82,9 @@ impl ConfiguredPlaybackDriver {
                 config.mpv_path.clone().unwrap_or_else(|| "mpv".into()),
                 directory,
             )
-            .map(Self::Mpv),
+            .map(|driver| {
+                Self::Mpv(driver.with_output(PlaybackPurpose::Show, config.audio_device.clone()))
+            }),
         }
     }
 
@@ -73,7 +97,11 @@ impl ConfiguredPlaybackDriver {
                 #[cfg(unix)]
                 {
                     let mpv_path = config.mpv_path.clone().unwrap_or_else(|| "mpv".into());
-                    MpvDriver::new_isolated(mpv_path, name).map(Self::Mpv)
+                    MpvDriver::new_isolated(mpv_path, name).map(|driver| {
+                        Self::Mpv(
+                            driver.with_output(PlaybackPurpose::Show, config.audio_device.clone()),
+                        )
+                    })
                 }
                 #[cfg(not(unix))]
                 {
@@ -93,7 +121,11 @@ impl ConfiguredPlaybackDriver {
                 #[cfg(unix)]
                 {
                     let mpv_path = config.mpv_path.clone().unwrap_or_else(|| "mpv".into());
-                    MpvDriver::new(mpv_path).map(Self::Mpv)
+                    MpvDriver::new(mpv_path).map(|driver| {
+                        Self::Mpv(
+                            driver.with_output(PlaybackPurpose::Show, config.audio_device.clone()),
+                        )
+                    })
                 }
                 #[cfg(not(unix))]
                 {
@@ -105,9 +137,32 @@ impl ConfiguredPlaybackDriver {
         }
     }
 
+    /// Makes a monitor player without a default output (ADR 0068).
+    pub fn from_audition_config(config: &PlaybackConfig) -> Result<Self> {
+        config
+            .audio_device
+            .as_deref()
+            .filter(|device| names_one_output(device))
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "Audition needs an audio_device that names one output, such as \
+                     pulse/SINK-NAME. The monitor player is unavailable."
+                )
+            })?;
+        let driver = Self::from_config(config)?;
+        #[cfg(unix)]
+        if let Self::Mpv(driver) = driver {
+            return Ok(Self::Mpv(driver.with_output(
+                PlaybackPurpose::Audition,
+                config.audio_device.clone(),
+            )));
+        }
+        Ok(driver)
+    }
+
     pub(crate) fn shutdown_for_maintenance(&self) -> Result<()> {
         match self {
-            Self::Null(_) => Ok(()),
+            Self::Null(driver) => driver.stop(),
             #[cfg(unix)]
             Self::Mpv(driver) => driver.shutdown_for_maintenance(),
         }
@@ -138,7 +193,20 @@ impl ConfiguredPlaybackDriver {
     }
 }
 
+/// True when an mpv device text names one output of one backend (ADR 0068).
+/// `pulse`, `auto` and `alsa/default` select a default output, so they are refused.
+fn names_one_output(device: &str) -> bool {
+    let Some((backend, output)) = device.trim().split_once('/') else {
+        return false;
+    };
+    !backend.is_empty() && backend != "auto" && !output.is_empty() && output != "default"
+}
+
 impl PlaybackDriver for ConfiguredPlaybackDriver {
+    fn shutdown(&self) -> Result<()> {
+        self.shutdown_for_maintenance()
+    }
+
     fn load(&self, path: &Path, start_ms: u64) -> Result<()> {
         match self {
             Self::Null(driver) => driver.load(path, start_ms),

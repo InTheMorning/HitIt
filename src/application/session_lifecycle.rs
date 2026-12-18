@@ -214,6 +214,7 @@ pub(crate) struct SessionDrain {
     connection: Option<Arc<Mutex<Connection>>>,
     closing: Option<Connection>,
     playback: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
+    audition: Option<Arc<Mutex<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>>>>,
 }
 
 impl SessionDrain {
@@ -226,6 +227,7 @@ impl SessionDrain {
             connection: None,
             closing: None,
             playback: None,
+            audition: None,
         }
     }
 
@@ -239,7 +241,18 @@ impl SessionDrain {
             connection: Some(connection),
             closing: None,
             playback,
+            audition: None,
         }
+    }
+
+    pub(crate) fn with_audition(
+        mut self,
+        audition: Option<
+            Arc<Mutex<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>>>,
+        >,
+    ) -> Self {
+        self.audition = audition;
+        self
     }
 
     /// Runs on the independent worker after normal children and runtime owners release.
@@ -247,6 +260,23 @@ impl SessionDrain {
         self.session.wait_for_work(Duration::ZERO)?;
         if self.session.phase() != SessionPhase::Draining {
             return Err(vec!["App session is not draining".into()]);
+        }
+        if let Some(audition) = self.audition.take() {
+            match Arc::try_unwrap(audition) {
+                Ok(owner) => {
+                    let mut owner = owner
+                        .into_inner()
+                        .map_err(|_| self.session.failed_owner("Audition player lock failed"))?;
+                    if let Err(error) = owner.shutdown() {
+                        self.audition = Some(Arc::new(Mutex::new(owner)));
+                        return Err(vec![format!("Audition player could not stop: {error:#}")]);
+                    }
+                }
+                Err(owner) => {
+                    self.audition = Some(owner);
+                    return Err(vec!["Audition player still has an outstanding owner".into()]);
+                }
+            }
         }
         if let Some(connection) = self.connection.take() {
             match Arc::try_unwrap(connection) {
@@ -515,5 +545,52 @@ mod tests {
         assert!(drain.finish().is_err());
         assert!(drain.finish().is_err());
         assert_eq!(session.phase(), SessionPhase::Draining);
+    }
+}
+
+#[cfg(test)]
+mod audition_tests {
+    use super::*;
+    use crate::audition_owner::{AuditionOwner, AuditionState};
+    use crate::config::{PlaybackConfig, PlaybackDriver};
+
+    #[test]
+    fn adr_0068_drain_waits_for_both_players_and_recovery_has_no_audition() {
+        let session = SessionLifecycle::new();
+        let conn = Arc::new(Mutex::new(Connection::open_in_memory().unwrap()));
+        crate::db::init_schema(&conn.lock().unwrap()).unwrap();
+        crate::db::migrate_schema(&conn.lock().unwrap()).unwrap();
+        let config = PlaybackConfig {
+            driver: PlaybackDriver::Null,
+            audio_device: Some("pulse/monitor".into()),
+            ..PlaybackConfig::default()
+        };
+        let audition = Arc::new(Mutex::new(AuditionOwner::new(
+            ConfiguredPlaybackDriver::from_audition_config(&config).unwrap(),
+            true,
+        )));
+        let retained = audition.clone();
+        let show = Arc::new(Mutex::new(PlaybackOwner::new(
+            ConfiguredPlaybackDriver::from_config(&config).unwrap(),
+            crate::playback::DEFAULT_SESSION_ID,
+            "/music",
+        )));
+        session.begin_drain();
+        let mut drain = SessionDrain::new(session, conn, Some(show)).with_audition(Some(audition));
+        assert!(drain
+            .finish()
+            .unwrap_err()
+            .iter()
+            .any(|message| message.contains("Audition")));
+        drop(retained);
+        assert!(drain.finish().is_ok());
+        assert!(drain.audition.is_none());
+        assert!(drain.playback.is_none());
+        let fresh = AuditionOwner::new(
+            ConfiguredPlaybackDriver::from_audition_config(&config).unwrap(),
+            true,
+        );
+        assert_eq!(fresh.snapshot().state, AuditionState::Idle);
+        assert_eq!(fresh.snapshot().track_id, None);
     }
 }

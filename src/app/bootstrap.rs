@@ -135,6 +135,7 @@ pub(super) struct NormalStartup {
     conn: Arc<Mutex<rusqlite::Connection>>,
     musicindex_endpoint: config::MusicIndexEndpoint,
     playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
+    audition: Result<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>, String>,
     runtime_host: Option<Arc<RuntimeHost>>,
     image_cache: Arc<ImageCache>,
     audio_cache_dir: std::path::PathBuf,
@@ -202,6 +203,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
     let playback_owner =
         crate::startup::prepare_playback(&cfg, &cfg_path, &capability_observations)
             .map(|owner| Arc::new(Mutex::new(owner)));
+    let audition = crate::startup::prepare_audition(&cfg);
     let musicindex_endpoint =
         config::MusicIndexEndpoint::from_field(cfg.musicindex_endpoint.clone());
     let conn = Arc::new(Mutex::new(connection));
@@ -233,6 +235,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
         conn,
         musicindex_endpoint,
         playback_owner,
+        audition,
         runtime_host,
         image_cache,
         audio_cache_dir,
@@ -256,6 +259,7 @@ pub(super) fn mount_normal<T: 'static>(
         conn,
         musicindex_endpoint,
         playback_owner,
+        audition,
         runtime_host,
         image_cache,
         audio_cache_dir,
@@ -296,6 +300,13 @@ pub(super) fn mount_normal<T: 'static>(
             window,
             cx,
         );
+        match audition {
+            Ok(owner) => app.audition_owner = Some(Arc::new(Mutex::new(owner))),
+            Err(reason) => {
+                app.audition_vm = crate::view_models::audition::AuditionVm::unavailable(reason);
+            }
+        }
+        app.start_audition_polling(cx);
         app.previous_session_report =
             crate::view_models::startup::preparation_report(&preparation_receipt);
         let start_page = crate::view_models::audio_setup::StartPage::for_start(created_defaults);

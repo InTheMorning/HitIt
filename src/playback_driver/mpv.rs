@@ -6,14 +6,19 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Mutex,
+};
 use std::time::{Duration, Instant};
 use std::{error::Error, fmt};
 
 use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Value};
 
-use super::{DriverStatus, PlaybackDriver};
+use super::{DriverStatus, PlaybackDriver, PlaybackPurpose};
+
+static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
 const SOCKET_READY_TIMEOUT: Duration = Duration::from_secs(3);
 const IPC_TIMEOUT: Duration = Duration::from_secs(2);
@@ -26,6 +31,7 @@ const PROPERTY_UNAVAILABLE_ERROR: &str = "mpv command failed: property unavailab
 #[derive(Debug)]
 pub(crate) struct MpvNotInstalled {
     pub(crate) path: PathBuf,
+    purpose: PlaybackPurpose,
 }
 
 impl fmt::Display for MpvNotInstalled {
@@ -33,7 +39,10 @@ impl fmt::Display for MpvNotInstalled {
         write!(
             formatter,
             "{}{}",
-            super::MPV_NOT_INSTALLED_PREFIX,
+            match self.purpose {
+                PlaybackPurpose::Show => super::MPV_NOT_INSTALLED_PREFIX,
+                PlaybackPurpose::Audition => "Audition player: mpv is not installed at ",
+            },
             self.path.display()
         )
     }
@@ -45,6 +54,9 @@ impl Error for MpvNotInstalled {}
 pub struct MpvDriver {
     mpv_path: PathBuf,
     runtime_dir: PathBuf,
+    purpose: PlaybackPurpose,
+    instance: u64,
+    audio_device: Option<String>,
     inner: Mutex<MpvState>,
 }
 
@@ -75,6 +87,9 @@ impl MpvDriver {
         Ok(Self {
             mpv_path: mpv_path.into(),
             runtime_dir,
+            purpose: PlaybackPurpose::Show,
+            instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
+            audio_device: None,
             inner: Mutex::new(MpvState {
                 child: None,
                 socket_path: None,
@@ -83,6 +98,17 @@ impl MpvDriver {
                 status: DriverStatus::default(),
             }),
         })
+    }
+
+    /// Sets the player purpose and output before the child starts (ADR 0068).
+    pub(crate) fn with_output(
+        mut self,
+        purpose: PlaybackPurpose,
+        audio_device: Option<String>,
+    ) -> Self {
+        self.purpose = purpose;
+        self.audio_device = audio_device;
+        self
     }
 
     pub fn ping(&self) -> Result<()> {
@@ -109,7 +135,11 @@ impl MpvDriver {
 
         let socket_path = self.socket_path();
         remove_stale_socket(&socket_path)?;
-        let mut child = Command::new(&self.mpv_path)
+        let mut command = Command::new(&self.mpv_path);
+        if let Some(device) = &self.audio_device {
+            command.arg(format!("--audio-device={device}"));
+        }
+        let mut child = command
             .arg("--idle")
             .arg("--no-video")
             .arg(format!("--input-ipc-server={}", socket_path.display()))
@@ -121,6 +151,7 @@ impl MpvDriver {
                 if error.kind() == std::io::ErrorKind::NotFound {
                     MpvNotInstalled {
                         path: self.mpv_path.clone(),
+                        purpose: self.purpose,
                     }
                     .into()
                 } else {
@@ -128,21 +159,23 @@ impl MpvDriver {
                 }
             })?;
 
-        let stream = match wait_for_socket(&socket_path) {
+        let stream = match wait_for_socket(&socket_path).and_then(|stream| {
+            stream
+                .set_read_timeout(Some(IPC_TIMEOUT))
+                .context("set mpv IPC read timeout")?;
+            stream
+                .set_write_timeout(Some(IPC_TIMEOUT))
+                .context("set mpv IPC write timeout")?;
+            Ok(stream)
+        }) {
             Ok(stream) => stream,
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = fs::remove_file(&socket_path);
                 return Err(error);
             }
         };
-        stream
-            .set_read_timeout(Some(IPC_TIMEOUT))
-            .context("set mpv IPC read timeout")?;
-        stream
-            .set_write_timeout(Some(IPC_TIMEOUT))
-            .context("set mpv IPC write timeout")?;
-
         state.child = Some(child);
         state.socket_path = Some(socket_path);
         state.stream = Some(BufReader::new(stream));
@@ -222,8 +255,12 @@ impl MpvDriver {
     }
 
     fn socket_path(&self) -> PathBuf {
-        self.runtime_dir
-            .join(format!("mpv-{}.sock", std::process::id()))
+        self.runtime_dir.join(format!(
+            "mpv-{}-{}-{}.sock",
+            std::process::id(),
+            self.purpose.as_str(),
+            self.instance
+        ))
     }
 
     pub fn shutdown(&self) {
@@ -276,10 +313,15 @@ impl MpvDriver {
 }
 
 impl PlaybackDriver for MpvDriver {
+    fn shutdown(&self) -> Result<()> {
+        self.shutdown_for_maintenance()
+    }
+
     fn load(&self, path: &Path, start_ms: u64) -> Result<()> {
         let mut state = self.inner.lock().expect("mpv driver mutex");
         self.ensure_started(&mut state)?;
         state.status.eof = false;
+        state.status.end_error = false;
         // mpv keeps its pause property from the file before. A load starts playback.
         self.command(&mut state, json!(["set_property", "pause", false]))?;
         self.command(&mut state, json!(["loadfile", path.display().to_string()]))?;
@@ -299,6 +341,7 @@ impl PlaybackDriver for MpvDriver {
         self.command(&mut state, json!(["seek", seconds, "absolute"]))?;
         state.status.position_ms = position_ms;
         state.status.eof = false;
+        state.status.end_error = false;
         Ok(())
     }
 
@@ -406,6 +449,7 @@ fn handle_event(status: &mut DriverStatus, message: &Value) {
             let reason = message.get("reason").and_then(Value::as_str);
             if !matches!(reason, Some("stop" | "quit" | "redirect")) {
                 status.eof = true;
+                status.end_error = reason == Some("error");
             }
         }
         _ => {}
@@ -510,6 +554,66 @@ mod tests {
         assert!(independent_running, "unowned processes must remain running");
     }
 
+    #[test]
+    fn adr_0068_instances_have_separate_children_sockets_outputs_and_replies() -> Result<()> {
+        let directory = tempfile::tempdir_in("target")?;
+        let show = MpvDriver::with_runtime_dir("mpv", directory.path().into())?
+            .with_output(PlaybackPurpose::Show, Some("pulse/program".into()));
+        let audition = MpvDriver::with_runtime_dir("mpv", directory.path().into())?
+            .with_output(PlaybackPurpose::Audition, Some("pulse/monitor".into()));
+        let other = MpvDriver::with_runtime_dir("mpv", directory.path().into())?;
+        assert_ne!(show.socket_path(), audition.socket_path());
+        assert_ne!(show.socket_path(), other.socket_path());
+        assert!(audition
+            .socket_path()
+            .to_string_lossy()
+            .contains("-audition-"));
+        assert_eq!(show.audio_device.as_deref(), Some("pulse/program"));
+        assert_eq!(audition.audio_device.as_deref(), Some("pulse/monitor"));
+        let (show_stream, mut show_peer) = UnixStream::pair()?;
+        let (audition_stream, mut audition_peer) = UnixStream::pair()?;
+        let show_child = Command::new("sleep").arg("30").spawn()?;
+        let audition_child = Command::new("sleep").arg("30").spawn()?;
+        assert_ne!(show_child.id(), audition_child.id());
+        show.inner.lock().unwrap().child = Some(show_child);
+        audition.inner.lock().unwrap().child = Some(audition_child);
+        show.inner.lock().unwrap().stream = Some(BufReader::new(show_stream));
+        audition.inner.lock().unwrap().stream = Some(BufReader::new(audition_stream));
+        show_peer.write_all(b"{\"request_id\":1,\"error\":\"success\",\"data\":\"Show\"}\n")?;
+        audition_peer.write_all(b"{\"request_id\":1,\"error\":\"error\"}\n")?;
+        assert!(audition.ping_version().is_err());
+        assert_eq!(show.ping_version()?, "Show");
+        audition.shutdown_for_maintenance()?;
+        assert!(show
+            .inner
+            .lock()
+            .unwrap()
+            .child
+            .as_mut()
+            .unwrap()
+            .try_wait()?
+            .is_none());
+        show_peer
+            .write_all(b"{\"request_id\":2,\"error\":\"success\",\"data\":\"Show again\"}\n")?;
+        assert_eq!(show.ping_version()?, "Show again");
+        show.shutdown_for_maintenance()?;
+        Ok(())
+    }
+
+    #[test]
+    fn adr_0068_failed_start_reaps_the_child_and_removes_its_socket() -> Result<()> {
+        let directory = tempfile::tempdir_in("target")?;
+        let executable = directory.path().join("fake-mpv");
+        fs::write(&executable, "#!/bin/sh\nfor arg do\ncase \"$arg\" in --input-ipc-server=*) touch \"${arg#*=}\";; esac\ndone\n")?;
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))?;
+        let driver = MpvDriver::with_runtime_dir(&executable, directory.path().join("runtime"))?
+            .with_output(PlaybackPurpose::Audition, Some("pulse/monitor".into()));
+        assert!(driver.ping().is_err());
+        assert!(!driver.socket_path().exists());
+        assert!(driver.inner.lock().unwrap().child.is_none());
+        Ok(())
+    }
+
     fn test_state(stream: UnixStream) -> MpvState {
         MpvState {
             child: None,
@@ -524,6 +628,9 @@ mod tests {
         MpvDriver {
             mpv_path: PathBuf::from("mpv"),
             runtime_dir: std::env::temp_dir(),
+            purpose: PlaybackPurpose::Show,
+            instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
+            audio_device: None,
             inner: Mutex::new(MpvState {
                 child: None,
                 socket_path: None,
@@ -907,6 +1014,12 @@ mod tests {
         let mut status = DriverStatus::default();
         handle_event(&mut status, &json!({"event": "end-file", "reason": "eof"}));
         assert!(status.eof);
+        assert!(!status.end_error);
+        handle_event(
+            &mut status,
+            &json!({"event": "end-file", "reason": "error"}),
+        );
+        assert!(status.eof && status.end_error);
     }
 
     #[test]

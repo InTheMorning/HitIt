@@ -12,3 +12,5 @@ pub mod playlist;
 pub(crate) mod podcast_frames;
 pub mod search;
 pub(crate) mod tag_update;
+
+pub mod audition;

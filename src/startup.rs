@@ -344,6 +344,27 @@ pub(crate) fn prepare_playback(
     })
 }
 
+/// Prepares the monitor owner without starting audio (ADR 0068).
+pub(crate) fn prepare_audition(
+    snapshot: &ConfigSnapshot,
+) -> Result<
+    crate::audition_owner::AuditionOwner<crate::playback_driver::ConfiguredPlaybackDriver>,
+    String,
+> {
+    use crate::playback_driver::ConfiguredPlaybackDriver;
+    snapshot
+        .audition()
+        .map_err(|error| format!("Audition configuration is invalid: {error}"))
+        .and_then(|config| {
+            ConfiguredPlaybackDriver::from_audition_config(&config)
+                .map(|driver| {
+                    let simulation = !driver.is_live_driver();
+                    crate::audition_owner::AuditionOwner::new(driver, simulation)
+                })
+                .map_err(|error| format!("Audition player is unavailable: {error:#}"))
+        })
+}
+
 pub(crate) fn prepare_playback_driver(
     config: &config::PlaybackConfig,
     _config_path: &Path,

@@ -168,6 +168,7 @@ mod tests {
             ConfiguredPlaybackDriver::from_config(&crate::config::PlaybackConfig {
                 driver: crate::config::PlaybackDriver::Null,
                 mpv_path: None,
+                audio_device: None,
             })
             .unwrap(),
             crate::playback::DEFAULT_SESSION_ID,
