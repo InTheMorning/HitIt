@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context as _, Result};
-use musicindex_fetch::{FeedReader, FetchDocument, ReaderConfig, RemoteItemRef};
+use musicindex_fetch::{FeedReader, FetchDocument, RemoteItemRef};
 use rusqlite::Connection;
 
 use crate::api::RemoteItem;
@@ -95,11 +95,10 @@ pub fn copy_public_playlist(
     let total = items.len();
 
     let musicindex_base_url = endpoint.require().ok().map(str::to_owned);
-    let config = ReaderConfig {
+    let config = crate::http_client::feed_reader_config(
         min_interval,
-        musicindex_base_url: musicindex_base_url.clone().unwrap_or_default(),
-        user_agent: crate::http_client::USER_AGENT.to_owned(),
-    };
+        musicindex_base_url.clone().unwrap_or_default(),
+    );
     let mut copy = Copy {
         conn,
         endpoint,

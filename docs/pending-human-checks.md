@@ -111,6 +111,7 @@ Each item gives the recommendation of the agent. The operator decides.
    Answer, 2026-12-11: retire the check. Migrations 11 and 12 ran in September 2026, and the build has schema 36. Section 3 is removed.
 7. **Section 5, macOS.** Recommendation: keep it open until a macOS desktop is available.
 8. **The questions of the [shell run record](reviews/orchestrated-run-2026-11-05-shell.md#questions-for-the-final-walk).** The [ADR 0089 amendment of 2026-11-08](adr/archive/0089-the-shell-destinations-and-list-pages.md#amendment---2026-11-08-the-stored-curator-order) answers question 2. Questions 1 and 3 to 7 stay open. Recommendation: answer them during the walk of section 11.
+9. **A feed or an enclosure on a local network (2026-12-19).** HitIt uses the fetch guard of musicindex ADR 0136, and each feed fetch and each download permits only public addresses, so a source on a local network fails. Must HitIt have a setting that permits such a source? Recommendation: no setting until you have a source on a local network. The [task file](tasks/archive/musicindex-lib-task-001-pin-ffd2899-and-fetch-guard.md) gives the change.
 
 ## 1. Optional Tool Isolation — ADR 0066 Task 004
 

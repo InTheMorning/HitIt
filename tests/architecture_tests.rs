@@ -11943,6 +11943,40 @@ fn adr_0058_http_clients_are_built_by_one_owner() {
     );
 }
 
+/// Situational musicindex ADR 0136 R-PUBLIC-1: the fetch guard has one owner.
+#[test]
+fn musicindex_adr_0136_fetch_guard_has_one_owner() {
+    const OWNER: &str = "src/http_client.rs";
+    const PATTERNS: &[&str] = &[
+        "internal_addresses",
+        "enclosure_client(",
+        "enclosure_client_with(",
+        "HttpFetch::new(",
+        "ReaderConfig {",
+    ];
+
+    let mut violations = Vec::new();
+    for path in rust_files_under("src") {
+        let relative = rel_path(&path);
+        if relative.ends_with(OWNER) {
+            continue;
+        }
+        let source = read_source(&path);
+        for (line_number, line) in source.lines().enumerate() {
+            if PATTERNS.iter().any(|pattern| line.contains(pattern)) {
+                violations.push(format!("{relative}:{}: {line}", line_number + 1));
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "Musicindex ADR 0136 R-PUBLIC-1 fetch guard ownership violations:\n{}\n\
+         Get the client or the config from src/http_client.rs.",
+        violations.join("\n")
+    );
+}
+
 /// Situational ADR 0064: `local_files.path` is relative to `music_dir`.
 #[test]
 fn adr_0064_local_file_paths_resolve_only_through_library_path() {

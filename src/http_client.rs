@@ -42,6 +42,9 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
 /// own agent after the builder.
 pub(crate) const USER_AGENT: &str = concat!("hitit/", env!("CARGO_PKG_VERSION"));
 
+/// Musicindex ADR 0136 R-PUBLIC-1 item 3: only the test servers at 127.0.0.1 need internal addresses.
+const INTERNAL_ADDRESSES: bool = cfg!(test);
+
 /// ADR 0075 uses this duration for the complete observed request.
 pub(crate) const fn document_timeout() -> Duration {
     OPERATION_TIMEOUT
@@ -64,10 +67,43 @@ pub fn document_builder() -> ClientBuilder {
 ///
 /// Gives an error when `reqwest` cannot make the client.
 pub fn feed_fetch() -> reqwest::Result<musicindex_fetch::HttpFetch> {
-    musicindex_fetch::HttpFetch::new(&musicindex_fetch::ReaderConfig {
+    let defaults = musicindex_fetch::ReaderConfig::default();
+    musicindex_fetch::HttpFetch::new(&feed_reader_config(
+        defaults.min_interval,
+        defaults.musicindex_base_url,
+    ))
+}
+
+/// Makes the feed reader config with the shared address rule and default body limit.
+pub(crate) fn feed_reader_config(
+    min_interval: Duration,
+    musicindex_base_url: String,
+) -> musicindex_fetch::ReaderConfig {
+    musicindex_fetch::ReaderConfig {
+        min_interval,
+        musicindex_base_url,
         user_agent: USER_AGENT.to_owned(),
+        internal_addresses: INTERNAL_ADDRESSES,
         ..musicindex_fetch::ReaderConfig::default()
-    })
+    }
+}
+
+/// Makes the enclosure config with the shared address rule and default file limit.
+fn enclosure_config() -> musicindex_fetch::EnclosureConfig {
+    musicindex_fetch::EnclosureConfig {
+        internal_addresses: INTERNAL_ADDRESSES,
+        ..musicindex_fetch::EnclosureConfig::new(USER_AGENT)
+    }
+}
+
+/// Makes the enclosure client with the shared address rule and default file limit.
+///
+/// # Errors
+///
+/// Gives an error when the HTTP client cannot be made.
+pub(crate) fn enclosure_client(
+) -> Result<musicindex_fetch::EnclosureClient, musicindex_fetch::DownloadError> {
+    musicindex_fetch::enclosure_client_with(&enclosure_config())
 }
 
 /// Client for document and API fetches.
@@ -96,6 +132,36 @@ pub fn media_builder() -> ClientBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0136_feed_reader_config_keeps_the_guard_and_defaults() {
+        let interval = Duration::from_millis(123);
+        let base_url = "https://index.example".to_owned();
+        let config = feed_reader_config(interval, base_url.clone());
+        let defaults = musicindex_fetch::ReaderConfig::default();
+        let musicindex_fetch::ReaderConfig {
+            min_interval,
+            musicindex_base_url,
+            user_agent,
+            internal_addresses,
+            max_feed_bytes,
+        } = config;
+
+        assert_eq!(min_interval, interval);
+        assert_eq!(musicindex_base_url, base_url);
+        assert_eq!(user_agent, USER_AGENT);
+        assert_eq!(internal_addresses, INTERNAL_ADDRESSES);
+        assert_eq!(max_feed_bytes, defaults.max_feed_bytes);
+    }
+
+    #[test]
+    fn adr_0136_enclosure_config_keeps_the_guard_and_default_limit() {
+        let config = enclosure_config();
+        let defaults = musicindex_fetch::EnclosureConfig::new(USER_AGENT);
+        assert_eq!(config.user_agent, USER_AGENT);
+        assert_eq!(config.internal_addresses, INTERNAL_ADDRESSES);
+        assert_eq!(config.max_bytes, defaults.max_bytes);
+    }
 
     /// A host that accepts the connection and then says nothing must fail
     /// rather than hang. Pins the behavior rather than trusting the dependency

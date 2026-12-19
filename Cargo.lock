@@ -1740,7 +1740,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1960,7 +1960,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3582,7 +3582,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
- "windows-registry 0.6.1",
+ "windows-registry 0.4.0",
 ]
 
 [[package]]
@@ -4688,7 +4688,7 @@ dependencies = [
 [[package]]
 name = "musicindex-build-info"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "serde",
 ]
@@ -4696,7 +4696,7 @@ dependencies = [
 [[package]]
 name = "musicindex-convert"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "chrono",
  "musicindex-tags",
@@ -4705,7 +4705,7 @@ dependencies = [
 [[package]]
 name = "musicindex-feed"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "stophammer-parser",
 ]
@@ -4713,10 +4713,11 @@ dependencies = [
 [[package]]
 name = "musicindex-fetch"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "chrono",
  "musicindex-feed",
+ "musicindex-fetch-guard",
  "musicindex-tags",
  "musicindex-value",
  "reqwest",
@@ -4724,12 +4725,21 @@ dependencies = [
  "sha2 0.10.9",
  "stophammer-parser",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "musicindex-fetch-guard"
+version = "0.1.0"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
+dependencies = [
+ "url",
 ]
 
 [[package]]
 name = "musicindex-search"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "chrono",
  "serde_json",
@@ -4739,7 +4749,7 @@ dependencies = [
 [[package]]
 name = "musicindex-tags"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "anyhow",
  "id3",
@@ -4752,7 +4762,7 @@ dependencies = [
 [[package]]
 name = "musicindex-transcript"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 dependencies = [
  "serde",
  "serde_json",
@@ -4761,7 +4771,7 @@ dependencies = [
 [[package]]
 name = "musicindex-value"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=fd5b0d3add1e82f73c25ce23a614f28475c3721f#fd5b0d3add1e82f73c25ce23a614f28475c3721f"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=ffd2899947dda6c623ffd295ca3445489ca30731#ffd2899947dda6c623ffd295ca3445489ca30731"
 
 [[package]]
 name = "naga"
@@ -4933,7 +4943,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6034,7 +6044,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6638,7 +6648,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6706,7 +6716,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6930,7 +6940,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3afb591f9cdb6223c88ba39269aff895620c7f0716dc42b705b5733d5c7c0823"
 dependencies = [
  "annotate-snippets",
- "base64 0.22.1",
+ "base64 0.23.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -7269,7 +7279,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 [[package]]
 name = "stophammer-parser"
 version = "0.26.0"
-source = "git+https://github.com/InTheMorning/stophammer-parser?rev=f3de2e2a08ee34f3d9264c2d3a1900bc2788751e#f3de2e2a08ee34f3d9264c2d3a1900bc2788751e"
+source = "git+https://github.com/InTheMorning/stophammer-parser?rev=af314fba95be2322ab7626c8bcd53ab4d39cc340#af314fba95be2322ab7626c8bcd53ab4d39cc340"
 dependencies = [
  "chrono",
  "regex",
@@ -7635,7 +7645,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -9002,7 +9012,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

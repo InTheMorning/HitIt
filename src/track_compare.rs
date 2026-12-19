@@ -15,6 +15,7 @@ use crate::api::{SourceEnclosure, Track};
 use crate::audio_format::AudioFormat;
 use crate::audio_tags::AudioTags;
 use crate::config::DownloadConfig;
+use crate::http_client::enclosure_client as download_client;
 use musicindex_convert::ConversionOutcome;
 
 const PUBLISHER_TAG_KEY: &str = "V4V_PUBLISHER";
@@ -454,12 +455,7 @@ pub(crate) fn download_track_observed(
     control: &DownloadControl,
 ) -> Result<DownloadedTrack> {
     download_track_with(cfg, track, control, |url, path, observe| {
-        musicindex_fetch::download_enclosure_observed(
-            &musicindex_fetch::enclosure_client(crate::http_client::USER_AGENT)?,
-            url,
-            path,
-            observe,
-        )
+        musicindex_fetch::download_enclosure_observed(&download_client()?, url, path, observe)
     })
 }
 
