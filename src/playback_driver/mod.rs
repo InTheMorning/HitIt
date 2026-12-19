@@ -25,12 +25,14 @@ pub use mpv::MpvDriver;
 pub use null::NullDriver;
 
 /// The audio purpose of one driver instance (ADR 0068).
+#[cfg(unix)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PlaybackPurpose {
     Show,
     Audition,
 }
 
+#[cfg(unix)]
 impl PlaybackPurpose {
     fn as_str(self) -> &'static str {
         match self {

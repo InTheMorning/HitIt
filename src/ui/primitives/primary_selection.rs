@@ -3,11 +3,14 @@
 #![warn(clippy::pedantic)]
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Element, ElementId, Entity, EntityInputHandler,
-    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, Pixels, Window,
+    AnyElement, App, Bounds, Element, ElementId, Entity, GlobalElementId, Hitbox, HitboxBehavior,
+    InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, Pixels, Window,
 };
-use gpui_base::input::{InputBaseState, InputMode, InputModeKind, RopeExt as _, TextareaMode};
+#[cfg(target_os = "linux")]
+use gpui::{Context, EntityInputHandler};
+#[cfg(target_os = "linux")]
+use gpui_base::input::RopeExt as _;
+use gpui_base::input::{InputBaseState, InputMode, InputModeKind, TextareaMode};
 
 /// Install once, before creating input states, in every application window path.
 pub(crate) fn init(cx: &mut App) {
@@ -20,6 +23,8 @@ fn observe_inputs<M: InputModeKind>(cx: &mut App) {
         let mut previous_text = input.text().clone();
         let mut previous_range = input.selected_range();
         cx.observe_self(move |input, cx| {
+            #[cfg(not(target_os = "linux"))]
+            let _ = cx;
             let range = input.selected_range();
             if range != previous_range
                 && !range.is_empty()
@@ -113,6 +118,8 @@ impl<M: InputModeKind> Element for PrimaryInput<M> {
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase.bubble() && event.button == MouseButton::Middle && hitbox.is_hovered(window) {
                 state.update(cx, |input, cx| {
+                    #[cfg(not(target_os = "linux"))]
+                    let _ = (input, cx);
                     #[cfg(target_os = "linux")]
                     if let Some(offset) = primary_offset_at(input, event.position, window, cx) {
                         if paste_primary_at(input, offset, window, cx) {

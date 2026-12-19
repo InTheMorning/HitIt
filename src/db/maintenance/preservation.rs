@@ -238,6 +238,10 @@ impl ExclusiveDatabase {
         const OP: &str = "Create owner-only preservation directory";
         budget.check(OP)?;
         let destination = super::checked_destination(&self.source, destination)?;
+        #[cfg_attr(
+            not(unix),
+            expect(unused_mut, reason = "only Unix sets the directory mode")
+        )]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {

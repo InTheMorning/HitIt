@@ -83,6 +83,7 @@ fn verified_config_root(root: &Path, config_path: &Path) -> Result<PathBuf> {
 }
 
 /// Keep mpv sockets inside a verified debug fixture, without changing the desktop runtime.
+#[cfg(unix)]
 pub(crate) fn playback_runtime_directory(config_path: &Path) -> Option<PathBuf> {
     let root = std::env::var_os("HITIT_STARTUP_FIXTURE")?;
     let root = verified_config_root(Path::new(&root), config_path).ok()?;

@@ -149,6 +149,10 @@ impl SelectableTextState {
         }
     }
 
+    #[cfg_attr(
+        not(target_os = "linux"),
+        expect(clippy::unused_self, reason = "only Linux has a PRIMARY selection")
+    )]
     fn publish_primary(&self, cx: &mut App) {
         #[cfg(not(target_os = "linux"))]
         let _ = cx;

@@ -468,6 +468,10 @@ impl Candidate {
             budget.check(OP)?;
             let sequence = CANDIDATE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let path = parent.join(format!(".hitit-database-{}-{sequence}", std::process::id()));
+            #[cfg_attr(
+                not(unix),
+                expect(unused_mut, reason = "only Unix sets the directory mode")
+            )]
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             {

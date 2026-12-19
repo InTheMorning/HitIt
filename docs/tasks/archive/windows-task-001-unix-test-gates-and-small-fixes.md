@@ -100,7 +100,7 @@ Command, with the rust-std of `x86_64-pc-windows-gnu` 1.97.1 in a local sysroot:
 RUSTFLAGS="--sysroot target/wincheck/sysroot" CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc cargo check --target x86_64-pc-windows-gnu --target-dir target/wincheck/target --all-targets
 ```
 
-- With the pinned musicindex-lib `fd5b0d3`, `musicindex-convert` does not compile (`std::os::unix`, `std::os::fd`). musicindex-lib `ffd2899` corrects it. That commit is not pushed, so the pin stays.
+- With the pinned musicindex-lib `fd5b0d3`, `musicindex-convert` does not compile (`std::os::unix`, `std::os::fd`). musicindex-lib `ffd2899` corrects it. The pin stays at `fd5b0d3`. The section "Windows Warnings - 2026-12-18" gives the cause.
 - With a command-line patch to the local `ffd2899` of `musicindex-convert`, HitIt compiles with 0 errors and 10 warnings. The patch changed no file.
 - The 10 warnings are code that only Linux uses. They would stop `cargo clippy -- -D warnings` on Windows:
   - `src/ui/primitives/primary_selection.rs:6`, `:10`, `:22` and `:115`: unused imports and variables.
@@ -111,3 +111,29 @@ RUSTFLAGS="--sysroot target/wincheck/sysroot" CC_x86_64_pc_windows_gnu=x86_64-w6
 ### Production Uses Of Unix-Only Items
 
 These compile on Windows, but each has its own Windows behavior to decide in a later task: `src/db/maintenance.rs`, `src/db/maintenance/preservation.rs`, `src/db/maintenance/restore.rs`, `src/config/correction.rs`, `src/config.rs:1061`, `src/track_compare/retained.rs`, `src/broadcast/registry.rs:435`, `src/broadcast/tokens.rs` and `src/playback_driver/mpv.rs`.
+
+## Windows Warnings - 2026-12-18
+
+The orchestrator sent this step on 2026-12-18. Each item that only Linux or Unix uses has the `cfg` of its caller. No Windows behavior is added.
+
+- `src/ui/primitives/primary_selection.rs`: the imports for PRIMARY have `cfg(target_os = "linux")`. Two closures use their arguments with `let _` on other targets.
+- `src/ui/composites/selectable_text.rs`: `publish_primary` expects `clippy::unused_self` on other targets. Only the Windows clippy run showed this lint.
+- `src/playback_driver/mod.rs`: `PlaybackPurpose` has `cfg(unix)`, the same as the mpv driver.
+- `src/startup/fixture.rs`: `playback_runtime_directory` has `cfg(unix)`, the same as its caller in `src/startup.rs`.
+- `src/db/maintenance.rs` and `src/db/maintenance/preservation.rs`: the `DirBuilder` expects `unused_mut` on other targets.
+
+Results:
+
+- `cargo clippy --target x86_64-pc-windows-gnu --all-targets -- -D warnings` passes, with the command-line patch to the local `ffd2899` of `musicindex-convert`.
+- The Linux gate is Green: fmt, clippy, `cargo test` (3,719 library tests, 428 guards), `cargo build --bin hitit`.
+
+### The Pin Of musicindex-lib Stays At `fd5b0d3`
+
+The operator pushed `ffd2899`. A move of the pin from `fd5b0d3` to `ffd2899` also brings each musicindex-lib change between the two commits. The main session tried the move and reverted it, because it changes Linux behavior:
+
+- `musicindex-fetch` adds `musicindex-fetch-guard`. `ReaderConfig` gets `internal_addresses` (default `false`) and `max_feed_bytes`. `src/http_client.rs` takes the crate defaults, so each feed fetch of HitIt blocks internal addresses.
+- With the guard, 20 download tests fail, because their test servers are at 127.0.0.1. Examples are `track_compare::tests::downloads_selected_mp3_to_local_path` and `subscribe_service::tests::adr_0116_task_007_release_downloads_present_rss_items`.
+- `src/public_playlist_copy.rs` does not compile until it sets the two new fields.
+- `musicindex-feed` pins `stophammer-parser` at `af314fb`. HitIt pins it at `f3de2e2`. The build then holds two versions of the RSS parser.
+
+A separate task moves the pin. It needs these decisions: how the tests permit 127.0.0.1, which feed hosts HitIt permits, and which version of `stophammer-parser` HitIt uses.
