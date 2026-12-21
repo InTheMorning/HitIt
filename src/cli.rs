@@ -151,7 +151,7 @@ pub fn run(args: &[String]) -> Result<()> {
 struct CliConfig {
     path: Option<std::path::PathBuf>,
     snapshot: std::cell::OnceCell<Result<config::ConfigSnapshot>>,
-    index_base: std::cell::OnceCell<String>,
+    node: std::cell::OnceCell<crate::node_services::NodeStartup>,
 }
 
 impl CliConfig {
@@ -163,6 +163,20 @@ impl CliConfig {
             })
             .as_ref()
             .map_err(|error| anyhow!("{error:#}"))
+    }
+
+    fn node(&self) -> Result<&crate::node_services::NodeStartup> {
+        if let Some(node) = self.node.get() {
+            return Ok(node);
+        }
+        let settings = self.snapshot()?.node_settings()?;
+        Ok(self.node.get_or_init(|| {
+            let node = crate::node_services::NodeStartup::prepare(Ok(settings), false);
+            if let Some(notice) = &node.notice {
+                eprintln!("{notice}");
+            }
+            node
+        }))
     }
 }
 
@@ -236,31 +250,28 @@ fn open_configured_db_with_music_dir_without_repair(
     Ok((music_dir, conn))
 }
 
-fn configured_musicindex_client(
-    settings: &CliConfig,
-    endpoint: Option<&str>,
-) -> Result<api::Client> {
+fn configured_relay_client(settings: &CliConfig, endpoint: Option<&str>) -> Result<api::Client> {
     let base_url = match endpoint {
         Some(endpoint) => config::check_musicindex_base(endpoint)?,
-        None => configured_musicindex_endpoint(settings)?,
+        None => settings.node()?.relay_base.clone()?,
     };
     Ok(api::Client::new_with_base_url(base_url))
 }
 
 fn configured_musicindex_endpoint(settings: &CliConfig) -> Result<String> {
-    if let Some(base) = settings.index_base.get() {
-        return Ok(base.clone());
-    }
-    let base = crate::node_services::configured_index(settings.snapshot()?)?;
-    Ok(settings.index_base.get_or_init(|| base).clone())
+    Ok(settings.node()?.endpoint.require()?.to_owned())
 }
 
 fn configured_broadcast_registry<'a>(
     settings: &CliConfig,
     conn: &'a Connection,
 ) -> Result<BroadcastRegistry<'a>> {
-    let endpoint = configured_musicindex_endpoint(settings)?;
-    BroadcastRegistry::new(conn, &endpoint)
+    let endpoint = settings
+        .node()?
+        .relay_base
+        .as_deref()
+        .map_err(|issue| *issue)?;
+    BroadcastRegistry::new(conn, endpoint)
 }
 
 fn configured_broadcast_host(settings: &CliConfig) -> Result<config::BroadcastHostConfig> {
@@ -279,7 +290,7 @@ fn check_liveitem_health(settings: &CliConfig, args: &[String]) -> Result<()> {
     let options = parse_live_options(args)?;
     anyhow::ensure!(!options.json, "liveitem health does not support --json");
 
-    let client = configured_musicindex_client(settings, options.endpoint.as_deref())?;
+    let client = configured_relay_client(settings, options.endpoint.as_deref())?;
     println!("{}", client.health()?);
     Ok(())
 }
@@ -288,7 +299,7 @@ fn print_liveitem_latest(settings: &CliConfig, event_id: &str, args: &[String]) 
     let options = parse_live_options(args)?;
     anyhow::ensure!(options.json, "liveitem latest requires --json");
 
-    let client = configured_musicindex_client(settings, options.endpoint.as_deref())?;
+    let client = configured_relay_client(settings, options.endpoint.as_deref())?;
     if let Some(response) = client.fetch_live_metadata_optional(event_id)? {
         return print_json(&response);
     }

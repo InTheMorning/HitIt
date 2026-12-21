@@ -1524,3 +1524,15 @@ Operator checks V1 and V2 remain open.
 - V2: Type `https://example.invalid` in "Node address" and click Save. The field shows the cause below it, and the field gets the old value again.
 
 The main session walked V1 and V2 on Xvfb on 2026-12-21. V1 and V2 were Green. These results close no operator gate.
+
+## 77. ADR 0130 Task 002 Relay Override - 2026-12-21
+
+Operator visual check V1 remains open. In Settings, Library, make sure "Relay override" is the last override row.
+Examine the text below the field. The task gives the commands and cleanup.
+[Task 002](tasks/adr-0130-task-002-the-relay-base.md#operator-visual-check)
+
+## 78. ADR 0126 Task 003 Search Tab Backstage - 2026-12-21
+
+Operator visual checks V1 and V2 remain open.
+Examine the Phafe Studio and Ph@fe badges in Backstage.
+[Task 003](tasks/adr-0126-task-003-the-search-tab-backstage.md#operator-visual-check)

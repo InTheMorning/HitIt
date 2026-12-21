@@ -54,6 +54,8 @@ pub enum EntityKind {
     Network,
     Hosting,
     Sponsor,
+    /// An agreed role with the muted text color (musicindex ADR 0158).
+    NeutralRole,
     /// Unknown / generic — uses the `Accent` token.
     Generic,
 }
@@ -130,6 +132,7 @@ impl EntityKind {
             // Musicindex ADR 0097 R-WORD-15: the role hosting shows as "Publisher".
             Self::Hosting => KnownRole::Hosting.screen_word(),
             Self::Sponsor => "Sponsor",
+            Self::NeutralRole => "Role",
             Self::Generic => "Item",
         }
     }
@@ -159,6 +162,7 @@ impl EntityKind {
             Self::Network => SemanticColor::EntityNetwork,
             Self::Hosting => SemanticColor::EntityHosting,
             Self::Sponsor => SemanticColor::EntitySponsor,
+            Self::NeutralRole => SemanticColor::SecondaryLabel,
             Self::Generic => SemanticColor::SystemFill,
         }
     }
@@ -356,7 +360,7 @@ impl RenderOnce for TagBadge {
 mod tests {
     use super::*;
 
-    const ALL_KINDS: [EntityKind; 18] = [
+    const ALL_KINDS: [EntityKind; 19] = [
         EntityKind::Artist,
         EntityKind::Feed,
         EntityKind::Track,
@@ -374,6 +378,7 @@ mod tests {
         EntityKind::Network,
         EntityKind::Hosting,
         EntityKind::Sponsor,
+        EntityKind::NeutralRole,
         EntityKind::Generic,
     ];
 

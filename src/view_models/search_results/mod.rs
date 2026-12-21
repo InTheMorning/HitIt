@@ -94,7 +94,7 @@ pub(crate) const INDEX_PENDING_ROW_COUNT: usize = 3;
 struct TabScopeNotes {
     /// The note of the Releases tab.
     releases: Option<SearchNote>,
-    /// The note of the Artists tab and of the Labels tab.
+    /// The note of the Artists tab and of the Backstage tab.
     artists: Option<SearchNote>,
 }
 
@@ -548,7 +548,7 @@ impl SearchResultsInspectorPageVm {
 
     /// Records the notes of the tabs that get no request while the plan
     /// sends one (R-QUERY-8 item 4). The Releases tab reads the feed note,
-    /// and the Artists and Labels tabs read the publisher note.
+    /// and the Artists and Backstage tabs read the publisher note.
     pub(crate) fn set_scope_notes(&mut self, query: &SearchQuery, plan: &IndexSearchPlan) {
         self.scope_notes = TabScopeNotes {
             releases: scope_note(query, plan, IndexEntity::Feed),
@@ -561,7 +561,7 @@ impl SearchResultsInspectorPageVm {
     fn tab_index_note(&self) -> Option<&SearchNote> {
         self.index_note.as_ref().or(match self.tab {
             SearchResultsTab::Releases => self.scope_notes.releases.as_ref(),
-            SearchResultsTab::Artists | SearchResultsTab::Labels => {
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => {
                 self.scope_notes.artists.as_ref()
             }
             SearchResultsTab::All | SearchResultsTab::Tracks => None,
@@ -710,8 +710,8 @@ impl SearchResultsInspectorPageVm {
                     .tracks
                     .cached_row_matching(|row| row.id == id)
                     .map(|row| row.label),
-                SearchResultsTab::Artists | SearchResultsTab::Labels => self
-                    .artist_rows_of(tab)
+                SearchResultsTab::Artists | SearchResultsTab::Backstage => self
+                    .artist_rows_of(tab, false)
                     .into_iter()
                     .find(|row| row.id == id)
                     .map(|row| row.label),
@@ -726,11 +726,15 @@ impl SearchResultsInspectorPageVm {
         self.count_of(tab) == 0
     }
 
-    /// The rows of one group of the run that the tab `tab` shows. The
-    /// rows of the Artists tab and the Labels tab are one list, divided by
-    /// the role of each feed (musicindex ADR 0102 R-WORD-3).
-    fn artist_rows_of(&self, tab: SearchResultsTab) -> Vec<ArtistResultDisplay> {
-        self.sorted_artist_rows(|row| !row.playlist_feed && rows::artist_tab(row) == tab)
+    /// Gives the feed and name rows for one tab (ADR 0126 Decision 4).
+    /// In All, a row from Artists and Backstage appears under Artists.
+    fn artist_rows_of(&self, tab: SearchResultsTab, within_all: bool) -> Vec<ArtistResultDisplay> {
+        self.sorted_artist_rows(|row| {
+            rows::artist_in_tab(row, tab)
+                && !(within_all
+                    && tab == SearchResultsTab::Backstage
+                    && rows::artist_in_tab(row, SearchResultsTab::Artists))
+        })
     }
 
     /// The rows of the "Feeds" group of the tab All: the feeds with
@@ -800,25 +804,24 @@ impl SearchResultsInspectorPageVm {
         rows
     }
 
-    /// The count of the rows of the tab `tab`. The tab All gives the sum of
-    /// the groups.
+    /// Counts the rows of a tab. All counts each feed row one time.
     fn count_of(&self, tab: SearchResultsTab) -> usize {
         match tab {
             SearchResultsTab::All => {
-                SearchResultsTab::GROUPS
-                    .into_iter()
-                    .map(|group| self.count_of(group))
-                    .sum::<usize>()
-                    + self.playlist_feed_rows().len()
+                self.releases.window().total()
+                    + self.tracks.window().total()
+                    + self.artists.rows().len()
             }
             SearchResultsTab::Releases => self.releases.window().total(),
             SearchResultsTab::Tracks => self.tracks.window().total(),
-            SearchResultsTab::Artists | SearchResultsTab::Labels => self.artist_rows_of(tab).len(),
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => {
+                self.artist_rows_of(tab, false).len()
+            }
         }
     }
 
     /// Tells if the rows of the tab `tab` are not all the rows of the
-    /// query. The feed rows hold the artist and label rows (ADR 0086 packet
+    /// query. The feed rows include Artists and Backstage (ADR 0086 packet
     /// 005 decision D3), and the Library track search holds the release and
     /// track rows.
     fn has_more_of(&self, tab: SearchResultsTab) -> bool {
@@ -828,7 +831,7 @@ impl SearchResultsInspectorPageVm {
                 .any(|group| self.has_more_of(group)),
             SearchResultsTab::Releases => self.feed_rows_partial || self.library_rows_partial,
             SearchResultsTab::Tracks => self.library_rows_partial,
-            SearchResultsTab::Artists | SearchResultsTab::Labels => self.feed_rows_partial,
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => self.feed_rows_partial,
         }
     }
 
@@ -913,8 +916,8 @@ impl SearchResultsInspectorPageVm {
                 self.releases.window().page_size(),
                 |row| row.thumbnail_href.as_deref(),
             ),
-            SearchResultsTab::Artists | SearchResultsTab::Labels => self
-                .artist_rows_of(tab)
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => self
+                .artist_rows_of(tab, self.tab == SearchResultsTab::All)
                 .iter()
                 .filter_map(|row| row.thumbnail_href.clone())
                 .take(self.artists.window().page_size())
@@ -961,10 +964,10 @@ impl SearchResultsInspectorPageVm {
                     )
                 })
                 .collect(),
-            SearchResultsTab::Artists | SearchResultsTab::Labels => self
-                .artist_rows_of(tab)
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => self
+                .artist_rows_of(tab, self.tab == SearchResultsTab::All)
                 .iter()
-                .map(|row| rows::artist_row_vm(row, lookup))
+                .map(|row| rows::artist_row_vm(row, tab, lookup))
                 .collect(),
             SearchResultsTab::Tracks => self
                 .sorted_tracks()
@@ -1052,14 +1055,20 @@ impl SearchResultsInspectorPageVm {
     /// orders the rows in each group, and a group with no row has no
     /// heading.
     fn artist_group_items(&self, lookup: &dyn SearchLibraryLookup) -> Vec<SearchResultItemVm> {
-        let rows = self.artist_rows_of(SearchResultsTab::Artists);
+        let rows = self.artist_rows_of(SearchResultsTab::Artists, false);
         ArtistGroup::ALL
             .into_iter()
             .flat_map(|group| {
                 let items: Vec<SearchResultItemVm> = rows
                     .iter()
                     .filter(|row| row.group() == group)
-                    .map(|row| SearchResultItemVm::Row(rows::artist_row_vm(row, lookup)))
+                    .map(|row| {
+                        SearchResultItemVm::Row(rows::artist_row_vm(
+                            row,
+                            SearchResultsTab::Artists,
+                            lookup,
+                        ))
+                    })
                     .collect();
                 if items.is_empty() {
                     Vec::new()
@@ -1080,10 +1089,9 @@ impl SearchResultsInspectorPageVm {
             return Vec::new();
         }
         std::iter::once(SearchResultItemVm::FeedsHeading)
-            .chain(
-                rows.iter()
-                    .map(|row| SearchResultItemVm::Row(rows::artist_row_vm(row, lookup))),
-            )
+            .chain(rows.iter().map(|row| {
+                SearchResultItemVm::Row(rows::artist_row_vm(row, SearchResultsTab::Artists, lookup))
+            }))
             .collect()
     }
 
@@ -1202,7 +1210,7 @@ impl SearchResultsInspectorPageVm {
                 &self.sorted_tracks(),
                 lookup,
             ))),
-            SearchResultsTab::All | SearchResultsTab::Artists | SearchResultsTab::Labels => None,
+            SearchResultsTab::All | SearchResultsTab::Artists | SearchResultsTab::Backstage => None,
         }
     }
 
@@ -1381,7 +1389,7 @@ impl SearchResultsInspectorPageVm {
                 row.merge_key()
                     .is_some_and(|key| DetailRowKey::Track(key) == *focused)
             }),
-            SearchResultsTab::All | SearchResultsTab::Artists | SearchResultsTab::Labels => None,
+            SearchResultsTab::All | SearchResultsTab::Artists | SearchResultsTab::Backstage => None,
         }
     }
 
@@ -1414,7 +1422,7 @@ impl SearchResultsInspectorPageVm {
             SearchResultsTab::Releases => release_keys().collect(),
             SearchResultsTab::Tracks => track_keys().collect(),
             SearchResultsTab::All => release_keys().chain(track_keys()).collect(),
-            SearchResultsTab::Artists | SearchResultsTab::Labels => Vec::new(),
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => Vec::new(),
         }
     }
 

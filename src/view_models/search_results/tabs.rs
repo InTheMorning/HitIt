@@ -19,13 +19,10 @@ pub(crate) enum SearchResultsTab {
     Releases,
     /// Track result rows.
     Tracks,
-    /// Artist result rows: the feed rows of artists and the name rows. A
-    /// feed row with a role other than artist is a label row (see
-    /// [`Self::Labels`]).
+    /// Artist feeds and name rows (ADR 0126 Decision 4).
     Artists,
-    /// Feed rows whose agreed roles hold a role other than artist (ADR 0089
-    /// Decision 4, musicindex ADR 0102 R-WORD-3).
-    Labels,
+    /// Feeds with an agreed role other than artist (ADR 0126 Decision 4).
+    Backstage,
 }
 
 impl SearchResultsTab {
@@ -35,13 +32,13 @@ impl SearchResultsTab {
         Self::Releases,
         Self::Tracks,
         Self::Artists,
-        Self::Labels,
+        Self::Backstage,
     ];
 
     /// Each group that one tab selects, in the order that the tab All shows
     /// them.
     pub(crate) const GROUPS: [Self; 4] =
-        [Self::Releases, Self::Tracks, Self::Artists, Self::Labels];
+        [Self::Releases, Self::Tracks, Self::Artists, Self::Backstage];
 
     /// Returns the visible label for this tab.
     #[must_use]
@@ -51,7 +48,7 @@ impl SearchResultsTab {
             Self::Releases => "Releases",
             Self::Tracks => "Tracks",
             Self::Artists => "Artists",
-            Self::Labels => "Labels",
+            Self::Backstage => "Backstage",
         }
     }
 
@@ -63,7 +60,7 @@ impl SearchResultsTab {
             Self::Releases => "releases",
             Self::Tracks => "tracks",
             Self::Artists => "artists",
-            Self::Labels => "labels",
+            Self::Backstage => "Backstage feeds",
         }
     }
 }

@@ -8,15 +8,15 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_publisher::roles::RoleLabel;
+
 use crate::view_models::artists_everything::FeedLinkClass;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::detail_selection::{DetailRowKey, DetailSelection, LibraryReleaseFacts};
 use crate::view_models::library::{RowTypeKind, RowTypeTag};
 use crate::view_models::list_selection::RowSelectionVm;
-use crate::view_models::publisher_page::{header_role_for, HeaderRole};
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
-use crate::view_models::role_words::type_label;
 use crate::view_models::singles_group::SinglesGroupKey;
 use crate::view_models::window_groups::WindowLength;
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey, TrackKey};
@@ -137,14 +137,8 @@ pub(crate) enum SearchRowBadge {
     /// A feed row whose feed is an artist feed of the Library, or a confirmed
     /// or an unverified artist by its link facts.
     Artist,
-    /// A feed row with agreed roles and no `artist` role. The text is the
-    /// role words with a capital first letter, for example "Label" (ADR
-    /// 0085 Decision 7, the frame title of the feed page). `first` is the
-    /// first known role in the sequence of musicindex ADR 0097 R-ROLE-1. It
-    /// gives the dot color (musicindex ADR 0102 R-WORD-7 item 2). The agreed
-    /// roles give the row, so the dot is filled (musicindex ADR 0097
-    /// R-WORD-8).
-    Roles { words: String, first: HeaderRole },
+    /// The shared label and filled dot for agreed roles (musicindex ADR 0158).
+    Roles(RoleLabel),
     /// Each other feed row. No row text calls a feed a "publisher" (ADR
     /// 0085 Decision 1).
     Feed,
@@ -158,28 +152,19 @@ impl SearchRowBadge {
             Self::Release(kind) => kind.label(),
             Self::Playlist => PLAYLIST_WORD,
             Self::Artist => "Artist",
-            Self::Roles { words, .. } => words,
+            Self::Roles(label) => &label.text,
             Self::Feed => "Feed",
         }
     }
 
-    /// The badge of a feed row (ADR 0085 Decision 7). A feed with a stated
-    /// role other than artist shows that role word, also when the Library
-    /// holds it as an artist, so the badge agrees with the Labels tab. A feed
-    /// of the Library Artists list is otherwise "Artist" (decision D3). A
-    /// row with no link class is "Feed".
+    /// Gives the feed badge from the agreed roles or the link class.
     fn for_feed(is_library_artist: bool, link_class: Option<&FeedLinkClass>) -> Self {
         match link_class {
-            // The type label of musicindex ADR 0102 R-WORD-7.
-            Some(FeedLinkClass::OtherRoles(roles)) => match roles.first() {
-                Some(&first) => Self::Roles {
-                    words: type_label(roles),
-                    first: header_role_for(first),
-                },
-                None => Self::Feed,
-            },
+            Some(FeedLinkClass::Artist(label) | FeedLinkClass::OtherRoles(label)) => {
+                Self::Roles(label.clone())
+            }
             _ if is_library_artist => Self::Artist,
-            Some(FeedLinkClass::Artist | FeedLinkClass::UnverifiedArtist) => Self::Artist,
+            Some(FeedLinkClass::UnverifiedArtist) => Self::Artist,
             Some(FeedLinkClass::NotNamedFirst) | None => Self::Feed,
         }
     }
@@ -205,7 +190,7 @@ const SEARCH_LIST_SUBTITLE_SEPARATOR: &str = " \u{b7} ";
 /// One visible search row. The shell lays it out and makes no text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SearchResultRowVm {
-    /// The group tab of the row: Releases, Tracks, Artists or Labels. The
+    /// The group tab of the row, for example Artists or Backstage. The
     /// tab All shows each row in its group, so the row carries the tab that
     /// [`SearchResultTarget::from_row_id`] parses its id with.
     pub(crate) tab: SearchResultsTab,
@@ -441,16 +426,15 @@ pub(super) fn track_row_vm(
     }
 }
 
-/// The group tab of an artist row (ADR 0089 Decision 4). A feed whose
-/// agreed roles hold a role other than artist is a label row, by its link
-/// facts (musicindex ADR 0102 R-WORD-3). Each other row, a name row
-/// included, is an artist row.
+/// Checks if a feed or name row belongs to a tab (ADR 0126 Decision 4).
 #[must_use]
-pub(super) fn artist_tab(row: &ArtistResultDisplay) -> SearchResultsTab {
-    if matches!(row.link_class, Some(FeedLinkClass::OtherRoles(_))) {
-        SearchResultsTab::Labels
-    } else {
-        SearchResultsTab::Artists
+pub(super) fn artist_in_tab(row: &ArtistResultDisplay, tab: SearchResultsTab) -> bool {
+    match tab {
+        SearchResultsTab::Artists => {
+            !row.playlist_feed && !matches!(row.link_class, Some(FeedLinkClass::OtherRoles(_)))
+        }
+        SearchResultsTab::Backstage => row.backstage,
+        SearchResultsTab::All | SearchResultsTab::Releases | SearchResultsTab::Tracks => false,
     }
 }
 
@@ -459,6 +443,7 @@ pub(super) fn artist_tab(row: &ArtistResultDisplay) -> SearchResultsTab {
 /// Other feed rows keep their badge. The accessible label includes the type word.
 pub(super) fn artist_row_vm(
     row: &ArtistResultDisplay,
+    tab: SearchResultsTab,
     lookup: &dyn SearchLibraryLookup,
 ) -> SearchResultRowVm {
     let inferred = !row.playlist_feed && row.link_class == Some(FeedLinkClass::UnverifiedArtist);
@@ -483,7 +468,7 @@ pub(super) fn artist_row_vm(
         None => row.a11y_label.clone(),
     };
     SearchResultRowVm {
-        tab: artist_tab(row),
+        tab,
         marked: false,
         id: row.id.clone(),
         label: row.label.clone(),

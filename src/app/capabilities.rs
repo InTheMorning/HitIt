@@ -362,7 +362,7 @@ impl TopApp {
         match check.prepared {
             PreparedCapability::Endpoint(node) => {
                 self.set_saved_node_fields(snapshot.node_field_values(), window, cx);
-                self.set_index_base(node.endpoint, cx);
+                self.set_service_bases(node.endpoint, node.relay_base, cx);
                 if let Some(notice) = node.notice {
                     self.record_node_notice(notice);
                 }

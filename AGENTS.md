@@ -116,6 +116,12 @@ The app name is HitIt, with the machine name `hitit`
   [Task 001](docs/tasks/adr-0125-task-001-view-control-and-view-menu.md) is
   implemented. Its checks are open in section 65. The form of each segmented
   control differs from musicindex ADR 0051 R-SEG-1 (ADR 0125 Decision 2).
+- [ADR 0126 task 003](docs/tasks/adr-0126-task-003-the-search-tab-backstage.md)
+  applies musicindex ADR 0158: the search tab "Labels" is now "Backstage",
+  with each feed that has an agreed role that is not artist. The crate
+  `musicindex-publisher` gives the set and the type label. Its checks V1 and
+  V2 are open in section 78. The page sections and headers keep the known
+  roles only (open point 1 of the task).
 - [ADR 0092](docs/adr/0092-the-keys-of-a-list-row.md) owns the keys of a list
   row. Public playlists, Live and Search do not have the list focus yet. A
   subsequent task gives it (ADR 0092).
@@ -291,11 +297,14 @@ A defect stays in this list until the operator passes its checks.
 - Schema version 36 is current. The migration registry of ADR 0016 owns each
   schema change.
 - [ADR 0130](docs/adr/0130-the-node-address-gives-the-service-bases.md):
-  the setting is the node address, and HitIt reads the index base and the
-  image cache base from the service list of the node. The relay base is the
-  index base until musicindex-lib gives the `relay` field. Then a subsequent
-  task uses it. [Task 001](docs/tasks/adr-0130-task-001-node-address-and-service-bases.md)
+  the setting is the node address, and HitIt reads the index base, the
+  image cache base and the relay base from the service list of the node.
+  The relay base is the relay override, then the field `relay`, then the
+  index base (musicindex ADR 0157 R-NODE-8).
+  [Task 001](docs/tasks/adr-0130-task-001-node-address-and-service-bases.md)
   is implemented. Its checks are open in section 76.
+  [Task 002](docs/tasks/adr-0130-task-002-the-relay-base.md) gives the relay
+  base and the setting "Relay override". Its check V1 is open in section 77.
 - `tests/fixtures/musicindex-openapi-0.21.0.json` is the stored MusicIndex
   contract of Stophammer release 0.21.0. After each Stophammer release, replace
   it in the same change as the decode changes (ADR 0075 section 6).

@@ -291,6 +291,7 @@ Update this table when a packet lands.
 
 | Repository | Packet | State |
 |---|---|---|
+| `hitit` | [0130 Relay override 002](../tasks/adr-0130-task-002-the-relay-base.md) | Implemented - 2026-12-21. Operator visual check V1 remains open. |
 | `hitit` | [0063 Show card width 006](../tasks/adr-0063-task-006-show-cards-readable-beside-the-panel.md) | Implemented - 2026-12-11. Visual checks V1 to V3 and open point 1 remain open. |
 | `hitit` | [governance reconciliation](../reviews/2026-09-10-governance-reconciliation.md) | complete - 2026-09-10; documentation only; surviving gates indexed below |
 | `hitit` | [pending-work reconciliation](../reviews/2026-09-11-pending-work-reconciliation.md) | Complete - 2026-09-11; ADR header-format debt and corpus guard closed; stale startup backlog and shortcut instructions corrected; 235 architecture tests and required checks Green; human gates remain open |

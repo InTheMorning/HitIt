@@ -674,16 +674,12 @@ fn index_feed_page_result_display(hit: &SearchResult) -> Option<ArtistResultDisp
             hit.two_way_playlist_link_count,
         );
     }
-    if hit.agreed_roles.is_some() || hit.first_named_count.is_some() {
-        display.link_class = Some(FeedLinkClass::from_link_facts(
-            hit.agreed_roles.as_deref(),
-            hit.first_named_count,
-        ));
-    }
-    // Musicindex ADR 0081 R-CURATOR-3, orchestrator choice of 2026-11-17
-    // in task 002: a feed with playlist links and no release link is a
-    // feed, not an inferred artist.
-    display.playlist_feed = hit.two_way_link_count == Some(0)
+    display.set_feed_link_facts(hit.agreed_roles.clone(), hit.first_named_count);
+    // A feed with only playlist links and no agreed role goes in Feeds.
+    display.playlist_feed = !matches!(
+        display.link_class,
+        Some(FeedLinkClass::Artist(_) | FeedLinkClass::OtherRoles(_))
+    ) && hit.two_way_link_count == Some(0)
         && hit
             .two_way_playlist_link_count
             .is_some_and(|count| count > 0);
@@ -2520,9 +2516,9 @@ mod adr_0084_name_level_query_tests {
         assert_eq!(
             classes,
             [
-                Some(FeedLinkClass::OtherRoles(vec![
-                    crate::view_models::role_words::KnownRole::Label
-                ])),
+                Some(FeedLinkClass::OtherRoles(
+                    musicindex_publisher::roles::agreed_values_label(&["label"])
+                )),
                 Some(FeedLinkClass::UnverifiedArtist),
             ]
         );

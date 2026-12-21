@@ -14,7 +14,7 @@ use musicindex_node::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::config::{ConfigSnapshot, MusicIndexEndpoint};
+use crate::config::{ConfigField, MusicIndexEndpoint};
 
 pub(crate) const READ_INTERVAL: TimeDelta = TimeDelta::hours(24);
 
@@ -35,7 +35,7 @@ impl Default for NodeSettings {
 }
 
 impl NodeSettings {
-    pub(crate) fn from_values([node, index, image_cache, lyrics]: [String; 4]) -> Self {
+    pub(crate) fn from_values([node, index, image_cache, lyrics, relay]: [String; 5]) -> Self {
         let value = |text: String| optional_override(&text).is_some().then_some(text);
         Self {
             node,
@@ -43,16 +43,18 @@ impl NodeSettings {
                 index: value(index),
                 image_cache: value(image_cache),
                 lyrics: value(lyrics),
+                relay: value(relay),
             },
         }
     }
 
-    pub(crate) fn field_values(&self) -> [String; 4] {
+    pub(crate) fn field_values(&self) -> [String; 5] {
         [
             self.node.clone(),
             self.overrides.index.clone().unwrap_or_default(),
             self.overrides.image_cache.clone().unwrap_or_default(),
             self.overrides.lyrics.clone().unwrap_or_default(),
+            self.overrides.relay.clone().unwrap_or_default(),
         ]
     }
 }
@@ -63,6 +65,8 @@ struct StoredOverrides {
     index: Option<String>,
     image_cache: Option<String>,
     lyrics: Option<String>,
+    #[serde(default)]
+    relay: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,6 +75,29 @@ struct StoredServices {
     index: String,
     image_cache: Option<String>,
     lyrics: Option<String>,
+    #[serde(default, getter = "StoredServices::relay")]
+    relay: Option<String>,
+}
+
+impl StoredServices {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "The stored format permits older files with no relay value."
+    )]
+    fn relay(services: &Services) -> Option<String> {
+        Some(services.relay.clone())
+    }
+}
+
+impl From<StoredServices> for Services {
+    fn from(stored: StoredServices) -> Self {
+        Self {
+            relay: stored.relay.unwrap_or_else(|| stored.index.clone()),
+            index: stored.index,
+            image_cache: stored.image_cache,
+            lyrics: stored.lyrics,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -181,6 +208,7 @@ impl fmt::Display for NodeError {
                     Service::Index => "index",
                     Service::ImageCache => "image cache",
                     Service::Lyrics => "lyrics",
+                    Service::Relay => "relay",
                 };
                 write!(
                     f,
@@ -244,6 +272,7 @@ pub(crate) fn check_settings(node: &str, overrides: &Overrides) -> Result<NodeSe
             index: check_override(overrides.index.as_deref(), Service::Index)?,
             image_cache: check_override(overrides.image_cache.as_deref(), Service::ImageCache)?,
             lyrics: check_override(overrides.lyrics.as_deref(), Service::Lyrics)?,
+            relay: check_override(overrides.relay.as_deref(), Service::Relay)?,
         },
     })
 }
@@ -348,6 +377,7 @@ pub(crate) fn stored_path() -> Result<PathBuf> {
 pub(crate) fn read_stored(path: &Path) -> Option<StoredBases> {
     let bases: StoredBases = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
     check_base(&bases.services.index).ok()?;
+    check_base(&bases.services.relay).ok()?;
     for base in [&bases.services.image_cache, &bases.services.lyrics]
         .into_iter()
         .flatten()
@@ -411,12 +441,13 @@ pub(crate) fn write_default_store(bases: &StoredBases) -> Result<()> {
 
 pub(crate) struct NodeStartup {
     pub(crate) endpoint: MusicIndexEndpoint,
+    pub(crate) relay_base: ConfigField<String>,
     pub(crate) stored: Option<StoredBases>,
     pub(crate) notice: Option<String>,
 }
 
 impl NodeStartup {
-    pub(crate) fn for_app(settings: crate::config::ConfigField<NodeSettings>) -> Self {
+    pub(crate) fn for_app(settings: ConfigField<NodeSettings>) -> Self {
         #[cfg(not(test))]
         {
             Self::prepare(settings, true)
@@ -427,15 +458,13 @@ impl NodeStartup {
         }
     }
 
-    pub(crate) fn prepare(
-        settings: crate::config::ConfigField<NodeSettings>,
-        defer_refresh: bool,
-    ) -> Self {
+    pub(crate) fn prepare(settings: ConfigField<NodeSettings>, defer_refresh: bool) -> Self {
         let settings = match settings {
             Ok(settings) => settings,
             Err(issue) => {
                 return Self {
                     endpoint: MusicIndexEndpoint::from_field(Err(issue)),
+                    relay_base: Err(issue),
                     stored: None,
                     notice: None,
                 }
@@ -467,15 +496,8 @@ impl NodeStartup {
         defer_refresh: bool,
         write: impl FnOnce(&StoredBases) -> Result<()>,
     ) -> Self {
-        if let Some(bases) = stored
-            .as_ref()
-            .filter(|bases| defer_refresh && bases.matches(settings))
-        {
-            return Self {
-                endpoint: bases.endpoint(),
-                stored,
-                notice: None,
-            };
+        if defer_refresh && stored.as_ref().is_some_and(|bases| bases.matches(settings)) {
+            return Self::from_stored(stored, settings, None);
         }
         match resolve(
             network,
@@ -487,35 +509,43 @@ impl NodeStartup {
             Resolution::Updated(mut bases) => {
                 bases.read_at = Utc::now();
                 let notice = write(&bases).err().map(|error| format!("{error:#}"));
-                Self {
-                    endpoint: bases.endpoint(),
-                    stored: Some(bases),
-                    notice,
-                }
+                Self::from_stored(Some(bases), settings, notice)
             }
-            Resolution::Cached(bases) => Self {
-                endpoint: bases.endpoint(),
-                stored: Some(bases),
-                notice: None,
-            },
-            Resolution::Failed { retained, error } => Self {
-                endpoint: retained.as_ref().map_or_else(
-                    || MusicIndexEndpoint::from_field(Ok(settings.node.clone())),
-                    StoredBases::endpoint,
-                ),
-                notice: retained.is_none().then(|| error.to_string()),
-                stored: retained,
-            },
+            Resolution::Cached(bases) => Self::from_stored(Some(bases), settings, None),
+            Resolution::Failed { retained, error } => {
+                let notice = retained.is_none().then(|| error.to_string());
+                Self::from_stored(retained, settings, notice)
+            }
         }
     }
-}
 
-pub(crate) fn configured_index(snapshot: &ConfigSnapshot) -> Result<String> {
-    let startup = NodeStartup::prepare(Ok(snapshot.node_settings()?), false);
-    if let Some(notice) = startup.notice {
-        eprintln!("{notice}");
+    fn from_stored(
+        stored: Option<StoredBases>,
+        settings: &NodeSettings,
+        notice: Option<String>,
+    ) -> Self {
+        let (endpoint, relay_base) = stored.as_ref().map_or_else(
+            || {
+                let overrides = Overrides {
+                    relay: settings.overrides.relay.clone(),
+                    ..Overrides::default()
+                };
+                let relay = node_services(&settings.node, &ListResponse::NotFound, &overrides)
+                    .map_or_else(|_| settings.node.clone(), |services| services.relay);
+                (
+                    MusicIndexEndpoint::from_field(Ok(settings.node.clone())),
+                    relay,
+                )
+            },
+            |bases| (bases.endpoint(), bases.services.relay.clone()),
+        );
+        Self {
+            endpoint,
+            relay_base: Ok(relay_base),
+            stored,
+            notice,
+        }
     }
-    Ok(startup.endpoint.require()?.to_owned())
 }
 
 #[cfg(test)]
@@ -559,6 +589,65 @@ pub(crate) mod tests {
             self.capabilities.set(self.capabilities.get() + 1);
             self.status.clone()
         }
+    }
+
+    #[test]
+    fn adr_0130_relay_uses_the_list_then_index_and_accepts_an_override() {
+        let node = "https://node.example";
+        let list = br#"{"version":1,"index":"https://index.example","image_cache":"https://art.example","lyrics":"https://lyrics.example","relay":"https://relay.example"}"#;
+        let network = FakeNetwork::new(ListResponse::Body(list.to_vec()), 200);
+        let overrides = Overrides::default();
+        let listed = read_services(&network, node, &overrides).unwrap();
+        assert_eq!(listed.relay, "https://relay.example");
+
+        let fallback = read_services(&FakeNetwork::good(200), node, &overrides).unwrap();
+        assert_eq!(fallback.relay, fallback.index);
+
+        let overrides = Overrides {
+            relay: Some("https://override.example".into()),
+            ..overrides
+        };
+        let overridden = read_services(&network, node, &overrides).unwrap();
+        assert_eq!(
+            overridden,
+            Services {
+                relay: "https://override.example".into(),
+                ..listed
+            }
+        );
+    }
+
+    #[test]
+    fn adr_0130_cached_services_without_a_relay_use_the_index_base() {
+        let settings = NodeSettings::default();
+        let now = Utc::now();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("node-services.json");
+        let legacy = serde_json::json!({
+            "settings": {
+                "node": settings.node,
+                "overrides": {"index": null, "image_cache": null, "lyrics": null}
+            },
+            "services": {"index": INDEX, "image_cache": null, "lyrics": null},
+            "read_at": now
+        });
+        fs::write(&path, legacy.to_string()).unwrap();
+        let stored = read_stored(&path).unwrap();
+        assert_eq!(stored.settings, settings);
+        assert_eq!(stored.services.relay, INDEX);
+
+        let network = FakeNetwork::good(200);
+        assert!(matches!(
+            resolve(
+                &network,
+                &settings.node,
+                &settings.overrides,
+                Some(stored),
+                now
+            ),
+            Resolution::Cached(_)
+        ));
+        assert_eq!(network.lists.get(), 0);
     }
 
     #[test]
@@ -720,6 +809,7 @@ pub(crate) mod tests {
                 index: INDEX.into(),
                 image_cache: None,
                 lyrics: None,
+                relay: INDEX.into(),
             },
             read_at: Utc::now() - READ_INTERVAL,
         };
@@ -759,6 +849,7 @@ pub(crate) mod tests {
             ),
             Err(issue) => NodeStartup {
                 endpoint: MusicIndexEndpoint::from_field(Err(issue)),
+                relay_base: Err(issue),
                 stored: None,
                 notice: None,
             },

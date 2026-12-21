@@ -279,12 +279,12 @@ impl TopApp {
         self.write_node_fields(SettingsVm::default_node_values(), window, cx);
     }
 
-    pub(super) fn node_inputs(&self) -> [&Entity<InputState>; 4] {
-        let [index, image_cache, lyrics] = &self.node_override_inputs;
-        [&self.endpoint_input, index, image_cache, lyrics]
+    pub(super) fn node_inputs(&self) -> [&Entity<InputState>; 5] {
+        let [index, image_cache, lyrics, relay] = &self.node_override_inputs;
+        [&self.endpoint_input, index, image_cache, lyrics, relay]
     }
 
-    fn write_node_fields(&self, values: [String; 4], window: &mut Window, cx: &mut Context<Self>) {
+    fn write_node_fields(&self, values: [String; 5], window: &mut Window, cx: &mut Context<Self>) {
         for (input, value) in self.node_inputs().into_iter().zip(values) {
             if input.read(cx).value().as_str() != value {
                 input.update(cx, |input, cx| input.set_value(value, window, cx));
@@ -298,7 +298,7 @@ impl TopApp {
 
     pub(super) fn set_saved_node_fields(
         &mut self,
-        values: [String; 4],
+        values: [String; 5],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -306,11 +306,13 @@ impl TopApp {
         self.restore_node_fields(window, cx);
     }
 
-    pub(super) fn set_index_base(
+    pub(super) fn set_service_bases(
         &mut self,
         endpoint: config::MusicIndexEndpoint,
+        relay_base: config::ConfigField<String>,
         cx: &mut Context<Self>,
     ) {
+        self.relay_base = relay_base;
         if self.musicindex_endpoint != endpoint {
             self.musicindex_endpoint = endpoint.clone();
             self.library.update(cx, |library, cx| {
@@ -333,7 +335,7 @@ impl TopApp {
         if let Err(error) = crate::node_services::write_default_store(bases) {
             self.record_node_notice(format!("{error:#}"));
         }
-        self.set_index_base(bases.endpoint(), cx);
+        self.set_service_bases(bases.endpoint(), Ok(bases.services.relay.clone()), cx);
     }
 
     pub(super) fn start_node_refresh(
@@ -540,7 +542,8 @@ fn settings_content_row(
         SettingsContent::NodeAddress
         | SettingsContent::IndexOverride
         | SettingsContent::ImageCacheOverride
-        | SettingsContent::LyricsOverride => {
+        | SettingsContent::LyricsOverride
+        | SettingsContent::RelayOverride => {
             let input = app.node_inputs()[field.node_field_index()];
             let value = input.read(cx).value();
             let error = app.settings.node_field_error(field, &value);

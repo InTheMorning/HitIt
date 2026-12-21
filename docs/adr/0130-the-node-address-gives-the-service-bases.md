@@ -22,7 +22,8 @@ orchestrator selected option A on 2026-12-21: the commit waits until the file
   and 6. The required field of Settings, group Library, is "Node address", and
   its error line is "Add the node address." The three overrides are optional
   fields.
-- Applies: musicindex ADR 0157 R-NODE-1 to R-NODE-7.
+- Applies: musicindex ADR 0157 R-NODE-1 to R-NODE-8.
+- Changed by: musicindex ADR 0157 R-NODE-4 item 1, R-NODE-7 item 5 and R-NODE-8 item 2, with musicindex-lib `9f5c964` - 2026-12-21, in Decisions 2 and 3. The orchestrator session sent this change on 2026-12-21. The crate gives the field `relay` and the relay override. HitIt has the setting "Relay override", and the relay base is the override, then the field `relay`, then the index base. [Task 002](../tasks/adr-0130-task-002-the-relay-base.md) applies it.
 - Uses: the crate `musicindex-node` of musicindex-lib (`1e3209f`):
   `check_base`, `service_list_url`, `node_services`, `ListResponse`,
   `Overrides`, `Services` and `DEFAULT_NODE`.
@@ -76,12 +77,13 @@ On 2026-12-21 the orchestrator and this session recorded these facts:
 ### 2. The overrides
 
 1. The config keys `musicindex_index_override`,
-   `musicindex_image_cache_override` and `musicindex_lyrics_override` hold the
-   overrides. Each key is optional. An empty value is no override, and Save
+   `musicindex_image_cache_override`, `musicindex_lyrics_override` and
+   `musicindex_relay_override` hold the overrides. Each key is optional. An empty value is no override, and Save
    removes its key (R-NODE-4 item 4).
-2. The Settings rows "Index override", "Image cache override" and "Lyrics
-   override" are below "Node address", in the section Music Index of the
-   group Library (R-NODE-7 item 2).
+2. The Settings rows "Index override", "Image cache override", "Lyrics
+   override" and "Relay override" are below "Node address", in the section
+   Music Index of the group Library (R-NODE-7 items 2 and 5). "Relay
+   override" is the last row.
 
 ### 3. The code uses the resolved bases
 
@@ -93,10 +95,12 @@ On 2026-12-21 the orchestrator and this session recorded these facts:
    base.
 3. HitIt has no client of the image cache or of the lyrics index yet. It
    keeps their bases in the stored bases for a later client.
-4. The relay base is the index base until musicindex-lib gives the field
-   `relay` (the orchestrator closed ADR 0157 Open Point 1 on 2026-12-21). A
-   later task of this record changes `BroadcastRegistry` and the `hitit event`
-   commands. HitIt adds no relay setting before that task.
+4. `musicindex_node::node_services` also gives the relay base: the relay
+   override, then the field `relay` of the service list, then the index base
+   (R-NODE-8 item 2). HitIt does not choose among them. `BroadcastRegistry`
+   takes the relay base for Create, and the CLI commands `hitit event` and
+   `hitit liveitem` take it too. The event check keeps the base in
+   `event.endpoint`. No index client takes the relay base.
 
 ### 4. The stored bases and the daily read
 
@@ -176,8 +180,8 @@ the row "Node address".
   today.
 - An event row keeps the base that created it in `event.endpoint`. A change
   of the node address does not change the base of an existing event.
-- A node whose index has no relay cannot create an event until the relay task
-  of Decision 3 item 4.
+- A node whose index has no relay needs the field `relay` in its service list
+  or a relay override before it can create an event.
 - The agent display of AGENTS.md needs `musicindex.org` in `allowed_domains`,
   because the app reads the service list there.
 - A value that has no scheme, for example `api.musicindex.org`, is not valid

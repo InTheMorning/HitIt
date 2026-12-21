@@ -2262,10 +2262,10 @@ fn adr_0066_config_creation_and_save_ownership() {
     let config = production_source(&config_file);
     assert_adr_0066_first_run_owner(config);
 
-    let services = read_source(&manifest_path("src/node_services.rs"));
-    let cli = read_source(&manifest_path("src/cli.rs"));
-    assert!(cli.contains("configured_index(settings.snapshot()?)"));
-    assert!(services.contains("snapshot.node_settings()?"));
+    let cli_file = read_source(&manifest_path("src/cli.rs"));
+    let cli = production_source(&cli_file);
+    assert!(cli.contains("self.snapshot()?.node_settings()?"));
+    assert!(cli.contains("crate::node_services::NodeStartup::prepare(Ok(settings), false)"));
     let save_guard = source_between(
         config,
         "fn read_config_for_save(",

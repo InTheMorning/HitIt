@@ -93,12 +93,12 @@ pub(crate) fn saved_search_label(query: &str) -> String {
 
 /// The stored start tab of a new saved search. The column keeps its three
 /// values (ADR 0089 Decision 4): a saved search opens on All, so the stored
-/// value of All and of Labels is the value that the column held before.
+/// value of All and of Backstage is the value that the column held before.
 impl From<SearchResultsTab> for StoredStartTab {
     fn from(tab: SearchResultsTab) -> Self {
         match tab {
             SearchResultsTab::All | SearchResultsTab::Releases => Self::Releases,
-            SearchResultsTab::Artists | SearchResultsTab::Labels => Self::Artists,
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => Self::Artists,
             SearchResultsTab::Tracks => Self::Tracks,
         }
     }

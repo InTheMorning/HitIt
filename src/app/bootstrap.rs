@@ -317,6 +317,7 @@ pub(super) fn mount_normal<T: 'static>(
             image_cache,
             cfg_path,
             node_startup.endpoint,
+            node_startup.relay_base,
             cfg.music_dir.expect("core admission verified music path"),
             audio_cache_dir,
             cfg.flac_path,

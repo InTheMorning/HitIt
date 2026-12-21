@@ -17,6 +17,7 @@ Accepted - 2026-12-12.
 - Restates: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`) in Decisions 3, 22, 23 and 25.
 - Restates: musicindex ADR 0143 R-LINKSTATE-1 and R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) in Decisions 11.2, 11.3, 11.6, 11.8 and 26. Decision 26 also restates musicindex ADR 0081 R-CURATOR-5 item 3.
 - Changed by: musicindex ADR 0132 items 83, 84 and 89, with ADR 0143 R-LINKSTATE-3 - 2026-12-12, in Decisions 11.2, 11.3, 11.6, 11.7 and 11.8. The orchestrator session sent this choice on 2026-12-12, after its review of HitIt commit `f4a35e0`. A link with a role from one side only is state 2, "role from the release". A link whose two sides give different roles has no state of ADR 0143 and does not count. A row of the artist group "Artists · role from the release" shows a hollow dot and the level words.
+- Changed by: musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4 and R-AGREED-3 items 6 and 7 - 2026-12-21, in Decision 4 and Decision 11.2. The orchestrator session sent this change on 2026-12-21. The type tab "Labels" is now "Backstage". It holds each feed with an agreed role that is not `artist`, also a word that is not a known role. A feed with `artist` and another agreed role is in the two tabs. The crate `musicindex-publisher` (musicindex-lib `1350e0f`) gives the set and the type label. Decision 11.3 and the page headers keep the known roles only until a subsequent task applies R-AGREED-2 item 6 (open point 1 of [ADR 0126 task 003](../tasks/adr-0126-task-003-the-search-tab-backstage.md)).
 
 ## Context
 
@@ -90,7 +91,9 @@ A saved search keeps its text:
 The results page has two rows below its title:
 
 1. "All | In Library" is part of the query. A click writes `in:library` or removes it, so this control shows no counts.
-2. The type tabs are All, Releases, Tracks, Artists and Labels. They select a group of one run and do not change the query, so each tab shows its count.
+2. The type tabs are All, Releases, Tracks, Artists and Backstage. They select a group of one run and do not change the query, so each tab shows its count.
+   - Backstage holds each feed row with an agreed role that is not `artist`: a known role or another agreed word (musicindex ADR 0158 R-AGREED-3 items 6 and 7). `musicindex_publisher::kind::is_backstage` decides it. HitIt has no copy of this test.
+   - A feed row with `artist` and another agreed role is in Artists and in Backstage. The tab All shows it one time, in the group Artists.
 
 A selection goes into the query text in three conditions:
 
@@ -269,7 +272,7 @@ Each feed and each credit name in Artists has one level. The level comes from th
 | Artist · role from the release | A confirmed link (`two_way_validated` true) makes the feed the primary named feed of one album or more. No link of the feed has `role_agreement` `both` |
 | Name only | An artist text that names no feed. This is the name level of Decision 10 |
 
-- A feed with agreed roles, none of which is `artist`, is not in Artists. Decision 11.4 shows it.
+- A feed with agreed roles, none of which is `artist`, is not in Artists. An agreed word that is not a known role, for example `studio`, is a role (musicindex ADR 0158 R-AGREED-1). Decision 11.4 shows it.
 - A one-side `artist` role does not confirm an artist. The feed stays at the level "Artist · role from the release", and its page shows the stated role with its side.
 - A feed that albums name only after their primary named feed, with no agreed role, is not in Artists. The release page shows it (Decision 11.6).
 - A feed that no album names is not in Artists. Its page opens from "Shares releases with" and from search.

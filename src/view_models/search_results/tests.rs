@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use musicindex_publisher::roles::{KnownRole, RoleLabel};
+use musicindex_publisher::row_text::RowDot;
+
 use crate::db::TrackRow;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::detail_selection::{
     DetailRowClick, DetailRowKey, LibraryReleaseFacts, ReleaseDownloaded,
 };
 use crate::view_models::library::{RowTypeKind, RowTypeTag};
-use crate::view_models::publisher_page::HeaderRole;
 use crate::view_models::release_download_state::{ReleaseDownloadState, ReleaseDownloadStateVm};
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::selection_action_bar::SelectionActionKind;
@@ -230,14 +232,13 @@ fn no_index_rows() -> IndexSearchResultRows {
     IndexSearchResultRows::default()
 }
 
-/// R10-01 (ADR 0089 Decision 4 supersedes its three tabs): the tabs are All,
-/// Releases, Tracks, Artists and Labels, in that order, with those labels.
+/// ADR 0126 Decision 4 gives the tab sequence All, Releases, Tracks, Artists and Backstage.
 /// All is the default.
 #[test]
 fn adr_0089_task_008_five_tabs_in_order_and_all_is_default() {
     assert_eq!(
         SearchResultsTab::ALL.map(SearchResultsTab::label),
-        ["All", "Releases", "Tracks", "Artists", "Labels"]
+        ["All", "Releases", "Tracks", "Artists", "Backstage"]
     );
     assert_eq!(SearchResultsTab::default(), SearchResultsTab::All);
     assert_eq!(
@@ -531,12 +532,22 @@ fn adr_0084_search_list_r10_06_one_row_for_each_feed_guid() {
     let mut vm = SearchResultsInspectorPageVm::from_local_library_tracks("haleen", &local, &facts);
     vm.set_tab(SearchResultsTab::Artists);
     vm.replace_index_results(IndexSearchResultRows {
-        artists: vec![index_feed_page(4_000_000_000, "haleen-guid", "Haleen")],
+        artists: vec![index_feed_page_with_facts(
+            4_000_000_000,
+            "haleen-guid",
+            "Haleen",
+            &["artist", "label"],
+            0,
+        )],
         ..no_index_rows()
     });
     let rows = rows(&vm, &RecordedLibrary::default());
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, "artist-feed:haleen-guid");
+    vm.set_tab(SearchResultsTab::Backstage);
+    let backstage_rows = vm.visible_rows(&RecordedLibrary::default());
+    assert_eq!(backstage_rows.len(), 1);
+    assert_eq!(backstage_rows[0].id, "artist-feed:haleen-guid");
 }
 
 /// The row of a Library artist feed carries the stored channel image of
@@ -1399,7 +1410,8 @@ fn adr_0084_search_open_defects_r28_04_library_name_row_carries_the_artists_list
 fn adr_0084_music_open_defects_r30_17_name_row_art_has_artist_kind() {
     let mut row = ArtistResultDisplay::new("library-artist:Matt Finlay", "Matt Finlay");
     row.art = Some(CollectionArtVm::EntityColor(CollectionKind::Artist));
-    let vm = super::rows::artist_row_vm(&row, &RecordedLibrary::default());
+    let vm =
+        super::rows::artist_row_vm(&row, SearchResultsTab::Artists, &RecordedLibrary::default());
     let art = vm.art.expect("a name row with art");
     assert_eq!(art.kind, CollectionKind::Artist);
     assert_eq!(
@@ -1518,14 +1530,9 @@ fn index_feed_page_with_facts(
     agreed_roles: &[&str],
     first_named_count: i64,
 ) -> (SearchResultItemId, ArtistResultDisplay) {
-    use crate::view_models::artists_everything::FeedLinkClass;
-
     let (id, mut row) = index_feed_page(id, guid, label);
     let roles: Vec<String> = agreed_roles.iter().map(|role| (*role).to_owned()).collect();
-    row.link_class = Some(FeedLinkClass::from_link_facts(
-        Some(&roles),
-        Some(first_named_count),
-    ));
+    row.set_feed_link_facts(Some(roles), Some(first_named_count));
     (id, row)
 }
 
@@ -1613,20 +1620,22 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
             ),
             ("Haleen", "Artist \u{b7} role from the release"),
             ("Haleen", "Artist \u{b7} role from the release"),
-            ("HeyCitizen", "Artist"),
+            ("HeyCitizen", "Artist · Label · Producer · Host · Author"),
             ("TJ Wong", "Feed"),
         ],
-        "the Artists tab has no feed with a role other than artist"
+        "the Artists tab includes the feed with artist and other roles"
     );
-    vm.set_tab(SearchResultsTab::Labels);
+    vm.set_tab(SearchResultsTab::Backstage);
     let label_rows = rows(&vm, &RecordedLibrary::default());
-    assert_eq!(label_rows.len(), 1);
+    assert_eq!(label_rows.len(), 2);
+    assert_eq!(label_rows[1].label, "HeyCitizen");
     assert_eq!(
         label_rows[0].badge,
-        Some(SearchRowBadge::Roles {
-            words: "Label".to_owned(),
-            first: HeaderRole::Label,
-        })
+        Some(SearchRowBadge::Roles(RoleLabel {
+            text: "Label".to_owned(),
+            role: Some(KnownRole::Label),
+            dot: RowDot::Role(KnownRole::Label),
+        }))
     );
     assert_eq!(
         label_rows[0].a11y_label,
@@ -1658,11 +1667,9 @@ fn adr_0084_search_link_facts_r29_07_badge_sequence() {
     }
 }
 
-/// R29-07, the role text: two other roles give the type label of the feed
-/// page (musicindex ADR 0102 R-WORD-7). A word that is not known is left out
-/// (musicindex ADR 0097 R-ROLE-3).
+/// ADR 0126 Decision 11.2 includes other agreed roles in the search badge.
 #[test]
-fn adr_0084_search_link_facts_r29_07_two_roles_give_the_frame_title_text() {
+fn adr_0126_search_badge_lists_another_agreed_role_after_known_roles() {
     let mut vm = SearchResultsInspectorPageVm::new("label");
     vm.replace_index_results(IndexSearchResultRows {
         artists: vec![index_feed_page_with_facts(
@@ -1677,25 +1684,24 @@ fn adr_0084_search_link_facts_r29_07_two_roles_give_the_frame_title_text() {
     let rows = rows(&vm, &RecordedLibrary::default());
     assert_eq!(
         rows[0].badge,
-        Some(SearchRowBadge::Roles {
-            words: "Label \u{b7} Producer".to_owned(),
-            first: HeaderRole::Label,
-        })
+        Some(SearchRowBadge::Roles(RoleLabel {
+            text: "Label · Producer · Recordlabel".to_owned(),
+            role: Some(KnownRole::Label),
+            dot: RowDot::Role(KnownRole::Label),
+        }))
     );
 }
 
-/// ADR 0098 task 002: a feed with the agreed roles host, label and studio
-/// gives the text "Label \u{b7} Host" and the label role for the dot. The
-/// word "studio" is not a known role.
+/// ADR 0126 Decision 11.2 gives the search badge the first known role for its dot.
 #[test]
-fn adr_0098_task_002_row_badge_holds_the_first_known_role() {
+fn adr_0126_search_badge_uses_the_first_known_role_for_the_dot() {
     let mut vm = SearchResultsInspectorPageVm::new("ph");
     vm.replace_index_results(IndexSearchResultRows {
         artists: vec![index_feed_page_with_facts(
             4_000_000_000,
             "phafe-guid",
             "Ph@fe",
-            &["host", "label", "studio"],
+            &["label studio host"],
             0,
         )],
         ..no_index_rows()
@@ -1703,20 +1709,97 @@ fn adr_0098_task_002_row_badge_holds_the_first_known_role() {
     let rows = rows(&vm, &RecordedLibrary::default());
     assert_eq!(
         rows[0].badge,
-        Some(SearchRowBadge::Roles {
-            words: "Label \u{b7} Host".to_owned(),
-            first: HeaderRole::Label,
-        })
+        Some(SearchRowBadge::Roles(RoleLabel {
+            text: "Label · Host · Studio".to_owned(),
+            role: Some(KnownRole::Label),
+            dot: RowDot::Role(KnownRole::Label),
+        }))
     );
 }
 
-/// R29-08: a feed that the Library Artists list holds gives "Artist" also
-/// with the link facts of a label (decision D3). A row with no link fact
-/// gives "Feed".
+/// ADR 0126 Decision 4 places a feed with only the studio role in Backstage.
+#[test]
+fn adr_0126_studio_feed_is_backstage_with_a_neutral_dot() {
+    let mut vm = SearchResultsInspectorPageVm::new("Phafe");
+    vm.replace_index_results(IndexSearchResultRows {
+        artists: vec![index_feed_page_with_facts(
+            4_000_000_000,
+            "studio-guid",
+            "Phafe Studio",
+            &["studio"],
+            0,
+        )],
+        ..no_index_rows()
+    });
+    let lookup = RecordedLibrary::default();
+    vm.set_tab(SearchResultsTab::Artists);
+    assert!(vm.visible_items(&lookup).is_empty());
+
+    vm.set_tab(SearchResultsTab::Backstage);
+    let items = vm.visible_items(&lookup);
+    let [super::SearchResultItemVm::Row(row)] = items.as_slice() else {
+        panic!("Backstage must contain one feed row");
+    };
+    assert_eq!(row.tab, SearchResultsTab::Backstage);
+    assert_eq!(
+        row.badge,
+        Some(SearchRowBadge::Roles(RoleLabel {
+            text: "Studio".to_owned(),
+            role: None,
+            dot: RowDot::Neutral,
+        }))
+    );
+    assert_eq!(
+        SearchResultTarget::from_row_id(row.tab, &row.id),
+        Some(SearchResultTarget::FeedPage("studio-guid".to_owned()))
+    );
+}
+
+/// ADR 0126 Decision 4 gives a feed with the artist and label roles one row in All.
+#[test]
+fn adr_0126_artist_and_label_feed_counts_in_both_tabs_and_appears_once_in_all() {
+    let mut vm = SearchResultsInspectorPageVm::new("artist");
+    vm.replace_index_results(IndexSearchResultRows {
+        artists: vec![index_feed_page_with_facts(
+            4_000_000_000,
+            "artist-label-guid",
+            "Artist and label",
+            &["artist", "label"],
+            0,
+        )],
+        ..no_index_rows()
+    });
+
+    let lookup = RecordedLibrary::default();
+    for (tab, row_tab) in [
+        (SearchResultsTab::All, SearchResultsTab::Artists),
+        (SearchResultsTab::Artists, SearchResultsTab::Artists),
+        (SearchResultsTab::Backstage, SearchResultsTab::Backstage),
+    ] {
+        vm.set_tab(tab);
+        assert_eq!(vm.tab_count(tab).count, 1);
+        let items = vm.visible_items(&lookup);
+        let rows: Vec<_> = items
+            .iter()
+            .filter_map(|item| match item {
+                super::SearchResultItemVm::Row(row) => Some(row),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].tab, row_tab);
+        assert_eq!(
+            rows[0].badge.as_ref().map(SearchRowBadge::label),
+            Some("Artist · Label")
+        );
+    }
+}
+
+/// A Library feed keeps its agreed role. A feed with no link fact shows "Feed".
 #[test]
 fn adr_0084_search_link_facts_r29_08_library_feed_keeps_its_role_word() {
     let mut vm = SearchResultsInspectorPageVm::new("libre");
-    vm.set_tab(SearchResultsTab::Labels);
+    vm.set_tab(SearchResultsTab::Backstage);
     vm.replace_index_results(IndexSearchResultRows {
         artists: vec![
             index_feed_page_with_facts(
@@ -1738,14 +1821,15 @@ fn adr_0084_search_link_facts_r29_08_library_feed_keeps_its_role_word() {
     assert_eq!(
         label_rows.len(),
         1,
-        "the Labels tab holds the label feed only"
+        "the Backstage tab holds the label feed only"
     );
     assert_eq!(
         label_rows[0].badge,
-        Some(SearchRowBadge::Roles {
-            words: "Label".to_owned(),
-            first: HeaderRole::Label,
-        }),
+        Some(SearchRowBadge::Roles(RoleLabel {
+            text: "Label".to_owned(),
+            role: Some(KnownRole::Label),
+            dot: RowDot::Role(KnownRole::Label),
+        })),
         "a stated label role gives its word, not Artist (ADR 0085 Decision 7)"
     );
     assert_eq!(
@@ -2233,11 +2317,9 @@ fn adr_0089_task_008_results_page_scope_reads_the_query_and_tab_keeps_it() {
     );
 }
 
-/// ADR 0089 Decision 4: each tab counts the rows of its group, and the tab
-/// All sums the groups. The feed rows of artists and labels are divided by
-/// their roles (musicindex ADR 0102 R-WORD-3). A name row stays in Artists.
+/// ADR 0126 Decision 4 counts each row one time in All. A name row stays in Artists.
 #[test]
-fn adr_0089_task_008_each_tab_counts_its_group_and_all_sums_them() {
+fn adr_0126_each_tab_counts_its_rows() {
     let mut vm = SearchResultsInspectorPageVm::new("q");
     vm.replace_index_results(IndexSearchResultRows {
         artists: vec![
@@ -2271,7 +2353,7 @@ fn adr_0089_task_008_each_tab_counts_its_group_and_all_sums_them() {
             (SearchResultsTab::Releases, 1, "1".to_owned()),
             (SearchResultsTab::Tracks, 1, "1".to_owned()),
             (SearchResultsTab::Artists, 2, "2".to_owned()),
-            (SearchResultsTab::Labels, 1, "1".to_owned()),
+            (SearchResultsTab::Backstage, 1, "1".to_owned()),
         ]
     );
 
@@ -2349,7 +2431,7 @@ fn adr_0089_task_008_all_lists_the_groups_in_order_with_headings() {
     assert_eq!(vm.tab(), SearchResultsTab::All);
     assert_eq!(
         headings(&vm),
-        ["Releases", "Tracks", "Artists", "Labels"],
+        ["Releases", "Tracks", "Artists", "Backstage"],
         "each group with rows has a heading, in the tab order"
     );
     let first = vm.visible_items(&lookup);
@@ -2360,8 +2442,8 @@ fn adr_0089_task_008_all_lists_the_groups_in_order_with_headings() {
         ))
     ));
 
-    let mut labels_only = SearchResultsInspectorPageVm::new("q");
-    labels_only.replace_index_results(IndexSearchResultRows {
+    let mut backstage_only = SearchResultsInspectorPageVm::new("q");
+    backstage_only.replace_index_results(IndexSearchResultRows {
         artists: vec![index_feed_page_with_facts(
             4_000_000_000,
             "label-guid",
@@ -2372,8 +2454,8 @@ fn adr_0089_task_008_all_lists_the_groups_in_order_with_headings() {
         ..no_index_rows()
     });
     assert_eq!(
-        headings(&labels_only),
-        ["Labels"],
+        headings(&backstage_only),
+        ["Backstage"],
         "a group with no row is absent"
     );
 }

@@ -88,6 +88,7 @@ fn top_app(window: &mut Window, cx: &mut Context<TopApp>) -> TopApp {
         crate::media::ImageCache::new(dir.join("cache")),
         dir.join("config.toml"),
         "http://127.0.0.1:9".into(),
+        Ok("http://127.0.0.1:9".into()),
         PathBuf::from(&dir).join("music"),
         PathBuf::from(&dir).join("audio"),
         Ok(None),
@@ -127,6 +128,7 @@ fn adr_0130_failed_defaults_check_keeps_the_other_fields(cx: &mut gpui::TestAppC
                 "https://override.example".into(),
                 "https://art.example".into(),
                 "https://lyrics.example".into(),
+                "https://relay.example".into(),
             ];
             app.set_saved_node_fields(saved.clone(), window, cx);
             app.flac_path_input.update(cx, |input, cx| {

@@ -554,7 +554,7 @@ pub struct ConfigSnapshot {
     pub music_dir: ConfigField<PathBuf>,
     pub db_path: ConfigField<PathBuf>,
     pub musicindex_endpoint: ConfigField<String>,
-    musicindex_overrides: [ConfigField<Option<String>>; 3],
+    musicindex_overrides: [ConfigField<Option<String>>; 4],
     pub flac_path: ConfigField<Option<PathBuf>>,
     pub playback_driver: ConfigField<PlaybackDriver>,
     pub mpv_path: ConfigField<Option<PathBuf>>,
@@ -927,19 +927,20 @@ impl ConfigSnapshot {
 
     /// True only for the caller that published this first-run configuration.
     pub(crate) fn node_settings(&self) -> ConfigField<NodeSettings> {
-        let [index, image_cache, lyrics] = &self.musicindex_overrides;
+        let [index, image_cache, lyrics, relay] = &self.musicindex_overrides;
         Ok(NodeSettings {
             node: self.musicindex_endpoint.clone()?,
             overrides: Overrides {
                 index: index.clone()?,
                 image_cache: image_cache.clone()?,
                 lyrics: lyrics.clone()?,
+                relay: relay.clone()?,
             },
         })
     }
 
-    pub(crate) fn node_field_values(&self) -> [String; 4] {
-        let [index, image_cache, lyrics] = &self.musicindex_overrides;
+    pub(crate) fn node_field_values(&self) -> [String; 5] {
+        let [index, image_cache, lyrics, relay] = &self.musicindex_overrides;
         let value = |field: &ConfigField<Option<String>>| {
             field
                 .as_ref()
@@ -953,6 +954,7 @@ impl ConfigSnapshot {
             value(index),
             value(image_cache),
             value(lyrics),
+            value(relay),
         ]
     }
 
@@ -1223,10 +1225,11 @@ pub fn save_studio_config(path: &Path, studio: &StudioConfig) -> Result<()> {
     write_existing_config(path, &table)
 }
 
-const MUSICINDEX_OVERRIDE_KEYS: [&str; 3] = [
+const MUSICINDEX_OVERRIDE_KEYS: [&str; 4] = [
     "musicindex_index_override",
     "musicindex_image_cache_override",
     "musicindex_lyrics_override",
+    "musicindex_relay_override",
 ];
 
 fn read_config_for_save(cfg_path: &Path) -> Result<ConfigSnapshot> {
@@ -1292,6 +1295,7 @@ pub(crate) fn save_app_settings(
         &node.overrides.index,
         &node.overrides.image_cache,
         &node.overrides.lyrics,
+        &node.overrides.relay,
     ];
     for (key, value) in MUSICINDEX_OVERRIDE_KEYS.into_iter().zip(overrides) {
         if let Some(value) = value {

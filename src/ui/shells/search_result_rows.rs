@@ -15,6 +15,7 @@ use gpui::{
     div, AnyElement, App, ClickEvent, FontWeight, Image, IntoElement, Modifiers, ParentElement,
     SharedString, Styled, Window,
 };
+use musicindex_publisher::row_text::RowDot;
 
 use crate::ui::composites::{
     CollectionArt, CollectionArtImage, EntityKind, ListRow, ListRowA11yLabel, TagBadge,
@@ -358,7 +359,7 @@ pub(crate) const fn tab_id(tab: SearchResultsTab) -> &'static str {
         SearchResultsTab::Releases => "releases",
         SearchResultsTab::Tracks => "tracks",
         SearchResultsTab::Artists => "artists",
-        SearchResultsTab::Labels => "labels",
+        SearchResultsTab::Backstage => "backstage",
     }
 }
 
@@ -369,19 +370,23 @@ const fn entity_kind_for_tab(tab: SearchResultsTab) -> EntityKind {
         SearchResultsTab::All | SearchResultsTab::Releases => EntityKind::Release,
         SearchResultsTab::Tracks => EntityKind::Track,
         SearchResultsTab::Artists => EntityKind::Artist,
-        SearchResultsTab::Labels => EntityKind::Feed,
+        SearchResultsTab::Backstage => EntityKind::Feed,
     }
 }
 
-/// The entity color of a badge. A role badge has the color of its first
-/// role, as the badge on its feed page (musicindex ADR 0102 R-WORD-7 item
-/// 2). The shared map is [`EntityKind::from_header_role`].
-const fn entity_kind_for_badge(badge: &SearchRowBadge) -> EntityKind {
+/// Maps the shared role dot to the badge color (musicindex ADR 0158).
+fn entity_kind_for_badge(badge: &SearchRowBadge) -> EntityKind {
     match badge {
         SearchRowBadge::Release(_) => EntityKind::Release,
         SearchRowBadge::Playlist => EntityKind::Playlist,
         SearchRowBadge::Artist => EntityKind::Artist,
-        SearchRowBadge::Roles { first, .. } => EntityKind::from_header_role(*first),
+        SearchRowBadge::Roles(label) => match label.dot {
+            RowDot::Role(role) => EntityKind::from_legacy_str(role.word()),
+            RowDot::Neutral => EntityKind::NeutralRole,
+            RowDot::Feed => EntityKind::Feed,
+            RowDot::Playlist => EntityKind::Playlist,
+            RowDot::Track => EntityKind::Track,
+        },
         SearchRowBadge::Feed => EntityKind::Feed,
     }
 }
@@ -414,7 +419,7 @@ const fn origin_label_color(origin: SearchResultOrigin) -> SemanticColor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view_models::publisher_page::HeaderRole;
+    use musicindex_publisher::roles::agreed_values_label;
 
     #[test]
     fn tab_ids_are_stable() {
@@ -422,7 +427,7 @@ mod tests {
         assert_eq!(tab_id(SearchResultsTab::Artists), "artists");
         assert_eq!(tab_id(SearchResultsTab::Tracks), "tracks");
         assert_eq!(tab_id(SearchResultsTab::All), "all");
-        assert_eq!(tab_id(SearchResultsTab::Labels), "labels");
+        assert_eq!(tab_id(SearchResultsTab::Backstage), "backstage");
     }
 
     #[test]
@@ -439,10 +444,7 @@ mod tests {
     /// the "Feed" and "Artist" badges keep their colors.
     #[test]
     fn adr_0098_task_002_label_role_badge_has_the_label_color() {
-        let badge = SearchRowBadge::Roles {
-            words: "Label \u{b7} Host".to_owned(),
-            first: HeaderRole::Label,
-        };
+        let badge = SearchRowBadge::Roles(agreed_values_label(&["label", "host"]));
         assert_eq!(entity_kind_for_badge(&badge), EntityKind::Label);
         assert_eq!(
             entity_kind_for_badge(&SearchRowBadge::Feed),
@@ -451,6 +453,15 @@ mod tests {
         assert_eq!(
             entity_kind_for_badge(&SearchRowBadge::Artist),
             EntityKind::Artist
+        );
+    }
+
+    #[test]
+    fn adr_0126_other_agreed_role_dot_uses_the_muted_text_color() {
+        let badge = SearchRowBadge::Roles(agreed_values_label(&["studio"]));
+        assert_eq!(
+            entity_kind_for_badge(&badge).fill_token(),
+            SemanticColor::SecondaryLabel
         );
     }
 }

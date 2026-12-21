@@ -10,21 +10,22 @@
 
 use std::collections::BTreeSet;
 
+use musicindex_publisher::roles::{agreed_values_label, KnownRole, RoleLabel};
+use musicindex_publisher::row_text::RowDot;
+use musicindex_search::name_order::{order_key, sort_key};
+
 use crate::api::{ArtistNameKind, ArtistNameRow};
 use crate::view_models::artist_groups::ArtistGroup;
 use crate::view_models::artist_identity::{
     ArtistNameKey, NameFeedMatch, NameFeedMatches, ARTIST_NAME_ROW_MARK,
 };
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
-use musicindex_search::name_order::{order_key, sort_key};
-
 use crate::view_models::index_name_list::{watermark_shows, IndexNameListPage};
 use crate::view_models::library::{
     release_row_slug_text, DestinationListRowTarget, DestinationListRowVm,
 };
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::release_count::{with_link_count, with_release_count};
-use crate::view_models::role_words::{known_roles, KnownRole};
 
 /// The secondary text of a `MusicIndex` row (packet 016 decision D12).
 const NOT_IN_LIBRARY: &str = "Not in Library";
@@ -151,11 +152,9 @@ pub(crate) fn sort_by_newest(rows: &mut [LibraryArtistRow], reversed: bool) {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum FeedLinkClass {
     /// The agreed roles hold `artist`.
-    Artist,
-    /// The agreed known roles are not empty and hold no `artist`, for
-    /// example `[KnownRole::Label]`. A word that is not known is not a role
-    /// (musicindex ADR 0097 R-ROLE-3 and R-ROLE-4).
-    OtherRoles(Vec<KnownRole>),
+    Artist(RoleLabel),
+    /// The feed has agreed roles, and none is `artist` (musicindex ADR 0158).
+    OtherRoles(RoleLabel),
     /// The feed has no agreed role, and a confirmed link names it first.
     UnverifiedArtist,
     /// The feed has no agreed role, and no confirmed link names it first.
@@ -171,16 +170,12 @@ impl FeedLinkClass {
         agreed_roles: Option<&[String]>,
         first_named_count: Option<i64>,
     ) -> Self {
-        let combined = agreed_roles.unwrap_or_default().join(",");
-        let roles = known_roles(Some(&combined));
-        if roles.contains(&KnownRole::Artist) {
-            Self::Artist
-        } else if !roles.is_empty() {
-            Self::OtherRoles(roles)
-        } else if first_named_count.unwrap_or(0) > 0 {
-            Self::UnverifiedArtist
-        } else {
-            Self::NotNamedFirst
+        let label = agreed_values_label(agreed_roles.unwrap_or_default());
+        match label.dot {
+            RowDot::Role(KnownRole::Artist) => Self::Artist(label),
+            RowDot::Role(_) | RowDot::Neutral => Self::OtherRoles(label),
+            _ if first_named_count.unwrap_or(0) > 0 => Self::UnverifiedArtist,
+            _ => Self::NotNamedFirst,
         }
     }
 }
@@ -238,7 +233,7 @@ pub(crate) fn classify_index_artist(row: &ArtistNameRow) -> IndexArtistClass {
         ArtistNameKind::Publisher => {
             match FeedLinkClass::from_link_facts(row.agreed_roles.as_deref(), row.first_named_count)
             {
-                FeedLinkClass::Artist => IndexArtistClass::Artist,
+                FeedLinkClass::Artist(_) => IndexArtistClass::Artist,
                 FeedLinkClass::OtherRoles(_) => IndexArtistClass::OtherRole,
                 FeedLinkClass::UnverifiedArtist => IndexArtistClass::UnverifiedArtist,
                 FeedLinkClass::NotNamedFirst => IndexArtistClass::NotNamedFirst,
@@ -934,7 +929,7 @@ mod tests {
                 "Sir Libre Records",
                 Some(roles(&["label"])),
                 Some(0),
-                FeedLinkClass::OtherRoles(vec![KnownRole::Label]),
+                FeedLinkClass::OtherRoles(agreed_values_label(&["label"])),
             ),
             (
                 "Kolomona Myer - AKA Sir Libre",
@@ -964,7 +959,9 @@ mod tests {
                 "HeyCitizen",
                 Some(roles(&["artist", "author", "host", "label", "producer"])),
                 Some(2),
-                FeedLinkClass::Artist,
+                FeedLinkClass::Artist(agreed_values_label(&[
+                    "artist", "label", "producer", "host", "author",
+                ])),
             ),
             (
                 "Official DETOX Music",
@@ -994,7 +991,7 @@ mod tests {
                 "two other roles",
                 Some(roles(&["producer", "label"])),
                 None,
-                FeedLinkClass::OtherRoles(vec![KnownRole::Label, KnownRole::Producer]),
+                FeedLinkClass::OtherRoles(agreed_values_label(&["label", "producer"])),
             ),
         ];
         for (name, agreed_roles, first_named_count, expected) in cases {
@@ -1010,25 +1007,24 @@ mod tests {
         );
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["Artist"])), Some(0)),
-            FeedLinkClass::Artist,
+            FeedLinkClass::Artist(agreed_values_label(&["artist"])),
             "the artist role is read without case"
         );
     }
 
-    /// Musicindex ADR 0097 R-ROLE-3 and R-ROLE-4: a word that is not known is
-    /// not a role. A feed with only unknown role words has no role.
+    /// Musicindex ADR 0158 R-AGREED-1 gives a feed each agreed word as a role.
     #[test]
-    fn adr_0085_feed_link_class_ignores_unknown_role_words() {
+    fn adr_0126_feed_link_class_accepts_other_agreed_roles() {
         let roles = |words: &[&str]| -> Vec<String> {
             words.iter().map(|word| (*word).to_owned()).collect()
         };
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["recordLabel"])), Some(2)),
-            FeedLinkClass::UnverifiedArtist
+            FeedLinkClass::OtherRoles(agreed_values_label(&["recordLabel"]))
         );
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["recordLabel", "LABEL"])), Some(0)),
-            FeedLinkClass::OtherRoles(vec![KnownRole::Label])
+            FeedLinkClass::OtherRoles(agreed_values_label(&["label", "recordLabel"]))
         );
     }
 

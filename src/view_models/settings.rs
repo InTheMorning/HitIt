@@ -162,6 +162,7 @@ pub(crate) enum SettingsContent {
     IndexOverride,
     ImageCacheOverride,
     LyricsOverride,
+    RelayOverride,
     MusicDirectory,
     FlacPath,
     Defaults,
@@ -201,20 +202,22 @@ impl SettingsContent {
     }
 
     /// The fields of the Settings draft, which one Save writes.
-    pub(crate) const DRAFT_FIELDS: [Self; 6] = [
+    pub(crate) const DRAFT_FIELDS: [Self; 7] = [
         Self::Scale,
         Self::Theme,
         Self::NodeAddress,
         Self::IndexOverride,
         Self::ImageCacheOverride,
         Self::LyricsOverride,
+        Self::RelayOverride,
     ];
 
-    pub(crate) const NODE_FIELDS: [Self; 4] = [
+    pub(crate) const NODE_FIELDS: [Self; 5] = [
         Self::NodeAddress,
         Self::IndexOverride,
         Self::ImageCacheOverride,
         Self::LyricsOverride,
+        Self::RelayOverride,
     ];
 
     pub(crate) fn node_field_index(self) -> usize {
@@ -230,6 +233,7 @@ impl SettingsContent {
             Some(Service::Index) => Self::IndexOverride,
             Some(Service::ImageCache) => Self::ImageCacheOverride,
             Some(Service::Lyrics) => Self::LyricsOverride,
+            Some(Service::Relay) => Self::RelayOverride,
         }
     }
 
@@ -250,7 +254,8 @@ impl SettingsContent {
             Self::NodeAddress
             | Self::IndexOverride
             | Self::ImageCacheOverride
-            | Self::LyricsOverride => Some(SettingsRowControl::TextField),
+            | Self::LyricsOverride
+            | Self::RelayOverride => Some(SettingsRowControl::TextField),
             Self::MusicDirectory | Self::FlacPath => Some(SettingsRowControl::ValueAndAction),
             Self::MpvStatus
             | Self::BackgroundReports
@@ -270,6 +275,7 @@ impl SettingsContent {
             Self::IndexOverride => "Index override",
             Self::ImageCacheOverride => "Image cache override",
             Self::LyricsOverride => "Lyrics override",
+            Self::RelayOverride => "Relay override",
             Self::MusicDirectory => "Music directory",
             Self::FlacPath => "Audio converter",
             Self::Defaults => "Default values",
@@ -291,9 +297,10 @@ impl SettingsContent {
             Self::FlacPath => "Test FLAC and ffmpeg availability, edit the FLAC executable path, and save it with an original-file backup in Converter setup.",
             Self::Defaults => "Resets the General and Library settings to the defaults and saves them.",
             Self::CachedFiles => "Files that a Library removal moved out of the music folder. Delete removes a file for good.",
-            Self::IndexOverride => "HitIt uses this base for Index requests and new broadcast events.",
+            Self::IndexOverride => "HitIt uses this base for Index requests.",
             Self::ImageCacheOverride => "HitIt stores this base for a later image cache client.",
             Self::LyricsOverride => "HitIt stores this base for a later lyrics client.",
+            Self::RelayOverride => "HitIt uses this base to create broadcast events.",
             Self::MpvStatus
             | Self::BackgroundReports
             | Self::SessionMaintenance
@@ -415,7 +422,7 @@ pub(crate) struct SettingsVm {
     views: [MaintenanceView; 4],
     /// The touched flag of the node address (ADR 0120 Decision 6 item 2).
     endpoint_required: RequiredFieldState,
-    saved_node_values: [String; 4],
+    saved_node_values: [String; 5],
     node_checking: bool,
     node_error: Option<(SettingsContent, String)>,
 }
@@ -675,16 +682,16 @@ impl SettingsVm {
         }]
     }
 
-    pub(crate) fn default_node_values() -> [String; 4] {
+    pub(crate) fn default_node_values() -> [String; 5] {
         NodeSettings::default().field_values()
     }
 
-    pub(crate) fn set_saved_node_values(&mut self, values: [String; 4]) {
+    pub(crate) fn set_saved_node_values(&mut self, values: [String; 5]) {
         self.saved_node_values = values;
         self.clear_node_errors();
     }
 
-    pub(crate) fn saved_node_values(&self) -> &[String; 4] {
+    pub(crate) fn saved_node_values(&self) -> &[String; 5] {
         &self.saved_node_values
     }
 
@@ -887,12 +894,15 @@ mod tests {
             format!("music_dir = {music:?}\ndb_path = '/tmp/test.sqlite'\n"),
         )
         .unwrap();
-        let draft = NodeSettings::from_values([
+        let values = [
             "https://node.example".into(),
             "https://index-override.example".into(),
             "https://cache-override.example".into(),
             "https://lyrics-override.example".into(),
-        ]);
+            "https://relay-override.example".into(),
+        ];
+        let draft = NodeSettings::from_values(values.clone());
+        assert_eq!(draft.field_values(), values);
         let mut vm = SettingsVm::default();
         vm.set_saved_node_values(NodeSettings::default().field_values());
         vm.begin_node_check();
@@ -913,11 +923,13 @@ mod tests {
         assert_eq!(vm.saved_node_values(), &draft.field_values());
         assert_eq!(bases.settings, saved);
         assert_eq!(bases.services.index, "https://index-override.example");
+        assert_eq!(bases.services.relay, "https://relay-override.example");
         assert_eq!(network.capabilities.get(), 1);
         assert_eq!(
             SettingsVm::default_node_values(),
             [
                 musicindex_node::DEFAULT_NODE.to_owned(),
+                String::new(),
                 String::new(),
                 String::new(),
                 String::new()
@@ -945,6 +957,7 @@ mod tests {
         let draft = NodeSettings::from_values([
             "https://node.example".into(),
             "https://override.example".into(),
+            String::new(),
             String::new(),
             String::new(),
         ]);
@@ -984,6 +997,7 @@ mod tests {
             String::new(),
             "bad-address".into(),
             String::new(),
+            String::new(),
         ]);
         let network = crate::node_services::tests::FakeNetwork::good(200);
         vm.begin_node_check();
@@ -998,6 +1012,36 @@ mod tests {
             vm.node_field_error(SettingsContent::ImageCacheOverride, ""),
             Some("The address must start with https://."),
         );
+    }
+
+    #[test]
+    fn adr_0130_relay_override_is_last_and_has_its_own_error_row() {
+        let section = SettingsGroup::Library
+            .sections()
+            .iter()
+            .find(|section| section.heading == "Music Index")
+            .unwrap();
+        assert!(section.rows.ends_with(&[
+            SettingsContent::LyricsOverride,
+            SettingsContent::RelayOverride
+        ]));
+        assert_eq!(SettingsContent::RelayOverride.label(), "Relay override");
+
+        let mut vm = SettingsVm::default();
+        let mut draft = NodeSettings::default();
+        draft.overrides.relay = Some("bad-address".into());
+        let network = crate::node_services::tests::FakeNetwork::good(200);
+        vm.begin_node_check();
+        let checked = crate::node_services::check_change(&network, &draft.node, &draft.overrides);
+        assert!(vm.finish_node_check(checked).is_none());
+        assert_eq!(network.lists.get(), 0);
+        for (field, value) in section.rows.iter().copied().zip(draft.field_values()) {
+            assert_eq!(
+                vm.node_field_error(field, &value),
+                (field == SettingsContent::RelayOverride)
+                    .then_some("The address must start with https://.")
+            );
+        }
     }
 
     #[test]

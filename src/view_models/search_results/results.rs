@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use musicindex_publisher::kind::{is_backstage, PublisherRow};
+
 use crate::db::TrackRow;
 use crate::view_models::artist_groups::ArtistGroup;
 use crate::view_models::artist_identity::{
@@ -43,12 +45,10 @@ pub(crate) struct ArtistResultDisplay {
     /// packet 029). `None` for a row that gives no link fact, and for each
     /// row that is not a `MusicIndex` feed row.
     pub(crate) link_class: Option<FeedLinkClass>,
-    /// The `MusicIndex` feed row has no confirmed release link and one or
-    /// more confirmed playlist links (musicindex ADR 0081 R-CURATOR-3,
-    /// orchestrator choice of 2026-11-17 in task 002). The row is a
-    /// feed, not an artist: it is in the "Feeds" group of the tab All
-    /// only. Only a node that names `playlist_links` sends the playlist
-    /// count, so with no such node this is `false`.
+    /// The shared Backstage rule includes this feed.
+    pub(super) backstage: bool,
+    /// A feed with confirmed playlist links, no confirmed release links and no agreed roles.
+    /// These rows appear in the Feeds group of All (musicindex ADR 0081 R-CURATOR-3).
     pub(crate) playlist_feed: bool,
 }
 
@@ -71,12 +71,20 @@ impl SearchRowMergeKey for ArtistResultDisplay {
         }
     }
 
-    /// Keeps this row's own image or art. With no image and no art of its
-    /// own, this row takes the image of the merged Index row (packet 010
-    /// "One row for each item").
+    /// Copies missing images and agreed roles from the merged row.
     fn adopt_missing_thumbnail_href(&mut self, other: &Self) {
         if self.thumbnail_href.is_none() && self.art.is_none() {
             self.thumbnail_href.clone_from(&other.thumbnail_href);
+        }
+        if self.link_class.is_none()
+            && matches!(
+                other.link_class,
+                Some(FeedLinkClass::Artist(_) | FeedLinkClass::OtherRoles(_))
+            )
+        {
+            self.link_class.clone_from(&other.link_class);
+            self.backstage = other.backstage;
+            self.playlist_feed = false;
         }
     }
 }
@@ -95,7 +103,7 @@ impl ArtistResultDisplay {
                 ArtistGroup::Names
             }
             _ => match self.link_class {
-                Some(FeedLinkClass::Artist) => ArtistGroup::Stated,
+                Some(FeedLinkClass::Artist(_)) => ArtistGroup::Stated,
                 _ => ArtistGroup::Inferred,
             },
         }
@@ -113,6 +121,7 @@ impl ArtistResultDisplay {
             thumbnail_href: None,
             art: None,
             link_class: None,
+            backstage: false,
             playlist_feed: false,
         }
     }
@@ -122,6 +131,20 @@ impl ArtistResultDisplay {
     pub(crate) fn with_thumbnail_href(mut self, value: impl Into<String>) -> Self {
         self.thumbnail_href = Some(value.into());
         self
+    }
+
+    /// Sets the link class and Backstage membership from the feed's link facts
+    pub(crate) fn set_feed_link_facts(
+        &mut self,
+        agreed_roles: Option<Vec<String>>,
+        first_named_count: Option<i64>,
+    ) {
+        self.link_class = (agreed_roles.is_some() || first_named_count.is_some())
+            .then(|| FeedLinkClass::from_link_facts(agreed_roles.as_deref(), first_named_count));
+        self.backstage = is_backstage(&PublisherRow {
+            agreed_roles,
+            ..PublisherRow::default()
+        });
     }
 }
 
@@ -482,7 +505,7 @@ impl SearchResultTarget {
                     .ok()
                     .map(Self::LibraryTrack)
             }
-            SearchResultsTab::Artists | SearchResultsTab::Labels => {
+            SearchResultsTab::Artists | SearchResultsTab::Backstage => {
                 if let Some(feed_guid) = id
                     .strip_prefix(ARTIST_FEED_RESULT_PREFIX)
                     .or_else(|| id.strip_prefix(INDEX_FEED_PAGE_RESULT_PREFIX))
