@@ -3929,7 +3929,7 @@ fn adr_0047_task_014_search_results_inspector_shell_contract() {
         "SearchResultsInspectorPageVm",
         "SegmentedControl::new(selected)",
         // ADR 0089 Decision 4: the type tabs of All, Releases, Tracks,
-        // Artists and Labels, each with its count from the view model.
+        // Artists and Backstage, each with its count from the view model.
         "Segment::new(tab_segment_display(&count))",
         "vm.empty_state()",
         "render_empty_state(",

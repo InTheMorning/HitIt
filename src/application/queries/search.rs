@@ -535,7 +535,7 @@ fn fetch_index_search_result_rows(
     stop_if_cancelled(cancel)?;
     let publisher_rows = match request.for_entity(IndexEntity::Publisher) {
         Some(publisher) => fetch_index_feed_page_result_rows(&client, &publisher, &sort),
-        None => Ok(Vec::new()),
+        None => Ok(IndexPublisherSearchRows::default()),
     };
 
     if let (Err(feed_error), Err(track_error), Err(publisher_error)) =
@@ -565,8 +565,12 @@ fn fetch_index_search_result_rows(
     }
 
     rows.artists = index_artist_rows(&client, artists, matches, cancel)?;
-    if let Ok(feed_page_rows) = publisher_rows {
-        rows.artists.extend(feed_page_rows);
+    match publisher_rows {
+        Ok(publishers) => {
+            rows.artists.extend(publishers.rows);
+            rows.publisher_rows_partial = publishers.has_more;
+        }
+        Err(_) => rows.publisher_rows_partial = true,
     }
     Ok(rows)
 }
@@ -639,7 +643,7 @@ fn fetch_index_feed_page_result_rows(
     client: &crate::api::Client,
     request: &IndexSearchRequest,
     sort: &[(&'static str, String)],
-) -> Result<Vec<(SearchResultItemId, ArtistResultDisplay)>> {
+) -> Result<IndexPublisherSearchRows> {
     let response = client.search(
         request.q.as_deref(),
         Some("publisher"),
@@ -648,11 +652,15 @@ fn fetch_index_feed_page_result_rows(
         Some(&crate::application::request_profiles::INDEX_PUBLISHER_SEARCH),
         &[index_filter_pairs(&request.filters), sort.to_vec()].concat(),
     )?;
-    Ok(unique_hits(&response.data)
+    let rows = unique_hits(&response.data)
         .filter_map(index_feed_page_result_display)
         .enumerate()
         .map(|(index, display)| (index_item_id(INDEX_FEED_PAGE_ID_BASE, index), display))
-        .collect())
+        .collect();
+    Ok(IndexPublisherSearchRows {
+        rows,
+        has_more: response.pagination.has_more,
+    })
 }
 
 /// The row of one `type=publisher` hit, with the id
@@ -740,6 +748,12 @@ struct IndexFeedSearchRows {
 struct IndexTrackSearchRows {
     rows: Vec<(SearchResultItemId, TrackResultDisplay)>,
     artists: Vec<IndexArtistCandidate>,
+}
+
+#[derive(Default)]
+struct IndexPublisherSearchRows {
+    rows: Vec<(SearchResultItemId, ArtistResultDisplay)>,
+    has_more: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -2668,6 +2682,8 @@ mod adr_0084_name_level_query_tests {
         .expect("one failed request keeps the other rows");
         assert_eq!(rows.feeds.len(), 1);
         assert!(rows.artists.is_empty());
+        assert!(rows.publisher_rows_partial);
+        assert!(!rows.feed_rows_partial);
 
         let (endpoint, _requests) = serve(3, Arc::new(|_path: &str| (500, "{}".to_owned())));
         assert!(fetch_index_search_result_rows(
@@ -2678,6 +2694,47 @@ mod adr_0084_name_level_query_tests {
             &CancellationToken::new()
         )
         .is_err());
+    }
+
+    #[test]
+    fn adr_0130_publisher_has_more_marks_only_the_publisher_rows_partial() {
+        let (endpoint, requests) = serve(
+            3,
+            Arc::new(|path: &str| {
+                if path.contains("type=publisher") {
+                    (
+                        200,
+                        serde_json::json!({
+                            "data": [{"entity_type": "publisher", "entity_id": "studio-guid",
+                                      "title": "Studio One", "agreed_roles": ["studio"]}],
+                            "pagination": {"has_more": true, "cursor": "next"}
+                        })
+                        .to_string(),
+                    )
+                } else {
+                    (200, empty_search())
+                }
+            }),
+        );
+        let rows = fetch_index_search_result_rows(
+            &endpoint.into(),
+            &IndexSearchRequest::words("studio"),
+            &NameFeedMatches::default(),
+            (IndexOrder::Relevance, IndexRun::Command),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+
+        assert_eq!(rows.artists.len(), 1);
+        assert!(rows.publisher_rows_partial);
+        assert!(!rows.feed_rows_partial);
+        let requests = requests.lock().unwrap();
+        let publisher_requests: Vec<_> = requests
+            .iter()
+            .filter(|path| path.contains("type=publisher"))
+            .collect();
+        assert_eq!(publisher_requests.len(), 1);
+        assert!(!publisher_requests[0].contains("cursor"));
     }
 
     /// The responder of ADR 0086 packet 005: `feed` answers the feed

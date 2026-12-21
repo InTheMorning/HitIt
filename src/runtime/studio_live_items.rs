@@ -300,7 +300,7 @@ mod tests {
         };
         let commands = [
             StudioCommand::Pair {
-                index_base: "https://index.example".into(),
+                relay_base: Ok("https://relay.example".into()),
                 text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
                 connect_again: false,
             },
@@ -393,7 +393,7 @@ mod tests {
             .inbox
             .send(Request {
                 command: StudioCommand::Pair {
-                    index_base: "https://index.example".into(),
+                    relay_base: Ok("https://relay.example".into()),
                     text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
                     connect_again: false,
                 },

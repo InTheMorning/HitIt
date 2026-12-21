@@ -19,6 +19,8 @@ pub(crate) struct IndexSearchResultRows {
     /// gave `has_more`, or the feed request failed and another request
     /// passed (ADR 0086 packet 005 decision D3).
     pub(crate) feed_rows_partial: bool,
+    /// The publisher response gave `has_more`, or the app could not read the publisher results (ADR 0126 Decision 4).
+    pub(crate) publisher_rows_partial: bool,
 }
 
 /// Remote Index detail kind rendered from a search-result drill-down.

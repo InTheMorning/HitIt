@@ -550,6 +550,37 @@ fn adr_0084_search_list_r10_06_one_row_for_each_feed_guid() {
     assert_eq!(backstage_rows[0].id, "artist-feed:haleen-guid");
 }
 
+#[test]
+fn adr_0130_merged_backstage_row_names_the_feed_page_and_role() {
+    use crate::view_models::artist_identity::{name_feed_matches, NameFeedEntry};
+
+    let facts = super::ArtistSearchFacts {
+        matches: name_feed_matches([NameFeedEntry {
+            feed_guid: "studio-guid".into(),
+            title: Some("Studio One".into()),
+            keys: ["studio one".to_owned()].into_iter().collect(),
+        }]),
+        ..super::ArtistSearchFacts::default()
+    };
+    let local = [local_track(10, 1, "Feed", "One", "Studio One")];
+    let mut vm = SearchResultsInspectorPageVm::from_local_library_tracks("studio", &local, &facts);
+    vm.replace_index_results(IndexSearchResultRows {
+        artists: vec![index_feed_page_with_facts(
+            4_000_000_000,
+            "studio-guid",
+            "Studio One",
+            &["studio"],
+            0,
+        )],
+        ..no_index_rows()
+    });
+    vm.set_tab(SearchResultsTab::Backstage);
+    let rows = vm.visible_rows(&RecordedLibrary::default());
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, "artist-feed:studio-guid");
+    assert_eq!(rows[0].a11y_label, "Open the feed page Studio One, Studio");
+}
+
 /// The row of a Library artist feed carries the stored channel image of
 /// the feed (ADR 0084 Decision 12), the same image that the Artists list
 /// shows.
@@ -644,7 +675,7 @@ fn selectable_page() -> (SearchResultsInspectorPageVm, RecordedLibrary) {
             index_track(3_000_000_000, Some("g-index"), "t1", "Index Track"),
             index_track(3_000_000_001, None, "t2", "No Feed"),
         ],
-        feed_rows_partial: false,
+        ..no_index_rows()
     });
     let lookup = RecordedLibrary::default()
         .with_release("g-library", 7, true)
@@ -2340,7 +2371,7 @@ fn adr_0126_each_tab_counts_its_rows() {
             "t1",
             "Index Track",
         )],
-        feed_rows_partial: false,
+        ..no_index_rows()
     });
     let counts = |vm: &SearchResultsInspectorPageVm| {
         vm.tab_counts()
@@ -2376,6 +2407,36 @@ fn adr_0126_each_tab_counts_its_rows() {
         "the Artists tab reads the feed rows"
     );
     assert_eq!(partial[4].text(), "0", "a tab with no row shows no floor");
+}
+
+#[test]
+fn adr_0130_backstage_count_uses_only_publisher_pagination() {
+    let mut vm = SearchResultsInspectorPageVm::new("q");
+    for (feed_rows_partial, publisher_rows_partial, backstage_count) in
+        [(false, true, "1+"), (true, false, "1")]
+    {
+        vm.replace_index_results(IndexSearchResultRows {
+            artists: vec![
+                (1_000_000_000, artist(1, "Haleen")),
+                index_feed_page_with_facts(
+                    4_000_000_000,
+                    "studio-guid",
+                    "Studio One",
+                    &["studio"],
+                    0,
+                ),
+            ],
+            feed_rows_partial,
+            publisher_rows_partial,
+            ..no_index_rows()
+        });
+        assert_eq!(
+            vm.tab_count(SearchResultsTab::Backstage).text(),
+            backstage_count
+        );
+        assert_eq!(vm.tab_count(SearchResultsTab::Artists).text(), "1+");
+        assert_eq!(vm.release_rows_complete(), !feed_rows_partial);
+    }
 }
 
 /// ADR 0089 Decision 4: a tab change selects a group of the run and keeps
@@ -2426,7 +2487,7 @@ fn adr_0089_task_008_all_lists_the_groups_in_order_with_headings() {
             "t1",
             "Index Track",
         )],
-        feed_rows_partial: false,
+        ..no_index_rows()
     });
     assert_eq!(vm.tab(), SearchResultsTab::All);
     assert_eq!(

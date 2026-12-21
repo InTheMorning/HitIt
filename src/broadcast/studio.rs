@@ -102,7 +102,7 @@ pub struct LiveItemList {
 #[derive(Debug)]
 pub enum StudioCommand {
     Pair {
-        index_base: config::MusicIndexEndpoint,
+        relay_base: config::ConfigField<String>,
         text: PairingText,
         connect_again: bool,
     },
@@ -281,15 +281,12 @@ impl StudioPort for StudioService {
         }
         self.check_key()?;
         if let StudioCommand::Pair {
-            index_base,
+            relay_base,
             text,
             connect_again,
         } = command
         {
-            let endpoint = index_base
-                .require()
-                .map_err(|_| local_failure("HitIt could not read the index base."))?;
-            let origin = pairing_live_value_origin(endpoint)?;
+            let origin = pairing_live_value_origin(&relay_base)?;
             let key = self.pairing_key(connect_again)?;
             let client = Client::pair(&text.0, key.0, &origin)
                 .map_err(|error| error_at(&error, text.0.origin()))?;
@@ -370,14 +367,19 @@ fn local_failure(message: &str) -> StudioFailure {
     }
 }
 
-fn pairing_live_value_origin(endpoint: &str) -> Result<String, StudioFailure> {
-    let uri = live_value_uri(endpoint, "studio-origin")
-        .map_err(|_| local_failure("The index base is invalid."))?;
-    let url = reqwest::Url::parse(&uri).map_err(|_| local_failure("The index base is invalid."))?;
+fn pairing_live_value_origin(
+    relay_base: &config::ConfigField<String>,
+) -> Result<String, StudioFailure> {
+    let relay_base = relay_base
+        .as_deref()
+        .map_err(|_| local_failure("HitIt could not read the relay base."))?;
+    let uri = live_value_uri(relay_base, "studio-origin")
+        .map_err(|_| local_failure("The relay base is invalid."))?;
+    let url = reqwest::Url::parse(&uri).map_err(|_| local_failure("The relay base is invalid."))?;
     if url.scheme() != "https" {
         return Err(StudioFailure::Refused(StudioRefusal {
             code: "live_value_origin_invalid".into(),
-            message: "Studio requires an HTTPS index base.".into(),
+            message: "Studio requires an HTTPS relay base.".into(),
             field: None,
         }));
     }
@@ -501,7 +503,7 @@ mod tests {
                     guid: "g".into(),
                 },
                 StudioCommand::Pair {
-                    index_base: "http://127.0.0.1:9".into(),
+                    relay_base: Ok("http://127.0.0.1:9".into()),
                     text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
                     connect_again: false,
                 },
@@ -558,7 +560,7 @@ mod tests {
         assert!(!format!("{pairing:?}").contains("K7M2"));
         assert!(!format!("{pairing:?}").contains("Q9XD"));
         let command = StudioCommand::Pair {
-            index_base: "http://127.0.0.1:9".into(),
+            relay_base: Ok("http://127.0.0.1:9".into()),
             text: pairing,
             connect_again: true,
         };
@@ -569,16 +571,19 @@ mod tests {
     #[test]
     fn adr_0123_pairing_origin_uses_only_https_host_and_port() {
         assert_eq!(
-            pairing_live_value_origin("https://user:secret@relay.example:8443/api?q=1#f").unwrap(),
+            pairing_live_value_origin(&Ok(
+                "https://user:secret@relay.example:8443/api?q=1#f".into()
+            ))
+            .unwrap(),
             "https://relay.example:8443"
         );
         for endpoint in ["http://relay.example", "https://", "wss://relay.example"] {
-            assert!(pairing_live_value_origin(endpoint).is_err());
+            assert!(pairing_live_value_origin(&Ok(endpoint.into())).is_err());
         }
         let temp = tempfile::tempdir().unwrap();
         let mut service = service(&temp);
         let result = service.execute(StudioCommand::Pair {
-            index_base: "http://127.0.0.1:9".into(),
+            relay_base: Ok("http://127.0.0.1:9".into()),
             text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
             connect_again: true,
         });
@@ -586,6 +591,32 @@ mod tests {
             matches!(result, Err(StudioFailure::Refused(StudioRefusal { code, .. })) if code == "live_value_origin_invalid")
         );
         assert!(!service.key_path.exists());
+    }
+
+    #[test]
+    fn adr_0130_pairing_and_live_value_use_the_relay_origin() {
+        let node = crate::node_services::NodeStartup {
+            endpoint: "https://index.example".into(),
+            relay_base: Ok("https://relay.example".into()),
+            stored: None,
+            notice: None,
+        };
+        let event = crate::db::BroadcastEventInput {
+            event_id: "fixture-event".into(),
+            label: None,
+            endpoint: "https://relay.example".into(),
+            token_path: "fixture-event.token".into(),
+            created_at: 0,
+            last_checked_at: None,
+            last_status: None,
+            kind: crate::db::BroadcastEventKind::Created,
+        };
+        let pairing_origin = pairing_live_value_origin(&node.relay_base).unwrap();
+        assert_eq!(pairing_origin, "https://relay.example");
+        assert_ne!(pairing_origin, node.endpoint.require().unwrap());
+        let uri = live_value_uri(&event.endpoint, &event.event_id).unwrap();
+        let event_origin = reqwest::Url::parse(&uri).unwrap().origin();
+        assert_eq!(event_origin.ascii_serialization(), pairing_origin);
     }
 
     #[test]

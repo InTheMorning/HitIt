@@ -275,7 +275,7 @@ impl StudioSettingsVm {
         &mut self,
         text: &str,
         connect_again: bool,
-        index_base: crate::config::MusicIndexEndpoint,
+        relay_base: crate::config::ConfigField<String>,
     ) -> Option<crate::broadcast::studio::StudioCommand> {
         if self.running {
             return None;
@@ -290,7 +290,7 @@ impl StudioSettingsVm {
                 self.pairing_error = None;
                 self.running = true;
                 Some(crate::broadcast::studio::StudioCommand::Pair {
-                    index_base,
+                    relay_base,
                     text,
                     connect_again,
                 })
@@ -455,13 +455,13 @@ mod settings_tests {
     fn adr_0123_t1_06_invalid_pairing_text_returns_field_error_and_no_command() {
         let mut vm = StudioSettingsVm::default();
         assert!(vm
-            .begin_pairing("  ", false, "https://index.example".into())
+            .begin_pairing("  ", false, Ok("https://relay.example".into()))
             .is_none());
         assert!(vm.pairing_required.is_missing("  "));
         assert!(vm.pairing_error.is_none());
         let text = "https://studio.example#pair=SECRET";
         assert!(vm
-            .begin_pairing(text, false, "https://index.example".into())
+            .begin_pairing(text, false, Ok("https://relay.example".into()))
             .is_none());
         assert!(!vm.running);
         let expected = failure_words(
@@ -475,7 +475,7 @@ mod settings_tests {
             vm.begin_pairing(
                 "https://studio.example#pair=K7M2-Q9XD",
                 true,
-                "https://index.example".into()
+                Ok("https://relay.example".into())
             ),
             Some(StudioCommand::Pair {
                 connect_again: true,
@@ -487,7 +487,7 @@ mod settings_tests {
             .begin_pairing(
                 "https://studio.example#pair=K7M2-Q9XD",
                 false,
-                "https://index.example".into()
+                Ok("https://relay.example".into())
             )
             .is_none());
     }

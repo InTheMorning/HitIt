@@ -306,7 +306,7 @@ impl TopApp {
         let command = self.studio_settings.begin_pairing(
             &value,
             dialog.connect_again,
-            self.musicindex_endpoint.clone(),
+            self.relay_base.clone(),
         );
         if let Some(command) = command {
             self.submit_studio(command, window, cx);

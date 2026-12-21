@@ -90,17 +90,21 @@ On 2026-12-21 the orchestrator and this session recorded these facts:
 1. `musicindex_node::node_services` gives the bases from the node address, the
    list response and the overrides. HitIt sends the list request with the
    document client of `src/http_client.rs`.
-2. Each index client, the provider identity, `BroadcastRegistry` and each CLI
-   command take the resolved index base. No code takes the config value as a
+2. Each index client, the provider identity and each CLI command for the
+   index take the resolved index base. No code takes the config value as a
    base.
 3. HitIt has no client of the image cache or of the lyrics index yet. It
    keeps their bases in the stored bases for a later client.
 4. `musicindex_node::node_services` also gives the relay base: the relay
    override, then the field `relay` of the service list, then the index base
    (R-NODE-8 item 2). HitIt does not choose among them. `BroadcastRegistry`
-   takes the relay base for Create, and the CLI commands `hitit event` and
-   `hitit liveitem` take it too. The event check keeps the base in
-   `event.endpoint`. No index client takes the relay base.
+   takes the relay base for Create, and the CLI commands
+   `hitit broadcast events` and `hitit liveitem` take it too. The event check
+   keeps the base in `event.endpoint`. For the id of a stored event,
+   `hitit liveitem latest` also uses `event.endpoint`. Studio pairing gives
+   the origin of the relay base as the live value origin, because the event
+   addresses are on that origin (R-NODE-7 and R-NODE-8). No index client
+   takes the relay base.
 
 ### 4. The stored bases and the daily read
 
@@ -204,7 +208,7 @@ Mechanical:
 
 Visual, for the operator:
 
-1. Settings, group Library, shows "Node address" with "Reset", and the three
+1. Settings, group Library, shows "Node address" with "Reset", and the four
    override rows below it.
 2. A failed change shows a cause that a person can read, and the old value
    stays in the field (musicindex ADR 0157 visual check 2).

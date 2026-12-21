@@ -164,8 +164,7 @@ impl SearchRowBadge {
                 Self::Roles(label.clone())
             }
             _ if is_library_artist => Self::Artist,
-            Some(FeedLinkClass::UnverifiedArtist) => Self::Artist,
-            Some(FeedLinkClass::NotNamedFirst) | None => Self::Feed,
+            _ => Self::Feed,
         }
     }
 }

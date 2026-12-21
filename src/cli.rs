@@ -299,7 +299,14 @@ fn print_liveitem_latest(settings: &CliConfig, event_id: &str, args: &[String]) 
     let options = parse_live_options(args)?;
     anyhow::ensure!(options.json, "liveitem latest requires --json");
 
-    let client = configured_relay_client(settings, options.endpoint.as_deref())?;
+    let mut endpoint = options.endpoint;
+    if endpoint.is_none() {
+        if let Ok(conn) = open_configured_db(settings) {
+            endpoint =
+                db::broadcast_event_by_event_id(&conn, event_id)?.map(|event| event.endpoint);
+        }
+    }
+    let client = configured_relay_client(settings, endpoint.as_deref())?;
     if let Some(response) = client.fetch_live_metadata_optional(event_id)? {
         return print_json(&response);
     }
@@ -1016,6 +1023,57 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn adr_0130_liveitem_latest_uses_the_stored_event_endpoint() -> Result<()> {
+        use crate::application::queries::name_lists::tests::serve_routes;
+
+        let (endpoint, requests, _) =
+            serve_routes(|_| r#"404 {"error":"metadata_not_found"}"#.to_owned(), 1);
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("config.toml");
+        let db_path = temp.path().join("library.sqlite");
+        let relay = crate::test_ports::fresh_local_listener()?;
+        let relay_base = format!("http://{}", relay.local_addr()?);
+        std::fs::write(
+            &path,
+            format!("db_path = {db_path:?}\nmusicindex_relay_override = {relay_base:?}\n"),
+        )?;
+        let settings = CliConfig {
+            path: Some(path),
+            ..CliConfig::default()
+        };
+        let node_settings = settings.snapshot()?.node_settings();
+        let node = settings
+            .node
+            .get_or_init(|| crate::node_services::NodeStartup::for_app(node_settings));
+        assert_eq!(node.relay_base.as_deref(), Ok(relay_base.as_str()));
+        drop(relay);
+
+        let conn = open_configured_db(&settings)?;
+        let event_id = "stored-event";
+        db::insert_broadcast_event(
+            &conn,
+            &db::BroadcastEventInput {
+                event_id: event_id.into(),
+                label: None,
+                endpoint,
+                token_path: "stored-event.token".into(),
+                created_at: 0,
+                last_checked_at: None,
+                last_status: None,
+                kind: db::BroadcastEventKind::Created,
+            },
+        )?;
+        drop(conn);
+
+        print_liveitem_latest(&settings, event_id, &["--json".into()])?;
+        assert_eq!(
+            *requests.lock().unwrap(),
+            ["/v1/liveitems/stored-event/metadata"]
+        );
+        Ok(())
+    }
 
     #[test]
     fn adr_0068_cli_writes_refuse_a_held_lease_without_session_changes() -> Result<()> {

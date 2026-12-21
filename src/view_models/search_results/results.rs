@@ -72,6 +72,7 @@ impl SearchRowMergeKey for ArtistResultDisplay {
     }
 
     /// Copies missing images and agreed roles from the merged row.
+    /// Sets `a11y_label` for a row with a Backstage role only.
     fn adopt_missing_thumbnail_href(&mut self, other: &Self) {
         if self.thumbnail_href.is_none() && self.art.is_none() {
             self.thumbnail_href.clone_from(&other.thumbnail_href);
@@ -85,6 +86,9 @@ impl SearchRowMergeKey for ArtistResultDisplay {
             self.link_class.clone_from(&other.link_class);
             self.backstage = other.backstage;
             self.playlist_feed = false;
+            if matches!(self.link_class, Some(FeedLinkClass::OtherRoles(_))) {
+                self.a11y_label = format!("Open the feed page {}", self.label);
+            }
         }
     }
 }

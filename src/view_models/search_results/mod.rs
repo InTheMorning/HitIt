@@ -132,6 +132,7 @@ pub(crate) struct SearchResultsInspectorPageVm {
     /// The Index feed rows are not all the feed rows of the query (ADR 0086
     /// packet 005 decision D3).
     feed_rows_partial: bool,
+    publisher_rows_partial: bool,
     /// The Library track search reached its limit, so the Library rows are
     /// not all the Library rows of the query (ADR 0086 packet 005 decision
     /// D3).
@@ -178,6 +179,7 @@ impl SearchResultsInspectorPageVm {
             selection,
             status_text: None,
             feed_rows_partial: false,
+            publisher_rows_partial: false,
             library_rows_partial: false,
             run_generation: RunGeneration::default(),
             index_result_shown: false,
@@ -589,6 +591,7 @@ impl SearchResultsInspectorPageVm {
         self.releases.replace_index_rows(rows.feeds);
         self.tracks.replace_index_rows(rows.tracks);
         self.feed_rows_partial = rows.feed_rows_partial;
+        self.publisher_rows_partial = rows.publisher_rows_partial;
         let members = self.visible_members();
         self.selection.retain_visible(&members);
         self.refresh_empty_state();
@@ -820,10 +823,7 @@ impl SearchResultsInspectorPageVm {
         }
     }
 
-    /// Tells if the rows of the tab `tab` are not all the rows of the
-    /// query. The feed rows include Artists and Backstage (ADR 0086 packet
-    /// 005 decision D3), and the Library track search holds the release and
-    /// track rows.
+    /// Tells if the query can give more rows for the tab.
     fn has_more_of(&self, tab: SearchResultsTab) -> bool {
         match tab {
             SearchResultsTab::All => SearchResultsTab::GROUPS
@@ -831,7 +831,8 @@ impl SearchResultsInspectorPageVm {
                 .any(|group| self.has_more_of(group)),
             SearchResultsTab::Releases => self.feed_rows_partial || self.library_rows_partial,
             SearchResultsTab::Tracks => self.library_rows_partial,
-            SearchResultsTab::Artists | SearchResultsTab::Backstage => self.feed_rows_partial,
+            SearchResultsTab::Artists => self.feed_rows_partial || self.publisher_rows_partial,
+            SearchResultsTab::Backstage => self.publisher_rows_partial,
         }
     }
 
