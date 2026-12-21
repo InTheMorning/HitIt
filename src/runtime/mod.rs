@@ -21,7 +21,6 @@
 #![warn(clippy::pedantic)]
 
 pub mod actor;
-pub mod broadcast_observation;
 pub mod broadcast_readiness;
 pub mod broadcast_service_watch;
 pub mod musicbrainz_feed_saga;
@@ -33,9 +32,6 @@ pub(crate) mod tag_update;
 pub mod vm_bus;
 
 pub use actor::{Actor, ActorHandle, Snapshot};
-pub use broadcast_observation::{
-    BroadcastObservationHandle, BroadcastObservationOutcome, BroadcastObservationSnapshot,
-};
 pub(crate) use broadcast_readiness::{BroadcastReadinessSnapshot, BroadcastReadinessWatchHandle};
 pub use broadcast_service_watch::{
     BroadcastEncoderSnapshot, BroadcastEncoderWatchTarget, BroadcastInstanceSnapshot,
