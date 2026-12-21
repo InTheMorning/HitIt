@@ -191,6 +191,15 @@ the row "Node address".
 - A value that has no scheme, for example `api.musicindex.org`, is not valid
   now. The configuration repair shows it.
 
+## Open Points
+
+- Studio keeps the live value origin from the time of pairing (Decision 3
+  item 4). After a change of the relay base, and for a pairing from before
+  2026-12-21, that origin is not the origin of the new event addresses.
+  Studio then refuses those addresses until the user connects Studio again.
+  HitIt gives no notice. The orchestrator recorded this limit on 2026-12-21.
+  A notice needs a decision.
+
 ## Verification
 
 Mechanical:
