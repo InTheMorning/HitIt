@@ -642,7 +642,7 @@ fn recovery_summary(entry: &RecoveryIntent) -> String {
 
 pub(crate) fn edit_label(dependency: Dependency) -> &'static str {
     match canonical_dependency(dependency) {
-        Dependency::MusicIndex => "Edit endpoint",
+        Dependency::MusicIndex => "Edit node settings",
         Dependency::Playback => "Edit player settings",
         Dependency::Publisher => "Edit relay sender settings",
         Dependency::Producer => "Edit publication settings",
@@ -655,7 +655,7 @@ pub(crate) fn edit_label(dependency: Dependency) -> &'static str {
 
 fn edit_help(dependency: Dependency) -> &'static str {
     match canonical_dependency(dependency) {
-        Dependency::MusicIndex => "Edit endpoint opens musicindex_endpoint in Settings.",
+        Dependency::MusicIndex => "Edit node settings opens Configuration repair.",
         Dependency::Playback => "Edit player settings opens the player configuration in Settings.",
         Dependency::Publisher => {
             "Edit relay sender settings opens the host configuration in Settings."
@@ -1126,7 +1126,7 @@ mod tests {
         );
         assert_eq!(
             vm.action(CapabilityAction::Repair(id)).label,
-            "Edit endpoint"
+            "Edit node settings"
         );
         assert_eq!(
             vm.action(CapabilityAction::Verify(id)).label,
@@ -1140,7 +1140,7 @@ mod tests {
             .help
             .as_ref()
             .unwrap()
-            .contains("opens musicindex_endpoint in Settings"));
+            .contains("opens Configuration repair"));
         let help = vm.rows(true)[0].help.clone().unwrap();
         assert!(help.contains("without sending a search"));
         assert!(help.contains("Run search again sends this original query"));

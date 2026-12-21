@@ -47,16 +47,17 @@ in the Event row of Live Metadata. It copies two tags. For an event reserved by 
 The app cannot copy a tag when the stored endpoint gives no URI. Write the tags by hand in this form and in this order:
 
 ```xml
-<podcast:liveValue uri="https://api.musicindex.org/event?event_id=EVENT_ID" protocol="socket.io"/>
-<podcast:liveValue uri="https://api.musicindex.org/v1/liveitems/EVENT_ID" protocol="musicindex"/>
+<podcast:liveValue uri="RELAY_ORIGIN/event?event_id=EVENT_ID" protocol="socket.io"/>
+<podcast:liveValue uri="RELAY_ORIGIN/v1/liveitems/EVENT_ID" protocol="musicindex"/>
 ```
 
 Keep the Socket.IO tag first. A listener app uses the first tag that it can read.
 
-The host is the relay endpoint of the event, without its path. For an event in the app registry,
-find the endpoint in the `endpoint` field of `hitit broadcast events list --json`. For an event
-reserved by another tool, use the relay address of that reservation. Keep the scheme and
-the port of the endpoint. Replace `EVENT_ID` with the event identifier.
+Set `RELAY_ORIGIN` to the scheme, host, and port of the event's relay address.
+Find the address in the `endpoint` field of `hitit broadcast events list --json`.
+For an event from an external tool, use the relay address of its reservation.
+Replace `EVENT_ID` with the event identifier. For a new event, HitIt uses the
+index base that it gets from the node address in Settings.
 
 The local chain can report success without this tag. In that case the publisher
 sends payloads to the relay, but listener apps do not discover the event and no

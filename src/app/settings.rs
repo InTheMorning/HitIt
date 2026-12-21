@@ -4,10 +4,12 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, ClipboardItem, Context, Empty, IntoElement, ParentElement, Styled, Window};
+use gpui::{
+    AnyElement, ClipboardItem, Context, Empty, Entity, IntoElement, ParentElement, Styled, Window,
+};
+use gpui_component::input::InputState;
 
 use crate::config;
-use crate::theme_profile::ThemeProfile;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog, ConfirmationDialogDisplay, ConfirmationDialogHandlers,
 };
@@ -15,8 +17,8 @@ use crate::ui::composites::maintenance_page::PageNavigation;
 use crate::ui::composites::selectable_text::SelectableText;
 use crate::ui::composites::settings::{
     settings_actions, settings_cached_row, settings_frame, settings_heading, settings_message,
-    settings_section_heading, settings_tab_row, settings_text_input, settings_value_and_action,
-    SettingsCallback,
+    settings_section_heading, settings_tab_row, settings_text_field_with_action,
+    settings_text_input_enabled, settings_value_and_action, SettingsCallback,
 };
 use crate::ui::composites::settings_row::{settings_row, SettingsRowDisplay};
 use crate::ui::control_styles::ControlStyle;
@@ -114,7 +116,8 @@ impl TopApp {
                 window,
                 cx,
             ),
-            SettingsEffect::Save => self.save_settings(window, cx),
+            SettingsEffect::Save => self.save_settings(false, window, cx),
+            SettingsEffect::ResetNode => self.reset_node_draft(window, cx),
             SettingsEffect::CopyVersion => {
                 cx.write_to_clipboard(ClipboardItem::new_string(SettingsVm::version_line()));
             }
@@ -263,16 +266,111 @@ impl TopApp {
         }
     }
 
-    fn use_default_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.endpoint_input.update(cx, |input, cx| {
-            input.set_value(crate::api::DEFAULT_BASE_URL, window, cx);
-        });
-        self.flac_path_input.update(cx, |input, cx| {
-            input.set_value("", window, cx);
-        });
-        self.set_ui_scale(config::UiScale::Medium, window, cx);
-        self.set_theme_profile(ThemeProfile::default(), window, cx);
-        self.save_settings(window, cx);
+    pub(super) fn use_default_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.node_checking() {
+            return;
+        }
+        self.reset_node_draft(window, cx);
+        self.save_settings(true, window, cx);
+    }
+
+    fn reset_node_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings.clear_node_errors();
+        self.write_node_fields(SettingsVm::default_node_values(), window, cx);
+    }
+
+    pub(super) fn node_inputs(&self) -> [&Entity<InputState>; 4] {
+        let [index, image_cache, lyrics] = &self.node_override_inputs;
+        [&self.endpoint_input, index, image_cache, lyrics]
+    }
+
+    fn write_node_fields(&self, values: [String; 4], window: &mut Window, cx: &mut Context<Self>) {
+        for (input, value) in self.node_inputs().into_iter().zip(values) {
+            if input.read(cx).value().as_str() != value {
+                input.update(cx, |input, cx| input.set_value(value, window, cx));
+            }
+        }
+    }
+
+    pub(super) fn restore_node_fields(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.write_node_fields(self.settings.saved_node_values().clone(), window, cx);
+    }
+
+    pub(super) fn set_saved_node_fields(
+        &mut self,
+        values: [String; 4],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings.set_saved_node_values(values);
+        self.restore_node_fields(window, cx);
+    }
+
+    pub(super) fn set_index_base(
+        &mut self,
+        endpoint: config::MusicIndexEndpoint,
+        cx: &mut Context<Self>,
+    ) {
+        if self.musicindex_endpoint != endpoint {
+            self.musicindex_endpoint = endpoint.clone();
+            self.library.update(cx, |library, cx| {
+                library.set_musicindex_endpoint(endpoint, cx);
+            });
+        }
+    }
+
+    pub(super) fn record_node_notice(&mut self, notice: String) {
+        use crate::view_models::app_events::{AppEvent, AppEventOwner};
+        self.app_events
+            .record(AppEvent::now(AppEventOwner::NodeServices, notice));
+    }
+
+    pub(super) fn apply_service_bases(
+        &mut self,
+        bases: &crate::node_services::StoredBases,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(error) = crate::node_services::write_default_store(bases) {
+            self.record_node_notice(format!("{error:#}"));
+        }
+        self.set_index_base(bases.endpoint(), cx);
+    }
+
+    pub(super) fn start_node_refresh(
+        &mut self,
+        stored: Option<crate::node_services::StoredBases>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(cancel) = self.node_refresh.take() {
+            cancel.cancel();
+        }
+        let Some(host) = self.runtime_host.as_ref() else {
+            self.pending_node_refresh = stored;
+            return;
+        };
+        let Some(stored) = stored else {
+            return;
+        };
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let _enter = host.handle().enter();
+        let receiver = crate::runtime::node_services::refresh(
+            self.command_runner.session(),
+            stored,
+            cancel.clone(),
+        );
+        crate::presentation::bridge_watch(
+            receiver,
+            {
+                let cancel = cancel.clone();
+                move |app: &mut Self, bases, cx| {
+                    if let Some(bases) = bases.filter(|_| !cancel.is_cancelled()) {
+                        app.apply_service_bases(&bases, cx);
+                    }
+                }
+            },
+            cx,
+        );
+        self.node_refresh = Some(cancel);
     }
 
     pub(super) fn apply_corrected_presentation(
@@ -304,11 +402,6 @@ impl TopApp {
     ) {
         // Form values and appearance share the accepted task 006 owner.
         // Scoped capability checks are queued separately; Save never retries an action.
-        if let Ok(endpoint) = &snapshot.musicindex_endpoint {
-            self.endpoint_input.update(cx, |input, cx| {
-                input.set_value(endpoint.clone(), window, cx);
-            });
-        }
         if let Ok(path) = &snapshot.flac_path {
             let value = path
                 .as_ref()
@@ -410,7 +503,15 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
         content.push(settings_message(app.settings_status.clone(), cx));
     }
     let page_scroll = app.settings_scroll.handle(app.settings.selected());
-    settings_frame(tab_row, navigation, content, page_scroll, workspace, cx)
+    settings_frame(
+        tab_row,
+        navigation,
+        content,
+        page_scroll,
+        workspace,
+        app.settings.node_check_message(),
+        cx,
+    )
 }
 
 /// One row of a General or Library section. The view model gives the name,
@@ -436,22 +537,46 @@ fn settings_content_row(
         SettingsContent::Defaults => {
             settings_actions(app.settings.defaults_action(correction_idle), &callback, cx)
         }
-        SettingsContent::Endpoint => {
+        SettingsContent::NodeAddress
+        | SettingsContent::IndexOverride
+        | SettingsContent::ImageCacheOverride
+        | SettingsContent::LyricsOverride => {
+            let input = app.node_inputs()[field.node_field_index()];
+            let value = input.read(cx).value();
+            let error = app.settings.node_field_error(field, &value);
             let label = field.form_field_label();
-            let missing = app
-                .settings
-                .endpoint_missing(&app.endpoint_input.read(cx).value());
-            let input = settings_text_input(
-                &app.endpoint_input,
-                Some(
-                    label
-                        .accessibility_label(SettingsContent::draft_shows_marks(), missing)
-                        .into(),
-                ),
+            let mut accessibility =
+                label.accessibility_label(SettingsContent::draft_shows_marks(), false);
+            if let Some(error) = error {
+                accessibility.push(' ');
+                accessibility.push_str(error);
+            }
+            let input = settings_text_input_enabled(
+                input,
+                Some(accessibility.into()),
+                correction_idle && !app.settings.node_checking(),
                 cx,
             );
-            crate::ui::primitives::field_label::missing_field(input, missing, label.error_line, cx)
-                .into_any_element()
+            let input = crate::ui::primitives::field_label::missing_field(
+                input,
+                error.is_some(),
+                error.unwrap_or_default().to_owned(),
+                cx,
+            )
+            .into_any_element();
+            if field == SettingsContent::NodeAddress {
+                settings_text_field_with_action(
+                    input,
+                    settings_actions(
+                        app.settings.reset_node_action(correction_idle),
+                        &callback,
+                        cx,
+                    ),
+                    cx,
+                )
+            } else {
+                input
+            }
         }
         SettingsContent::MusicDirectory => settings_value_and_action(
             settings_message(app.music_dir.display().to_string(), cx),

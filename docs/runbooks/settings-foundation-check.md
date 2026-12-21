@@ -4,9 +4,8 @@ ADR 0069 task 001 complete - 2026-09-11. V1–V3 and all preservation inspection
 accepted; fixture cleanup confirmed. The packet records operator evidence.
 This procedure remains a manual regression check.
 Run these steps in a Linux desktop terminal with Python 3.11 or newer.
-No audio hardware, installed player/converter, reachable Index or running
-broadcast service is needed. The fixture supplies local tracks and service
-stubs. Close the normal app first.
+Step 6 needs access to the default Music Index node and its index service.
+The fixture supplies local tracks. Close the normal app first.
 
 ## Operator Visual Check
 
@@ -23,8 +22,9 @@ stubs. Close the normal app first.
    ```
 
 2. **V1 — grouping, keyboard and scroll.** Press Ctrl+Comma. Initial entry must
-   show General. General has UI scale and Theme; Library has endpoint, music
-   directory, flac and the audio cache; Diagnostics has Background tools.
+   show General. General has UI scale and Theme. Library has Node address,
+   Reset, three overrides, Music directory, Audio converter, and the audio cache.
+   Diagnostics has Background tools.
    Walk the group buttons with mouse and Tab/Shift+Tab plus Enter/Space.
    Tab must show an outline on the focused button; moving focus alone must not
    select a group. Enter/Space activates that button and keeps focus there;
@@ -39,11 +39,11 @@ stubs. Close the normal app first.
    or reports pushing navigation out of reach fail.
 
 3. **V2 — unsaved text and session selection.** In Library, append
-   `/unsaved-settings-check` to the endpoint without saving. Switch to General
+   `/unsaved-settings-check` to the node address without saving. Switch to General
    and back; the text remains. Visit Music with Ctrl+1, then return with
    Ctrl+Comma; Library and its text remain. Repeat through Show with Ctrl+2
    and return with Ctrl+3. Do not use transport or service controls. From the
-   endpoint field, Ctrl+F must focus the toolbar search; Ctrl+1/2/3 and
+   Node address field, Ctrl+F must focus the toolbar search; Ctrl+1/2/3 and
    Ctrl+Comma must still reach their sections. Return to General: the appearance
    preview remains. Settings must contain no queue, transport or broadcast
    status panel. Quit with Ctrl+Q, then inspect:
@@ -56,24 +56,30 @@ stubs. Close the normal app first.
    playlist membership, local bindings and migration records must be preserved;
    no residual probe files are permitted. A failure means keep the fixture.
 
-4. **V2 — Save from General includes Library.** Relaunch:
+4. **V2 — Save from General includes Library.** Start a local index for the check.
+   Keep it open through steps 4 and 5. Port 18741 must be available.
 
    ```bash
+   mkdir -p -- "$settings_fixture/node/settings-foundation/v1/node"
+   printf '{}' > "$settings_fixture/node/settings-foundation/v1/node/capabilities"
+   python3 -m http.server 18741 --bind 127.0.0.1 --directory "$settings_fixture/node" &
+   settings_node_pid=$!
    python3 docs/runbooks/startup-recovery-fixture.py run "$settings_fixture"
    ```
 
-   In Library, set endpoint to `http://127.0.0.1:9/settings-foundation`, leave
-   music directory unchanged, and set flac to `/usr/bin/flac`. This is only a
-   configuration value; the check does not invoke it or require it installed.
-   In General select Light and L and read the shared Save/default scope.
-   Before saving, return to Library and confirm the endpoint and flac fields
-   still contain the exact values above. If either changed, record which
-   value changed and stop before Save. If both remain, return to General and
-   click Save. Return to Library again and verify both values. Record any
-   error or reversion, then quit. These five field values are intentional;
-   every other config key except workspace preferences must remain the same.
-   Verify below. A failed assertion leaves this check open and does not create
-   the snapshot required by step 5; keep the fixture for diagnosis.
+   In Library, set Node address to `http://127.0.0.1:18741/settings-foundation`.
+   Keep the music directory. Set the flac path to `/usr/bin/flac` in Converter setup.
+   The check does not use the executable.
+
+   In General, select Light and L. Read the Save instructions.
+   Open Library and check the node address and flac path. If a value changed,
+   record the value and stop.
+
+   In General, click Save and wait for the node check. Open Library and check
+   the saved values. Close HitIt.
+
+   Use the command below to examine the configuration. If the command shows an error,
+   keep the fixture for diagnosis. Step 5 uses the saved configuration copy.
 
    ```bash
    python3 - "$settings_fixture" <<'PY'
@@ -81,7 +87,7 @@ stubs. Close the normal app first.
    root = pathlib.Path(sys.argv[1])
    before = tomllib.loads((root / 'case.config').read_text())
    after = tomllib.loads((root / 'config/hitit/config.toml').read_text())
-   expected = dict(musicindex_endpoint='http://127.0.0.1:9/settings-foundation',
+   expected = dict(musicindex_endpoint='http://127.0.0.1:18741/settings-foundation',
                    music_dir=str(root / 'music'), flac_path='/usr/bin/flac',
                    theme_profile='light', ui_scale='large')
    assert all(after.get(key) == value for key, value in expected.items()), after
@@ -96,7 +102,7 @@ stubs. Close the normal app first.
 
 5. **V2 — Save from Library includes General.** Relaunch using the same `run`
    command. In General select Dark and XL, switch to Library and click Save.
-   The endpoint, music directory and flac values must remain. Quit and verify:
+   The node address, music directory, and flac values must remain. Quit and verify:
 
    ```bash
    python3 - "$settings_fixture" <<'PY'
@@ -114,29 +120,16 @@ stubs. Close the normal app first.
    PY
    ```
 
-6. **V2 — Use Defaults has global scope.** Prepare the default music root in
-   this verified fixture before relaunching. The startup fixture creates its
-   seeded `music` directory and isolated `home`, but not `home/V4Vmusic`.
-   Save prepares only the `artists` child of an existing music root.
+6. **V2 — Use Defaults has global scope.** Open HitIt with the fixture.
 
    ```bash
-   python3 docs/runbooks/startup-recovery-fixture.py verify "$settings_fixture" &&
-     mkdir -p -- "$settings_fixture/home/V4Vmusic" &&
-     python3 docs/runbooks/startup-recovery-fixture.py run "$settings_fixture"
+   python3 docs/runbooks/startup-recovery-fixture.py run "$settings_fixture"
    ```
 
-   Enter Library and click Use Defaults. General must preview Dark and M;
-   Library must show the default endpoint, empty flac and a music directory
-   under this fixture's `home`. Defaults immediately saves both groups, as
-   before this packet. Quit and verify the intended reset before restoring
-   the fixture baseline:
-
-   If the directory setup was omitted, the app saves defaults but reports that
-   it could not prepare `home/V4Vmusic/artists` because the parent is absent.
-   That preparation failure does not mean the configuration save failed.
-   Complete the value assertion below before any fixture reset. After it passes,
-   restore the baseline before relaunching so the configured music root exists.
-   Step 9 removes any default directory created under this fixture.
+   In General, click Use Defaults and confirm. General must show Dark and M.
+   Library must show `https://musicindex.org` and three empty overrides.
+   The flac path must be empty. Close HitIt after the node check and save finish.
+   Use the command below to examine the saved settings.
 
    ```bash
    python3 - "$settings_fixture" <<'PY'
@@ -144,10 +137,12 @@ stubs. Close the normal app first.
    root = pathlib.Path(sys.argv[1])
    before = tomllib.loads((root / 'case.config').read_text())
    after = tomllib.loads((root / 'config/hitit/config.toml').read_text())
-   expected = dict(musicindex_endpoint='https://api.musicindex.org',
-                   music_dir=str(root / 'home/V4Vmusic'), theme_profile='dark', ui_scale='medium')
+   expected = dict(musicindex_endpoint='https://musicindex.org',
+                   music_dir=str(root / 'music'), theme_profile='dark', ui_scale='medium')
    assert all(after.get(key) == value for key, value in expected.items()), after
    assert 'flac_path' not in after, 'Defaults did not clear flac'
+   for key in ('musicindex_index_override', 'musicindex_image_cache_override', 'musicindex_lyrics_override'):
+       assert key not in after, key
    for key in (*expected, 'flac_path', 'workspace', 'workspace_layout'):
        before.pop(key, None)
        after.pop(key, None)
@@ -181,11 +176,10 @@ stubs. Close the normal app first.
    locations must remain. Copy report and paste into a scratch editor; the full
    report must match even at narrow width. In Library, scroll to the cached files
    and their actions without deleting anything. Walk General/Library and return to
-   Diagnostics; report identity and times must remain. In Library, enter a valid
-   endpoint and click Save: the existing invalid on-disk configuration must
-   still reject the save, with the error visible in Library. General's Save and
-   Use Defaults must also reject that same invalid document. Check that useful
-   errors are visible in the editable group. Quit and inspect:
+   Diagnostics. Check the report identity and times. In Library, enter the local
+   node address from step 4 and click Save. The invalid configuration file
+   prevents the save. Check for the error in Library. Check the same error with
+   Save and Use Defaults in General. Close HitIt and inspect the fixture.
 
    ```bash
    python3 docs/runbooks/startup-recovery-fixture.py inspect "$settings_fixture"
@@ -220,15 +214,16 @@ stubs. Close the normal app first.
    only this new fixture:
 
    ```bash
+   kill "$settings_node_pid"
+   unset settings_node_pid
    python3 docs/runbooks/startup-recovery-fixture.py cleanup "$settings_fixture" &&
    unset settings_fixture
    ```
 
    Close the scratch editor buffer; if you saved a separate report file, remove
-   that test report too. Cleanup removes the disposable config, database, music, default music folder
-   and saved config evidence inside that directory. It changes no system units
-   or desktop audio routes. This packet does not close inherited Music checks;
-   record any overlapping ADR 0030 Settings scroll evidence by its exact scope.
+   that test report too. Cleanup removes the fixture, including its configuration,
+   database, music, and configuration copies. Record the scope of each ADR 0030
+   Settings scroll check that you do in this fixture.
 
 ## Keyboard Focus Regression Check
 

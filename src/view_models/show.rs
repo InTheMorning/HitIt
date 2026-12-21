@@ -4513,7 +4513,7 @@ mod tests {
         )
         .unwrap();
         let no_player = make_page(FeatureAvailability::from_resources(
-            &"http://index.test".into(),
+            &"https://index.test".into(),
             &valid.broadcast(),
             false,
         ));

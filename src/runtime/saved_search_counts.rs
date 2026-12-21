@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use tokio::sync::{mpsc, watch};
+use tokio_util::sync::CancellationToken;
 
 use crate::application::application_query_service::ApplicationQueryService;
 use crate::application::command_bus::ApplicationCommand;
@@ -79,9 +80,20 @@ pub(crate) struct SavedSearchCountsSnapshot {
 pub(crate) struct SavedSearchCountsHandle {
     snapshot: watch::Receiver<SavedSearchCountsSnapshot>,
     requests: mpsc::UnboundedSender<SavedSearchCountRequest>,
+    cancel: CancellationToken,
+}
+
+impl Drop for SavedSearchCountsHandle {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
 }
 
 impl SavedSearchCountsHandle {
+    pub(crate) fn stop_token(&self) -> CancellationToken {
+        self.cancel.clone()
+    }
+
     /// Subscribes to the counts. Each run publishes one snapshot for each
     /// saved search it counts.
     #[must_use]
@@ -107,6 +119,8 @@ pub(crate) fn spawn(
     let (snapshot_tx, snapshot_rx) = watch::channel(SavedSearchCountsSnapshot::default());
     let (request_tx, mut request_rx) = mpsc::unbounded_channel::<SavedSearchCountRequest>();
     let stop = session.stop_token();
+    let cancel = CancellationToken::new();
+    let actor_cancel = cancel.clone();
     session.spawn_actor("Saved search new results", async move {
         let mut conn = conn;
         let mut last_run: Option<Instant> = None;
@@ -115,6 +129,7 @@ pub(crate) fn spawn(
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
+                () = actor_cancel.cancelled() => break,
                 request = request_rx.recv() => {
                     let Some(request) = request else { break };
                     let now = Instant::now();
@@ -124,19 +139,21 @@ pub(crate) fn spawn(
                     last_run = Some(now);
                     let shared = Arc::new(request);
                     for index in 0..shared.jobs.len() {
-                        if stop.is_cancelled() {
+                        if stop.is_cancelled() || actor_cancel.is_cancelled() {
                             break;
                         }
                         let id = shared.jobs[index].id;
                         let job_request = Arc::clone(&shared);
                         let job_endpoint = endpoint.clone();
                         let job_conn = conn;
+                        let job_cancel = actor_cancel.clone();
                         let joined = tokio::task::spawn_blocking(move || {
                             let count = count_saved_search(
                                 &job_conn,
                                 &job_endpoint,
                                 &job_request,
                                 index,
+                                &job_cancel,
                             );
                             (job_conn, count)
                         })
@@ -145,6 +162,9 @@ pub(crate) fn spawn(
                             return;
                         };
                         conn = returned;
+                        if actor_cancel.is_cancelled() {
+                            break;
+                        }
                         counts.insert(id, count);
                         let _ = snapshot_tx.send(SavedSearchCountsSnapshot {
                             counts: counts.clone(),
@@ -157,6 +177,7 @@ pub(crate) fn spawn(
     SavedSearchCountsHandle {
         snapshot: snapshot_rx,
         requests: request_tx,
+        cancel,
     }
 }
 
@@ -170,6 +191,7 @@ fn count_saved_search(
     endpoint: &MusicIndexEndpoint,
     request: &SavedSearchCountRequest,
     index: usize,
+    cancel: &CancellationToken,
 ) -> NewResultCount {
     let job = &request.jobs[index];
     let run = SearchRun::new_with(&job.query, request.options);
@@ -198,6 +220,9 @@ fn count_saved_search(
         let (index_rows, _events) = outcome.into_parts();
         page.replace_index_results(index_rows);
     }
+    if cancel.is_cancelled() {
+        return NewResultCount::Unavailable;
+    }
     let result_keys = page.result_keys();
     let Ok(seen) = saved_search_seen::read_seen(conn, job.id.0) else {
         return NewResultCount::Unavailable;
@@ -218,6 +243,29 @@ mod tests {
     use super::*;
     use crate::db::saved_searches::{insert_saved_search, StoredStartTab};
     use crate::db::{upgrades, CURRENT_VERSION};
+
+    fn count_saved_search(
+        conn: &Connection,
+        endpoint: &MusicIndexEndpoint,
+        request: &SavedSearchCountRequest,
+        index: usize,
+    ) -> NewResultCount {
+        super::count_saved_search(conn, endpoint, request, index, &CancellationToken::new())
+    }
+
+    #[test]
+    fn adr_0130_a_canceled_count_does_not_initialize_the_seen_set() {
+        let conn = setup_db();
+        let id = insert_saved(&conn, "in:library ambient");
+        let request = request_for(id, "in:library ambient");
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        assert_eq!(
+            super::count_saved_search(&conn, &endpoint(), &request, 0, &cancel),
+            NewResultCount::Unavailable
+        );
+        assert_eq!(saved_search_seen::read_seen(&conn, id).unwrap(), None);
+    }
 
     fn setup_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();

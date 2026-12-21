@@ -1514,3 +1514,13 @@ Operator checks V1 to V3 remain open.
 
 The main session did not walk V1 and V2 on Xvfb, because the sheet needs a paired Studio. These checks need the operator.
 
+
+## 76. ADR 0130 Node Address - 2026-12-21
+
+[Task 001](tasks/adr-0130-task-001-node-address-and-service-bases.md) is implemented.
+Operator checks V1 and V2 remain open.
+
+- V1: Settings, Library, shows "Node address" with "Reset", and the rows "Index override", "Image cache override" and "Lyrics override" below it.
+- V2: Type `https://example.invalid` in "Node address" and click Save. The field shows the cause below it, and the field gets the old value again.
+
+The main session walked V1 and V2 on Xvfb on 2026-12-21. V1 and V2 were Green. These results close no operator gate.

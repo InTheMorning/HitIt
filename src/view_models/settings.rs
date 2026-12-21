@@ -2,7 +2,10 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_node::Service;
+
 use crate::config::UiScale;
+use crate::node_services::{NodeError, NodeSettings, StoredBases};
 use crate::theme_profile::ThemeProfile;
 
 use super::form_field::{form_can_submit, FormFieldLabel, RequiredFieldState};
@@ -63,9 +66,7 @@ impl SettingsGroup {
     /// The sections and rows of the group (ADR 0093 Decision 7). Diagnostics
     /// holds tools, not settings, so it has no section.
     pub(crate) const fn sections(self) -> &'static [SettingsSection] {
-        use SettingsContent::{
-            CachedFiles, Defaults, Endpoint, FlacPath, MusicDirectory, Scale, Theme,
-        };
+        use SettingsContent::{CachedFiles, Defaults, FlacPath, MusicDirectory, Scale, Theme};
         match self {
             Self::General => &[
                 SettingsSection {
@@ -88,7 +89,7 @@ impl SettingsGroup {
             Self::Library => &[
                 SettingsSection {
                     heading: "Music Index",
-                    rows: &[Endpoint],
+                    rows: &SettingsContent::NODE_FIELDS,
                 },
                 SettingsSection {
                     heading: "Files",
@@ -157,7 +158,10 @@ pub(crate) enum SettingsContent {
     TestSound,
     Scale,
     Theme,
-    Endpoint,
+    NodeAddress,
+    IndexOverride,
+    ImageCacheOverride,
+    LyricsOverride,
     MusicDirectory,
     FlacPath,
     Defaults,
@@ -189,15 +193,45 @@ impl SettingsRowControl {
 
 impl SettingsContent {
     pub(crate) fn form_field_label(self) -> FormFieldLabel {
-        if self == Self::Endpoint {
-            FormFieldLabel::required(self.label(), "Add the Music Index endpoint.")
+        if self == Self::NodeAddress {
+            FormFieldLabel::required(self.label(), "Add the node address.")
         } else {
             FormFieldLabel::optional(self.label())
         }
     }
 
     /// The fields of the Settings draft, which one Save writes.
-    pub(crate) const DRAFT_FIELDS: [Self; 3] = [Self::Scale, Self::Theme, Self::Endpoint];
+    pub(crate) const DRAFT_FIELDS: [Self; 6] = [
+        Self::Scale,
+        Self::Theme,
+        Self::NodeAddress,
+        Self::IndexOverride,
+        Self::ImageCacheOverride,
+        Self::LyricsOverride,
+    ];
+
+    pub(crate) const NODE_FIELDS: [Self; 4] = [
+        Self::NodeAddress,
+        Self::IndexOverride,
+        Self::ImageCacheOverride,
+        Self::LyricsOverride,
+    ];
+
+    pub(crate) fn node_field_index(self) -> usize {
+        Self::NODE_FIELDS
+            .iter()
+            .position(|field| *field == self)
+            .expect("node settings field")
+    }
+
+    fn for_service(service: Option<Service>) -> Self {
+        match service {
+            None => Self::NodeAddress,
+            Some(Service::Index) => Self::IndexOverride,
+            Some(Service::ImageCache) => Self::ImageCacheOverride,
+            Some(Service::Lyrics) => Self::LyricsOverride,
+        }
+    }
 
     /// True when the Settings draft shows the required marks (ADR 0120
     /// Decision 2).
@@ -213,7 +247,10 @@ impl SettingsContent {
             Self::Defaults | Self::CachedFiles | Self::TestSound => {
                 Some(SettingsRowControl::Action)
             }
-            Self::Endpoint => Some(SettingsRowControl::TextField),
+            Self::NodeAddress
+            | Self::IndexOverride
+            | Self::ImageCacheOverride
+            | Self::LyricsOverride => Some(SettingsRowControl::TextField),
             Self::MusicDirectory | Self::FlacPath => Some(SettingsRowControl::ValueAndAction),
             Self::MpvStatus
             | Self::BackgroundReports
@@ -229,7 +266,10 @@ impl SettingsContent {
             Self::MpvStatus => "mpv status",
             Self::TestSound => "Test sound",
             Self::Theme => "Theme",
-            Self::Endpoint => "Music Index endpoint",
+            Self::NodeAddress => "Node address",
+            Self::IndexOverride => "Index override",
+            Self::ImageCacheOverride => "Image cache override",
+            Self::LyricsOverride => "Lyrics override",
             Self::MusicDirectory => "Music directory",
             Self::FlacPath => "Audio converter",
             Self::Defaults => "Default values",
@@ -246,11 +286,14 @@ impl SettingsContent {
             Self::ShowPlayer => "\"No sound\" is for tests only. Nothing plays, and the Show cannot start.",
             Self::TestSound => "Play a tone to check the speakers.",
             Self::Theme => "Applies immediately. Click Save to persist.",
-            Self::Endpoint => "Use api.musicindex.org or a full http/https URL.",
+            Self::NodeAddress => "The address of a Music Index node, for example https://musicindex.org.",
             Self::MusicDirectory => "Current session folder. Open Configuration repair to test and save a different existing folder after ending this session.",
             Self::FlacPath => "Test FLAC and ffmpeg availability, edit the FLAC executable path, and save it with an original-file backup in Converter setup.",
             Self::Defaults => "Resets the General and Library settings to the defaults and saves them.",
             Self::CachedFiles => "Files that a Library removal moved out of the music folder. Delete removes a file for good.",
+            Self::IndexOverride => "HitIt uses this base for Index requests and new broadcast events.",
+            Self::ImageCacheOverride => "HitIt stores this base for a later image cache client.",
+            Self::LyricsOverride => "HitIt stores this base for a later lyrics client.",
             Self::MpvStatus
             | Self::BackgroundReports
             | Self::SessionMaintenance
@@ -269,6 +312,7 @@ pub(crate) enum SettingsAction {
     SelectDiagnostic(DiagnosticPage),
     SelectView(MaintenanceView),
     Save,
+    ResetNode,
     CopyVersion,
     UseDefaults,
     SetScale(UiScale),
@@ -326,6 +370,7 @@ pub(crate) enum SettingsEffect {
     Navigate,
     ConfigureConverter,
     Save,
+    ResetNode,
     /// Opens the confirmation of "Use Defaults…". Its confirm button resets
     /// and saves the defaults.
     ConfirmUseDefaults,
@@ -368,9 +413,11 @@ pub(crate) struct SettingsVm {
     selected: SettingsGroup,
     diagnostic: DiagnosticPage,
     views: [MaintenanceView; 4],
-    /// The touched flag of the Music Index endpoint (ADR 0120 Decision 6
-    /// item 2).
+    /// The touched flag of the node address (ADR 0120 Decision 6 item 2).
     endpoint_required: RequiredFieldState,
+    saved_node_values: [String; 4],
+    node_checking: bool,
+    node_error: Option<(SettingsContent, String)>,
 }
 
 impl SettingsVm {
@@ -469,6 +516,7 @@ impl SettingsVm {
                 SettingsEffect::Navigate
             }
             SettingsAction::Save => SettingsEffect::Save,
+            SettingsAction::ResetNode => SettingsEffect::ResetNode,
             SettingsAction::CopyVersion => SettingsEffect::CopyVersion,
             SettingsAction::UseDefaults => SettingsEffect::ConfirmUseDefaults,
             SettingsAction::SetScale(scale) => SettingsEffect::SetScale(scale),
@@ -554,13 +602,13 @@ impl SettingsVm {
             id: "settings-default".into(),
             label: "Use Defaults…".into(),
             a11y_label: "Reset and save General and Library defaults".into(),
-            availability: Self::form_availability(correction_idle),
+            availability: Self::form_availability(correction_idle && !self.node_checking),
             selected: false,
         }]
     }
 
     /// The Save action. It stays at the end of the form until ADR 0069 task
-    /// 002 moves it to the page bar. Save is off while the endpoint is empty
+    /// 002 moves it to the page bar. Save is off while the node address is empty
     /// (ADR 0120 Decision 7).
     pub(crate) fn edit_actions(
         &self,
@@ -570,10 +618,11 @@ impl SettingsVm {
         if !self.editable() {
             return Vec::new();
         }
-        let availability = if correction_idle && Self::save_off_cause(endpoint).is_some() {
+        let idle = correction_idle && !self.node_checking;
+        let availability = if idle && Self::save_off_cause(endpoint).is_some() {
             StartupAvailability::LooksOff
         } else {
-            Self::form_availability(correction_idle)
+            Self::form_availability(idle)
         };
         vec![SettingsActionDisplay {
             action: SettingsAction::Save,
@@ -586,33 +635,120 @@ impl SettingsVm {
     }
 
     /// The cause for Save to be off that ADR 0120 adds to ADR 0118 Decision
-    /// 11: the error line of the empty endpoint.
+    /// 11: the error line of the empty node address.
     #[must_use]
     pub(crate) fn save_off_cause(endpoint: &str) -> Option<&'static str> {
-        let label = SettingsContent::Endpoint.form_field_label();
+        let label = SettingsContent::NodeAddress.form_field_label();
         (!form_can_submit(std::slice::from_ref(&label), &[endpoint.to_owned()]))
             .then_some(label.error_line)
     }
 
-    /// A press on Save touches the endpoint (ADR 0120 Decision 8).
+    /// A press on Save touches the node address (ADR 0120 Decision 8).
     pub(crate) fn touch_endpoint(&mut self) {
         self.endpoint_required.touch();
     }
 
-    /// The focus left the endpoint field (ADR 0120 Decision 6 item 2).
+    /// The focus left the node address field (ADR 0120 Decision 6 item 2).
     pub(crate) fn endpoint_blur(&mut self, endpoint: &str) {
         self.endpoint_required.on_blur(endpoint);
     }
 
-    /// The endpoint value changed (ADR 0120 Decision 6 item 2).
+    /// The node address changed (ADR 0120 Decision 6 item 2).
     pub(crate) fn endpoint_change(&mut self, endpoint: &str) {
         self.endpoint_required.on_change(endpoint);
     }
 
-    /// True when the endpoint row shows red (ADR 0120 Decision 6 item 3).
+    /// True when the node address row shows red (ADR 0120 Decision 6 item 3).
     #[must_use]
     pub(crate) fn endpoint_missing(&self, endpoint: &str) -> bool {
         SettingsContent::draft_shows_marks() && self.endpoint_required.is_missing(endpoint)
+    }
+
+    pub(crate) fn reset_node_action(&self, correction_idle: bool) -> Vec<SettingsActionDisplay> {
+        vec![SettingsActionDisplay {
+            action: SettingsAction::ResetNode,
+            id: "settings-reset-node".into(),
+            label: "Reset".into(),
+            a11y_label: "Reset the node address and overrides".into(),
+            availability: Self::form_availability(correction_idle && !self.node_checking),
+            selected: false,
+        }]
+    }
+
+    pub(crate) fn default_node_values() -> [String; 4] {
+        NodeSettings::default().field_values()
+    }
+
+    pub(crate) fn set_saved_node_values(&mut self, values: [String; 4]) {
+        self.saved_node_values = values;
+        self.clear_node_errors();
+    }
+
+    pub(crate) fn saved_node_values(&self) -> &[String; 4] {
+        &self.saved_node_values
+    }
+
+    pub(crate) fn begin_node_check(&mut self) {
+        self.clear_node_errors();
+        self.node_checking = true;
+    }
+
+    pub(crate) fn finish_node_check(
+        &mut self,
+        result: Result<StoredBases, NodeError>,
+    ) -> Option<StoredBases> {
+        self.node_checking = false;
+        match result {
+            Ok(bases) => Some(bases),
+            Err(error) => {
+                self.node_error = Some((
+                    SettingsContent::for_service(error.override_service()),
+                    error.to_string(),
+                ));
+                None
+            }
+        }
+    }
+
+    pub(crate) fn node_worker_stopped(&mut self) {
+        self.node_checking = false;
+        self.node_error = Some((
+            SettingsContent::NodeAddress,
+            "HitIt could not check the node. Open HitIt again.".into(),
+        ));
+    }
+
+    pub(crate) fn node_checking(&self) -> bool {
+        self.node_checking
+    }
+
+    pub(crate) fn node_check_message(&self) -> Option<&'static str> {
+        self.node_checking.then_some("Checking the node…")
+    }
+
+    pub(crate) fn clear_node_errors(&mut self) {
+        self.node_error = None;
+        self.endpoint_required.reset();
+    }
+
+    pub(crate) fn clear_node_error_on_edit(&mut self, field: SettingsContent) {
+        if self
+            .node_error
+            .as_ref()
+            .is_some_and(|(row, _)| *row == field)
+        {
+            self.node_error = None;
+        }
+    }
+
+    pub(crate) fn node_field_error(&self, field: SettingsContent, value: &str) -> Option<&str> {
+        if let Some((row, message)) = &self.node_error {
+            if *row == field {
+                return Some(message);
+            }
+        }
+        (field == SettingsContent::NodeAddress && self.endpoint_missing(value))
+            .then_some(field.form_field_label().error_line)
     }
 
     pub(crate) fn scale_choices(current: UiScale) -> Vec<SettingsActionDisplay> {
@@ -692,6 +828,179 @@ impl SettingsVm {
 mod tests {
 
     #[test]
+    fn adr_0130_node_check_keeps_saved_fields_after_a_bad_list_or_index_status() {
+        use crate::node_services::tests::FakeNetwork;
+        use musicindex_node::ListResponse;
+
+        let saved = NodeSettings::default().field_values();
+        let draft = NodeSettings {
+            node: "https://node.example".into(),
+            ..NodeSettings::default()
+        };
+        let mut vm = SettingsVm::default();
+        vm.set_saved_node_values(saved.clone());
+        for (network, expected, capability_calls) in [
+            (
+                FakeNetwork::new(ListResponse::Body(b"broken".to_vec()), 200),
+                "The service list of https://node.example is not valid JSON.",
+                0,
+            ),
+            (
+                FakeNetwork::good(503),
+                "The index at https://index.example gave HTTP 503.",
+                1,
+            ),
+        ] {
+            vm.begin_node_check();
+            assert_eq!(vm.node_check_message(), Some("Checking the node…"));
+            assert_eq!(
+                vm.edit_actions(true, &draft.node)[0].availability,
+                StartupAvailability::Working
+            );
+            assert_eq!(
+                vm.reset_node_action(true)[0].availability,
+                StartupAvailability::Working
+            );
+            let checked =
+                crate::node_services::check_change(&network, &draft.node, &draft.overrides);
+            assert!(vm.finish_node_check(checked).is_none());
+            assert_eq!(vm.saved_node_values(), &saved);
+            assert_eq!(
+                vm.node_field_error(SettingsContent::NodeAddress, &saved[0]),
+                Some(expected)
+            );
+            assert_eq!(network.lists.get(), 1);
+            assert_eq!(network.capabilities.get(), capability_calls);
+            assert_eq!(vm.node_check_message(), None);
+        }
+    }
+
+    #[test]
+    fn adr_0130_good_check_saves_and_reset_clears_the_overrides() {
+        use crate::node_services::tests::FakeNetwork;
+
+        let path = tempfile::tempdir().unwrap();
+        let config = path.path().join("config.toml");
+        let music = path.path().join("music");
+        std::fs::write(
+            &config,
+            format!("music_dir = {music:?}\ndb_path = '/tmp/test.sqlite'\n"),
+        )
+        .unwrap();
+        let draft = NodeSettings::from_values([
+            "https://node.example".into(),
+            "https://index-override.example".into(),
+            "https://cache-override.example".into(),
+            "https://lyrics-override.example".into(),
+        ]);
+        let mut vm = SettingsVm::default();
+        vm.set_saved_node_values(NodeSettings::default().field_values());
+        vm.begin_node_check();
+        let network = FakeNetwork::good(200);
+        let checked = crate::node_services::check_change(&network, &draft.node, &draft.overrides);
+        let bases = vm.finish_node_check(checked).unwrap();
+        let (saved, ..) = crate::config::save_app_settings(
+            &config,
+            &draft,
+            Some(&NodeSettings::default()),
+            music.to_str().unwrap(),
+            "",
+            UiScale::Medium,
+            ThemeProfile::Dark,
+        )
+        .unwrap();
+        vm.set_saved_node_values(saved.field_values());
+        assert_eq!(vm.saved_node_values(), &draft.field_values());
+        assert_eq!(bases.settings, saved);
+        assert_eq!(bases.services.index, "https://index-override.example");
+        assert_eq!(network.capabilities.get(), 1);
+        assert_eq!(
+            SettingsVm::default_node_values(),
+            [
+                musicindex_node::DEFAULT_NODE.to_owned(),
+                String::new(),
+                String::new(),
+                String::new()
+            ],
+        );
+        let reset = NodeSettings::from_values(SettingsVm::default_node_values());
+        crate::config::save_app_settings(
+            &config,
+            &reset,
+            Some(&draft),
+            music.to_str().unwrap(),
+            "",
+            UiScale::Medium,
+            ThemeProfile::Dark,
+        )
+        .unwrap();
+        let written = std::fs::read_to_string(&config).unwrap();
+        assert!(!written.contains("_override"));
+    }
+
+    #[test]
+    fn adr_0130_capabilities_failures_show_on_the_index_override_row() {
+        use crate::node_services::tests::FakeNetwork;
+
+        let draft = NodeSettings::from_values([
+            "https://node.example".into(),
+            "https://override.example".into(),
+            String::new(),
+            String::new(),
+        ]);
+        for (status, expected) in [
+            (
+                Ok(503),
+                "The index at https://override.example gave HTTP 503.",
+            ),
+            (
+                Err("connection refused".into()),
+                "HitIt could not reach the index at https://override.example: connection refused.",
+            ),
+        ] {
+            let mut network = FakeNetwork::good(200);
+            network.status = status;
+            let mut vm = SettingsVm::default();
+            vm.begin_node_check();
+            let checked =
+                crate::node_services::check_change(&network, &draft.node, &draft.overrides);
+            assert!(vm.finish_node_check(checked).is_none());
+            assert_eq!(
+                vm.node_field_error(SettingsContent::NodeAddress, &draft.node),
+                None
+            );
+            assert_eq!(
+                vm.node_field_error(SettingsContent::IndexOverride, ""),
+                Some(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0130_bad_override_has_its_own_error_row() {
+        let mut vm = SettingsVm::default();
+        let draft = NodeSettings::from_values([
+            "https://node.example".into(),
+            String::new(),
+            "bad-address".into(),
+            String::new(),
+        ]);
+        let network = crate::node_services::tests::FakeNetwork::good(200);
+        vm.begin_node_check();
+        let checked = crate::node_services::check_change(&network, &draft.node, &draft.overrides);
+        assert!(vm.finish_node_check(checked).is_none());
+        assert_eq!(network.lists.get(), 0);
+        assert_eq!(
+            vm.node_field_error(SettingsContent::NodeAddress, &draft.node),
+            None
+        );
+        assert_eq!(
+            vm.node_field_error(SettingsContent::ImageCacheOverride, ""),
+            Some("The address must start with https://."),
+        );
+    }
+
+    #[test]
     fn adr_0120_save_is_off_while_the_endpoint_is_empty() {
         let mut vm = SettingsVm::default();
         vm.dispatch(SettingsAction::SelectGroup(SettingsGroup::Library));
@@ -702,7 +1011,7 @@ mod tests {
             );
             assert_eq!(
                 SettingsVm::save_off_cause(endpoint),
-                Some("Add the Music Index endpoint.")
+                Some("Add the node address.")
             );
         }
         assert_eq!(
@@ -721,7 +1030,7 @@ mod tests {
     #[test]
     fn adr_0120_settings_marks_the_endpoint_in_the_library_group() {
         assert!(SettingsContent::draft_shows_marks());
-        assert!(SettingsContent::Endpoint.form_field_label().required);
+        assert!(SettingsContent::NodeAddress.form_field_label().required);
         assert!(!SettingsContent::Scale.form_field_label().required);
     }
     use super::*;
@@ -869,7 +1178,7 @@ mod tests {
         assert_eq!(
             rows(SettingsGroup::Library),
             [
-                ("Music Index", vec![SettingsContent::Endpoint]),
+                ("Music Index", SettingsContent::NODE_FIELDS.to_vec()),
                 (
                     "Files",
                     vec![SettingsContent::MusicDirectory, SettingsContent::FlacPath]
@@ -886,7 +1195,7 @@ mod tests {
                 assert!(!content.help().contains('\n'));
             }
         }
-        assert!(SettingsContent::Endpoint
+        assert!(SettingsContent::NodeAddress
             .control()
             .is_some_and(SettingsRowControl::always_below));
         assert!(!SettingsContent::Scale

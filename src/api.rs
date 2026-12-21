@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::application::request_profiles::{RequestPathShape, RequestProfile};
 
-pub const DEFAULT_BASE_URL: &str = "https://api.musicindex.org";
 pub const PAGE_LIMIT: i32 = 20;
 
 /// Facts retained when an event metadata request cannot supply an answer (ADR 0113).
@@ -1084,14 +1083,6 @@ pub struct Client {
 }
 
 impl Client {
-    pub fn new() -> Self {
-        Self {
-            client: crate::http_client::document(),
-            base_url: DEFAULT_BASE_URL.into(),
-            observation_recorder: None,
-        }
-    }
-
     pub fn new_with_base_url(base_url: impl Into<crate::config::MusicIndexEndpoint>) -> Self {
         Self {
             client: crate::http_client::document(),
@@ -1163,7 +1154,21 @@ impl Client {
     /// Returns an error when the request fails or the response does not
     /// decode.
     pub(crate) fn node_capabilities(&self) -> Result<CapabilitiesResponse> {
-        self.get_json(&["v1", "node", "capabilities"], &[])
+        response_json(self.node_capabilities_response()?, "GET")
+    }
+
+    pub(crate) fn node_check_status(index: &str) -> Result<u16> {
+        let client = Self {
+            client: crate::http_client::node_check(),
+            base_url: crate::config::MusicIndexEndpoint::from_field(Ok(index.to_owned())),
+            observation_recorder: None,
+        };
+        Ok(client.node_capabilities_response()?.status().as_u16())
+    }
+
+    fn node_capabilities_response(&self) -> Result<reqwest::blocking::Response> {
+        let url = self.build_url(&["v1", "node", "capabilities"], &[])?;
+        Ok(self.client.get(url).send()?)
     }
 
     /// Fetches one page of the newest feeds of `medium` (`GET
@@ -1573,6 +1578,7 @@ impl Client {
             let mut segments = url
                 .path_segments_mut()
                 .map_err(|_| anyhow!("Music Index endpoint cannot be a base URL"))?;
+            segments.pop_if_empty();
             for segment in path_segments {
                 segments.push(&sanitize_api_path_segment(segment)?);
             }
@@ -1586,12 +1592,6 @@ impl Client {
         }
 
         Ok(url)
-    }
-}
-
-impl Default for Client {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -2016,7 +2016,7 @@ pub(crate) mod tests {
     /// the built URL carries `view=now`, the limit and the cursor.
     #[test]
     fn adr_0089_live_items_request_sends_the_now_view() {
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let params = super::live_items_params(20, Some("next"));
         let url = client
             .build_url(&["v1", "live-items"], &params)
@@ -2092,7 +2092,7 @@ pub(crate) mod tests {
     /// recorded request path equals the path before this packet.
     #[test]
     fn adr_0075_request_profile_l0_profile_sends_no_include_parameter() {
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let mut params = Vec::new();
         // The name level request is an L0 profile (ADR 0084 packet 017):
         // `artist_key` needs no include.
@@ -2115,7 +2115,7 @@ pub(crate) mod tests {
     #[test]
     fn adr_0089_feed_list_urls_name_the_medium_and_from() {
         use super::{feeds_by_name_params, recent_feeds_params, FeedMedium};
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let recent = client
             .build_url(
                 &["v1", "feeds", "recent"],
@@ -2173,7 +2173,7 @@ pub(crate) mod tests {
     #[test]
     fn adr_0089_public_playlist_urls_send_music_l() {
         use super::{feeds_by_name_params, recent_feeds_params, FeedMedium};
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let recent = client
             .build_url(
                 &["v1", "feeds", "recent"],
@@ -2213,7 +2213,7 @@ pub(crate) mod tests {
     #[test]
     fn adr_0053_reverse_is_sent_only_when_asked() {
         use super::{artist_names_params, feeds_by_name_params, recent_feeds_params, FeedMedium};
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let has_reverse = |url: &reqwest::Url| {
             url.query_pairs()
                 .any(|(key, value)| key == "reverse" && value == "true")
@@ -2289,7 +2289,7 @@ pub(crate) mod tests {
     #[test]
     fn adr_0053_r9_artists_newest_request_parameters() {
         use super::artist_names_params;
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let pairs = |sort: crate::api::ArtistNameSort, reverse: bool| -> Vec<(String, String)> {
             client
                 .build_url(
@@ -2376,8 +2376,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn adr_0130_urls_keep_the_index_base_path() {
+        for base in ["https://example.org/index", "https://example.org/index/"] {
+            let url = Client::new_with_base_url(base)
+                .build_url(&["v1", "node", "capabilities"], &[])
+                .unwrap();
+            assert_eq!(
+                url.as_str(),
+                "https://example.org/index/v1/node/capabilities"
+            );
+        }
+    }
+
+    #[test]
     fn build_url_sanitizes_metadata_path_segments_and_query_values() {
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let url = client
             .build_url(
                 &["v1", "publishers", "Den+ did this / Records"],
@@ -2400,7 +2413,7 @@ pub(crate) mod tests {
 
     #[test]
     fn build_url_sanitizes_backslash_query_values() {
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let url = client
             .build_url(
                 &["v1", "search"],
@@ -2745,7 +2758,7 @@ pub(crate) mod tests {
 
     #[test]
     fn live_metadata_read_url_uses_event_id_as_routing_key() {
-        let client = Client::new();
+        let client = Client::new_with_base_url("https://api.musicindex.org");
         let url = client
             .build_url(&["v1", "liveitems", "event/one", "metadata"], &[])
             .expect("url");

@@ -24,6 +24,7 @@ pub mod actor;
 pub mod broadcast_readiness;
 pub mod broadcast_service_watch;
 pub mod musicbrainz_feed_saga;
+pub(crate) mod node_services;
 pub mod paged_list_vm;
 pub mod playback_polling;
 pub mod playlist_rss_check;

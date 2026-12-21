@@ -78,7 +78,9 @@ impl RuntimeHost {
     }
 
     #[cfg(test)]
-    fn new_with(build: impl FnOnce() -> std::io::Result<Runtime>) -> std::io::Result<Arc<Self>> {
+    pub(crate) fn new_with(
+        build: impl FnOnce() -> std::io::Result<Runtime>,
+    ) -> std::io::Result<Arc<Self>> {
         Self::build_in_session(SessionLifecycle::new(), build)
     }
 

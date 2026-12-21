@@ -190,6 +190,9 @@ pub struct TopApp {
     /// `global_search_input` at the next render (ADR 0084 task 030, D5).
     pending_toolbar_search: PendingToolbarSearchText,
     endpoint_input: Entity<InputState>,
+    node_override_inputs: [Entity<InputState>; 3],
+    node_refresh: Option<tokio_util::sync::CancellationToken>,
+    pending_node_refresh: Option<crate::node_services::StoredBases>,
     music_dir_input: Entity<InputState>,
     flac_path_input: Entity<InputState>,
     workspace_layout: WorkspaceLayout,
@@ -293,8 +296,8 @@ pub struct TopApp {
     first_start_audio: bool,
     settings_scroll: crate::ui::composites::settings::SettingsScrollHandles,
     _global_search_sub: gpui::Subscription,
-    /// Blur and Change of the Music Index endpoint (ADR 0120 Decision 6).
-    _endpoint_sub: gpui::Subscription,
+    /// Changes of the node fields (ADRs 0120 and 0130).
+    _node_input_subs: Vec<gpui::Subscription>,
     _library_sub: gpui::Subscription,
     _field_value_sub: gpui::Subscription,
     _appearance_sub: gpui::Subscription,
@@ -589,13 +592,22 @@ impl TopApp {
                 cx.notify();
             }
         });
-        let endpoint_default = musicindex_endpoint.require().unwrap_or_default().to_owned();
         let endpoint_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
-                .placeholder("https://api.musicindex.org")
-                .default_value(endpoint_default)
+                .placeholder(musicindex_node::DEFAULT_NODE)
+                .default_value(musicindex_node::DEFAULT_NODE)
         });
-        let endpoint_sub = cx.subscribe_in(&endpoint_input, window, Self::on_endpoint_event);
+        let node_override_inputs =
+            std::array::from_fn(|_| cx.new(|cx| InputState::new(window, cx)));
+        let node_input_subs = std::iter::once(&endpoint_input)
+            .chain(&node_override_inputs)
+            .zip(crate::view_models::settings::SettingsContent::NODE_FIELDS)
+            .map(|(input, field)| {
+                cx.subscribe_in(input, window, move |this, input, event, _, cx| {
+                    this.on_node_input(field, input, event, cx);
+                })
+            })
+            .collect();
         let music_dir_default = music_dir.display().to_string();
         let music_dir_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
@@ -644,6 +656,9 @@ impl TopApp {
             search_field_list,
             pending_toolbar_search: PendingToolbarSearchText::default(),
             endpoint_input,
+            node_override_inputs,
+            node_refresh: None,
+            pending_node_refresh: None,
             music_dir_input,
             flac_path_input,
             workspace_layout: Self::initial_workspace_layout(
@@ -710,7 +725,7 @@ impl TopApp {
             first_start_audio: false,
             settings_scroll: crate::ui::composites::settings::SettingsScrollHandles::default(),
             _global_search_sub: global_search_sub,
-            _endpoint_sub: endpoint_sub,
+            _node_input_subs: node_input_subs,
             _library_sub: library_sub,
             _field_value_sub: field_value_sub,
             _appearance_sub: appearance_sub,
@@ -845,20 +860,26 @@ impl TopApp {
         }
     }
 
-    /// Blur and Change of the Music Index endpoint set its touched flag, so
-    /// the row shows red while it is empty (ADR 0120 Decision 6 item 2).
-    fn on_endpoint_event(
+    fn on_node_input(
         &mut self,
+        field: crate::view_models::settings::SettingsContent,
         input: &Entity<InputState>,
         event: &InputEvent,
-        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let value = input.read(cx).value().to_string();
+        use crate::view_models::settings::SettingsContent;
+        let value = input.read(cx).value();
         match event {
-            InputEvent::Blur => self.settings.endpoint_blur(&value),
-            InputEvent::Change => self.settings.endpoint_change(&value),
-            InputEvent::Focus | InputEvent::PressEnter { .. } => return,
+            InputEvent::Blur if field == SettingsContent::NodeAddress => {
+                self.settings.endpoint_blur(&value);
+            }
+            InputEvent::Change => {
+                if field == SettingsContent::NodeAddress {
+                    self.settings.endpoint_change(&value);
+                }
+                self.settings.clear_node_error_on_edit(field);
+            }
+            _ => return,
         }
         cx.notify();
     }
@@ -1664,48 +1685,122 @@ impl TopApp {
         WorkspaceFrameId::new(next)
     }
 
-    fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let endpoint = self.endpoint_input.read(cx).value().to_string();
-        if crate::view_models::settings::SettingsVm::save_off_cause(&endpoint).is_some() {
+    fn save_settings(&mut self, use_defaults: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.node_checking() {
+            return;
+        }
+        let values = self
+            .node_inputs()
+            .map(|input| input.read(cx).value().to_string());
+        if SettingsVm::save_off_cause(&values[0]).is_some() {
             self.settings.touch_endpoint();
             self.endpoint_input
                 .update(cx, |input, cx| input.focus(window, cx));
             cx.notify();
             return;
         }
+        let changed = &values != self.settings.saved_node_values();
+        let draft = crate::node_services::NodeSettings::from_values(values);
+        if !changed {
+            self.persist_settings(&draft, None, use_defaults, window, cx);
+            return;
+        }
+        let Some(host) = self.runtime_host.as_ref() else {
+            self.restore_node_fields(window, cx);
+            self.settings.node_worker_stopped();
+            cx.notify();
+            return;
+        };
+        let expected = crate::node_services::NodeSettings::from_values(
+            self.settings.saved_node_values().clone(),
+        );
+        self.settings.begin_node_check();
+        self.settings_status.clear();
+        let _enter = host.handle().enter();
+        let receiver =
+            crate::runtime::node_services::check(self.command_runner.session(), draft.clone());
+        crate::presentation::present_window_result(
+            receiver,
+            window,
+            cx,
+            move |this, result, window, cx| {
+                if let Ok(result) = result {
+                    if let Some(bases) = this.settings.finish_node_check(result) {
+                        this.persist_settings(
+                            &draft,
+                            Some((bases, expected)),
+                            use_defaults,
+                            window,
+                            cx,
+                        );
+                    } else {
+                        this.restore_node_fields(window, cx);
+                        this.settings.dispatch(
+                            crate::view_models::settings::SettingsAction::SelectGroup(
+                                crate::view_models::settings::SettingsGroup::Library,
+                            ),
+                        );
+                    }
+                } else {
+                    this.restore_node_fields(window, cx);
+                    this.settings.node_worker_stopped();
+                }
+            },
+        );
+        cx.notify();
+    }
+
+    fn persist_settings(
+        &mut self,
+        node: &crate::node_services::NodeSettings,
+        checked: Option<(
+            crate::node_services::StoredBases,
+            crate::node_services::NodeSettings,
+        )>,
+        use_defaults: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let music_dir = self.music_dir_input.read(cx).value().to_string();
-        let flac_path = self.flac_path_input.read(cx).value().to_string();
-        let ui_scale = self.ui_scale;
-        let theme_profile = self.theme_profile;
+        let (flac_path, ui_scale, theme_profile) = if use_defaults {
+            (
+                String::new(),
+                config::UiScale::Medium,
+                ThemeProfile::default(),
+            )
+        } else {
+            (
+                self.flac_path_input.read(cx).value().to_string(),
+                self.ui_scale,
+                self.theme_profile,
+            )
+        };
         match config::save_app_settings(
             &self.cfg_path,
-            &endpoint,
+            node,
+            Some(checked.as_ref().map_or(node, |(_, expected)| expected)),
             &music_dir,
             &flac_path,
             ui_scale,
             theme_profile,
         ) {
             Ok((
-                normalized_endpoint,
+                saved_node,
                 normalized_music_dir,
                 normalized_flac_path,
                 saved_scale,
                 saved_profile,
             )) => {
                 self.capability_vm.pending.saved();
-                if let Err(error) = self.persist_workspace_layout() {
-                    self.settings_status = format!("Error: {error:#}");
-                    cx.notify();
-                    return;
+                self.set_saved_node_fields(saved_node.field_values(), window, cx);
+                if let Some((bases, _)) = checked {
+                    self.apply_service_bases(&bases, cx);
+                    self.start_node_refresh(Some(bases), cx);
                 }
+                let workspace_save = self.persist_workspace_layout();
                 let download_preparation = config::prepare_artists_directory(&normalized_music_dir);
-                self.musicindex_endpoint = normalized_endpoint.clone().into();
                 self.library.update(cx, |library, cx| {
-                    library.set_musicindex_endpoint(normalized_endpoint.clone().into(), cx);
                     library.set_music_dir(normalized_music_dir.clone(), cx);
-                });
-                self.endpoint_input.update(cx, |input, cx| {
-                    input.set_value(normalized_endpoint.clone(), window, cx);
                 });
                 self.music_dir_input.update(cx, |input, cx| {
                     input.set_value(normalized_music_dir.display().to_string(), window, cx);
@@ -1723,19 +1818,21 @@ impl TopApp {
                 self.flac_path_input.update(cx, |input, cx| {
                     input.set_value(flac_display, window, cx);
                 });
-                // Apply scale/profile change immediately so the UI reflects it.
+                self.ui_scale = saved_scale;
+                self.theme_profile = saved_profile;
                 crate::ui::theme_bridge::install_theme_for_window(
                     saved_profile,
                     saved_scale.into(),
                     window,
                     cx,
                 );
-                self.settings_status = match download_preparation {
-                    Ok(()) => format!(
+                self.settings_status = match (workspace_save, download_preparation) {
+                    (Err(error), _) => format!("HitIt saved Settings but could not save the workspace. {error:#}"),
+                    (Ok(()), Ok(())) => format!(
                         "Saved settings. Music files download under {}/artists",
                         self.music_dir.display()
                     ),
-                    Err(error) => format!(
+                    (Ok(()), Err(error)) => format!(
                         "App applied the saved settings but could not prepare {}/artists for downloads: {error}",
                         self.music_dir.display()
                     ),

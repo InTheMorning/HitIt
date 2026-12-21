@@ -2,6 +2,8 @@
 
 ## Status
 
+Superseded by ADR 0130 - 2026-12-21. [ADR 0130](../0130-the-node-address-gives-the-service-bases.md) makes the setting a node address (musicindex ADR 0157).
+
 Accepted - 2026-04-21.
 
 ## Context

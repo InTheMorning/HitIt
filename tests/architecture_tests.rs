@@ -2262,15 +2262,10 @@ fn adr_0066_config_creation_and_save_ownership() {
     let config = production_source(&config_file);
     assert_adr_0066_first_run_owner(config);
 
-    let readers = source_between(
-        config,
-        "pub fn load_musicindex_endpoint(",
-        "fn read_config_for_save(",
-    );
-    assert_eq!(
-        readers.matches("load_config_snapshot(cfg_path)?").count(),
-        1
-    );
+    let services = read_source(&manifest_path("src/node_services.rs"));
+    let cli = read_source(&manifest_path("src/cli.rs"));
+    assert!(cli.contains("configured_index(settings.snapshot()?)"));
+    assert!(services.contains("snapshot.node_settings()?"));
     let save_guard = source_between(
         config,
         "fn read_config_for_save(",
@@ -2282,7 +2277,7 @@ fn adr_0066_config_creation_and_save_ownership() {
     let writer = source_between(
         config,
         "fn write_existing_config(",
-        "pub fn save_app_settings(",
+        "pub(crate) fn save_app_settings(",
     );
     assert!(writer.contains(".open(cfg_path)"));
     assert!(!writer.contains(".create("));
@@ -2290,7 +2285,7 @@ fn adr_0066_config_creation_and_save_ownership() {
 
     for (start, end) in [
         (
-            "pub fn save_app_settings(",
+            "pub(crate) fn save_app_settings(",
             "pub(crate) fn save_workspace_layout(",
         ),
         (
@@ -2299,7 +2294,7 @@ fn adr_0066_config_creation_and_save_ownership() {
         ),
         (
             "pub(crate) fn save_workspace_layout_prefs(",
-            "pub fn normalize_musicindex_endpoint(",
+            "pub(crate) fn check_musicindex_base(",
         ),
     ] {
         let save = source_between(config, start, end);
@@ -2330,10 +2325,10 @@ fn adr_0066_config_creation_and_save_ownership() {
     // Situational ADR 0066: download-only preparation cannot suppress already saved settings.
     let applied = source_between(
         save,
-        "let download_preparation =",
-        "self.settings_status = match download_preparation",
+        "self.set_saved_node_fields(",
+        "self.settings_status = match (workspace_save, download_preparation)",
     );
-    assert!(applied.contains("self.musicindex_endpoint ="));
+    assert!(applied.contains("self.apply_service_bases("));
     assert!(applied.contains("playback_owner.set_music_dir("));
     assert!(!applied.contains("return;"));
     // save_app_settings owns the fresh snapshot and rejects invalid siblings.
@@ -2385,7 +2380,7 @@ fn assert_adr_0066_first_run_owner(config: &str) {
     let publication = source_between(
         config,
         "fn default_config_temporary(",
-        "pub fn load_musicindex_endpoint(",
+        "const MUSICINDEX_OVERRIDE_KEYS:",
     );
     for required in [
         "create_new(true)",
@@ -5980,7 +5975,7 @@ fn settings_form_inputs_fill_scaled_frame_width() {
     let form = read_source(&manifest_path("src/ui/composites/settings.rs"));
     let screen = read_source(&manifest_path("src/app/settings.rs"));
     for required in [
-        "pub(crate) fn settings_text_input(",
+        "pub(crate) fn settings_text_input_enabled(",
         "div()\n        .w_full()\n        .min_w_0()\n        .flex()\n        .flex_row()",
         "Input::new(input)",
         ".scaled(Size::Small, cx)\n                .flex_1()\n                .min_w_0()",
@@ -5990,7 +5985,9 @@ fn settings_form_inputs_fill_scaled_frame_width() {
             "shared Settings form contract missing {required}"
         );
     }
-    assert!(screen.contains("settings_text_input(") && screen.contains("&app.endpoint_input,"));
+    assert!(
+        screen.contains("settings_text_input_enabled(") && screen.contains("app.node_inputs()")
+    );
     // ADR 0066 tasks 006/008 route core/converter paths through the shared
     // maintenance editor. Preserve width/scale proof at that active owner.
     assert!(screen.contains("settings_actions(SettingsVm::converter_setup(), &callback, cx)"));
@@ -11618,8 +11615,22 @@ fn adr_0056_media_transport_has_one_owner() {
             continue;
         }
         let source = read_source(&path);
+        let node_check_lines = if relative == "src/http_client.rs" {
+            let start = source.find("pub(crate) fn node_check(").unwrap();
+            let end = start + source[start..].find("\n}").unwrap();
+            source[..start].lines().count() + 1..=source[..end].lines().count()
+        } else {
+            0..=0
+        };
         for (line_number, line) in code_lines(&source) {
             for (marker, what) in TRANSPORT_MARKERS {
+                // ADR 0130 Decision 5. The node check reads an API status.
+                if node_check_lines.contains(&line_number)
+                    && *marker == "redirect::Policy"
+                    && line == ".redirect(reqwest::redirect::Policy::none())"
+                {
+                    continue;
+                }
                 if line.contains(marker) {
                     violations.push(format!(
                         "{relative}:{line_number}: {what} belongs in {TRANSPORT_OWNER}, found `{line}`"
@@ -16549,6 +16560,7 @@ fn adr_0069_settings_group_ownership() {
     let app = read_source(&manifest_path("src/app.rs"));
     let screen = read_source(&manifest_path("src/app/settings.rs"));
     let vm = read_source(&manifest_path("src/view_models/settings.rs"));
+    let vm = production_source(&vm);
     let form = read_source(&manifest_path("src/ui/composites/settings.rs"));
     let capabilities = read_source(&manifest_path("src/app/capabilities.rs"));
     assert!(
@@ -16557,7 +16569,8 @@ fn adr_0069_settings_group_ownership() {
     assert!(!app.contains("fn render_settings(") && !app.contains("fn render_ui_scale_picker("));
     assert_eq!(screen.matches("fn render_settings(").count(), 1);
     for required in [
-        "settings_frame(tab_row, navigation, content, page_scroll, workspace, cx)",
+        "settings_frame(",
+        "app.settings.node_check_message(),",
         "settings_row(",
         "app.render_capabilities(true, cx)",
         "app.cached_files.status()",
@@ -16660,7 +16673,9 @@ Call `music_column_tracked_scrollbar` with the held `scroll_handle`."
     assert!(!button.contains("prevent_default("),
         "Situational ADR 0069: group buttons must keep GPUI mouse-down focus transfer before hiding an input");
     assert_eq!(
-        dispatch.matches("self.save_settings(window, cx)").count(),
+        dispatch
+            .matches("self.save_settings(false, window, cx)")
+            .count(),
         1
     );
     // musicindex ADR 0064 R-ACT-12: Use Defaults resets the settings only
@@ -16675,28 +16690,34 @@ Call `music_column_tracked_scrollbar` with the held `scroll_handle`."
         "musicindex ADR 0064 R-ACT-12: Use Defaults must not reset the settings without its confirmation. Call `open_use_defaults_dialog`."
     );
     assert!(!dispatch.contains("set_value(") && !dispatch.contains("present_command("));
-    let defaults = source_between(
-        &screen,
-        "fn use_default_settings(",
-        "pub(super) fn render_settings(",
-    );
+    let defaults = source_between(&screen, "fn use_default_settings(", "fn reset_node_draft(");
     assert_eq!(
-        defaults.matches("self.save_settings(window, cx)").count(),
+        defaults
+            .matches("self.save_settings(true, window, cx)")
+            .count(),
         1
     );
-    for required in [
-        "self.endpoint_input.update",
+    assert!(defaults.contains("self.reset_node_draft("));
+    for forbidden in [
         "self.flac_path_input.update",
         "self.set_ui_scale(",
         "self.set_theme_profile(",
     ] {
-        assert!(defaults.contains(required));
+        assert!(!defaults.contains(forbidden));
     }
     // ADR 0066 task 006 moves core paths behind managed repair; defaults keep them.
     assert!(!defaults.contains("self.music_dir_input.update"));
     assert!(screen.contains("app.configuration_editor"));
     let save = source_between(&app, "fn save_settings(", "fn reload_cached(");
     assert_eq!(save.matches("config::save_app_settings(").count(), 1);
+    let saved = source_between(save, "let workspace_save", "Err(error) => {");
+    for required in [
+        "self.flac_path_input.update",
+        "self.ui_scale = saved_scale",
+        "self.theme_profile = saved_profile",
+    ] {
+        assert!(saved.contains(required));
+    }
     for field in [
         "endpoint_input",
         "music_dir_input",
@@ -16892,7 +16913,7 @@ fn adr_0066_shared_guarded_config_repair() {
     );
     let existing_save = source_between(
         &config,
-        "pub fn save_app_settings(",
+        "pub(crate) fn save_app_settings(",
         "pub(crate) fn save_workspace_layout(",
     );
     assert!(existing_save.contains("read_config_for_save(cfg_path)?"));
@@ -25487,4 +25508,142 @@ fn adr_0128_show_value_calls_use_only_the_publisher_commands() {
             "ADR 0128 Decision 4: HitIt writes the show value file only with the publisher command. Remove the file write from src/broadcast/publisher_show_value.rs."
         );
     }
+}
+
+// Situational guard for ADR 0130 Decision 7.
+#[test]
+fn adr_0130_no_fixed_index_or_image_cache_host() {
+    let root = manifest_path("src");
+    let violations: Vec<_> = rust_files_under("src")
+        .into_iter()
+        .filter(|path| {
+            let relative = path.strip_prefix(&root).expect("source below src");
+            relative.file_name().is_some_and(|name| name != "tests.rs")
+                && !relative
+                    .components()
+                    .any(|part| part.as_os_str() == "tests")
+        })
+        .flat_map(|path| {
+            let source = read_source(&path);
+            adr_0130_fixed_hosts(&source)
+                .into_iter()
+                .map(move |line| format!("{}:{line}", path.display()))
+        })
+        .collect();
+    assert!(
+        violations.is_empty(),
+        "ADR 0130 Decision 7. Take the base from the resolved services, or use musicindex_node::DEFAULT_NODE.\n{}",
+        violations.join("\n")
+    );
+}
+
+fn adr_0130_fixed_hosts(source: &str) -> Vec<usize> {
+    const HOSTS: [&str; 4] = [
+        "api.musicindex.org",
+        "musicindex.org/v1",
+        "musicindex.org/art",
+        "\"https://musicindex.org\"",
+    ];
+    adr_0130_production_lines(source)
+        .into_iter()
+        .filter_map(|(line, text)| HOSTS.iter().any(|host| text.contains(host)).then_some(line))
+        .collect()
+}
+
+fn adr_0130_production_lines(source: &str) -> Vec<(usize, &str)> {
+    use proc_macro2::{Delimiter, LineColumn, TokenStream, TokenTree};
+
+    fn skip_ranges(tokens: TokenStream, lines: &[&str], ranges: &mut BTreeMap<usize, LineColumn>) {
+        let attributes: BTreeSet<_> = tokens
+            .clone()
+            .into_iter()
+            .filter_map(|token| match token {
+                TokenTree::Punct(punctuation) if punctuation.as_char() == '#' => {
+                    let line = punctuation.span().start().line;
+                    (lines[line - 1].trim() == "#[cfg(test)]").then_some(line)
+                }
+                _ => None,
+            })
+            .collect();
+        for token in tokens {
+            let TokenTree::Group(group) = token else {
+                continue;
+            };
+            let opening = group.span_open().start().line;
+            if group.delimiter() == Delimiter::Brace
+                && opening >= 2
+                && attributes.contains(&(opening - 1))
+            {
+                let declaration = lines[opening - 1].trim();
+                let module = declaration.strip_suffix('{').is_some_and(|prefix| {
+                    let words: Vec<_> = prefix.split_whitespace().collect();
+                    matches!(words.as_slice(), ["mod", _])
+                        || matches!(words.as_slice(), [vis, "mod", _] if vis.starts_with("pub"))
+                });
+                if module {
+                    ranges.insert(opening - 1, group.span_close().end());
+                    continue;
+                }
+            }
+            skip_ranges(group.stream(), lines, ranges);
+        }
+    }
+
+    let lines: Vec<_> = source.lines().collect();
+    let mut ranges = BTreeMap::new();
+    // Token groups match braces and ignore braces in strings and comments.
+    skip_ranges(
+        source.parse().expect("Rust source tokenizes"),
+        &lines,
+        &mut ranges,
+    );
+    let mut result = Vec::new();
+    let mut number = 1;
+    while let Some(text) = lines.get(number - 1) {
+        if let Some(end) = ranges.get(&number) {
+            number = end.line;
+            let closing = lines[number - 1];
+            let suffix = closing
+                .char_indices()
+                .nth(end.column)
+                .map_or("", |(index, _)| &closing[index..]);
+            result.push((number, suffix));
+        } else {
+            result.push((number, *text));
+        }
+        number += 1;
+    }
+    result
+}
+
+#[test]
+fn adr_0130_test_modules_do_not_hide_the_code_after_them() {
+    let fake = r#"
+#[cfg(test)]
+mod tests {
+    fn test() {
+        let _brace = "}";
+        let _host = "https://api.musicindex.org";
+    }
+}
+const BAD: &str = "https://api.musicindex.org";
+#[cfg(test)]
+mod other_tests {
+    fn other() { let _host = "https://musicindex.org"; }
+}
+const ALSO_BAD: &str = "https://musicindex.org/art/example";
+"#;
+    assert_eq!(adr_0130_fixed_hosts(fake), vec![9, 14]);
+}
+
+#[test]
+fn adr_0130_a_commented_test_attribute_does_not_hide_a_module() {
+    let fake = r#"
+mod production /*
+#[cfg(test)]
+mod fake*/{
+    const BAD: &str = "https://api.musicindex.org";
+}
+"#;
+    assert_eq!(adr_0130_fixed_hosts(fake), vec![5]);
 }

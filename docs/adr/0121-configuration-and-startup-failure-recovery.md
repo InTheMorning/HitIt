@@ -303,7 +303,7 @@ Startup still refuses the normal app when a required resource is not available. 
 ## References
 
 - [Deferred work, items 6 and 7](../plans/deferred-architecture-work-index.md#priority-order).
-- [ADR 0010: MusicIndex endpoint](0010-musicindex-endpoint-setting.md).
+- [ADR 0130: The node address gives the service bases](0130-the-node-address-gives-the-service-bases.md). It supersedes ADR 0010.
 - [ADR 0016: Schema migrations](archive/0016-schema-migration-discipline.md).
 - [ADR 0021: Playback driver](0021-mpv-playback-driver.md).
 - [ADR 0040: Runtime ownership](0040-async-vm-runtime.md).

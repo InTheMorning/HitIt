@@ -106,6 +106,13 @@ impl LibraryApp {
         self.send_public_playlist_request(intent, cx);
     }
 
+    pub(super) fn refresh_public_playlists_for_index(&mut self, cx: &mut Context<Self>) {
+        self.playlist_curators = PlaylistCurators::default();
+        if !self.public_playlist_list.is_not_started() {
+            self.restart_public_playlist_list(None, cx);
+        }
+    }
+
     /// "Load more" at the end of the Public playlists list (ADR 0084 packet
     /// 016 decision D7).
     pub(crate) fn load_more_public_playlists(&mut self, cx: &mut Context<Self>) {
@@ -264,12 +271,17 @@ impl LibraryApp {
             return;
         }
         self.playlist_curators.state = PlaylistPublishersState::Loading;
+        let endpoint = self.musicindex_endpoint.clone();
+        let failed_endpoint = endpoint.clone();
         present_command(
             &self.command_runner,
-            FetchPlaylistPublishers::new(self.musicindex_endpoint.clone()),
+            FetchPlaylistPublishers::new(endpoint.clone()),
             CommandContext::next(),
             cx,
             move |this, rows, cx| {
+                if this.musicindex_endpoint != endpoint {
+                    return;
+                }
                 this.playlist_curators = PlaylistCurators::from_publisher_rows(&rows);
                 if matches!(
                     this.public_playlist_list.status_row(
@@ -282,6 +294,9 @@ impl LibraryApp {
                 cx.notify();
             },
             move |this, error, cx| {
+                if this.musicindex_endpoint != failed_endpoint {
+                    return;
+                }
                 this.playlist_curators.state = PlaylistPublishersState::Failed {
                     detail: command_error_detail(error),
                 };

@@ -3,7 +3,8 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::config::{ConfigSnapshot, MusicIndexEndpoint};
+use crate::config::ConfigSnapshot;
+use crate::node_services::NodeStartup;
 use crate::playback_driver::ConfiguredPlaybackDriver;
 use crate::playback_owner::PlaybackOwner;
 
@@ -12,7 +13,7 @@ use super::super::capability::Dependency;
 pub(crate) type Player = Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>;
 
 pub(crate) enum PreparedCapability {
-    Endpoint(MusicIndexEndpoint),
+    Endpoint(Box<NodeStartup>),
     Playback(Player),
     Configuration,
 }
@@ -52,10 +53,12 @@ pub(crate) fn check(
         "App verified local configuration and setup. No external service response was checked.";
     let prepared = match dependency {
         Dependency::MusicIndex => {
-            let endpoint = snapshot.musicindex_endpoint.as_ref().map_err(|_| {
-                "App could not validate musicindex_endpoint. Correct its URL, then check again."
+            let settings = snapshot.node_settings().map_err(|_| {
+                "App could not validate the Music Index addresses. Correct them, then check again."
             })?;
-            PreparedCapability::Endpoint(endpoint.into())
+            let node = NodeStartup::for_app(Ok(settings));
+            observation = "App checked the node settings and selected the service bases.";
+            PreparedCapability::Endpoint(Box::new(node))
         }
         Dependency::Playback => {
             let config = snapshot.playback().map_err(|_| {

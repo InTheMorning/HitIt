@@ -86,7 +86,7 @@ Default locations on Linux-style systems:
 # ~/.config/hitit/config.toml
 music_dir = "/home/<user>/V4Vmusic"
 db_path = "/home/<user>/.local/share/hitit/hitit.sqlite"
-musicindex_endpoint = "https://api.musicindex.org"
+musicindex_endpoint = "https://musicindex.org"
 ```
 
 Settings has four tabs:
@@ -94,7 +94,9 @@ Settings has four tabs:
 - `General`: `Appearance` has `UI scale` and `Theme`.
   `Defaults` has `Default values` and `Use Defaults…`.
 - `Audio`: `Show player` has `Show player`, `mpv status` and `Test sound`.
-- `Library`: `Music Index` has `Music Index endpoint` (`musicindex_endpoint`).
+- `Library` has the Music Index settings. `Node address` uses the
+  `musicindex_endpoint` key. The optional `Index override`, `Image cache override`,
+  and `Lyrics override` replace their service bases.
   `Files` has `Music directory` (`music_dir`) and `Audio converter` (`flac_path`).
   `Audio cache` has `Cached files`.
 - `Diagnostics`: the version line has `Copy`.

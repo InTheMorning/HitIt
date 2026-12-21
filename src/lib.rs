@@ -25,6 +25,7 @@ pub mod media;
 pub mod metadata;
 pub mod metadata_service;
 pub mod musicbrainz;
+pub(crate) mod node_services;
 pub mod playback;
 pub mod playback_driver;
 pub mod playback_owner;

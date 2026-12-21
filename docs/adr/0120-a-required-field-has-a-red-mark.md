@@ -7,6 +7,7 @@ Accepted - 2026-12-03. The orchestrator session sent musicindex ADR 0111 (musici
 - Bar: crosses repositories. musicindex owns the rules, and musicindex.org and Studio obey the same rules.
 - Changes: [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md) Decision 11. An empty Music Index endpoint is one more cause for Save to be off.
 - Changed by: musicindex ADR 0120 R-REQUIRED-7 and R-REQUIRED-8 (musicindex commits `33899fc` and `3aee0f2`), 2026-12-05. Decisions 1, 2, 3 and 6 change, and Decision 8 is new.
+- Changed by: [ADR 0130](0130-the-node-address-gives-the-service-bases.md), 2026-12-21, Decisions 2 and 6. The required field of Settings, group Library, is "Node address", with the error line "Add the node address." The fields "Index override", "Image cache override" and "Lyrics override" are optional.
 - Applies: musicindex ADR 0111 R-REQUIRED-1, R-REQUIRED-3, R-REQUIRED-4 and R-REQUIRED-6, and musicindex ADR 0120 R-REQUIRED-7 and R-REQUIRED-8. This is the shared ADR "A required field has a red mark". It is not the HitIt [ADR 0111](0111-show-instances-and-the-producer-switch.md).
 
 ## Context

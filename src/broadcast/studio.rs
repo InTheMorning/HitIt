@@ -102,6 +102,7 @@ pub struct LiveItemList {
 #[derive(Debug)]
 pub enum StudioCommand {
     Pair {
+        index_base: config::MusicIndexEndpoint,
         text: PairingText,
         connect_again: bool,
     },
@@ -280,13 +281,15 @@ impl StudioPort for StudioService {
         }
         self.check_key()?;
         if let StudioCommand::Pair {
+            index_base,
             text,
             connect_again,
         } = command
         {
-            let endpoint = config::load_musicindex_endpoint(&self.config_path)
-                .map_err(|_| local_failure("HitIt could not read the MusicIndex endpoint."))?;
-            let origin = pairing_live_value_origin(&endpoint)?;
+            let endpoint = index_base
+                .require()
+                .map_err(|_| local_failure("HitIt could not read the index base."))?;
+            let origin = pairing_live_value_origin(endpoint)?;
             let key = self.pairing_key(connect_again)?;
             let client = Client::pair(&text.0, key.0, &origin)
                 .map_err(|error| error_at(&error, text.0.origin()))?;
@@ -369,13 +372,12 @@ fn local_failure(message: &str) -> StudioFailure {
 
 fn pairing_live_value_origin(endpoint: &str) -> Result<String, StudioFailure> {
     let uri = live_value_uri(endpoint, "studio-origin")
-        .map_err(|_| local_failure("The MusicIndex endpoint is invalid."))?;
-    let url = reqwest::Url::parse(&uri)
-        .map_err(|_| local_failure("The MusicIndex endpoint is invalid."))?;
+        .map_err(|_| local_failure("The index base is invalid."))?;
+    let url = reqwest::Url::parse(&uri).map_err(|_| local_failure("The index base is invalid."))?;
     if url.scheme() != "https" {
         return Err(StudioFailure::Refused(StudioRefusal {
             code: "live_value_origin_invalid".into(),
-            message: "Studio requires an HTTPS MusicIndex endpoint.".into(),
+            message: "Studio requires an HTTPS index base.".into(),
             field: None,
         }));
     }
@@ -499,6 +501,7 @@ mod tests {
                     guid: "g".into(),
                 },
                 StudioCommand::Pair {
+                    index_base: "http://127.0.0.1:9".into(),
                     text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
                     connect_again: false,
                 },
@@ -555,6 +558,7 @@ mod tests {
         assert!(!format!("{pairing:?}").contains("K7M2"));
         assert!(!format!("{pairing:?}").contains("Q9XD"));
         let command = StudioCommand::Pair {
+            index_base: "http://127.0.0.1:9".into(),
             text: pairing,
             connect_again: true,
         };
@@ -573,8 +577,8 @@ mod tests {
         }
         let temp = tempfile::tempdir().unwrap();
         let mut service = service(&temp);
-        fs::write(&service.config_path, "music_dir = '/tmp/music'\ndb_path = '/tmp/library.db'\nmusicindex_endpoint = 'http://relay.example'").unwrap();
         let result = service.execute(StudioCommand::Pair {
+            index_base: "http://127.0.0.1:9".into(),
             text: PairingText::parse("https://studio.example#pair=K7M2-Q9XD").unwrap(),
             connect_again: true,
         });

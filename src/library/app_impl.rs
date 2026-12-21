@@ -1676,7 +1676,23 @@ impl LibraryApp {
         endpoint: crate::config::MusicIndexEndpoint,
         cx: &mut Context<Self>,
     ) {
+        if self.musicindex_endpoint == endpoint {
+            return;
+        }
         self.musicindex_endpoint = endpoint;
+        let was_counting = self.saved_search_counts_handle.take().is_some();
+        self.saved_search_counts.clear();
+        self.saved_search_counts_requested_at = None;
+        self.vm
+            .set_index_sorts(crate::view_models::list_page::NodeSorts::NONE);
+        let had_index_sorts = std::mem::take(&mut self.index_sorts_requested);
+        if had_index_sorts && self.musicindex_endpoint.require().is_ok() {
+            self.request_index_sorts(cx);
+        }
+        if was_counting || self.vm.active_destination() == MusicDestination::Search {
+            self.request_saved_search_counts(cx);
+        }
+        self.refresh_public_playlists_for_index(cx);
         cx.notify();
     }
 
@@ -7960,6 +7976,77 @@ mod tests {
                 .flex_col()
                 .child(column)
         }
+    }
+
+    #[gpui::test]
+    fn adr_0130_index_change_restarts_requested_library_lists(cx: &mut gpui::TestAppContext) {
+        use crate::db::saved_searches::{insert_saved_search, StoredStartTab};
+        use crate::view_models::index_name_list::IndexNameListBatch;
+
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::ui::focus_ring::init(cx);
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().to_owned();
+        let (root, cx) = cx.add_window_view(move |window, cx| {
+            let conn = rusqlite::Connection::open(dir.join("library.sqlite")).unwrap();
+            crate::db::init_schema(&conn).unwrap();
+            crate::db::migrate_schema(&conn).unwrap();
+            insert_saved_search(&conn, "in:library ambient", StoredStartTab::Releases, 1).unwrap();
+            let services =
+                crate::application::ApplicationServices::local_with_service_adapters().unwrap();
+            let library = cx.new(|cx| {
+                LibraryApp::new(
+                    std::sync::Arc::new(std::sync::Mutex::new(conn)),
+                    crate::media::ImageCache::new(dir.join("cache")),
+                    "http://127.0.0.1:9".into(),
+                    dir,
+                    std::sync::Arc::new(services),
+                    None,
+                    window,
+                    cx,
+                )
+            });
+            SidebarRevealRoot { library }
+        });
+        cx.update(|_, cx| {
+            let library = root.read(cx).library.clone();
+            let host = crate::presentation::RuntimeHost::new_with(|| {
+                tokio::runtime::Builder::new_current_thread().build()
+            })
+            .unwrap();
+            library.update(cx, |library, cx| {
+                library.runtime_host = Some(host);
+                library.request_saved_search_counts(cx);
+                let old_counts = library
+                    .saved_search_counts_handle
+                    .as_ref()
+                    .unwrap()
+                    .stop_token();
+                let list = &mut library.public_playlist_list;
+                let old_first = list.begin_from(Some("M".into())).unwrap();
+                let page = IndexNameListBatch {
+                    rows: Vec::new(),
+                    cursor: Some("old-cursor".into()),
+                    has_more: true,
+                };
+                assert!(list.finish_load(page.clone(), old_first.generation));
+                let old_next = list.begin_load(true).unwrap();
+                assert_eq!(old_next.cursor.as_deref(), Some("old-cursor"));
+
+                library.set_musicindex_endpoint("http://127.0.0.1:10".into(), cx);
+                assert!(old_counts.is_cancelled());
+                assert!(library.saved_search_counts_requested_at.is_some());
+                assert!(library.saved_search_counts_handle.is_some());
+                let list = &mut library.public_playlist_list;
+                assert_eq!(list.from(), None);
+                assert!(!list.has_more());
+                assert!(list.first_page_in_flight());
+                assert!(!list.finish_load(page, old_next.generation));
+                library.release_session_actors();
+            });
+        });
     }
 
     /// ADR 0098 Invariants, walk of 2026-11-15 (pending human checks section

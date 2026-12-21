@@ -324,7 +324,7 @@ impl std::fmt::Debug for CapabilityRevision {
 impl CapabilityRevision {
     pub(crate) fn of(snapshot: &ConfigSnapshot, dependency: Dependency) -> Self {
         let value = match dependency {
-            Dependency::MusicIndex => format!("{:?}", snapshot.musicindex_endpoint),
+            Dependency::MusicIndex => format!("{:?}", snapshot.node_settings()),
             Dependency::Playback => format!("{:?}", snapshot.playback()),
             Dependency::Publisher => format!(
                 "{:?}",

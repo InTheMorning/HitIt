@@ -151,6 +151,7 @@ pub fn run(args: &[String]) -> Result<()> {
 struct CliConfig {
     path: Option<std::path::PathBuf>,
     snapshot: std::cell::OnceCell<Result<config::ConfigSnapshot>>,
+    index_base: std::cell::OnceCell<String>,
 }
 
 impl CliConfig {
@@ -240,21 +241,25 @@ fn configured_musicindex_client(
     endpoint: Option<&str>,
 ) -> Result<api::Client> {
     let base_url = match endpoint {
-        Some(endpoint) => config::normalize_musicindex_endpoint(endpoint)?,
+        Some(endpoint) => config::check_musicindex_base(endpoint)?,
         None => configured_musicindex_endpoint(settings)?,
     };
     Ok(api::Client::new_with_base_url(base_url))
 }
 
 fn configured_musicindex_endpoint(settings: &CliConfig) -> Result<String> {
-    Ok(settings.snapshot()?.musicindex_endpoint.clone()?)
+    if let Some(base) = settings.index_base.get() {
+        return Ok(base.clone());
+    }
+    let base = crate::node_services::configured_index(settings.snapshot()?)?;
+    Ok(settings.index_base.get_or_init(|| base).clone())
 }
 
 fn configured_broadcast_registry<'a>(
     settings: &CliConfig,
     conn: &'a Connection,
 ) -> Result<BroadcastRegistry<'a>> {
-    let endpoint = settings.snapshot()?.musicindex_endpoint.clone()?;
+    let endpoint = configured_musicindex_endpoint(settings)?;
     BroadcastRegistry::new(conn, &endpoint)
 }
 
@@ -964,7 +969,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("config.toml");
         let db_path = temp.path().join("library.sqlite");
-        let original = format!("music_dir = false\ndb_path = {:?}\nmusicindex_endpoint = 'https://original.test'\n[playback]\ndriver = 'broken'\n", db_path);
+        let original = format!("music_dir = false\ndb_path = {:?}\nmusicindex_endpoint = 'http://127.0.0.1:9'\n[playback]\ndriver = 'broken'\n", db_path);
         std::fs::write(&path, &original).unwrap();
         let settings = CliConfig {
             path: Some(path.clone()),
@@ -972,7 +977,7 @@ mod tests {
         };
         assert_eq!(
             configured_musicindex_endpoint(&settings).unwrap(),
-            "https://original.test"
+            "http://127.0.0.1:9"
         );
         let conn = open_configured_db(&settings).unwrap();
         assert!(db::broadcast_events(&conn).unwrap().is_empty());
@@ -980,12 +985,12 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         std::fs::write(
             &path,
-            "musicindex_endpoint = 'https://changed.test'\ndb_path = false",
+            "musicindex_endpoint = 'http://127.0.0.1:10'\ndb_path = false",
         )
         .unwrap();
         assert_eq!(
             configured_musicindex_endpoint(&settings).unwrap(),
-            "https://original.test"
+            "http://127.0.0.1:9"
         );
         assert!(open_configured_db(&settings).is_ok());
         let fresh = CliConfig {
@@ -994,7 +999,7 @@ mod tests {
         };
         assert_eq!(
             configured_musicindex_endpoint(&fresh).unwrap(),
-            "https://changed.test"
+            "http://127.0.0.1:10"
         );
         assert!(open_configured_db(&fresh).is_err());
     }

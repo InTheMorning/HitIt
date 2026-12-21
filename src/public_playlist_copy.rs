@@ -66,7 +66,7 @@ impl CopyOutcome {
 
 /// Makes the local playlist `name` with the tracks of `remote_items`.
 ///
-/// `fetch` sends one GET request. It is `http_client::feed_fetch()` in the
+/// `fetch` sends one GET request. It is `http_client::feed_fetch` in the
 /// app. A test gives a closure. `min_interval` is the wait between two
 /// requests to one host.
 ///

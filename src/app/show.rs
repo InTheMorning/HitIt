@@ -2006,6 +2006,7 @@ impl TopApp {
             selection_revision: input.registry.revision,
             conn: Arc::clone(&self.conn),
             cfg_path: self.cfg_path.clone(),
+            index_base: self.musicindex_endpoint.clone(),
             action,
             selected_event: input.selected_event.clone(),
         };
@@ -2361,6 +2362,7 @@ impl TopApp {
 struct EventRegistryCommand {
     conn: Arc<Mutex<Connection>>,
     cfg_path: PathBuf,
+    index_base: config::MusicIndexEndpoint,
     action: EventRegistryAction,
     selected_event: Option<EventSelectionInput>,
     selection_revision: i64,
@@ -2415,7 +2417,11 @@ impl ApplicationCommand for EventRegistryCommand {
         }
         let endpoint = match &selected {
             Some(event) if self.action == EventRegistryAction::Check => event.endpoint.clone(),
-            _ => config::load_musicindex_endpoint(&self.cfg_path).map_err(event_registry_error)?,
+            _ => self
+                .index_base
+                .require()
+                .map_err(event_registry_error)?
+                .to_owned(),
         };
         let directory = self
             .cfg_path
@@ -4441,6 +4447,14 @@ producer = "liquidsoap"
             .connection
     }
 
+    fn fixture_index_base(path: &Path) -> config::MusicIndexEndpoint {
+        config::MusicIndexEndpoint::from_field(
+            config::ConfigSnapshot::read_existing(path)
+                .unwrap()
+                .musicindex_endpoint,
+        )
+    }
+
     fn show_event_relay(statuses: Vec<u16>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = crate::test_ports::fresh_local_listener().unwrap();
         let endpoint = format!("http://{}", listener.local_addr().unwrap());
@@ -4695,6 +4709,7 @@ producer = "liquidsoap"
         let command = |action, input: &EventSectionInput| EventRegistryCommand {
             selection_revision: input.registry.revision,
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path: cfg_path.clone(),
             action,
             selected_event: input.selected_event.clone(),
@@ -4817,6 +4832,7 @@ producer = "liquidsoap"
         let command = |action, input: &EventSectionInput| EventRegistryCommand {
             selection_revision: input.registry.revision,
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path: cfg_path.clone(),
             action,
             selected_event: input.selected_event.clone(),
@@ -4947,6 +4963,7 @@ producer = "liquidsoap"
         for action in [EventRegistryAction::Check, EventRegistryAction::Replace] {
             let command = EventRegistryCommand {
                 conn: Arc::clone(&conn),
+                index_base: fixture_index_base(&cfg_path),
                 cfg_path: cfg_path.clone(),
                 action,
                 selected_event: input.selected_event.clone(),
@@ -4970,6 +4987,7 @@ producer = "liquidsoap"
         );
         let stale = EventRegistryCommand {
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path,
             action: EventRegistryAction::Check,
             selected_event: input.selected_event.clone(),
@@ -5010,6 +5028,7 @@ producer = "liquidsoap"
         );
         let command = EventRegistryCommand {
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path,
             action: EventRegistryAction::Create,
             selected_event: None,
@@ -5157,6 +5176,7 @@ producer = "liquidsoap"
         fs::set_permissions(&token, fs::Permissions::from_mode(0o600)).unwrap();
         let command = |event_id: &str, path: &Path| AddReservedEventCommand {
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path: cfg_path.clone(),
             event_id: event_id.to_owned(),
             token_path: path.to_path_buf(),
@@ -5238,6 +5258,7 @@ producer = "liquidsoap"
         };
         let error = EventRegistryCommand {
             conn: Arc::clone(&conn),
+            index_base: fixture_index_base(&cfg_path),
             cfg_path,
             action: EventRegistryAction::Replace,
             selected_event: selected,
@@ -5622,6 +5643,7 @@ impl TopApp {
         let command = AddReservedEventCommand {
             conn: Arc::clone(&self.conn),
             cfg_path: self.cfg_path.clone(),
+            index_base: self.musicindex_endpoint.clone(),
             event_id,
             token_path: PathBuf::from(token_path),
             label: (!label.is_empty()).then_some(label),
@@ -5738,6 +5760,7 @@ fn on_air_attach_refusal(input: &EventSectionInput) -> Option<String> {
 struct AddReservedEventCommand {
     conn: Arc<Mutex<Connection>>,
     cfg_path: PathBuf,
+    index_base: config::MusicIndexEndpoint,
     event_id: String,
     token_path: PathBuf,
     label: Option<String>,
@@ -5760,15 +5783,14 @@ impl ApplicationCommand for AddReservedEventCommand {
             .conn
             .lock()
             .map_err(|_| CommandError::Query("database lock poisoned".to_owned()))?;
-        let endpoint =
-            config::load_musicindex_endpoint(&self.cfg_path).map_err(event_registry_error)?;
+        let endpoint = self.index_base.require().map_err(event_registry_error)?;
         let directory = self
             .cfg_path
             .parent()
             .ok_or_else(|| CommandError::Other("Config path has no directory".to_owned()))?
             .join("broadcast")
             .join("tokens");
-        let registry = BroadcastRegistry::with_token_directory(&conn, &endpoint, directory)
+        let registry = BroadcastRegistry::with_token_directory(&conn, endpoint, directory)
             .map_err(event_registry_error)?;
         let added = registry
             .add_reserved_event(&self.event_id, &self.token_path, self.label.as_deref())

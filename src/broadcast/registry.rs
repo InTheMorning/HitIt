@@ -336,7 +336,10 @@ impl<'a> BroadcastRegistry<'a> {
     /// transport failure or an unknown `404`, or if the status update fails.
     pub fn check_event(&self, event_id: &str) -> Result<CheckedBroadcastEvent> {
         let event = self.require_event(event_id)?;
-        let client = api::Client::new_with_base_url(event.endpoint.clone());
+        let client =
+            api::Client::new_with_base_url(config::MusicIndexEndpoint::from_field(Ok(event
+                .endpoint
+                .clone())));
         let status = match client
             .fetch_live_metadata_classified(&event.event_id)
             .with_context(|| format!("check broadcast event {}", event.event_id))?
@@ -389,11 +392,17 @@ impl<'a> BroadcastRegistry<'a> {
         token_directory: PathBuf,
         clock: Clock,
     ) -> Result<Self> {
-        let endpoint = config::normalize_musicindex_endpoint(endpoint)?;
+        let url = reqwest::Url::parse(endpoint).context("Read the relay address.")?;
+        anyhow::ensure!(
+            matches!(url.scheme(), "http" | "https"),
+            "The relay address must use HTTP or HTTPS."
+        );
         Ok(Self {
             conn,
-            endpoint: endpoint.clone(),
-            client: api::Client::new_with_base_url(endpoint),
+            endpoint: endpoint.to_owned(),
+            client: api::Client::new_with_base_url(config::MusicIndexEndpoint::from_field(Ok(
+                endpoint.to_owned(),
+            ))),
             token_directory,
             clock,
         })

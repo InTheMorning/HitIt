@@ -1,4 +1,4 @@
-//! Configuration decoding and persistence (ADRs 0010, 0046, 0051 and 0066).
+//! Configuration decoding and persistence (ADRs 0046, 0051, 0066 and 0130).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -10,13 +10,14 @@ use std::sync::Mutex;
 
 use anyhow::{anyhow, bail, Context, Result};
 use directories::{BaseDirs, ProjectDirs};
+use musicindex_node::{check_base, Overrides, DEFAULT_NODE};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::api::DEFAULT_BASE_URL;
 use crate::broadcast::encoder::EncoderTarget;
 use crate::broadcast::producer::DropFileProducer;
 use crate::broadcast::transport::Transport;
+use crate::node_services::{optional_override, NodeError, NodeSettings};
 use crate::theme_profile::ThemeProfile;
 use crate::view_models::workspace::WorkspaceLayoutConfig;
 
@@ -366,7 +367,7 @@ impl std::error::Error for ConfigFieldIssue {}
 
 pub type ConfigField<T> = std::result::Result<T, ConfigFieldIssue>;
 
-/// A configured endpoint retains an invalid setting instead of selecting a server.
+/// A resolved index base or a configuration field error.
 #[derive(Clone, PartialEq, Eq)]
 pub struct MusicIndexEndpoint(ConfigField<String>);
 
@@ -391,9 +392,11 @@ impl fmt::Debug for MusicIndexEndpoint {
 
 impl From<String> for MusicIndexEndpoint {
     fn from(value: String) -> Self {
-        Self(normalize_musicindex_endpoint(&value).map_err(|_| {
-            invalid_field("musicindex_endpoint", "expected a valid HTTP or HTTPS URL")
-        }))
+        Self(
+            check_base(&value).map_err(|error| {
+                invalid_field("musicindex_endpoint", NodeError::address_line(error))
+            }),
+        )
     }
 }
 
@@ -551,6 +554,7 @@ pub struct ConfigSnapshot {
     pub music_dir: ConfigField<PathBuf>,
     pub db_path: ConfigField<PathBuf>,
     pub musicindex_endpoint: ConfigField<String>,
+    musicindex_overrides: [ConfigField<Option<String>>; 3],
     pub flac_path: ConfigField<Option<PathBuf>>,
     pub playback_driver: ConfigField<PlaybackDriver>,
     pub mpv_path: ConfigField<Option<PathBuf>>,
@@ -846,15 +850,26 @@ impl ConfigSnapshot {
             root,
             "musicindex_endpoint",
             "musicindex_endpoint",
-            "expected an HTTP or HTTPS URL string",
+            "expected a node address string",
         )
-        .and_then(|endpoint| {
-            endpoint.map_or_else(
-                || Ok(DEFAULT_BASE_URL.to_owned()),
-                |endpoint| {
-                    normalize_musicindex_endpoint(&endpoint).map_err(|_| {
-                        invalid_field("musicindex_endpoint", "expected a valid HTTP or HTTPS URL")
+        .and_then(|node| {
+            node.map_or_else(
+                || Ok(DEFAULT_NODE.to_owned()),
+                |node| {
+                    check_base(&node).map_err(|error| {
+                        invalid_field("musicindex_endpoint", NodeError::address_line(error))
                     })
+                },
+            )
+        });
+        let musicindex_overrides = MUSICINDEX_OVERRIDE_KEYS.map(|key| {
+            decode_field::<String>(root, key, key, "expected a service address string").and_then(
+                |base| {
+                    base.as_deref()
+                        .and_then(optional_override)
+                        .map(check_base)
+                        .transpose()
+                        .map_err(|error| invalid_field(key, NodeError::address_line(error)))
                 },
             )
         });
@@ -863,6 +878,7 @@ impl ConfigSnapshot {
             music_dir: required_path(&document, "music_dir"),
             db_path: required_path(&document, "db_path"),
             musicindex_endpoint,
+            musicindex_overrides,
             flac_path: optional_path(root, "flac_path", "flac_path"),
             playback_driver: decode_field::<PlaybackDriver>(
                 playback,
@@ -910,6 +926,36 @@ impl ConfigSnapshot {
     }
 
     /// True only for the caller that published this first-run configuration.
+    pub(crate) fn node_settings(&self) -> ConfigField<NodeSettings> {
+        let [index, image_cache, lyrics] = &self.musicindex_overrides;
+        Ok(NodeSettings {
+            node: self.musicindex_endpoint.clone()?,
+            overrides: Overrides {
+                index: index.clone()?,
+                image_cache: image_cache.clone()?,
+                lyrics: lyrics.clone()?,
+            },
+        })
+    }
+
+    pub(crate) fn node_field_values(&self) -> [String; 4] {
+        let [index, image_cache, lyrics] = &self.musicindex_overrides;
+        let value = |field: &ConfigField<Option<String>>| {
+            field
+                .as_ref()
+                .ok()
+                .and_then(Option::as_ref)
+                .cloned()
+                .unwrap_or_default()
+        };
+        [
+            self.musicindex_endpoint.clone().unwrap_or_default(),
+            value(index),
+            value(image_cache),
+            value(lyrics),
+        ]
+    }
+
     pub fn created_defaults(&self) -> bool {
         self.created_defaults
     }
@@ -936,6 +982,11 @@ impl ConfigSnapshot {
             self.content_pane_width.as_ref().err(),
         ]
         .into_iter()
+        .chain(
+            self.musicindex_overrides
+                .iter()
+                .map(|field| field.as_ref().err()),
+        )
         .flatten()
         {
             if !issues.contains(issue) {
@@ -1172,16 +1223,11 @@ pub fn save_studio_config(path: &Path, studio: &StudioConfig) -> Result<()> {
     write_existing_config(path, &table)
 }
 
-pub fn load_musicindex_endpoint(cfg_path: &Path) -> Result<String> {
-    load_config_snapshot(cfg_path)?
-        .musicindex_endpoint
-        .with_context(|| {
-            format!(
-                "App could not read Music Index settings from {}",
-                cfg_path.display()
-            )
-        })
-}
+const MUSICINDEX_OVERRIDE_KEYS: [&str; 3] = [
+    "musicindex_index_override",
+    "musicindex_image_cache_override",
+    "musicindex_lyrics_override",
+];
 
 fn read_config_for_save(cfg_path: &Path) -> Result<ConfigSnapshot> {
     let snapshot = ConfigSnapshot::read_existing(cfg_path)?;
@@ -1207,17 +1253,31 @@ fn write_existing_config(cfg_path: &Path, table: &toml::Table) -> Result<()> {
         .with_context(|| format!("App could not save configuration {}", cfg_path.display()))
 }
 
-pub fn save_app_settings(
+pub(crate) fn save_app_settings(
     cfg_path: &Path,
-    endpoint: &str,
+    node: &NodeSettings,
+    expected_node: Option<&NodeSettings>,
     music_dir: &str,
     flac_path: &str,
     ui_scale: UiScale,
     theme_profile: ThemeProfile,
-) -> Result<(String, PathBuf, Option<PathBuf>, UiScale, ThemeProfile)> {
+) -> Result<(
+    NodeSettings,
+    PathBuf,
+    Option<PathBuf>,
+    UiScale,
+    ThemeProfile,
+)> {
     let _write = ConfigWriteLease::acquire(cfg_path)?;
-    let mut table = read_config_for_save(cfg_path)?.document;
-    let endpoint = normalize_musicindex_endpoint(endpoint)?;
+    let snapshot = read_config_for_save(cfg_path)?;
+    if let Some(expected) = expected_node {
+        anyhow::ensure!(
+            snapshot.node_settings()?.eq(expected),
+            "The saved node settings changed during the check. Open Configuration repair to read them."
+        );
+    }
+    let mut table = snapshot.document;
+    let node = crate::node_services::check_settings(&node.node, &node.overrides)?;
     let music_dir = normalize_music_dir(music_dir)?;
     let existing = required_path(&table, "music_dir")?;
     if existing != music_dir {
@@ -1226,8 +1286,20 @@ pub fn save_app_settings(
     let flac_path = normalize_flac_path(flac_path)?;
     table.insert(
         "musicindex_endpoint".into(),
-        toml::Value::String(endpoint.clone()),
+        toml::Value::String(node.node.clone()),
     );
+    let overrides = [
+        &node.overrides.index,
+        &node.overrides.image_cache,
+        &node.overrides.lyrics,
+    ];
+    for (key, value) in MUSICINDEX_OVERRIDE_KEYS.into_iter().zip(overrides) {
+        if let Some(value) = value {
+            table.insert(key.into(), toml::Value::String(value.clone()));
+        } else {
+            table.remove(key);
+        }
+    }
     table.insert(
         "music_dir".into(),
         toml::Value::String(music_dir.display().to_string()),
@@ -1253,7 +1325,7 @@ pub fn save_app_settings(
     }
 
     write_existing_config(cfg_path, &table)?;
-    Ok((endpoint, music_dir, flac_path, ui_scale, theme_profile))
+    Ok((node, music_dir, flac_path, ui_scale, theme_profile))
 }
 
 /// Write one show instance entry into the configuration file (ADR 0111 Decision 2).
@@ -1378,27 +1450,14 @@ pub(crate) fn save_workspace_layout_prefs(
     write_existing_config(cfg_path, &table)
 }
 
-pub fn normalize_musicindex_endpoint(endpoint: &str) -> Result<String> {
-    let trimmed = endpoint.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        return Err(anyhow!("musicindex_endpoint is empty"));
-    }
+pub(crate) fn check_musicindex_base(address: &str) -> Result<String> {
+    check_base(address).map_err(|error| NodeError::address(error, None).into())
+}
 
-    let candidate = if trimmed.contains("://") {
-        trimmed.to_string()
-    } else {
-        format!("https://{trimmed}")
-    };
-    let url = reqwest::Url::parse(&candidate).context("parse musicindex_endpoint URL")?;
-    match url.scheme() {
-        "http" | "https" => {}
-        scheme => return Err(anyhow!("unsupported musicindex_endpoint scheme: {scheme}")),
-    }
-    if url.host_str().is_none() {
-        return Err(anyhow!("musicindex_endpoint must include a host"));
-    }
-
-    Ok(url.as_str().trim_end_matches('/').to_string())
+pub(crate) fn app_data_dir() -> Result<PathBuf> {
+    let proj = ProjectDirs::from("xyz", "HeyCitizen", APP_ID)
+        .ok_or_else(|| anyhow!("could not determine user data directory"))?;
+    Ok(proj.data_dir().to_path_buf())
 }
 
 fn home_dir() -> Result<PathBuf> {
@@ -1451,14 +1510,11 @@ pub fn normalize_flac_path(flac_path: &str) -> Result<Option<PathBuf>> {
 /// Default config content (TOML).
 /// Uses your stated defaults.
 fn default_config_toml() -> Result<String> {
-    let proj = ProjectDirs::from("xyz", "HeyCitizen", APP_ID)
-        .ok_or_else(|| anyhow!("could not determine user directories"))?;
-
     // Default music dir: ~/V4Vmusic on Unix-like systems, equivalent home dir elsewhere.
     let music_dir = default_music_dir()?;
 
     // Default DB: ~/.local/share/hitit/hitit.sqlite
-    let db_path = proj.data_dir().join("hitit.sqlite");
+    let db_path = app_data_dir()?.join("hitit.sqlite");
 
     Ok(format!(
         r#"# hitit config
@@ -1469,7 +1525,7 @@ music_dir = {}
 # SQLite database path (app data)
 db_path = {}
 
-# MusicIndex API endpoint
+# Music Index node address
 musicindex_endpoint = {}
 
 # Visual profile. Supported values: "system", "dark", "light",
@@ -1518,7 +1574,7 @@ theme_profile = "dark"
 "#,
         toml::Value::String(music_dir.display().to_string()),
         toml::Value::String(db_path.display().to_string()),
-        toml::Value::String(DEFAULT_BASE_URL.to_owned()),
+        toml::Value::String(DEFAULT_NODE.to_owned()),
     ))
 }
 
@@ -2368,7 +2424,11 @@ extra = "keep"
 
         let (endpoint, music_dir, flac_path, ui_scale, theme_profile) = save_app_settings(
             &cfg_path,
-            "api.musicindex.org/",
+            &NodeSettings {
+                node: "https://api.musicindex.org/".into(),
+                ..NodeSettings::default()
+            },
+            None,
             "/tmp/old",
             "/usr/bin/flac",
             UiScale::Medium,
@@ -2378,7 +2438,7 @@ extra = "keep"
         let raw = fs::read_to_string(&cfg_path).expect("read config");
         let table = raw.parse::<toml::Table>().expect("parse TOML");
 
-        assert_eq!(endpoint, DEFAULT_BASE_URL);
+        assert_eq!(endpoint.node, "https://api.musicindex.org");
         assert_eq!(music_dir, PathBuf::from("/tmp/old"));
         assert_eq!(flac_path, Some(PathBuf::from("/usr/bin/flac")));
         assert_eq!(ui_scale, UiScale::Medium);
@@ -2398,7 +2458,7 @@ extra = "keep"
             table
                 .get("musicindex_endpoint")
                 .and_then(toml::Value::as_str),
-            Some(DEFAULT_BASE_URL)
+            Some("https://api.musicindex.org")
         );
         assert_eq!(
             table.get("theme_profile").and_then(toml::Value::as_str),
@@ -2432,7 +2492,11 @@ driver = "null"
 
         save_app_settings(
             &cfg_path,
-            "http://127.0.0.1:9/settings-foundation",
+            &NodeSettings {
+                node: "http://127.0.0.1:9/settings-foundation".into(),
+                ..NodeSettings::default()
+            },
+            None,
             "/tmp/music",
             "/usr/bin/flac",
             UiScale::Large,
@@ -2674,12 +2738,23 @@ content_list_view_mode = "tiles"
     }
 
     #[test]
+    fn adr_0130_existing_index_address_loads_as_a_node_address() {
+        let legacy = config_snapshot("musicindex_endpoint = 'https://api.musicindex.org'\n");
+        assert_eq!(
+            legacy.node_settings().unwrap().node,
+            "https://api.musicindex.org"
+        );
+        let default = config_snapshot("");
+        assert_eq!(default.node_settings().unwrap(), NodeSettings::default());
+    }
+
+    #[test]
     fn adr_0066_snapshot_defaults_and_required_fields_are_distinct() {
         let snapshot = config_snapshot("");
         assert!(snapshot.issues().is_empty());
         assert_eq!(
             snapshot.musicindex_endpoint.as_deref().unwrap(),
-            DEFAULT_BASE_URL
+            DEFAULT_NODE
         );
         assert_eq!(snapshot.playback_driver, Ok(PlaybackDriver::Mpv));
         assert_eq!(snapshot.flac_path, Ok(None));
@@ -2852,7 +2927,11 @@ content_list_view_mode = "tiles"
         let raw = "music_dir = false\ndb_path = []\nmusicindex_endpoint = 'https://index.test/'\n[playback]\ndriver = 'broken'";
         fs::write(&path, raw).unwrap();
         assert_eq!(
-            load_musicindex_endpoint(&path).unwrap(),
+            ConfigSnapshot::read_existing(&path)
+                .unwrap()
+                .node_settings()
+                .unwrap()
+                .node,
             "https://index.test"
         );
         assert!(ConfigSnapshot::read_existing(&path)
@@ -2861,7 +2940,10 @@ content_list_view_mode = "tiles"
             .is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), raw);
         fs::write(&path, format!("{SNAPSHOT_CORE}musicindex_endpoint = 23")).unwrap();
-        assert!(load_musicindex_endpoint(&path).is_err());
+        assert!(ConfigSnapshot::read_existing(&path)
+            .unwrap()
+            .node_settings()
+            .is_err());
     }
 
     #[test]
@@ -2922,7 +3004,7 @@ content_list_view_mode = "tiles"
             ConfigSnapshot::from_bytes(Path::new("config.toml"), vec![0xff]).unwrap_err();
         assert!(format!("{utf8_error:#}").contains("not UTF-8"));
         let url_error =
-            normalize_musicindex_endpoint(&format!("http://user:{secret}@[invalid")).unwrap_err();
+            check_musicindex_base(&format!("http://user:{secret}@[invalid")).unwrap_err();
         assert!(!format!("{url_error:#?}").contains(secret));
     }
 
@@ -2930,7 +3012,8 @@ content_list_view_mode = "tiles"
         [
             save_app_settings(
                 path,
-                DEFAULT_BASE_URL,
+                &NodeSettings::default(),
+                None,
                 "/tmp/music",
                 "",
                 UiScale::Large,

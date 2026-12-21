@@ -230,8 +230,12 @@ impl ApplicationCommand for CopyPublicPlaylistToMyPlaylists {
             .fetch_feed_with_profile(&self.feed_guid, &INDEX_PUBLIC_PLAYLIST_DETAIL)
             .map_err(|error| CommandError::Query(format!("{error:#}")))?;
         let remote_items = feed.remote_items.unwrap_or_default();
-        let fetch = crate::http_client::feed_fetch()
-            .map_err(|error| CommandError::Query(format!("{error:#}")))?;
+        let fetch = crate::http_client::feed_fetch(
+            self.endpoint
+                .require()
+                .map_err(|issue| CommandError::Query(issue.to_string()))?,
+        )
+        .map_err(|error| CommandError::Query(format!("{error:#}")))?;
         let result = public_playlist_copy::copy_public_playlist(
             &self.conn,
             &self.endpoint,

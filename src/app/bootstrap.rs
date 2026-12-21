@@ -133,7 +133,7 @@ pub(super) struct NormalStartup {
     session: crate::application::session_lifecycle::SessionLifecycle,
     cfg_path: std::path::PathBuf,
     conn: Arc<Mutex<rusqlite::Connection>>,
-    musicindex_endpoint: config::MusicIndexEndpoint,
+    node_startup: crate::node_services::NodeStartup,
     session_writer_lease: crate::session_lease::SessionWriterLease,
     playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
     audition: Result<crate::audition_owner::AuditionOwner<ConfiguredPlaybackDriver>, String>,
@@ -206,8 +206,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
         crate::startup::prepare_playback(&cfg, &cfg_path, &capability_observations)
             .map(|owner| Arc::new(Mutex::new(owner)));
     let audition = crate::startup::prepare_audition(&cfg);
-    let musicindex_endpoint =
-        config::MusicIndexEndpoint::from_field(cfg.musicindex_endpoint.clone());
+    let node_startup = crate::node_services::NodeStartup::for_app(cfg.node_settings());
     let conn = Arc::new(Mutex::new(connection));
     let session = crate::application::session_lifecycle::SessionLifecycle::new();
     let runtime = RuntimeHost::for_config(&cfg_path, session.clone());
@@ -235,7 +234,7 @@ pub(super) fn prepare_normal(core: PreparedCore) -> Result<NormalStartup, CoreCh
         session,
         cfg_path,
         conn,
-        musicindex_endpoint,
+        node_startup,
         session_writer_lease,
         playback_owner,
         audition,
@@ -288,7 +287,7 @@ pub(super) fn mount_normal<T: 'static>(
         cfg,
         cfg_path,
         conn,
-        musicindex_endpoint,
+        node_startup,
         session_writer_lease,
         playback_owner,
         audition,
@@ -308,6 +307,7 @@ pub(super) fn mount_normal<T: 'static>(
         .map_or(crate::config::PlaybackDriver::Mpv, |playback| {
             playback.driver
         });
+    let node_fields = cfg.node_field_values();
     let theme_profile = cfg.theme_profile.unwrap_or_default();
     let ui_scale = cfg.ui_scale.unwrap_or_default();
     crate::ui::theme_bridge::install_theme_for_window(theme_profile, ui_scale.into(), window, cx);
@@ -316,7 +316,7 @@ pub(super) fn mount_normal<T: 'static>(
             conn,
             image_cache,
             cfg_path,
-            musicindex_endpoint,
+            node_startup.endpoint,
             cfg.music_dir.expect("core admission verified music path"),
             audio_cache_dir,
             cfg.flac_path,
@@ -333,6 +333,11 @@ pub(super) fn mount_normal<T: 'static>(
             window,
             cx,
         );
+        app.set_saved_node_fields(node_fields, window, cx);
+        if let Some(notice) = node_startup.notice {
+            app.record_node_notice(notice);
+        }
+        app.start_node_refresh(node_startup.stored, cx);
         match audition {
             Ok(owner) => app.audition_owner = Some(Arc::new(Mutex::new(owner))),
             Err(reason) => {
@@ -777,7 +782,7 @@ mod tests {
                 "{case}"
             );
             if case.contains("musicindex_endpoint") {
-                assert!(prepared.musicindex_endpoint.require().is_err());
+                assert!(prepared.node_startup.endpoint.require().is_err());
             }
             if case == "playback = false\n" || case.contains("driver = 'broken'") {
                 assert!(prepared.playback_owner.is_none());

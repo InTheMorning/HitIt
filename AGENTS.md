@@ -290,6 +290,12 @@ A defect stays in this list until the operator passes its checks.
 
 - Schema version 36 is current. The migration registry of ADR 0016 owns each
   schema change.
+- [ADR 0130](docs/adr/0130-the-node-address-gives-the-service-bases.md):
+  the setting is the node address, and HitIt reads the index base and the
+  image cache base from the service list of the node. The relay base is the
+  index base until musicindex-lib gives the `relay` field. Then a subsequent
+  task uses it. [Task 001](docs/tasks/adr-0130-task-001-node-address-and-service-bases.md)
+  is implemented. Its checks are open in section 76.
 - `tests/fixtures/musicindex-openapi-0.21.0.json` is the stored MusicIndex
   contract of Stophammer release 0.21.0. After each Stophammer release, replace
   it in the same change as the decode changes (ADR 0075 section 6).
@@ -464,8 +470,8 @@ The agent environment sets `WAYLAND_DISPLAY`. Without `env -u WAYLAND_DISPLAY`,
 the app tries Wayland and stops with `NoCompositor`.
 
 In auto mode, the Bash call that starts the app sets
-`allowed_domains: ["api.musicindex.org"]`. Without it, the sandbox proxy
-refuses each MusicIndex request, and the Index pages show errors.
+`allowed_domains: ["api.musicindex.org", "musicindex.org"]`.
+HitIt reads the service list at `musicindex.org`.
 
 Openbox makes the window active. Without a window manager, the search field list does not open. Never send input to the operator's display. A packet worker does not run the
 app. An agent result does not pass a visual gate.

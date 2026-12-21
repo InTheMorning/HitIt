@@ -11,16 +11,20 @@ use std::sync::atomic::Ordering;
 use anyhow::{anyhow, Context, Result};
 
 use super::{ConfigSnapshot, DEFAULT_TEMP_ATTEMPTS, DEFAULT_TEMP_SEQUENCE};
+use crate::node_services;
 
 /// The editable unit is a known field or an invalid whole optional table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CorrectionField(pub(crate) &'static str);
 
 impl CorrectionField {
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self("music_dir"),
         Self("db_path"),
         Self("musicindex_endpoint"),
+        Self("musicindex_index_override"),
+        Self("musicindex_image_cache_override"),
+        Self("musicindex_lyrics_override"),
         Self("flac_path"),
         Self("ui_scale"),
         Self("theme_profile"),
@@ -50,6 +54,9 @@ impl CorrectionField {
             "music_dir"
                 | "db_path"
                 | "musicindex_endpoint"
+                | "musicindex_index_override"
+                | "musicindex_image_cache_override"
+                | "musicindex_lyrics_override"
                 | "flac_path"
                 | "ui_scale"
                 | "theme_profile"
@@ -273,13 +280,41 @@ impl CorrectionSource {
     }
 
     pub(crate) fn save(&self, proposed: &ConfigSnapshot) -> Result<CorrectionReceipt> {
+        self.save_with_store(proposed, node_services::stored_path)
+    }
+
+    fn save_with_store(
+        &self,
+        proposed: &ConfigSnapshot,
+        stored_path: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<CorrectionReceipt> {
         self.save_with(
             proposed,
             |file, bytes| {
                 file.write_all(bytes)?;
                 file.sync_all()
             },
-            || {},
+            || {
+                if let Ok(settings) = proposed.node_settings() {
+                    let new_override =
+                        proposed
+                            .musicindex_overrides
+                            .iter()
+                            .enumerate()
+                            .any(|(index, value)| {
+                                value.as_ref().is_ok_and(Option::is_some)
+                                    && self
+                                        .snapshot
+                                        .as_ref()
+                                        .is_none_or(|old| old.musicindex_overrides[index] != *value)
+                            });
+                    if new_override {
+                        node_services::invalidate_matching_store(&stored_path()?, &settings)
+                            .context("HitIt could not remove the stored service bases.")?;
+                    }
+                }
+                Ok(())
+            },
         )
     }
 
@@ -287,7 +322,7 @@ impl CorrectionSource {
         &self,
         proposed: &ConfigSnapshot,
         backup_write: impl FnOnce(&mut File, &[u8]) -> std::io::Result<()>,
-        before_replace: impl FnOnce(),
+        before_replace: impl FnOnce() -> Result<()>,
     ) -> Result<CorrectionReceipt> {
         self.check_revision()?;
         let _write = super::ConfigWriteLease::acquire(&self.path)?;
@@ -305,7 +340,7 @@ impl CorrectionSource {
                     .context("App could not write the configuration candidate.")?;
                 file.sync_all()
                     .context("App could not sync the configuration candidate.")?;
-                before_replace();
+                before_replace()?;
                 self.check_revision()?;
                 fs::rename(&candidate, self.destination())
                     .context("App could not install the configuration candidate.")?;
@@ -559,6 +594,46 @@ mod tests {
     }
 
     #[test]
+    fn adr_0130_replacing_an_override_clears_matching_stored_bases() {
+        let (temp, original) = source();
+        let path = original.path.clone();
+        let store = temp.path().join("node-services.json");
+        let key = CorrectionField("musicindex_index_override");
+        fs::write(
+            &path,
+            "music_dir = '/music'\ndb_path = '/library.sqlite'\nmusicindex_index_override = 42\n",
+        )
+        .unwrap();
+        let source = CorrectionSource::read(&path).unwrap();
+        let draft = |value: &str| CorrectionDraft {
+            fields: vec![(key, value.into())],
+            ..CorrectionDraft::default()
+        };
+        let proposed = source.propose(&draft("https://override.example")).unwrap();
+        let settings = proposed.node_settings().unwrap();
+        let bases = node_services::check_change(
+            &node_services::tests::FakeNetwork::good(200),
+            &settings.node,
+            &settings.overrides,
+        )
+        .unwrap();
+        fs::write(&store, serde_json::to_vec(&bases).unwrap()).unwrap();
+        source
+            .save_with_store(&proposed, || Ok(store.clone()))
+            .unwrap();
+        assert!(node_services::read_stored(&store).is_none());
+
+        fs::write(&path, source.raw()).unwrap();
+        fs::write(&store, serde_json::to_vec(&bases).unwrap()).unwrap();
+        let source = CorrectionSource::read(&path).unwrap();
+        let proposed = source.propose(&draft("")).unwrap();
+        source
+            .save_with_store(&proposed, || panic!("Removal needs no store path."))
+            .unwrap();
+        assert_eq!(node_services::read_stored(&store), Some(bases));
+    }
+
+    #[test]
     fn adr_0066_failed_backup_and_concurrent_changes_prevent_replacement() {
         let (_temp, source) = source();
         let proposed = source.propose(&endpoint_draft()).unwrap();
@@ -568,7 +643,7 @@ mod tests {
                 file.write_all(b"partial")?;
                 Err(std::io::ErrorKind::PermissionDenied.into())
             },
-            || {},
+            || Ok(()),
         );
         let error = result.err().unwrap().to_string();
         assert!(error.contains("incomplete backup remains"));
@@ -579,7 +654,7 @@ mod tests {
                 file.write_all(bytes)?;
                 file.sync_all()
             },
-            || fs::write(&source.path, b"external revision").unwrap(),
+            || Ok(fs::write(&source.path, b"external revision")?),
         );
         let error = format!("{:#}", result.err().unwrap());
         assert!(error.contains("preserved the original"));

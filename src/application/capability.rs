@@ -253,7 +253,10 @@ impl CapabilityObservations {
 
 pub(crate) fn configuration_dependency(field: &str) -> Dependency {
     match field {
-        "musicindex_endpoint" => Dependency::MusicIndex,
+        "musicindex_endpoint"
+        | "musicindex_index_override"
+        | "musicindex_image_cache_override"
+        | "musicindex_lyrics_override" => Dependency::MusicIndex,
         "playback" | "playback.driver" | "playback.mpv_path" => Dependency::Playback,
         "broadcast" | "broadcast.hosts" | "broadcast.selected_host" => Dependency::Publisher,
         "broadcast.drop_directory" | "broadcast.drop_file_target" => Dependency::Producer,
@@ -281,7 +284,7 @@ mod tests {
         assert!(features.require(Dependency::Encoder).is_ok());
         assert!(features.require(Dependency::Playback).is_ok());
         let without_player = FeatureAvailability::from_resources(
-            &"http://index.test".into(),
+            &"https://index.test".into(),
             &ConfigSnapshot::from_bytes(std::path::Path::new("fixture.toml"), Vec::new())
                 .unwrap()
                 .broadcast(),

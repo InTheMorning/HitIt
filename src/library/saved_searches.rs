@@ -277,11 +277,14 @@ impl LibraryApp {
                 self.musicindex_endpoint.clone(),
                 self.command_runner.session(),
             );
+            let stop = handle.stop_token();
             bridge_watch(
                 handle.subscribe(),
-                |this: &mut Self, snapshot: SavedSearchCountsSnapshot, cx| {
-                    this.saved_search_counts = snapshot.counts;
-                    cx.notify();
+                move |this: &mut Self, snapshot: SavedSearchCountsSnapshot, cx| {
+                    if !stop.is_cancelled() {
+                        this.saved_search_counts = snapshot.counts;
+                        cx.notify();
+                    }
                 },
                 cx,
             );

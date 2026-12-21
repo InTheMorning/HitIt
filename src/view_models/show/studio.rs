@@ -275,6 +275,7 @@ impl StudioSettingsVm {
         &mut self,
         text: &str,
         connect_again: bool,
+        index_base: crate::config::MusicIndexEndpoint,
     ) -> Option<crate::broadcast::studio::StudioCommand> {
         if self.running {
             return None;
@@ -289,6 +290,7 @@ impl StudioSettingsVm {
                 self.pairing_error = None;
                 self.running = true;
                 Some(crate::broadcast::studio::StudioCommand::Pair {
+                    index_base,
                     text,
                     connect_again,
                 })
@@ -452,11 +454,15 @@ mod settings_tests {
     #[test]
     fn adr_0123_t1_06_invalid_pairing_text_returns_field_error_and_no_command() {
         let mut vm = StudioSettingsVm::default();
-        assert!(vm.begin_pairing("  ", false).is_none());
+        assert!(vm
+            .begin_pairing("  ", false, "https://index.example".into())
+            .is_none());
         assert!(vm.pairing_required.is_missing("  "));
         assert!(vm.pairing_error.is_none());
         let text = "https://studio.example#pair=SECRET";
-        assert!(vm.begin_pairing(text, false).is_none());
+        assert!(vm
+            .begin_pairing(text, false, "https://index.example".into())
+            .is_none());
         assert!(!vm.running);
         let expected = failure_words(
             &crate::broadcast::studio::PairingText::parse(text).unwrap_err(),
@@ -466,7 +472,11 @@ mod settings_tests {
         assert_eq!(vm.pairing_error, Some(expected));
         assert!(!format!("{vm:?}").contains("SECRET"));
         assert!(matches!(
-            vm.begin_pairing("https://studio.example#pair=K7M2-Q9XD", true),
+            vm.begin_pairing(
+                "https://studio.example#pair=K7M2-Q9XD",
+                true,
+                "https://index.example".into()
+            ),
             Some(StudioCommand::Pair {
                 connect_again: true,
                 ..
@@ -474,7 +484,11 @@ mod settings_tests {
         ));
         assert!(vm.running);
         assert!(vm
-            .begin_pairing("https://studio.example#pair=K7M2-Q9XD", false)
+            .begin_pairing(
+                "https://studio.example#pair=K7M2-Q9XD",
+                false,
+                "https://index.example".into()
+            )
             .is_none());
     }
 

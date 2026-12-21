@@ -303,9 +303,11 @@ impl TopApp {
         };
         let value = dialog.input.read(cx).value();
         let input = dialog.input.clone();
-        let command = self
-            .studio_settings
-            .begin_pairing(&value, dialog.connect_again);
+        let command = self.studio_settings.begin_pairing(
+            &value,
+            dialog.connect_again,
+            self.musicindex_endpoint.clone(),
+        );
         if let Some(command) = command {
             self.submit_studio(command, window, cx);
         } else {

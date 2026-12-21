@@ -106,6 +106,55 @@ fn top_app(window: &mut Window, cx: &mut Context<TopApp>) -> TopApp {
     )
 }
 
+#[gpui::test]
+fn adr_0130_failed_defaults_check_keeps_the_other_fields(cx: &mut gpui::TestAppContext) {
+    use crate::config::UiScale;
+    use crate::view_models::settings::SettingsContent;
+
+    cx.update(init);
+    let slot: Rc<RefCell<Option<Entity<TopApp>>>> = Rc::default();
+    let entity_slot = Rc::clone(&slot);
+    let (_, window) = cx.add_window_view(move |window, cx| {
+        let app = cx.new(|cx| top_app(window, cx));
+        *entity_slot.borrow_mut() = Some(app.clone());
+        gpui_component::Root::new(app, window, cx)
+    });
+    let app = slot.borrow().clone().unwrap();
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            let saved = [
+                "https://node.example".into(),
+                "https://override.example".into(),
+                "https://art.example".into(),
+                "https://lyrics.example".into(),
+            ];
+            app.set_saved_node_fields(saved.clone(), window, cx);
+            app.flac_path_input.update(cx, |input, cx| {
+                input.set_value("/usr/bin/flac", window, cx);
+            });
+            app.set_ui_scale(UiScale::Large, window, cx);
+            app.set_theme_profile(ThemeProfile::Light, window, cx);
+            let theme = app.theme_profile;
+            app.use_default_settings(window, cx);
+            assert_eq!(
+                app.node_inputs()
+                    .map(|input| input.read(cx).value().to_string()),
+                saved
+            );
+            assert_eq!(
+                app.flac_path_input.read(cx).value().as_str(),
+                "/usr/bin/flac"
+            );
+            assert_eq!(app.ui_scale, UiScale::Large);
+            assert_eq!(app.theme_profile, theme);
+            assert!(app
+                .settings
+                .node_field_error(SettingsContent::NodeAddress, &saved[0])
+                .is_some());
+        });
+    });
+}
+
 /// The probe count and the faults of the shell at `width`. `open` is the
 /// sidebar destination that the test opens before the draw, if any.
 fn shell_faults(width: Pixels, open: Option<SidebarDestination>) -> (usize, Vec<String>) {

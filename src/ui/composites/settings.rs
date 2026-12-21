@@ -65,6 +65,7 @@ pub(crate) fn settings_frame(
     content: Vec<AnyElement>,
     scroll_handle: &ScrollHandle,
     workspace: bool,
+    page_status: Option<&'static str>,
     cx: &App,
 ) -> AnyElement {
     div()
@@ -80,6 +81,7 @@ pub(crate) fn settings_frame(
         .child(SettingsBars {
             tab_row,
             navigation,
+            page_status,
         })
         .child(if workspace {
             div()
@@ -127,6 +129,7 @@ fn settings_page_is_narrow(window: &Window, cx: &App) -> bool {
 struct SettingsBars {
     tab_row: AnyElement,
     navigation: Vec<AnyElement>,
+    page_status: Option<&'static str>,
 }
 
 impl RenderOnce for SettingsBars {
@@ -139,6 +142,7 @@ impl RenderOnce for SettingsBars {
         let SettingsBars {
             tab_row,
             navigation,
+            page_status,
         } = self;
         let (title_menu, row_menu) = if narrow {
             (navigation, Vec::new())
@@ -162,6 +166,7 @@ impl RenderOnce for SettingsBars {
                             .child(settings_heading(SettingsVm::TITLE, cx))
                             .debug_selector(|| "settings-title".to_owned()),
                     )
+                    .children(page_status.map(|status| settings_message(status, cx)))
                     .children(title_menu)
                     .map(|header| {
                         #[cfg(test)]
@@ -321,12 +326,18 @@ pub(crate) fn settings_value_and_action(
         .into_any_element()
 }
 
-pub(crate) fn settings_text_input(
-    input: &Entity<InputState>,
-    accessibility_label: Option<SharedString>,
+pub(crate) fn settings_text_field_with_action(
+    field: AnyElement,
+    action: AnyElement,
     cx: &App,
 ) -> AnyElement {
-    settings_text_input_enabled(input, accessibility_label, true, cx)
+    div()
+        .flex()
+        .items_start()
+        .gap(Spacing::XS.scaled(cx))
+        .child(div().flex_1().min_w_0().child(field))
+        .child(action)
+        .into_any_element()
 }
 
 /// A busy form keeps its submitted values until the request finishes (ADR 0123).
@@ -455,6 +466,7 @@ mod tests {
                     vec![page],
                     &ScrollHandle::default(),
                     true,
+                    None,
                     cx,
                 ))
                 .into_any_element()

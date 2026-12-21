@@ -360,11 +360,13 @@ impl TopApp {
     ) {
         let snapshot = check.snapshot;
         match check.prepared {
-            PreparedCapability::Endpoint(endpoint) => {
-                self.musicindex_endpoint = endpoint.clone();
-                self.library.update(cx, |library, cx| {
-                    library.set_musicindex_endpoint(endpoint, cx);
-                });
+            PreparedCapability::Endpoint(node) => {
+                self.set_saved_node_fields(snapshot.node_field_values(), window, cx);
+                self.set_index_base(node.endpoint, cx);
+                if let Some(notice) = node.notice {
+                    self.record_node_notice(notice);
+                }
+                self.start_node_refresh(node.stored, cx);
             }
             PreparedCapability::Playback(player) => {
                 self.playback_owner = Some(player);
@@ -522,8 +524,11 @@ impl TopApp {
             self.application_services.event_bus(),
             host.bus().clone(),
             host.handle().clone(),
-        );
+        )
+        .with_session(self.command_runner.session().clone());
         self.runtime_host = Some(host.clone());
+        let pending_node_refresh = self.pending_node_refresh.take();
+        self.start_node_refresh(pending_node_refresh, cx);
         self.library
             .update(cx, |library, cx| library.install_runtime(host, cx));
         self.maybe_start_broadcast_readiness_watch(cx);

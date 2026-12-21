@@ -11,6 +11,7 @@ research. Never read it to find a live rule.
 | 0002 | Rust CLI With Local SQLite State | Superseded by ADR 0012 |
 | 0003 | MusicIndex Search UI Module | Superseded by ADR 0060 |
 | 0009 | Search Thumbnail Cache and Feed Batch Tagging | Superseded by ADR 0076 |
+| 0010 | Configurable MusicIndex Endpoint | Superseded by ADR 0130 |
 | 0011 | MusicIndex GUID in ID3 TXXX frames | Fully guarded |
 | 0013 | Shared Discover Track Row Module | Superseded by ADR 0060 |
 | 0016 | Schema Migration Discipline | Fully guarded |

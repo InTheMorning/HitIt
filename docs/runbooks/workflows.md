@@ -348,9 +348,10 @@ validation. mpv availability is checked when live playback starts.
 
 ### Manage Broadcast Events
 
-Broadcast event commands use the configured `musicindex_endpoint`, defaulting
-to `https://api.musicindex.org`. Configure that endpoint before creating a
-local test event.
+HitIt uses the resolved index base for new broadcast events. Set the node
+address in the Library group of Settings. The default node address is
+`https://musicindex.org`. An event check uses the relay address stored with
+that event.
 
 ```bash
 hitit broadcast events list --json

@@ -308,12 +308,17 @@ impl LibraryApp {
             return;
         }
         self.index_sorts_requested = true;
+        let endpoint = self.musicindex_endpoint.clone();
+        let failed_endpoint = endpoint.clone();
         present_command(
             &self.command_runner,
-            FetchNodeSorts::new(self.musicindex_endpoint.clone()),
+            FetchNodeSorts::new(endpoint.clone()),
             CommandContext::next(),
             cx,
             move |this, node, cx| {
+                if this.musicindex_endpoint != endpoint {
+                    return;
+                }
                 let before = this.artists_node_request();
                 this.vm.set_index_sorts(node);
                 // Musicindex ADR 0119 R-CURATOR-7, ADR 0116 Decision 26:
@@ -337,7 +342,9 @@ impl LibraryApp {
                 cx.notify();
             },
             move |this, _error, _cx| {
-                this.index_sorts_requested = false;
+                if this.musicindex_endpoint == failed_endpoint {
+                    this.index_sorts_requested = false;
+                }
             },
         );
     }

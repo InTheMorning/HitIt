@@ -25,6 +25,8 @@ pub(crate) enum AppEventOwner {
     ShowEventReport,
     /// A Studio connection report (ADR 0123 Decision 2).
     Studio,
+    /// The node service list (ADR 0130).
+    NodeServices,
     /// A feed check of a playlist that fails (ADR 0076).
     FeedCheck,
     /// A download that fails (ADR 0084 Decision 10).

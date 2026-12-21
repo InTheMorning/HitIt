@@ -55,7 +55,7 @@ Status values are the ADR 0057 vocabulary: `Proposed`, `Accepted`,
 
 | ADR | Scope | Status |
 |---|---|---|
-| [0010](0010-musicindex-endpoint-setting.md) | Configurable MusicIndex endpoint | Accepted |
+| [0130](0130-the-node-address-gives-the-service-bases.md) | The setting "Node address" (key `musicindex_endpoint`) and three overrides give the service bases through `musicindex-node` (musicindex ADR 0157). HitIt keeps the last good bases in `node-services.json` and reads the service list again each day. A change runs the node check before Save. No source file holds a fixed index or image cache host. Supersedes ADR 0010. Changes ADRs 0118 and 0120 | Accepted |
 | [0015](0015-non-ui-service-boundaries.md) | Services stay free of UI concerns | Accepted |
 | [0017](0017-cli-debug-contracts.md) | CLI debug contract and JSON output | Accepted |
 | [0024](0024-command-query-event-application-layer.md) | Command, query, and event application layer | Implemented |

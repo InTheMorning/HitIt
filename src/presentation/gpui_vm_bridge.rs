@@ -100,3 +100,28 @@ where
     })
     .detach();
 }
+
+/// Applies one runtime result while its window and entity are open.
+pub(crate) fn present_window_result<T: 'static, R: Send + 'static>(
+    receiver: tokio::sync::oneshot::Receiver<R>,
+    window: &gpui::Window,
+    cx: &mut Context<T>,
+    apply: impl FnOnce(
+            &mut T,
+            Result<R, tokio::sync::oneshot::error::RecvError>,
+            &mut gpui::Window,
+            &mut Context<T>,
+        ) + 'static,
+) {
+    let window = window.window_handle();
+    cx.spawn(async move |entity, cx| {
+        let result = receiver.await;
+        let _ = window.update(cx, |_, window, cx| {
+            let _ = entity.update(cx, |this, cx| {
+                apply(this, result, window, cx);
+                cx.notify();
+            });
+        });
+    })
+    .detach();
+}

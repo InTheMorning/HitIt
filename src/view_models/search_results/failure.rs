@@ -81,7 +81,7 @@ impl SearchFailureDisplay {
             ),
             _ => (
                 "App could not get search results from Music Index.",
-                "Check your connection and the Music Index endpoint in Settings, then run the search again.",
+                "Check your connection and the node address in Settings, then run the search again.",
             ),
         };
         let summary = format!("{summary}\nYour local library remains available.\n{next}");
@@ -99,7 +99,7 @@ impl SearchFailureDisplay {
         let endpoint = endpoint_for_report(endpoint);
         let at: chrono::DateTime<chrono::Utc> = observed_at.into();
         let report = format!(
-            "[{}] {summary}\nConfigured Music Index endpoint: {endpoint}\n\nTechnical details\n{}",
+            "[{}] {summary}\nResolved index base: {endpoint}\n\nTechnical details\n{}",
             at.format("%Y-%m-%d %H:%M:%S UTC"),
             redact_endpoint_details(&error.to_string()),
         );

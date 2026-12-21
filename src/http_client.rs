@@ -66,11 +66,11 @@ pub fn document_builder() -> ClientBuilder {
 /// # Errors
 ///
 /// Gives an error when `reqwest` cannot make the client.
-pub fn feed_fetch() -> reqwest::Result<musicindex_fetch::HttpFetch> {
+pub fn feed_fetch(index_base: &str) -> reqwest::Result<musicindex_fetch::HttpFetch> {
     let defaults = musicindex_fetch::ReaderConfig::default();
     musicindex_fetch::HttpFetch::new(&feed_reader_config(
         defaults.min_interval,
-        defaults.musicindex_base_url,
+        index_base.to_owned(),
     ))
 }
 
@@ -114,6 +114,13 @@ pub fn document() -> Client {
     document_builder()
         .build()
         .expect("build document HTTP client")
+}
+
+pub(crate) fn node_check() -> Client {
+    document_builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("build node check HTTP client")
 }
 
 /// Builder for media transfers.
