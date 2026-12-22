@@ -6,15 +6,15 @@
 //! packet 008 uses it for the "As <roles>" headings and the "Role not
 //! confirmed" rows of a feed page.
 //!
-//! The nine known roles are [`KnownRole`] (musicindex ADR 0097 R-ROLE-1 and
-//! R-ROLE-3).
+//! The nine known roles are [`KnownRole`] of the crate `musicindex-publisher`
+//! (musicindex ADR 0097 R-ROLE-1 and R-ROLE-3).
 //! A text that tells what one source states shows each other word as RSS
 //! text (R-ROLE-5 item 3). "label" and "recordLabel" are two different
 //! words.
 
 #![warn(clippy::pedantic)]
 
-use crate::view_models::publisher_page::PublisherPageVm;
+pub(crate) use musicindex_publisher::roles::KnownRole;
 
 /// The separator between the two sides of a stated-sides text.
 pub(crate) const SIDE_SEPARATOR: &str = " \u{b7} ";
@@ -54,90 +54,16 @@ pub(crate) fn role_words(role_set: Option<&str>) -> Vec<String> {
 /// R-WORD-7 item 1): a space, the middle dot and a space.
 const ROLE_SEPARATOR: &str = " \u{b7} ";
 
-/// One of the nine known roles (musicindex ADR 0097 R-ROLE-1 item 2). The
-/// variants are in the sequence of R-ROLE-1 item 1, so the derived order is
-/// the sequence of a type label.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(crate) enum KnownRole {
-    Artist,
-    Label,
-    Hosting,
-    Curator,
-    Producer,
-    Host,
-    Author,
-    Network,
-    Sponsor,
-}
-
-impl KnownRole {
-    /// The known role of one role word. The compare ignores capital letters.
-    /// Another word gives `None`.
-    #[must_use]
-    pub(crate) fn from_word(word: &str) -> Option<Self> {
-        let word = word.trim();
-        [
-            Self::Artist,
-            Self::Label,
-            Self::Hosting,
-            Self::Curator,
-            Self::Producer,
-            Self::Host,
-            Self::Author,
-            Self::Network,
-            Self::Sponsor,
-        ]
-        .into_iter()
-        .find(|role| word.eq_ignore_ascii_case(role.word()))
-    }
-
-    /// The word of this role with lowercase letters, as in the RSS text.
-    #[must_use]
-    pub(crate) const fn word(self) -> &'static str {
-        match self {
-            Self::Artist => "artist",
-            Self::Label => "label",
-            Self::Hosting => "hosting",
-            Self::Curator => "curator",
-            Self::Producer => "producer",
-            Self::Host => "host",
-            Self::Author => "author",
-            Self::Network => "network",
-            Self::Sponsor => "sponsor",
-        }
-    }
-
-    /// The screen word of this role, with a capital first letter (musicindex
-    /// ADR 0097 R-WORD-15). The role `hosting` shows as "Publisher". A text
-    /// that tells what one source states shows the RSS word of [`Self::word`].
-    #[must_use]
-    pub(crate) const fn screen_word(self) -> &'static str {
-        match self {
-            Self::Artist => "Artist",
-            Self::Label => "Label",
-            Self::Hosting => PublisherPageVm::FRAME_TITLE_PUBLISHER,
-            Self::Curator => "Curator",
-            Self::Producer => "Producer",
-            Self::Host => "Host",
-            Self::Author => "Author",
-            Self::Network => "Network",
-            Self::Sponsor => "Sponsor",
-        }
-    }
-}
-
 /// The known roles of `role_set`, each one time, in the sequence of
 /// musicindex ADR 0097 R-ROLE-1. The function ignores each other word.
+///
+/// `role_set` is a link role from the node. The node joins the roles with
+/// ", ", and a role can hold a space (Stophammer ADR 0049 §6). Thus the
+/// function divides only at commas.
 #[must_use]
 pub(crate) fn known_roles(role_set: Option<&str>) -> Vec<KnownRole> {
-    let mut roles: Vec<KnownRole> = role_set
-        .unwrap_or_default()
-        .split(',')
-        .filter_map(KnownRole::from_word)
-        .collect();
-    roles.sort();
-    roles.dedup();
-    roles
+    let tokens: Vec<&str> = role_set.unwrap_or_default().split(',').collect();
+    musicindex_publisher::roles::known_roles(&tokens)
 }
 
 /// Joins `roles` into a type label with " \u{b7} ": "Artist \u{b7} Label".
@@ -378,6 +304,24 @@ mod tests {
         );
         assert!(known_roles(Some("recordLabel, distributor")).is_empty());
         assert!(known_roles(None).is_empty());
+    }
+
+    /// Stophammer ADR 0049 §6: the node joins the roles of a link with ", ",
+    /// and a role can hold a space. A link role with no comma is one role.
+    #[test]
+    fn adr_0126_a_link_role_divides_only_at_commas() {
+        assert!(known_roles(Some("record label")).is_empty());
+        assert!(known_roles(Some("artist label, zine")).is_empty());
+        assert_eq!(
+            known_roles(Some("label, record label")),
+            vec![KnownRole::Label]
+        );
+        assert_eq!(
+            role_words(Some("record label, zine")),
+            vec!["record label".to_owned(), "zine".to_owned()]
+        );
+        assert!(!role_contains_artist(Some("artist label")));
+        assert!(!role_contains_label(Some("record label")));
     }
 
     /// Musicindex ADR 0102 R-WORD-7 item 1: `type_label` joins the roles

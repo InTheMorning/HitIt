@@ -1732,7 +1732,7 @@ fn adr_0126_search_badge_uses_the_first_known_role_for_the_dot() {
             4_000_000_000,
             "phafe-guid",
             "Ph@fe",
-            &["label studio host"],
+            &["host", "label", "studio"],
             0,
         )],
         ..no_index_rows()
@@ -1746,6 +1746,48 @@ fn adr_0126_search_badge_uses_the_first_known_role_for_the_dot() {
             dot: RowDot::Role(KnownRole::Label),
         }))
     );
+}
+
+/// Musicindex ADR 0158 R-AGREED-1: each value of `agreed_roles` is one role, and
+/// a role can hold a space. "record label" is not the known role `label`, and
+/// "artist label" does not give the role `artist`.
+#[test]
+fn adr_0126_an_agreed_role_with_a_space_is_one_role() {
+    for (roles, text) in [
+        (&["record label", "zine"][..], "Record label · Zine"),
+        (&["record label"][..], "Record label"),
+        (&["artist label"][..], "Artist label"),
+    ] {
+        let mut vm = SearchResultsInspectorPageVm::new("record");
+        vm.replace_index_results(IndexSearchResultRows {
+            artists: vec![index_feed_page_with_facts(
+                4_000_000_000,
+                "record-label-guid",
+                "A Feed",
+                roles,
+                0,
+            )],
+            ..no_index_rows()
+        });
+        let lookup = RecordedLibrary::default();
+        vm.set_tab(SearchResultsTab::Artists);
+        assert!(vm.visible_items(&lookup).is_empty(), "{roles:?}");
+
+        vm.set_tab(SearchResultsTab::Backstage);
+        let items = vm.visible_items(&lookup);
+        let [super::SearchResultItemVm::Row(row)] = items.as_slice() else {
+            panic!("Backstage must contain one feed row for {roles:?}");
+        };
+        assert_eq!(
+            row.badge,
+            Some(SearchRowBadge::Roles(RoleLabel {
+                text: text.to_owned(),
+                role: None,
+                dot: RowDot::Neutral,
+            })),
+            "{roles:?}"
+        );
+    }
 }
 
 /// ADR 0126 Decision 4 places a feed with only the studio role in Backstage.

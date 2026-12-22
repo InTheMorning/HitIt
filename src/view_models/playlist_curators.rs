@@ -10,6 +10,8 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_publisher::roles::known_roles as agreed_known_roles;
+
 use crate::api::{Feed, PlaylistPublisherRow, PublisherRelationship, RoleAgreement};
 use crate::view_models::artist_identity::UNKNOWN_ARTIST_TEXT;
 use crate::view_models::index_name_list::name_sort_key;
@@ -71,12 +73,13 @@ impl PlaylistCurators {
             .filter_map(|row| {
                 let feed = &row.feed;
                 let guid = non_empty(feed.feed_guid.as_deref())?;
-                let roles = feed.agreed_roles.as_deref().unwrap_or_default().join(",");
                 Some(PlaylistPublisher {
                     feed_guid: guid.to_owned(),
                     title: non_empty(feed.title.as_deref()).unwrap_or(guid).to_owned(),
                     image_url: feed.image_url.clone(),
-                    agreed_roles: known_roles(Some(&roles)),
+                    agreed_roles: agreed_known_roles(
+                        feed.agreed_roles.as_deref().unwrap_or_default(),
+                    ),
                     newest_playlist_at: row.newest_playlist_at,
                     count: feed.two_way_playlist_link_count,
                 })
@@ -412,6 +415,26 @@ mod tests {
             }))
             .unwrap(),
         ])
+    }
+
+    /// Musicindex ADR 0158 R-AGREED-1: a role with a space is one role, in
+    /// `agreed_roles` and in the role of a link. It gives no known role.
+    #[test]
+    fn adr_0126_a_curator_role_with_a_space_is_one_role() {
+        let route =
+            PlaylistCurators::from_publisher_rows(&[serde_json::from_value(serde_json::json!({
+                "feed_guid": "chadf",
+                "title": "ChadF",
+                "agreed_roles": ["record label"]
+            }))
+            .unwrap()]);
+        assert!(route.release_roles("chadf").is_empty());
+
+        let feed = playlist_with_link(true, "both", "record label");
+        let link = PlaylistCuratorFacts::from_feed(&feed)
+            .link
+            .expect("the playlist has a link");
+        assert!(link.agreed_roles.is_empty());
     }
 
     /// Stophammer ADR 0102 §7: without `playlist_links`, no Curator row.

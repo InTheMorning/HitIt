@@ -46,7 +46,7 @@ Each fact is from HitIt `f35c395` with the pin change in the working tree,
 read on 2026-12-21 by the main session. Line numbers can move.
 
 - `Cargo.toml` now has the dependency `musicindex-publisher` at musicindex-lib
-  `1350e0f`. Its public API:
+  `607d432`. Its public API:
   - `musicindex_publisher::kind::is_backstage(&PublisherRow) -> bool`. It
     reads only `PublisherRow.agreed_roles`. `PublisherRow` derives `Default`.
   - `musicindex_publisher::roles::agreed_values_label(&[S]) -> RoleLabel`.
@@ -121,8 +121,11 @@ Mechanical:
 2. A test: a row with `agreed_roles: ["artist", "label"]` is in Artists and in
    Backstage. The tab All has it one time. The counts of the two tabs each
    count it.
-3. A test: `agreed_roles: ["label studio host"]` gives the badge text
-   "Label · Host · Studio" with the dot of `label`.
+3. A test: `agreed_roles: ["host", "label", "studio"]` gives the badge text
+   "Label · Host · Studio" with the dot of `label`. Each value is one role, and
+   a role can hold a space (Stophammer ADR 0126 item 14). A test:
+   `agreed_roles: ["record label", "zine"]` gives "Record label · Zine" with the
+   neutral dot.
 4. A test: `SearchResultsTab::ALL` gives the labels All, Releases, Tracks,
    Artists and Backstage, in this sequence.
 5. A search of `src/` finds no `SearchResultsTab::Labels` and no `"Labels"`
