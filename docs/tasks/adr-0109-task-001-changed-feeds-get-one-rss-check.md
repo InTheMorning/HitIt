@@ -28,7 +28,7 @@ Implemented - 2026-11-21. The visual criteria V1 and V2 stay open in section 49 
    - Add `PlaylistRssCheckMessage::StartFeeds { feed_ids, trigger }` in `src/runtime/playlist_rss_check.rs`. It uses the existing host queue, the conditional GET, `check_feed`, `record` and `apply_checked_document`. Do not copy them.
    - Add the trigger `RssCheckTrigger::FeedUpdate`, with the token `feed_update`.
    - Migration 30 in `src/db.rs`: `rss_check_runs.playlist_id` accepts `NULL`, and the trigger check accepts `feed_update`. SQLite cannot change a column constraint. Rebuild the table, keep each row and keep the foreign keys of `rss_check_feed_results`. Set `CURRENT_VERSION` to 30.
-   - A run with no playlist does not show in the playlist snapshot. When it ends, the actor reloads the marks of each loaded playlist that has one of the feeds. Then the differences show where the ADR 0076 differences show now (Decision 1.6).
+   - A run with no playlist does not become the last check of a playlist. When it ends, the actor reloads the marks of each loaded playlist that has one of the feeds. Then the differences show where the ADR 0076 differences show now (Decision 1.6).
 4. Tag scan. The RSS check can change stored values. When a feed run of item 3 ends, `LibraryApp` starts the tag update scan again (`scan_tag_updates`). The existing scan after the musicindex update stays.
 5. The status text of "Check all feeds" does not change in this task.
 6. Tests and guards of ADR 0075 task 039. Change these to the new rule. Do not delete a test that has a different rule in it:
@@ -111,7 +111,9 @@ These go in section 49 of [pending human checks](../pending-human-checks.md).
 6. `adr_0109_start_feeds_sends_one_get_for_each_feed_and_records_a_feed_run`. The test `adr_0109_host_interval_applies_between_a_playlist_run_and_a_feed_run` covers the host interval.
 7. `adr_0109_start_feeds_with_an_empty_list_records_no_run`
 8. `adr_0109_migration_30_keeps_runs_and_accepts_a_run_with_no_playlist`. The registry guards in `architecture_tests` pass.
-9. `adr_0109_feed_run_reloads_the_marks_of_a_loaded_playlist`
+9. `adr_0109_feed_run_reloads_the_marks_of_a_loaded_playlist`. A correction of 2026-12-22 (audit point A10) also gives the differences of the feed run to the playlist of the feed:
+   - `adr_0109_feed_run_gives_its_differences_to_the_playlist_of_the_feed`
+   - `adr_0109_feed_run_with_no_difference_keeps_the_playlist_report`
 10. The six `adr_0075_feed_observation_*` tests and the guard `adr_0075_feed_observation_roots_and_consumers_are_guarded` follow the new rules.
 11. The checks of AGENTS.md pass (see the report of the agent).
 

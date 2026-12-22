@@ -303,8 +303,8 @@ pub struct PlaylistRssCheckSnapshot {
     /// Counts each applied document with one or more differences. The
     /// Library view reloads its stored values when this value changes.
     applied_revision: u64,
-    /// Counts each feed run (ADR 0109) that ended. A feed run has no
-    /// playlist, so it has no entry in `runs`.
+    /// Counts each feed run (ADR 0109) that ended. Its differences go to the
+    /// run of each loaded playlist that has one of the feeds.
     feed_runs_finished: u64,
 }
 
@@ -632,6 +632,35 @@ fn handle_message(
     }
 }
 
+/// The stored state of one playlist: its latest run and its "removed from
+/// feed" marks.
+type StoredPlaylist = (Option<PlaylistRssRun>, BTreeMap<i64, i64>);
+
+/// Read the latest run of the playlist, with its differences, and the marks.
+/// The run of "Check all feeds" gives only the differences of the feeds of
+/// this playlist.
+fn stored_playlist(conn: &Connection, playlist_id: i64) -> Result<StoredPlaylist, String> {
+    let text = |error: anyhow::Error| format!("{error:#}");
+    let run = match store::latest_run(conn, playlist_id).map_err(text)? {
+        Some(run) => {
+            let mut differences =
+                crate::db::rss_field_holds::run_differences(conn, run.id, None).map_err(text)?;
+            if run.trigger == RssCheckTrigger::FeedUpdate {
+                differences.retain(|difference| {
+                    run.results
+                        .iter()
+                        .any(|result| result.feed_id == difference.feed_id)
+                });
+            }
+            Some(PlaylistRssRun::from_stored(run, differences))
+        }
+        None => None,
+    };
+    let marks =
+        crate::db::rss_field_holds::playlist_removed_marks(conn, playlist_id).map_err(text)?;
+    Ok((run, marks.into_iter().collect()))
+}
+
 /// Read the latest stored run and the marks of a playlist into the snapshot.
 /// It does nothing when the snapshot holds both.
 fn load_playlist(context: &CheckContext, playlist_id: i64, runs: &mut JoinSet<()>) {
@@ -649,28 +678,14 @@ fn load_playlist(context: &CheckContext, playlist_id: i64, runs: &mut JoinSet<()
         let conn = Arc::clone(&context.conn);
         let stored = blocking(move || {
             let conn = lock(&conn)?;
-            let run =
-                store::latest_run(&conn, playlist_id).map_err(|error| format!("{error:#}"))?;
-            let differences = match &run {
-                Some(run) => crate::db::rss_field_holds::run_differences(&conn, run.id, None)
-                    .map_err(|error| format!("{error:#}"))?,
-                None => Vec::new(),
-            };
-            let marks = crate::db::rss_field_holds::playlist_removed_marks(&conn, playlist_id)
-                .map_err(|error| format!("{error:#}"))?;
-            Ok((run, differences, marks))
+            stored_playlist(&conn, playlist_id)
         })
         .await;
-        if let Ok((stored, differences, marks)) = stored {
+        if let Ok((run, marks)) = stored {
             context.snapshot.send_if_modified(|snapshot| {
-                snapshot
-                    .removed_marks
-                    .insert(playlist_id, marks.into_iter().collect());
-                if let Some(stored) = stored {
-                    snapshot
-                        .runs
-                        .entry(playlist_id)
-                        .or_insert_with(|| PlaylistRssRun::from_stored(stored, differences));
+                snapshot.removed_marks.insert(playlist_id, marks);
+                if let Some(run) = run {
+                    snapshot.runs.entry(playlist_id).or_insert(run);
                 }
                 true
             });
@@ -789,9 +804,10 @@ async fn run_check(
 }
 
 /// The run of "Check all feeds" for the feeds that musicindex marks as
-/// changed (ADR 0109 Decision 1). The run has no playlist and no entry in
-/// the snapshot. When it ends, the actor reads the marks of each loaded
-/// playlist that has one of the feeds again.
+/// changed (ADR 0109 Decision 1). The run has no playlist. When it ends, the
+/// actor reads the marks of each loaded playlist that has one of the feeds
+/// again. When the run found a difference in a feed of the playlist, it
+/// becomes the latest run of that playlist in the snapshot.
 async fn run_feed_check(
     context: CheckContext,
     feed_ids: Vec<i64>,
@@ -840,19 +856,22 @@ async fn run_feed_check(
             .into_iter()
             .filter(|playlist_id| loaded.contains(playlist_id))
             .map(|playlist_id| {
-                crate::db::rss_field_holds::playlist_removed_marks(&conn, playlist_id)
-                    .map(|marks| (playlist_id, marks))
-                    .map_err(|error| format!("{error:#}"))
+                stored_playlist(&conn, playlist_id).map(|stored| (playlist_id, stored))
             })
             .collect::<Result<Vec<_>, String>>()
     })
     .await;
     // A failed read keeps the earlier marks, as `reload_marks` does.
     context.snapshot.send_modify(|snapshot| {
-        for (playlist_id, marks) in reloaded.unwrap_or_default() {
-            snapshot
-                .removed_marks
-                .insert(playlist_id, marks.into_iter().collect());
+        for (playlist_id, (run, marks)) in reloaded.unwrap_or_default() {
+            snapshot.removed_marks.insert(playlist_id, marks);
+            // A playlist check that runs now keeps its place. It reads the
+            // same feeds and it is the later run.
+            if let Some(run) = run.filter(|run| run.run_id == Some(run_id)) {
+                if !snapshot.is_running(playlist_id) {
+                    snapshot.runs.insert(playlist_id, run);
+                }
+            }
         }
         snapshot.feed_runs_finished += 1;
     });
@@ -2312,31 +2331,18 @@ mod tests {
         assert_eq!(stored.trigger, RssCheckTrigger::PlaybackStart);
         assert!(stored.finished_at_us.is_some());
         assert_eq!(stored.results.len(), 4);
-        let count = |outcome| {
-            i64::try_from(
-                stored
-                    .results
-                    .iter()
-                    .filter(|result| result.outcome == outcome)
-                    .count(),
-            )
-            .unwrap()
-        };
-        assert_eq!(stored.document_count, count(RssFeedOutcome::Document));
+        for outcome in [
+            RssFeedOutcome::Document,
+            RssFeedOutcome::NotModified,
+            RssFeedOutcome::Failed,
+            RssFeedOutcome::NotChecked,
+        ] {
+            let results = stored.results.iter();
+            assert_eq!(results.filter(|r| r.outcome == outcome).count(), 1);
+        }
         assert_eq!(
-            stored.not_modified_count,
-            count(RssFeedOutcome::NotModified)
-        );
-        assert_eq!(stored.failed_count, count(RssFeedOutcome::Failed));
-        assert_eq!(stored.not_checked_count, count(RssFeedOutcome::NotChecked));
-        assert_eq!(
-            (
-                stored.document_count,
-                stored.not_modified_count,
-                stored.failed_count,
-                stored.not_checked_count
-            ),
-            (1, 1, 1, 1)
+            store::stored_counts(&conn.lock().unwrap(), stored.id),
+            [1, 1, 1, 1]
         );
         // A later session reads the stored run into its snapshot.
         let reload_session = SessionLifecycle::new();
@@ -2461,7 +2467,7 @@ mod tests {
         let stored = store::latest_run(&conn.lock().unwrap(), playlist_id)
             .unwrap()
             .unwrap();
-        assert_eq!(stored.not_checked_count, 2);
+        assert_eq!(store::stored_counts(&conn.lock().unwrap(), stored.id)[3], 2);
         for feed_id in &feed_ids[..3] {
             let message = stored
                 .results
@@ -2817,7 +2823,87 @@ mod feed_run_tests {
             .is_some());
         assert!(
             handle.latest().run(playlist_id).is_none(),
-            "a feed run adds no playlist run to the snapshot"
+            "a feed run with no difference adds no run to the playlist"
         );
+    }
+
+    /// ADR 0109 Decision 1.6: the differences of a feed run show in the
+    /// playlist of the feed, and a restart gives the same report.
+    #[tokio::test(flavor = "current_thread")]
+    async fn adr_0109_feed_run_gives_its_differences_to_the_playlist_of_the_feed() {
+        let (conn, playlist_id, feed_ids) = database(&[
+            ("https://a.test/r905/feed.xml", 1),
+            ("https://b.test/r905/feed.xml", 0),
+        ]);
+        let clock = FakeClock::new();
+        let fetcher = FakeFetcher::new(Arc::clone(&clock), etag_response);
+        let session = SessionLifecycle::new();
+        let handle = start(&conn, &fetcher, &clock, &session);
+        assert!(handle.load(playlist_id));
+        wait_for(&handle, |snapshot| {
+            snapshot.removed_marks.contains_key(&playlist_id)
+        })
+        .await;
+
+        assert!(handle.start_feeds(feed_ids.clone(), RssCheckTrigger::FeedUpdate));
+        wait_for(&handle, |snapshot| snapshot.feed_runs_finished() == 1).await;
+
+        let run = handle
+            .latest()
+            .run(playlist_id)
+            .cloned()
+            .expect("the feed run is the latest run of the playlist");
+        let all = crate::db::rss_field_holds::run_differences(
+            &conn.lock().unwrap(),
+            run.run_id.unwrap(),
+            None,
+        )
+        .unwrap();
+        assert!(all
+            .iter()
+            .any(|difference| difference.feed_id == feed_ids[1]));
+        assert_eq!(run.trigger, RssCheckTrigger::FeedUpdate);
+        assert!(!run.differences.is_empty());
+        assert!(run.differences.iter().all(|d| d.feed_id == feed_ids[0]));
+        assert_eq!(
+            run.feeds
+                .iter()
+                .map(|feed| feed.feed_id)
+                .collect::<Vec<_>>(),
+            [feed_ids[0]],
+            "a feed of no track in the playlist does not show"
+        );
+
+        let restart_session = SessionLifecycle::new();
+        let restarted = start(&conn, &fetcher, &clock, &restart_session);
+        assert!(restarted.load(playlist_id));
+        let loaded = finished(&restarted, playlist_id).await;
+        assert_eq!(loaded.run_id, run.run_id);
+        assert_eq!(loaded.differences.len(), run.differences.len());
+        assert_eq!(loaded.feeds.len(), 1);
+    }
+
+    /// A feed run with no difference does not replace the report of an
+    /// earlier playlist check.
+    #[tokio::test(flavor = "current_thread")]
+    async fn adr_0109_feed_run_with_no_difference_keeps_the_playlist_report() {
+        let (conn, playlist_id, feed_ids) = database(&[("https://a.test/r906/feed.xml", 1)]);
+        let clock = FakeClock::new();
+        let fetcher = FakeFetcher::new(Arc::clone(&clock), etag_response);
+        let session = SessionLifecycle::new();
+        let handle = start(&conn, &fetcher, &clock, &session);
+        assert!(handle.start(playlist_id, RssCheckTrigger::Button));
+        let checked = finished(&handle, playlist_id).await;
+        assert!(!checked.differences.is_empty());
+
+        assert!(handle.start_feeds(feed_ids, RssCheckTrigger::FeedUpdate));
+        wait_for(&handle, |snapshot| snapshot.feed_runs_finished() == 1).await;
+
+        let run = handle.latest().run(playlist_id).cloned().unwrap();
+        assert_eq!(run.run_id, checked.run_id);
+        let stored = store::latest_run(&conn.lock().unwrap(), playlist_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(Some(stored.id), checked.run_id);
     }
 }

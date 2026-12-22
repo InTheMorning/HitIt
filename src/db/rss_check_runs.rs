@@ -236,10 +236,6 @@ pub struct StoredRun {
     pub trigger: RssCheckTrigger,
     pub started_at_us: i64,
     pub finished_at_us: Option<i64>,
-    pub document_count: i64,
-    pub not_modified_count: i64,
-    pub failed_count: i64,
-    pub not_checked_count: i64,
     pub results: Vec<StoredFeedResult>,
 }
 
@@ -423,35 +419,38 @@ pub fn finish_run(conn: &Connection, run_id: i64, finished_at_us: i64) -> Result
 
 /// Read the latest run of a playlist with its results, in feed order.
 ///
+/// A run of "Check all feeds" has no playlist. It counts as a run of this
+/// playlist when it found a difference in a feed of the playlist, and then
+/// its results name only the feeds of the playlist (ADR 0109 Decision 1.6).
+///
 /// # Errors
 ///
 /// Returns an error when the database query fails.
 pub fn latest_run(conn: &Connection, playlist_id: i64) -> Result<Option<StoredRun>> {
     let run = conn
         .query_row(
-            "SELECT id, playlist_id, trigger, started_at_us, finished_at_us, document_count,
-                    not_modified_count, failed_count, not_checked_count
-             FROM rss_check_runs WHERE playlist_id = ?1 ORDER BY id DESC LIMIT 1",
+            "SELECT id, trigger, started_at_us, finished_at_us
+             FROM rss_check_runs r
+             WHERE r.playlist_id = ?1
+                OR (r.playlist_id IS NULL AND EXISTS (
+                    SELECT 1 FROM rss_check_differences d
+                    JOIN tracks t ON t.feed_id = d.feed_id
+                    JOIN playlist_tracks pt ON pt.track_id = t.id
+                    WHERE d.run_id = r.id AND pt.playlist_id = ?1))
+             ORDER BY id DESC LIMIT 1",
             [playlist_id],
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, Option<i64>>(4)?,
-                    [
-                        row.get::<_, i64>(5)?,
-                        row.get::<_, i64>(6)?,
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, i64>(8)?,
-                    ],
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, Option<i64>>(3)?,
                 ))
             },
         )
         .optional()
         .context("query latest rss_check_runs")?;
-    let Some((id, playlist_id, trigger, started_at_us, finished_at_us, counts)) = run else {
+    let Some((id, trigger, started_at_us, finished_at_us)) = run else {
         return Ok(None);
     };
     let trigger = RssCheckTrigger::from_token(&trigger)
@@ -460,13 +459,18 @@ pub fn latest_run(conn: &Connection, playlist_id: i64) -> Result<Option<StoredRu
         .prepare(
             "SELECT r.feed_id, f.title, f.feed_url, r.outcome, r.http_status, r.observation_id, r.message
              FROM rss_check_feed_results r
+             JOIN rss_check_runs run ON run.id = r.run_id
              LEFT JOIN feeds f ON f.id = r.feed_id
              WHERE r.run_id = ?1
+               AND (run.playlist_id IS NOT NULL OR EXISTS (
+                    SELECT 1 FROM playlist_tracks pt
+                    JOIN tracks t ON t.id = pt.track_id
+                    WHERE pt.playlist_id = ?2 AND t.feed_id = r.feed_id))
              ORDER BY r.rowid",
         )
         .context("prepare rss_check_feed_results")?;
     let results = statement
-        .query_map([id], |row| {
+        .query_map([id, playlist_id], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, Option<String>>(1)?,
@@ -502,12 +506,20 @@ pub fn latest_run(conn: &Connection, playlist_id: i64) -> Result<Option<StoredRu
         trigger,
         started_at_us,
         finished_at_us,
-        document_count: counts[0],
-        not_modified_count: counts[1],
-        failed_count: counts[2],
-        not_checked_count: counts[3],
         results,
     }))
+}
+
+/// The stored counts of a run: document, not modified, failed, not checked.
+#[cfg(test)]
+pub(crate) fn stored_counts(conn: &Connection, run_id: i64) -> [i64; 4] {
+    conn.query_row(
+        "SELECT document_count, not_modified_count, failed_count, not_checked_count
+         FROM rss_check_runs WHERE id = ?1",
+        [run_id],
+        |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?]),
+    )
+    .unwrap()
 }
 
 #[cfg(test)]
@@ -697,7 +709,7 @@ mod tests {
     #[test]
     fn adr_0076_playlist_check_result_counts_follow_rows_and_constraints_hold() {
         let conn = Connection::open_in_memory().unwrap();
-        upgrades::create_fixture(&conn, 15).unwrap();
+        upgrades::create_fixture(&conn, 16).unwrap();
         conn.execute_batch(
             "INSERT INTO feeds(id, feed_url, title) VALUES (1, 'https://a.test/feed', 'A'), (2, 'https://b.test/feed', 'B');
              INSERT INTO playlists(id, name) VALUES (1, 'Show');",
@@ -729,13 +741,9 @@ mod tests {
         assert_eq!(stored.trigger, RssCheckTrigger::Button);
         assert_eq!(stored.finished_at_us, Some(20));
         assert_eq!(
-            (
-                stored.document_count,
-                stored.not_modified_count,
-                stored.failed_count,
-                stored.not_checked_count
-            ),
-            (1, 0, 0, 1)
+            stored_counts(&conn, run),
+            [1, 0, 0, 1],
+            "document, not modified, failed, not checked"
         );
         assert_eq!(stored.results.len(), 2);
         assert_eq!(stored.results[1].title.as_deref(), Some("B"));
