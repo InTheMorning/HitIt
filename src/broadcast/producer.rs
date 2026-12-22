@@ -32,6 +32,9 @@ pub const DROP_FILE_SUFFIX: &str = ".nowplaying.json";
 pub const EMBEDDED_ID3_ROUTES_SOURCE: &str = "embedded-id3";
 /// Readiness reason retained when a playing track has no embedded route tag.
 pub const MISSING_VALUE_ROUTES_TAG_REASON: &str = "missing embedded Podcast Value Routes tag";
+/// Readiness reason of a tag that has no Lightning route (ADR 0099 Decision 2).
+pub const NO_LIGHTNING_ROUTE_REASON: &str =
+    "embedded Podcast Value Routes tag has no Lightning route";
 /// Operator warning emitted before app shutdown clears the mpv source file.
 pub const SHUTDOWN_WARNING: &str = "hitit::broadcast: closing HitIt removes the mpv now-playing drop file; publisher output for the built-in player stops.";
 
@@ -179,7 +182,7 @@ impl DropFileProducer {
         let tags = read_audio_tags(audio_path)?;
         let value_routes_json =
             musicindex_value(&tags, VALUE_ROUTES_KEY).filter(|value| !value.trim().is_empty());
-        let value_routes = value_routes_json
+        let mut value_routes = value_routes_json
             .map(serde_json::from_str::<Vec<PaymentRoute>>)
             .transpose()
             .with_context(|| {
@@ -189,10 +192,16 @@ impl DropFileProducer {
                 )
             })?
             .unwrap_or_default();
-        let value_routes_source = value_routes_json.map(|_| EMBEDDED_ID3_ROUTES_SOURCE);
-        let readiness_reason = value_routes_source
+        // ADR 0099 Decision 2: the drop file holds only Lightning routes.
+        value_routes.retain(crate::rss::value_routes::is_lightning_route);
+        let readiness_reason = match value_routes_json {
+            None => Some(MISSING_VALUE_ROUTES_TAG_REASON.to_owned()),
+            Some(_) if value_routes.is_empty() => Some(NO_LIGHTNING_ROUTE_REASON.to_owned()),
+            Some(_) => None,
+        };
+        let value_routes_source = readiness_reason
             .is_none()
-            .then(|| MISSING_VALUE_ROUTES_TAG_REASON.to_owned());
+            .then_some(EMBEDDED_ID3_ROUTES_SOURCE);
         let route_count = value_routes.len();
 
         let payload = DropFile {
@@ -417,7 +426,7 @@ mod tests {
     #[test]
     fn publishes_contract_field_list_and_embedded_routes() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let routes = r#"[{"recipient_name":"Tagged Artist","route_type":"node","address":"03ab","split":90.0,"fee":false,"custom_key":null,"custom_value":null}]"#;
+        let routes = r#"[{"recipient_name":"Tagged Artist","route_type":"node","address":"02abababababababababababababababababababababababababababababababab","split":90.0,"fee":false,"custom_key":null,"custom_value":null}]"#;
         let audio_path = tagged_audio_file(&temp, Some(routes))?;
         let update = update_with_value_block(serde_json::json!({"payment": "rss"}));
         let mut producer = DropFileProducer::new(temp.path(), "default")?;
@@ -467,7 +476,7 @@ mod tests {
     #[test]
     fn payment_routes_come_from_file_tag_not_playback_value_block() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let routes = r#"[{"recipient_name":"Embedded Route","route_type":"node","split":77.0}]"#;
+        let routes = r#"[{"recipient_name":"Embedded Route","route_type":"node","address":"02abababababababababababababababababababababababababababababababab","split":77.0}]"#;
         let audio_path = tagged_audio_file(&temp, Some(routes))?;
         let update = update_with_value_block(serde_json::json!({
             "value": {
@@ -489,11 +498,40 @@ mod tests {
                     "route_type": "node",
                     "split": 77.0,
                     "fee": null,
-                    "address": null,
+                    "address": "02abababababababababababababababababababababababababababababababab",
                     "custom_key": null,
                     "custom_value": null
                 }
             ])
+        );
+        Ok(())
+    }
+
+    /// ADR 0099 Decision 2: the drop file holds no route of a different
+    /// payment system, also when the tag of the file has one.
+    #[test]
+    fn adr_0099_the_drop_file_holds_only_lightning_routes() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let keysend = r#"{"recipient_name":"Kept","route_type":"lnaddress","address":"a@b.test","split":50.0}"#;
+        let other =
+            r#"{"recipient_name":"Other","route_type":"paypal","address":"x@y.test","split":50.0}"#;
+        let update = update_with_value_block(serde_json::json!({}));
+        let mut producer = DropFileProducer::new(temp.path(), "default")?;
+
+        let audio_path = tagged_audio_file(&temp, Some(&format!("[{keysend},{other}]")))?;
+        let publication = producer.publish(&update, &audio_path)?;
+        let value = read_drop_file(producer.path())?;
+        assert_eq!(publication.value_routes_count, 1);
+        assert_eq!(value["value_routes"][0]["recipient_name"], "Kept");
+
+        let audio_path = tagged_audio_file(&temp, Some(&format!("[{other}]")))?;
+        let publication = producer.publish(&update, &audio_path)?;
+        let value = read_drop_file(producer.path())?;
+        assert_eq!(value["value_routes"], serde_json::json!([]));
+        assert_eq!(value["value_routes_source"], Value::Null);
+        assert_eq!(
+            publication.readiness_reason.as_deref(),
+            Some(NO_LIGHTNING_ROUTE_REASON)
         );
         Ok(())
     }
@@ -530,7 +568,7 @@ mod tests {
     #[test]
     fn publish_skips_redundant_rewrite_and_clear_removes_file() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let routes = r#"[{"recipient_name":"Embedded Route","route_type":"node","split":77.0}]"#;
+        let routes = r#"[{"recipient_name":"Embedded Route","route_type":"node","address":"02abababababababababababababababababababababababababababababababab","split":77.0}]"#;
         let audio_path = tagged_audio_file(&temp, Some(routes))?;
         let update = update_with_value_block(serde_json::json!({}));
         let mut producer = DropFileProducer::new(temp.path(), "stream-a")?;

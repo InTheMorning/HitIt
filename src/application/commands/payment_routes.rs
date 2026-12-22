@@ -647,7 +647,7 @@ mod tests {
             recipient_name: Some("Artist".into()),
             route_type: Some("node".into()),
             split: Some(100.0),
-            address: Some("03abcdef".into()),
+            address: Some(format!("03{}", "ab".repeat(32))),
             ..PaymentRoute::default()
         }
     }
@@ -1095,7 +1095,7 @@ mod tests {
             route_type: Some("node".into()),
             split: Some(split),
             fee: Some(false),
-            address: Some("03abcdef".into()),
+            address: Some(format!("03{}", "ab".repeat(32))),
             ..PaymentRoute::default()
         }
     }

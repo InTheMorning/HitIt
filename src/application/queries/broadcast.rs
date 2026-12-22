@@ -658,7 +658,7 @@ mod tests {
         let path = tagged_audio_file(
             &temp,
             "ready.mp3",
-            r#"[{"recipient_name":"Artist","route_type":"node","split":100.0}]"#,
+            r#"[{"recipient_name":"Artist","route_type":"lnaddress","split":100.0}]"#,
         )?;
         let track_id = create_track(&conn, temp.path(), feed_id, "Ready Track", &path)?;
 
@@ -810,7 +810,7 @@ mod tests {
         Ok(())
     }
 
-    const STORED: &str = r#"[{"recipient_name":"Band","route_type":"node","split":90.0,"fee":false,"address":"a"},{"recipient_name":"App","route_type":"node","split":10.0,"fee":false,"address":"b"}]"#;
+    const STORED: &str = r#"[{"recipient_name":"Band","route_type":"lnaddress","split":90.0,"fee":false,"address":"a"},{"recipient_name":"App","route_type":"lnaddress","split":10.0,"fee":false,"address":"b"}]"#;
 
     fn set_stored_route(conn: &Connection, track_id: i64, routes: &str) -> anyhow::Result<()> {
         conn.execute(
@@ -840,17 +840,17 @@ mod tests {
         let cases = [
             (
                 "split.mp3",
-                r#"[{"recipient_name":"Band","route_type":"node","split":95.0,"address":"a"},{"recipient_name":"App","route_type":"node","split":5.0,"address":"b"}]"#,
+                r#"[{"recipient_name":"Band","route_type":"lnaddress","split":95.0,"address":"a"},{"recipient_name":"App","route_type":"lnaddress","split":5.0,"address":"b"}]"#,
                 BroadcastReadinessState::RouteOutOfDate,
             ),
             (
                 "name.mp3",
-                r#"[{"recipient_name":"The Band","route_type":"node","split":90.0,"address":"a"},{"recipient_name":"App","route_type":"node","split":10.0,"address":"b"}]"#,
+                r#"[{"recipient_name":"The Band","route_type":"lnaddress","split":90.0,"address":"a"},{"recipient_name":"App","route_type":"lnaddress","split":10.0,"address":"b"}]"#,
                 BroadcastReadinessState::RouteOutOfDate,
             ),
             (
                 "order.mp3",
-                r#"[{"recipient_name":"App","route_type":"node","split":10.0,"fee":false,"address":"b"},{"recipient_name":"Band","route_type":"node","split":90.0,"fee":false,"address":"a"}]"#,
+                r#"[{"recipient_name":"App","route_type":"lnaddress","split":10.0,"fee":false,"address":"b"},{"recipient_name":"Band","route_type":"lnaddress","split":90.0,"fee":false,"address":"a"}]"#,
                 BroadcastReadinessState::Ready,
             ),
         ];
@@ -890,7 +890,7 @@ mod tests {
         let path = tagged_audio_file(
             &temp,
             "removed.mp3",
-            r#"[{"recipient_name":"Other","route_type":"node","split":100.0,"address":"z"}]"#,
+            r#"[{"recipient_name":"Other","route_type":"lnaddress","split":100.0,"address":"z"}]"#,
         )?;
         let track_id = create_track(&conn, temp.path(), feed_id, "Removed", &path)?;
         set_stored_route(&conn, track_id, STORED)?;
@@ -937,7 +937,7 @@ mod tests {
         let old = tagged_audio_file(
             &temp,
             "old.mp3",
-            r#"[{"recipient_name":"Other","route_type":"node","split":100.0,"address":"z"}]"#,
+            r#"[{"recipient_name":"Other","route_type":"lnaddress","split":100.0,"address":"z"}]"#,
         )?;
         let old_id = create_track(&conn, temp.path(), feed_id, "Old", &old)?;
         set_stored_route(&conn, old_id, STORED)?;
@@ -996,7 +996,7 @@ mod tests {
         let path = tagged_audio_file(
             &temp,
             "ready.mp3",
-            r#"[{"recipient_name":"Artist","route_type":"node","split":100.0}]"#,
+            r#"[{"recipient_name":"Artist","route_type":"lnaddress","split":100.0}]"#,
         )?;
         create_track(&conn, temp.path(), feed_id, "Ready Track", &path)?;
         let shared = Mutex::new(conn);

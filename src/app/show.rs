@@ -405,10 +405,8 @@ impl TopApp {
             .as_ref()
             .and_then(crate::view_models::show::OnAirSequence::next_step)
         {
-            if ok {
-                self.started_parts.recording = true;
-                self.started_parts.recording_started_at = done.recording_started_at;
-            }
+            self.started_parts
+                .record_recording(done.recording_started_at);
         }
         self.advance_on_air(None, done.result, cx);
         self.invalidate_publisher_service_snapshot();
@@ -437,7 +435,7 @@ impl TopApp {
                     .as_ref()
                     .is_some_and(|event| event.state == EventState::Live) =>
             {
-                Ok(())
+                input.show_target_check(selected_show_target(&self.broadcast).as_ref())
             }
             _ => Err("The event is not live.".to_owned()),
         };
@@ -2981,6 +2979,29 @@ fn event_target_name_for_operation(
     }
 }
 
+impl EventSectionInput {
+    /// Checks that the target of the show instance has the selected event
+    /// (ADR 0111 Decision 6 step 2). `show_target` is the instance name and
+    /// its target name. A target list that is not loaded gives no failure.
+    fn show_target_check(&self, show_target: Option<&(String, String)>) -> Result<(), String> {
+        let (Some(event), Some((instance, name)), EventTargetListInput::Loaded { targets }) =
+            (self.selected_event.as_ref(), show_target, &self.targets)
+        else {
+            return Ok(());
+        };
+        if targets
+            .iter()
+            .any(|target| target.name == *name && target.event_id == event.event_id)
+        {
+            Ok(())
+        } else {
+            Err(format!(
+                "The show instance {instance} does not have the selected event. Select the event of {instance}."
+            ))
+        }
+    }
+}
+
 fn attached_target_name(input: &EventSectionInput) -> Option<String> {
     let event_id = input.selected_event.as_ref()?.event_id.as_str();
     let EventTargetListInput::Loaded { targets } = &input.targets else {
@@ -5128,6 +5149,14 @@ producer = "liquidsoap"
             }],
         };
         assert!(attached_target_name(&input).is_none());
+        // ADR 0111 Decision 6 step 2.
+        let of = |name: &str| ("show-one".to_owned(), name.to_owned());
+        assert_eq!(input.show_target_check(Some(&of("unused"))), Ok(()));
+        assert_eq!(
+            input.show_target_check(Some(&of("default"))),
+            Err("The show instance show-one does not have the selected event. Select the event of show-one.".to_owned())
+        );
+        assert_eq!(input.show_target_check(None), Ok(()));
         let EventTargetListInput::Loaded { targets } = &mut input.targets else {
             unreachable!()
         };

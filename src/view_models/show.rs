@@ -760,6 +760,15 @@ impl StartedParts {
         self.recording || self.show_instance.is_some() || self.private_stopped.is_some()
     }
 
+    /// A recording that started stays a part of the show when a later write
+    /// of the same step fails, so "End show" stops it (ADR 0111 Decision 7).
+    pub(crate) fn record_recording(&mut self, started_at: Option<chrono::DateTime<chrono::Utc>>) {
+        if started_at.is_some() {
+            self.recording = true;
+            self.recording_started_at = started_at;
+        }
+    }
+
     pub(crate) fn record_stream(&mut self, connected: bool, now: std::time::Instant) {
         self.stream = connected;
         self.stream_seen_on = false;
@@ -2790,10 +2799,10 @@ impl ShowPageVm {
         let failure = facts
             .sequence
             .and_then(|sequence| sequence.failure.as_ref());
-        let end_failure = facts
+        let end_failures = facts
             .end
             .sequence
-            .and_then(|sequence| sequence.failures.first());
+            .map_or(&[][..], |sequence| sequence.failures.as_slice());
         let instance_cause = facts.show_player.instance_cause();
         let go_cause = if let Some(cause) = instance_cause.clone() {
             Some(cause)
@@ -2817,17 +2826,24 @@ impl ShowPageVm {
             None
         };
         for card in &mut self.cards {
-            if let Some(failure) = end_failure {
-                let owner = match failure.part {
-                    EndShowPart::Music => ShowCardKind::Source,
-                    EndShowPart::Stream => ShowCardKind::Stream,
-                    EndShowPart::ShowInformation => ShowCardKind::LiveMetadata,
-                };
-                if card.kind == owner {
-                    card.state = ShowCardStateKind::Failed;
-                    "Failed".clone_into(&mut card.state_label);
-                    card.primary.clone_from(&failure.error);
-                }
+            // ADR 0105 Decision 5: each failed part shows on its card.
+            let card_errors: Vec<&str> = end_failures
+                .iter()
+                .filter(|failure| {
+                    card.kind
+                        == match failure.part {
+                            EndShowPart::Music => ShowCardKind::Source,
+                            EndShowPart::Stream => ShowCardKind::Stream,
+                            EndShowPart::ShowInformation => ShowCardKind::LiveMetadata,
+                        }
+                })
+                .map(|failure| failure.error.as_str())
+                .collect();
+            let end_failed = !card_errors.is_empty();
+            if end_failed {
+                card.state = ShowCardStateKind::Failed;
+                "Failed".clone_into(&mut card.state_label);
+                card.primary = card_errors.join(" ");
             }
             if let Some(failure) = failure {
                 let owner = match failure.row {
@@ -2842,6 +2858,7 @@ impl ShowPageVm {
                 }
             }
             match card.kind {
+                _ if end_failed => {}
                 ShowCardKind::Source if !mixxx && (!sound_ready || !cue_ready) => {
                     card.state = ShowCardStateKind::Attention;
                     "Attention".clone_into(&mut card.state_label);
@@ -3065,7 +3082,7 @@ impl ShowPageVm {
                     OnAirRow::ShowInformation => ShowCardKind::LiveMetadata,
                 })
                 .or_else(|| {
-                    end_failure.map(|failure| match failure.part {
+                    end_failures.first().map(|failure| match failure.part {
                         EndShowPart::Music => ShowCardKind::Source,
                         EndShowPart::Stream => ShowCardKind::Stream,
                         EndShowPart::ShowInformation => ShowCardKind::LiveMetadata,
@@ -3073,7 +3090,7 @@ impl ShowPageVm {
                 }),
             failure_text: failure
                 .map(|failure| failure.error.clone())
-                .or_else(|| end_failure.map(|failure| failure.error.clone())),
+                .or_else(|| end_failures.first().map(|failure| failure.error.clone())),
         });
         if let Some(item) = facts.studio.and_then(|studio| studio.current.as_ref()) {
             if let Some(band) = &mut self.on_air {
@@ -5045,6 +5062,39 @@ mod tests {
         }
     }
 
+    /// ADR 0105 Decision 5: "End show" continues after a failed step, and
+    /// the card of each part shows its failure.
+    #[test]
+    fn adr_0105_each_end_failure_goes_to_its_card() {
+        let mut sequence = EndShowSequence::new(true, true, vec![PublisherServiceRole::Publisher]);
+        while let Some(step) = sequence.next_step() {
+            sequence.complete(Err(format!("{step:?} failed.")));
+        }
+        let mut facts = on_air_facts(
+            crate::view_models::audio_setup::TestSoundOutcome::NotTested,
+            true,
+        );
+        facts.end.sequence = Some(&sequence);
+        facts.end.stream_is_on = true;
+        let page = ready_page(true, AudioSignalState::Present).with_on_air_band(facts);
+        for (kind, part) in [
+            (ShowCardKind::Source, EndShowPart::Music),
+            (ShowCardKind::Stream, EndShowPart::Stream),
+            (ShowCardKind::LiveMetadata, EndShowPart::ShowInformation),
+        ] {
+            let card = page.cards.iter().find(|card| card.kind == kind).unwrap();
+            let errors: Vec<&str> = sequence
+                .failures
+                .iter()
+                .filter(|failure| failure.part == part)
+                .map(|failure| failure.error.as_str())
+                .collect();
+            assert!(!errors.is_empty(), "{kind:?}");
+            assert_eq!(card.state, ShowCardStateKind::Failed, "{kind:?}");
+            assert_eq!(card.primary, errors.join(" "), "{kind:?}");
+        }
+    }
+
     #[test]
     fn on_air_show_information_row_blocks_go_only_when_on_and_not_ready() {
         let on = ready_page(false, AudioSignalState::Present).with_on_air_band(on_air_facts(
@@ -5123,6 +5173,19 @@ mod tests {
         let band = ShowPageVm::idle().with_on_air_band(facts).on_air.unwrap();
         assert_eq!(band.go_cause.as_deref(), Some("Source is not ready"));
         assert!(band.go_a11y_label.contains("Source"));
+    }
+
+    #[test]
+    fn adr_0111_d7_a_started_recording_stays_a_part_after_a_later_failure() {
+        let mut started = StartedParts::default();
+        started.record_recording(None);
+        assert!(!started.has_mixxx_parts());
+        let started_at = chrono::Utc::now();
+        started.record_recording(Some(started_at));
+        // The step ran again after its failure and started no recording.
+        started.record_recording(None);
+        assert!(started.recording && started.has_mixxx_parts());
+        assert_eq!(started.recording_started_at, Some(started_at));
     }
 
     #[test]

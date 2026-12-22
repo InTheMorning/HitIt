@@ -369,10 +369,29 @@ fn forget_broadcast_event(settings: &CliConfig, event_id: &str, args: &[String])
     let targets = configured_broadcast_host(settings)
         .map_err(|error| format!("{error:#}"))
         .and_then(|host| {
-            publisher_targets::list_targets(&host.transport, &host.instance_name)
-                .map_err(|error| format!("{error:#}"))
+            targets_of_each_instance(&host, |instance| {
+                publisher_targets::list_targets(&host.transport, instance)
+                    .map_err(|error| format!("{instance}: {error:#}"))
+            })
         });
     forget_with_target_list(&conn, event_id, &targets, json)
+}
+
+/// The targets of the private instance and of each show instance. One failed
+/// read fails the full list, because a target that `HitIt` did not read can
+/// use the token file (ADR 0110 Decision 6).
+fn targets_of_each_instance(
+    host: &config::BroadcastHostConfig,
+    read: impl Fn(&str) -> std::result::Result<publisher_targets::PublisherTargetList, String>,
+) -> std::result::Result<publisher_targets::PublisherTargetList, String> {
+    let mut targets = Vec::new();
+    let shows = host.show_instances.iter().map(|show| show.name.as_str());
+    for instance in std::iter::once(host.instance_name.as_str())
+        .chain(shows.filter(|name| *name != host.instance_name))
+    {
+        targets.extend(read(instance)?.targets);
+    }
+    Ok(publisher_targets::PublisherTargetList { targets })
 }
 
 /// `Forget` with a target list that the caller read (ADR 0110 Decision 6).
@@ -981,6 +1000,43 @@ playback state without controlling an audio player."
 
 #[cfg(test)]
 mod tests {
+
+    /// ADR 0110 Decision 6: `Forget` reads each instance, and one failed
+    /// read keeps the token file.
+    #[test]
+    fn adr_0110_d6_forget_reads_the_targets_of_each_instance() {
+        let show = |name: &str| config::ShowInstanceConfig {
+            name: name.to_owned(),
+            target: "default".to_owned(),
+            config_file: String::new(),
+            publisher_unit: String::new(),
+            producer_unit: String::new(),
+        };
+        let host = config::BroadcastHostConfig {
+            instance_name: "private".to_owned(),
+            show_instances: vec![show("show-one"), show("show-two")],
+            ..config::BroadcastHostConfig::default_local()
+        };
+        let list = |name: &str| publisher_targets::PublisherTargetList {
+            targets: vec![publisher_targets::PublisherTarget {
+                name: name.to_owned(),
+                event_id: "event".to_owned(),
+                token_file: std::path::PathBuf::from("/token"),
+                stream_delay_secs: 0.0,
+            }],
+        };
+        let all = targets_of_each_instance(&host, |name| Ok(list(name))).unwrap();
+        let names: Vec<_> = all.targets.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["private", "show-one", "show-two"]);
+        let failed = targets_of_each_instance(&host, |name| {
+            if name == "show-two" {
+                Err("no answer".to_owned())
+            } else {
+                Ok(list(name))
+            }
+        });
+        assert_eq!(failed.err().as_deref(), Some("no answer"));
+    }
 
     #[test]
     fn adr_0066_cli_shares_one_snapshot_and_requires_only_used_fields() {

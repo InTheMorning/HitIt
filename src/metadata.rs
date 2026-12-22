@@ -2868,20 +2868,12 @@ pub fn format_id3_website_url(value: &str) -> Option<String> {
 /// The frame that holds the artwork URL (ADR 0080 Decision 9).
 const PODCAST_IMAGE_FRAME: &str = "TXXX:Podcast Image";
 
-/// The longest value that `PODCAST_IMAGE_FRAME` accepts (ADR 0080
-/// Decision 9).
-const MUSICINDEX_IMAGE_URL_MAX_CHARS: usize = 2048;
-
 /// ADR 0080 Decision 9: `TXXX:Podcast Image` holds one plain `http` or
 /// `https` URL of 2,048 characters or fewer. A relative value, a value with
-/// another scheme, and a longer value each give no frame. The scheme check
-/// is `web_url_value`.
+/// another scheme, and a longer value each give no frame. The shared crate
+/// owns the check.
 pub fn valid_musicindex_image_url(value: &str) -> Option<String> {
-    let url = value.trim();
-    if url.chars().count() > MUSICINDEX_IMAGE_URL_MAX_CHARS {
-        return None;
-    }
-    web_url_value(url)
+    musicindex_feed::good_image_url(value)
 }
 
 /// ADR 0114: the crate owns `TLEN` (musicindex ADR 0101 R-TAG-11), so HitIt
@@ -3727,8 +3719,13 @@ pub fn audio_tags_have_ready_value_routes(tags: &AudioTags) -> bool {
     audio_tags_value_routes(tags).is_some_and(value_routes_json_is_ready)
 }
 
+/// Whether a route frame has a Lightning route (ADR 0099 Decision 2).
 pub fn value_routes_json_is_ready(value: &str) -> bool {
-    serde_json::from_str::<Vec<PaymentRoute>>(value).is_ok_and(|routes| !routes.is_empty())
+    serde_json::from_str::<Vec<PaymentRoute>>(value).is_ok_and(|routes| {
+        routes
+            .iter()
+            .any(crate::rss::value_routes::is_lightning_route)
+    })
 }
 
 /// The route list of a value-routes frame, or `None` when the frame is not a
