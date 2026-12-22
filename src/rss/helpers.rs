@@ -137,11 +137,25 @@ pub fn parse_itunes_duration(raw: &str) -> Option<i64> {
         .map(|p| p.parse::<i64>().ok())
         .collect::<Option<_>>()?;
 
-    let secs = match nums.len() {
-        1 => nums[0],
-        2 => nums[0] * 60 + nums[1],
-        3 => nums[0] * 3600 + nums[1] * 60 + nums[2],
-        _ => return None,
-    };
-    Some(secs)
+    if nums.len() > 3 {
+        return None;
+    }
+    nums.into_iter().try_fold(0_i64, |total, part| {
+        total.checked_mul(60)?.checked_add(part)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A feed is untrusted input. A duration that is too long for the type
+    /// gives no value and does not stop the app.
+    #[test]
+    fn a_duration_that_is_too_long_gives_no_value() {
+        assert_eq!(parse_itunes_duration("9223372036854775807:00"), None);
+        assert_eq!(parse_itunes_duration("9223372036854775807:00:00"), None);
+        assert_eq!(parse_itunes_duration("0:9223372036854775807:00"), None);
+        assert_eq!(parse_itunes_duration("1:02:03"), Some(3723));
+    }
 }

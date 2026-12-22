@@ -532,10 +532,8 @@ fn fetch_track_enrichment_with_recorder(
         .error_for_status()
         .with_context(|| format!("HTTP error for {feed_url}"))?;
     let response_url = response.url().to_string();
-    let bytes: Arc<[u8]> = response
-        .bytes()
+    let bytes: Arc<[u8]> = crate::http_client::read_feed_body(response)
         .with_context(|| format!("read body {feed_url}"))?
-        .to_vec()
         .into();
     let fetched_at = Utc::now();
     let result = parse_track_enrichment_document(

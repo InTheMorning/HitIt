@@ -24,6 +24,7 @@
 //! redirects resolve, and what a response body must contain stay with
 //! `remote_media` and the individual callers, per ADR 0056.
 
+use std::io::Read;
 use std::time::Duration;
 
 use reqwest::blocking::{Client, ClientBuilder};
@@ -72,6 +73,27 @@ pub fn feed_fetch(index_base: &str) -> reqwest::Result<musicindex_fetch::HttpFet
         defaults.min_interval,
         index_base.to_owned(),
     ))
+}
+
+/// Reads the body of a feed answer, up to the feed limit of the shared
+/// crate. A body with no end does not fill the memory.
+///
+/// # Errors
+///
+/// Gives an error when the read fails, or when the body is too large.
+pub(crate) fn read_feed_body(body: impl Read) -> std::io::Result<Vec<u8>> {
+    read_body(body, musicindex_fetch::DEFAULT_MAX_FEED_BYTES)
+}
+
+fn read_body(body: impl Read, limit: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    body.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::Error::other(format!(
+            "The feed is larger than {limit} bytes"
+        )));
+    }
+    Ok(bytes)
 }
 
 /// Makes the feed reader config with the shared address rule and default body limit.
@@ -168,6 +190,12 @@ mod tests {
         assert_eq!(config.user_agent, USER_AGENT);
         assert_eq!(config.internal_addresses, INTERNAL_ADDRESSES);
         assert_eq!(config.max_bytes, defaults.max_bytes);
+    }
+
+    #[test]
+    fn a_feed_body_over_the_limit_gives_an_error() {
+        assert_eq!(read_body(&b"1234"[..], 4).expect("the limit"), b"1234");
+        assert!(read_body(std::io::repeat(b'a'), 4).is_err());
     }
 
     /// A host that accepts the connection and then says nothing must fail

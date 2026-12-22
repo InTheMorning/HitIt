@@ -34,10 +34,36 @@ impl DecodedRssBody {
     }
 }
 
+/// The deepest element of a feed that the app reads. A real feed has fewer
+/// than ten levels.
+const MAX_ELEMENT_DEPTH: usize = 100;
+
+/// Refuses a document with very deep elements. The XML readers call
+/// themselves for each level, so such a document overflows the stack and
+/// stops the app. The XML reader itself reports a syntax error.
+pub(crate) fn refuse_deep_elements(bytes: &[u8]) -> Result<()> {
+    let mut reader = Reader::from_reader(bytes);
+    let mut depth = 0_usize;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(_)) => depth += 1,
+            Ok(Event::End(_)) => depth = depth.saturating_sub(1),
+            Ok(Event::Eof) | Err(_) => return Ok(()),
+            Ok(_) => {}
+        }
+        if depth > MAX_ELEMENT_DEPTH {
+            return Err(anyhow!(
+                "The feed has more than {MAX_ELEMENT_DEPTH} levels of elements"
+            ));
+        }
+    }
+}
+
 pub(crate) fn decode_rss_body(
     bytes: &[u8],
     retained_encoding: Option<&mut Value>,
 ) -> Result<DecodedRssBody> {
+    refuse_deep_elements(bytes)?;
     let mut reader = Reader::from_reader(bytes);
     loop {
         match reader

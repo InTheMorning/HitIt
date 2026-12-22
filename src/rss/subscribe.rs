@@ -141,6 +141,7 @@ pub(crate) struct ParsedPublisher {
 /// Parse one RSS document. The subscribe command and the playlist RSS
 /// check call this one function.
 pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
+    crate::provider_observation::contracts::refuse_deep_elements(body)?;
     let feed = Channel::read_from(Cursor::new(body)).context("parse RSS")?;
 
     // --- feed-level fields (RSS channel + podcast extensions) ---
@@ -216,10 +217,11 @@ pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
 
     let mut items = Vec::new();
     for item in feed.items() {
-        // Stable identity: item <guid>. If missing, skip (we need stable IDs).
+        // Stable identity: item <guid>. If missing or empty, skip (we need
+        // stable IDs).
         let item_guid = match item.guid() {
-            Some(g) => g.value().to_string(),
-            None => continue,
+            Some(g) if !g.value().trim().is_empty() => g.value().to_string(),
+            _ => continue,
         };
 
         let media_candidates = crate::media_sources::item_candidates(item);
@@ -390,12 +392,10 @@ pub fn fetch_feed_document(feed_url: &str) -> Result<Vec<u8>> {
         let host = super::host::feed_host(feed_url).unwrap_or_else(|| feed_url.to_owned());
         return Err(HostThrottled { host, retry_after }.into());
     }
-    let body = response
+    let response = response
         .error_for_status()
-        .with_context(|| format!("HTTP error for {feed_url}"))?
-        .bytes()
-        .with_context(|| format!("read body {feed_url}"))?;
-    Ok(body.to_vec())
+        .with_context(|| format!("HTTP error for {feed_url}"))?;
+    crate::http_client::read_feed_body(response).with_context(|| format!("read body {feed_url}"))
 }
 
 /// Reads the MusicIndex `updated_at` of the feed that `body` names. The
@@ -1530,5 +1530,29 @@ mod tests {
         );
         assert_eq!(parsed.items[2].license, None);
         assert_eq!(parsed.items[3].license, None);
+    }
+
+    /// A feed with very deep elements gave a stack overflow, which stopped
+    /// the app.
+    #[test]
+    fn a_feed_with_very_deep_elements_gives_an_error() {
+        let body = format!(
+            "<rss version=\"2.0\"><channel><title>T</title>{}{}</channel></rss>",
+            "<a:b>".repeat(20_000),
+            "</a:b>".repeat(20_000)
+        );
+        let error = super::parse_feed_document(body.as_bytes()).unwrap_err();
+        assert!(format!("{error:#}").contains("levels of elements"));
+    }
+
+    /// An empty GUID is not a stable identity: two such items were one track.
+    #[test]
+    fn an_item_with_an_empty_guid_counts_as_an_item_with_no_guid() -> Result<()> {
+        let document = super::parse_feed_document(
+            br#"<rss version="2.0"><channel><title>T</title><link>l</link><description>d</description><item><guid> </guid><title>A</title></item><item><guid></guid><title>B</title></item><item><guid>1</guid><title>C</title></item></channel></rss>"#,
+        )?;
+        assert_eq!(document.items.len(), 1);
+        assert_eq!(document.items_without_guid(), 2);
+        Ok(())
     }
 }
