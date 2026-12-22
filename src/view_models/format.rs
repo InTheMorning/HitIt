@@ -48,15 +48,12 @@ pub fn fmt_total_time(total_secs: i64) -> Option<String> {
 /// hour (R-DATE-1 item 2). A negative duration gives `"0:00"`.
 #[must_use]
 pub fn fmt_duration(secs: i64) -> String {
-    let secs = secs.max(0);
-    let hours = secs / 3600;
-    let minutes = (secs % 3600) / 60;
-    let seconds = secs % 60;
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a duration in seconds is exact in f64 up to 2^53"
+    )]
+    let seconds = secs as f64;
+    musicindex_api::player::play_time::text(seconds)
 }
 
 /// The UTC offset of the local time zone at `ts`, in seconds. A time out of

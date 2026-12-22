@@ -1567,7 +1567,7 @@ mod tests {
             feed_url: None,
             language: None,
             description: None,
-            image_href: Some(format!("{feed_id}.jpg")),
+            image_href: Some(format!("https://img.test/{feed_id}.jpg")),
             named_feeds: Vec::new(),
             identity_facts: LocalIdentityFacts::default(),
             metadata_facts: Box::new(FeedMetadataFacts {
@@ -2128,8 +2128,15 @@ mod tests {
     fn adr_0084_logo_frame_r11_05_group_row_and_page_give_the_newest_four() {
         let key = SinglesGroupKey(ArtistIdentity::Name("haleen".to_owned()));
         let tree = haleen_tree(5, 5);
-        let newest_four =
-            CollectionArtVm::Mosaic(["5.jpg", "4.jpg", "3.jpg", "2.jpg"].map(str::to_owned));
+        let newest_four = CollectionArtVm::Mosaic(
+            [
+                "https://img.test/5.jpg",
+                "https://img.test/4.jpg",
+                "https://img.test/3.jpg",
+                "https://img.test/2.jpg",
+            ]
+            .map(str::to_owned),
+        );
 
         let page = SinglesGroupPageVm::from_tree(
             &tree,
@@ -2178,7 +2185,13 @@ mod tests {
         let expected = CollectionArtVm::ProvidedImage {
             url: "https://img.test/pub.jpg".to_owned(),
             fallback: Box::new(CollectionArtVm::Mosaic(
-                ["2.jpg", "1.jpg", "1.jpg", "2.jpg"].map(str::to_owned),
+                [
+                    "https://img.test/2.jpg",
+                    "https://img.test/1.jpg",
+                    "https://img.test/1.jpg",
+                    "https://img.test/2.jpg",
+                ]
+                .map(str::to_owned),
             )),
         };
 
@@ -2773,7 +2786,7 @@ mod tests {
                 [
                     "https://img.test/i-new.jpg",
                     "https://img.test/i-tie-b.jpg",
-                    "1.jpg",
+                    "https://img.test/1.jpg",
                     "https://img.test/i-undated.jpg"
                 ]
                 .map(str::to_owned)
@@ -2962,14 +2975,22 @@ mod tests {
         assert_eq!(group.matched_by_name.len(), 2);
         assert_eq!(
             group.collection_art(),
-            CollectionArtVm::SingleCover("1.jpg".to_owned()),
+            CollectionArtVm::SingleCover("https://img.test/1.jpg".to_owned()),
             "the own single gives the art; a matched single gives none"
         );
         let mut matched_only = group.clone();
         matched_only.singles.clear();
         assert_eq!(
             matched_only.collection_art(),
-            CollectionArtVm::Mosaic(["3.jpg", "2.jpg", "2.jpg", "3.jpg"].map(str::to_owned)),
+            CollectionArtVm::Mosaic(
+                [
+                    "https://img.test/3.jpg",
+                    "https://img.test/2.jpg",
+                    "https://img.test/2.jpg",
+                    "https://img.test/3.jpg"
+                ]
+                .map(str::to_owned)
+            ),
             "with no other member, the matched singles give the art"
         );
     }

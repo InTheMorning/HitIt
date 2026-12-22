@@ -8022,7 +8022,7 @@ mod tests {
 
         assert_eq!(
             row.thumbnail_href(),
-            Some("saw.jpg"),
+            Some("https://img.test/saw.jpg"),
             "Situational ADR 0062 content-list artwork guard: tree-derived rows should carry AlbumNode image_href into the shared row contract"
         );
     }
@@ -8916,7 +8916,7 @@ mod tests {
                             feed_url: Some("https://example.test/saw.xml".into()),
                             language: None,
                             description: None,
-                            image_href: Some("saw.jpg".into()),
+                            image_href: Some("https://img.test/saw.jpg".into()),
                             named_feeds: Vec::new(),
                             identity_facts: LocalIdentityFacts::default(),
                             metadata_facts: Box::<FeedMetadataFacts>::default(),
@@ -10039,7 +10039,7 @@ mod tests {
                 feed_url: None,
                 language: None,
                 description: None,
-                image_href: Some(format!("{feed_id}.jpg")),
+                image_href: Some(format!("https://img.test/{feed_id}.jpg")),
                 named_feeds: Vec::new(),
                 identity_facts: LocalIdentityFacts::default(),
                 metadata_facts: Box::<FeedMetadataFacts>::default(),
@@ -10437,7 +10437,15 @@ mod tests {
         // images of its singles in the logo mosaic.
         assert_eq!(
             group.art,
-            CollectionArtVm::Mosaic(["2.jpg", "1.jpg", "3.jpg", "2.jpg"].map(str::to_owned))
+            CollectionArtVm::Mosaic(
+                [
+                    "https://img.test/2.jpg",
+                    "https://img.test/1.jpg",
+                    "https://img.test/3.jpg",
+                    "https://img.test/2.jpg"
+                ]
+                .map(str::to_owned)
+            )
         );
         assert_eq!(
             group.open,
@@ -10483,7 +10491,7 @@ mod tests {
                 feed_url: None,
                 language: None,
                 description: None,
-                image_href: Some(format!("{feed_id}.jpg")),
+                image_href: Some(format!("https://img.test/{feed_id}.jpg")),
                 named_feeds,
                 identity_facts: LocalIdentityFacts::default(),
                 metadata_facts: Box::<FeedMetadataFacts>::default(),
@@ -11046,7 +11054,7 @@ mod tests {
         let mut tree = library_tree();
         let aphex = &mut tree.artists[0];
         aphex.albums[0].tracks[0].pub_date = Some(100);
-        aphex.albums[1].image_href = Some("wl.jpg".into());
+        aphex.albums[1].image_href = Some("https://img.test/wl.jpg".into());
         aphex.albums[1].tracks[0].pub_date = Some(200);
         let mut vm = LibraryViewModel::new();
         vm.replace_tree(tree);
@@ -11056,7 +11064,13 @@ mod tests {
         assert_eq!(
             rows[0].art,
             Some(CollectionArtVm::Mosaic(
-                ["wl.jpg", "saw.jpg", "saw.jpg", "wl.jpg"].map(str::to_owned)
+                [
+                    "https://img.test/wl.jpg",
+                    "https://img.test/saw.jpg",
+                    "https://img.test/saw.jpg",
+                    "https://img.test/wl.jpg"
+                ]
+                .map(str::to_owned)
             ))
         );
         assert_eq!(
@@ -11069,7 +11083,9 @@ mod tests {
         one_cover.replace_tree(library_tree());
         assert_eq!(
             one_cover.artists_list(ListScope::InLibrary, &ArtistGroupPages::default())[0].art,
-            Some(CollectionArtVm::SingleCover("saw.jpg".into()))
+            Some(CollectionArtVm::SingleCover(
+                "https://img.test/saw.jpg".into()
+            ))
         );
     }
 
@@ -11088,7 +11104,9 @@ mod tests {
         assert_eq!(tiles.len(), rows.len());
         assert_eq!(
             tiles[0].art,
-            Some(CollectionArtVm::SingleCover("saw.jpg".into()))
+            Some(CollectionArtVm::SingleCover(
+                "https://img.test/saw.jpg".into()
+            ))
         );
         assert_eq!(
             tiles[1].art,
@@ -11274,7 +11292,7 @@ mod tests {
         };
         let label_album = with_feed_image(
             minimal_album("Label Release", 3),
-            "c.jpg",
+            "https://img.test/c.jpg",
             "label-guid",
             Some("label"),
             Some("https://img.test/label.jpg"),
@@ -11284,8 +11302,8 @@ mod tests {
                 ArtistNode {
                     name: "Echo Chamber".to_owned(),
                     albums: vec![
-                        with_image("One", 1, "a.jpg", image),
-                        with_image("Two", 2, "b.jpg", image),
+                        with_image("One", 1, "https://img.test/a.jpg", image),
+                        with_image("Two", 2, "https://img.test/b.jpg", image),
                     ],
                 },
                 ArtistNode {
@@ -11304,8 +11322,15 @@ mod tests {
 
         let mut vm = LibraryViewModel::new();
         vm.replace_tree(tree(Some("  https://img.test/artist.jpg  ")));
-        let mosaic =
-            CollectionArtVm::Mosaic(["a.jpg", "b.jpg", "b.jpg", "a.jpg"].map(str::to_owned));
+        let mosaic = CollectionArtVm::Mosaic(
+            [
+                "https://img.test/a.jpg",
+                "https://img.test/b.jpg",
+                "https://img.test/b.jpg",
+                "https://img.test/a.jpg",
+            ]
+            .map(str::to_owned),
+        );
         assert_eq!(
             row_art(&vm, "artist-guid"),
             CollectionArtVm::ProvidedImage {
@@ -11315,7 +11340,7 @@ mod tests {
         );
         assert_eq!(
             row_art(&vm, "Label Act"),
-            CollectionArtVm::SingleCover("c.jpg".to_owned()),
+            CollectionArtVm::SingleCover("https://img.test/c.jpg".to_owned()),
             "a name row gives no provided image"
         );
 
@@ -11335,13 +11360,24 @@ mod tests {
         let mut zed = playlist("zed");
         zed.id = 20;
         vm.replace_playlists(vec![zed, alpha.clone()]);
-        vm.replace_playlist_covers(BTreeMap::from([(10, vec!["a".into(), "b".into()])]));
+        vm.replace_playlist_covers(BTreeMap::from([(
+            10,
+            vec!["https://img.test/a".into(), "https://img.test/b".into()],
+        )]));
 
         let sidebar = vm.playlist_sidebar();
 
         assert_eq!(
             sidebar.rows[0].art,
-            CollectionArtVm::Mosaic(["a", "b", "b", "a"].map(str::to_owned))
+            CollectionArtVm::Mosaic(
+                [
+                    "https://img.test/a",
+                    "https://img.test/b",
+                    "https://img.test/b",
+                    "https://img.test/a"
+                ]
+                .map(str::to_owned)
+            )
         );
         assert_eq!(
             sidebar.rows[1].art,
@@ -11349,15 +11385,21 @@ mod tests {
         );
 
         let mut own_image = row();
-        own_image.track_image_href = Some("track.jpg".into());
-        own_image.album_image_href = Some("album-a.jpg".into());
+        own_image.track_image_href = Some("https://img.test/track.jpg".into());
+        own_image.album_image_href = Some("https://img.test/album-a.jpg".into());
         let mut album_only = row();
-        album_only.album_image_href = Some("album-b.jpg".into());
+        album_only.album_image_href = Some("https://img.test/album-b.jpg".into());
         let tracks = [own_image, album_only, row()];
         assert_eq!(
             PlaylistDetailVm::new(&alpha, &tracks).collection_art(),
             CollectionArtVm::Mosaic(
-                ["track.jpg", "album-b.jpg", "album-b.jpg", "track.jpg"].map(str::to_owned)
+                [
+                    "https://img.test/track.jpg",
+                    "https://img.test/album-b.jpg",
+                    "https://img.test/album-b.jpg",
+                    "https://img.test/track.jpg"
+                ]
+                .map(str::to_owned)
             )
         );
         assert_eq!(
@@ -11609,7 +11651,7 @@ mod tests {
         };
         let name_album = |name: &str, id: i64, tracks: usize, date: i64| {
             let mut album = minimal_album(name, id);
-            album.image_href = Some(format!("{name}.jpg"));
+            album.image_href = Some(format!("https://img.test/{name}.jpg"));
             album.tracks = (0..tracks)
                 .map(|_| TrackRow {
                     pub_date: Some(date),
@@ -15418,7 +15460,10 @@ mod tests {
         // no stated kind, which resolves to Album.
         assert_eq!(rows[0].secondary_text, "Aphex Twin");
         assert_eq!(type_word(&rows[0]), "Album");
-        assert_eq!(rows[0].thumbnail_href, Some("saw.jpg".to_string()));
+        assert_eq!(
+            rows[0].thumbnail_href,
+            Some("https://img.test/saw.jpg".to_string())
+        );
         assert_eq!(
             rows[0].open,
             DestinationListRowTarget::Release(ReleaseKey::from_index_feed_guid("saw-guid")),

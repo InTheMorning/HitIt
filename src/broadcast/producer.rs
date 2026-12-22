@@ -18,10 +18,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
+use musicindex_runner_common::files::write_atomic;
 use serde::Serialize;
 
 use crate::api::PaymentRoute;
-use crate::audio_tags::{read_audio_tags, AudioTags};
+use crate::audio_tags::{musicindex_field, read_audio_tags, AudioTags};
 use crate::playback::NowPlayingUpdate;
 
 /// Supported now-playing producer schema.
@@ -43,12 +44,6 @@ const IMAGE_KEY: &str = "Image";
 const TRACK_GUID_KEY: &str = "Track Guid";
 const VALUE_ROUTES_KEY: &str = "Value Routes";
 static PREPARATION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-const MUSICINDEX_VOCABULARY: &[(&str, &str)] = &[
-    (FEED_GUID_KEY, "TXXX:Podcast Feed Guid"),
-    (IMAGE_KEY, "TXXX:Podcast Image"),
-    (TRACK_GUID_KEY, "TXXX:Podcast Item Guid"),
-    (VALUE_ROUTES_KEY, "TXXX:Podcast Value Routes"),
-];
 
 /// Active producer for one mpv now-playing drop file.
 #[derive(Debug)]
@@ -273,22 +268,10 @@ impl DropFileProducer {
                     self.path.display()
                 )
             })?;
-        let temp_path = self
-            .drop_directory
-            .join(format!(".{filename}.{}.tmp", std::process::id()));
-        fs::write(&temp_path, content).with_context(|| {
-            format!(
-                "write temporary broadcast drop file {}",
-                temp_path.display()
-            )
-        })?;
-        fs::rename(&temp_path, &self.path).with_context(|| {
-            format!(
-                "rename temporary broadcast drop file {} to {}",
-                temp_path.display(),
-                self.path.display()
-            )
-        })?;
+        write_atomic(&self.drop_directory, filename, |file| {
+            file.write_all(content.as_bytes())
+        })
+        .with_context(|| format!("write broadcast drop file {}", self.path.display()))?;
         Ok(())
     }
 }
@@ -321,7 +304,7 @@ fn validate_target_name(target: &str) -> Result<String> {
 
 fn musicindex_value<'a>(tags: &'a AudioTags, key: &str) -> Option<&'a str> {
     let from_fields = tags.fields.iter().find_map(|field| {
-        (canonical_musicindex_key(&field.frame_id) == Some(key))
+        (musicindex_field(&field.frame_id) == Some(key))
             .then_some(field.value.trim())
             .filter(|value| !value.is_empty())
     });
@@ -334,27 +317,6 @@ fn musicindex_value<'a>(tags: &'a AudioTags, key: &str) -> Option<&'a str> {
         .get(&custom_key)
         .map(|value| value.trim())
         .filter(|value| !value.is_empty())
-}
-
-fn canonical_musicindex_key(key: &str) -> Option<&'static str> {
-    let normalized = normalize_key(frame_match_key(key));
-    MUSICINDEX_VOCABULARY
-        .iter()
-        .find(|(_, frame_label)| normalize_key(frame_match_key(frame_label)) == normalized)
-        .map(|(canonical, _)| *canonical)
-}
-
-fn frame_match_key(frame_label: &str) -> &str {
-    frame_label
-        .rsplit_once(':')
-        .map_or(frame_label, |(_, key)| key)
-}
-
-fn normalize_key(key: &str) -> String {
-    key.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_uppercase()
 }
 
 fn remove_file_if_exists(path: &Path) -> Result<bool> {

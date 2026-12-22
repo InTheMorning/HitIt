@@ -12068,7 +12068,11 @@ fn adr_0065_payment_route_repair_stays_in_command_boundary() {
 const ROUTE_SOURCE_FIX: &str = "ADR 0076 Decision 9: each write of the payment route frame uses the route stored in the database. Pass the edits through metadata_service::with_stored_route_frame before the tag write. That function reads the stored route and stores a MusicIndex route only when the database has none. Do not write a route frame that a MusicIndex response built.";
 
 /// The tag write calls that can carry the payment route frame.
-const TAG_WRITE_CALLS: [&str; 2] = ["write_id3v24_edits(", "apply_id3_edits_nonfatal("];
+const TAG_WRITE_CALLS: [&str; 3] = [
+    "write_id3v24_edits(",
+    "write_id3v24_changes(",
+    "apply_id3_edits_nonfatal(",
+];
 
 /// Each production function that writes audio tags must pass its edits
 /// through `with_stored_route_frame` before the write. The tag writer and
@@ -12224,8 +12228,9 @@ fn adr_0076_route_readiness_ignores_test_only_files() {
 const TAG_UPDATE_FIX: &str = "ADR 0076 Decision 8: the RSS check, the tag update scan and the feed update change the database only. They write no audio tag and no stored route. Move the write into application::commands::tag_update, which runs only when the operator confirms the \"Update n file(s)\" popup.";
 
 /// The calls that write a file tag or store a route for a tag write.
-const NO_TAG_WRITE_CALLS: [&str; 5] = [
+const NO_TAG_WRITE_CALLS: [&str; 6] = [
     "write_id3v24_edits(",
+    "write_id3v24_changes(",
     "apply_id3_edits_nonfatal(",
     "with_stored_route_frame(",
     "route_for_write(",
@@ -12888,7 +12893,7 @@ fn adr_0059_mpv_drop_file_producer_boundary_is_broadcast_owned() {
         "TXXX:Podcast Value Routes",
         "EMBEDDED_ID3_ROUTES_SOURCE: &str = \"embedded-id3\"",
         "fn write_atomic(&self, content: &str)",
-        "fs::rename(&temp_path, &self.path)",
+        "write_atomic(&self.drop_directory, filename",
         "remove_file_if_exists(&self.path)",
     ] {
         if !producer_source.contains(required) && !broadcast_mod_source.contains(required) {
@@ -19455,7 +19460,7 @@ fn adr_0076_rss_comparison_check_writes_no_audio_tag() {
     ] {
         let source = read_source(&manifest_path(file));
         for (line_number, line) in code_lines(&source) {
-            for forbidden in ["write_id3v24_edits", "audio_tags::"] {
+            for forbidden in ["write_id3v24_edits", "write_id3v24_changes", "audio_tags::"] {
                 if line.contains(forbidden) {
                     violations.push(format!(
                         "{file}:{line_number}: the check calls `{forbidden}`: `{line}`\n  {FIX}"

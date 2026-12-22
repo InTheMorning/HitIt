@@ -67,6 +67,30 @@ pub fn write_id3v24_edits(path: &Path, edits: &[Id3v24Edit]) -> Result<TagWriteR
     musicindex_tags::write_id3v24_edits(path, edits, &AppReferences)
 }
 
+/// Writes `edits` and removes each frame of `removals` in the same write,
+/// with the reference source of the app.
+///
+/// # Errors
+///
+/// Returns the error of [`musicindex_tags::write_id3v24_changes`].
+pub fn write_id3v24_changes(
+    path: &Path,
+    edits: &[Id3v24Edit],
+    removals: &[&str],
+) -> Result<TagWriteResult> {
+    musicindex_tags::write_id3v24_changes(path, edits, removals, &AppReferences)
+}
+
+/// The podcast field of a frame, for example `Value Routes` for
+/// `TXXX:Podcast Value Routes`. The shared crate owns the names, and it reads
+/// a key with no frame ID.
+pub(crate) fn musicindex_field(frame_label: &str) -> Option<&'static str> {
+    let key = frame_label
+        .rsplit_once(':')
+        .map_or(frame_label, |(_, key)| key);
+    musicindex_tags::track::canonical_musicindex_key(key)
+}
+
 fn read_text_reference(reference: &str) -> Result<String> {
     if reference.starts_with("http://") || reference.starts_with("https://") {
         let response = remote_media::fetch(reference, "transcript")?;

@@ -1191,8 +1191,17 @@ mod tests {
         let entries = singles(&[oct(20), oct(19)]);
         let items = window_groups(&entries, WindowLength::DEFAULT);
         let group = groups(&items)[0];
-        let cover = WindowGroupTileVm::new(group, &entries, "a", "jSmovie", Some("a.jpg"));
-        assert_eq!(cover.art, CollectionArtVm::SingleCover("a.jpg".to_owned()));
+        let cover = WindowGroupTileVm::new(
+            group,
+            &entries,
+            "a",
+            "jSmovie",
+            Some("https://img.test/a.jpg"),
+        );
+        assert_eq!(
+            cover.art,
+            CollectionArtVm::SingleCover("https://img.test/a.jpg".to_owned())
+        );
         let none = WindowGroupTileVm::new(group, &entries, "a", "jSmovie", None);
         assert_eq!(
             none.art,

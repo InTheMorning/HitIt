@@ -3701,9 +3701,10 @@ pub fn summarize_value_routes(routes: &[PaymentRoute]) -> Option<String> {
 
 pub fn audio_tags_value_routes(tags: &AudioTags) -> Option<&str> {
     let from_fields = tags.fields.iter().find_map(|field| {
-        (canonical_musicindex_key(&field.frame_id) == Some(MUSICINDEX_VALUE_ROUTES_FIELD))
-            .then_some(field.value.trim())
-            .filter(|value| !value.is_empty())
+        (crate::audio_tags::musicindex_field(&field.frame_id)
+            == Some(MUSICINDEX_VALUE_ROUTES_FIELD))
+        .then_some(field.value.trim())
+        .filter(|value| !value.is_empty())
     });
     if from_fields.is_some() {
         return from_fields;
@@ -3779,25 +3780,6 @@ fn route_set(routes: &[PaymentRoute]) -> Vec<RouteKey> {
         .collect::<Vec<_>>();
     keys.sort();
     keys
-}
-
-fn canonical_musicindex_key(key: &str) -> Option<&'static str> {
-    let normalized = normalize_key(frame_match_key(key));
-    (normalize_key(frame_match_key(PODCAST_VALUE_ROUTES_FRAME)) == normalized)
-        .then_some(MUSICINDEX_VALUE_ROUTES_FIELD)
-}
-
-fn frame_match_key(frame_label: &str) -> &str {
-    frame_label
-        .rsplit_once(':')
-        .map_or(frame_label, |(_, key)| key)
-}
-
-fn normalize_key(key: &str) -> String {
-    key.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_uppercase()
 }
 
 pub fn display_metadata_value(field: &str, value: &str) -> String {

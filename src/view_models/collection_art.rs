@@ -7,10 +7,7 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::media::logo_frame::repeat_cells;
-
-/// The most covers that a mosaic holds.
-const MOSAIC_COVERS: usize = 4;
+use musicindex_api::{entity_artwork, EntityArtwork};
 
 /// The kind of a collection. It selects the entity color of the frame when
 /// the collection has no cover.
@@ -47,29 +44,33 @@ pub(crate) enum CollectionArtVm {
 impl CollectionArtVm {
     /// Gives the art choice of one collection.
     ///
-    /// `covers` comes newest first, or in collection order. Each URL is
-    /// trimmed. An empty URL and a repeated URL are dropped, and four
-    /// covers at most stay. A provided image comes first. Then one cover
-    /// gives [`Self::SingleCover`], two or more give [`Self::Mosaic`], and
-    /// none gives [`Self::EntityColor`].
+    /// `covers` comes newest first, or in collection order. The shared
+    /// function `entity_artwork` makes the choice (musicindex ADR 0021
+    /// R-ART-3 item 2, ADR 0040 R-ART-7 item 2). A URL that is not a good
+    /// image URL is dropped. A provided image keeps the choice of the covers
+    /// as its fallback.
     #[must_use]
     pub(crate) fn resolve<I, S>(provided: Option<&str>, covers: I, kind: CollectionKind) -> Self
     where
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        let covers = distinct_covers(covers);
-        let art = match covers.as_slice() {
-            [] => Self::EntityColor(kind),
-            [cover] => Self::SingleCover(cover.clone()),
-            _ => mosaic_cells(&covers).map_or(Self::EntityColor(kind), Self::Mosaic),
+        let covers: Vec<Option<String>> = covers
+            .into_iter()
+            .map(|cover| Some(cover.as_ref().to_owned()))
+            .collect();
+        let art = match entity_artwork(None, &covers) {
+            EntityArtwork::Image { url } => Self::SingleCover(url),
+            EntityArtwork::Mosaic { cells } => Self::Mosaic(cells),
+            EntityArtwork::Placeholder => Self::EntityColor(kind),
         };
-        match provided.map(str::trim).filter(|url| !url.is_empty()) {
-            Some(url) => Self::ProvidedImage {
-                url: url.to_owned(),
+        // With no cover, an image can only be the provided image.
+        match provided.map(|url| entity_artwork(Some(url), &[])) {
+            Some(EntityArtwork::Image { url }) => Self::ProvidedImage {
+                url,
                 fallback: Box::new(art),
             },
-            None => art,
+            _ => art,
         }
     }
 
@@ -84,112 +85,71 @@ impl CollectionArtVm {
     }
 }
 
-/// The repeat rule of the mosaic: two covers give A B / B A, three give
-/// A B / C A, and four or more give the first four. Fewer than two covers
-/// give `None`.
-#[must_use]
-pub(crate) fn mosaic_cells(covers: &[String]) -> Option<[String; 4]> {
-    repeat_cells(covers)
-}
-
-/// Trims each URL, drops each empty URL and each repeated URL, keeps the
-/// order, and keeps four at most.
-fn distinct_covers<I, S>(covers: I) -> Vec<String>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-{
-    let mut distinct: Vec<String> = Vec::with_capacity(MOSAIC_COVERS);
-    for cover in covers {
-        let cover = cover.as_ref().trim();
-        if cover.is_empty() || distinct.iter().any(|kept| kept == cover) {
-            continue;
-        }
-        distinct.push(cover.to_owned());
-        if distinct.len() == MOSAIC_COVERS {
-            break;
-        }
-    }
-    distinct
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn urls(names: &[&str]) -> Vec<String> {
-        names.iter().map(|name| (*name).to_owned()).collect()
+    fn url(name: &str) -> String {
+        format!("https://example.test/{name}.jpg")
     }
 
-    /// R11-01: the repeat rule, and `None` for fewer than two covers.
-    #[test]
-    fn adr_0084_logo_frame_r11_01_mosaic_cells() {
-        assert_eq!(
-            mosaic_cells(&urls(&["a", "b"])),
-            Some(["a", "b", "b", "a"].map(str::to_owned))
-        );
-        assert_eq!(
-            mosaic_cells(&urls(&["a", "b", "c"])),
-            Some(["a", "b", "c", "a"].map(str::to_owned))
-        );
-        assert_eq!(
-            mosaic_cells(&urls(&["a", "b", "c", "d", "e"])),
-            Some(["a", "b", "c", "d"].map(str::to_owned))
-        );
-        assert_eq!(mosaic_cells(&[]), None);
-        assert_eq!(mosaic_cells(&urls(&["a"])), None);
+    fn mosaic(names: [&str; 4]) -> CollectionArtVm {
+        CollectionArtVm::Mosaic(names.map(url))
     }
 
-    /// R11-02: an empty URL and a repeated URL are dropped before the
-    /// count, so two real covers make a mosaic of two.
+    /// The shared choice drops an empty URL, a repeated URL and a URL that is
+    /// not a web URL, and the repeat rule fills the four cells.
     #[test]
-    fn adr_0084_logo_frame_r11_02_resolve_drops_empty_and_repeated() {
-        let art = CollectionArtVm::resolve(
-            None,
-            ["a", " ", "", " a ", "b", "a"],
-            CollectionKind::Playlist,
+    fn adr_0084_logo_frame_r11_01_covers_give_the_mosaic() {
+        let covers = [
+            url("a"),
+            " ".to_owned(),
+            format!(" {} ", url("a")),
+            "file:///x.jpg".to_owned(),
+            url("b"),
+        ];
+        assert_eq!(
+            CollectionArtVm::resolve(None, &covers, CollectionKind::Playlist),
+            mosaic(["a", "b", "b", "a"])
         );
         assert_eq!(
-            art,
-            CollectionArtVm::Mosaic(["a", "b", "b", "a"].map(str::to_owned))
+            CollectionArtVm::resolve(None, &covers[..4], CollectionKind::Playlist),
+            CollectionArtVm::SingleCover(url("a"))
         );
-        let one = CollectionArtVm::resolve(None, ["a", "a ", ""], CollectionKind::Playlist);
-        assert_eq!(one, CollectionArtVm::SingleCover("a".to_owned()));
     }
 
     /// R11-03: a provided image wins over four covers, and
-    /// `without_provided` gives the mosaic.
+    /// `without_provided` gives the mosaic. A provided text that is not a web
+    /// URL gives the covers.
     #[test]
     fn adr_0084_logo_frame_r11_03_provided_image_wins() {
+        let covers = ["a", "b", "c", "d"].map(url);
         let art = CollectionArtVm::resolve(
-            Some(" feed.jpg "),
-            ["a", "b", "c", "d"],
+            Some(&format!(" {} ", url("feed"))),
+            &covers,
             CollectionKind::Artist,
         );
-        let mosaic = CollectionArtVm::Mosaic(["a", "b", "c", "d"].map(str::to_owned));
+        let mosaic = mosaic(["a", "b", "c", "d"]);
         assert_eq!(
             art,
             CollectionArtVm::ProvidedImage {
-                url: "feed.jpg".to_owned(),
+                url: url("feed"),
                 fallback: Box::new(mosaic.clone()),
             }
         );
         assert_eq!(art.without_provided(), mosaic);
         assert_eq!(mosaic.without_provided(), mosaic);
-        assert_eq!(
-            CollectionArtVm::resolve(Some("  "), ["a"], CollectionKind::Artist),
-            CollectionArtVm::SingleCover("a".to_owned())
-        );
+        for provided in ["  ", "feed.jpg"] {
+            assert_eq!(
+                CollectionArtVm::resolve(Some(provided), &covers, CollectionKind::Artist),
+                mosaic
+            );
+        }
     }
 
-    /// R11-04: one cover gives `SingleCover`, and no cover gives the entity
-    /// color of the collection kind.
+    /// R11-04: no cover gives the entity color of the collection kind.
     #[test]
-    fn adr_0084_logo_frame_r11_04_single_cover_and_entity_color() {
-        assert_eq!(
-            CollectionArtVm::resolve(None, ["a"], CollectionKind::SinglesGroup),
-            CollectionArtVm::SingleCover("a".to_owned())
-        );
+    fn adr_0084_logo_frame_r11_04_entity_color() {
         for kind in [
             CollectionKind::SinglesGroup,
             CollectionKind::Artist,

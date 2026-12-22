@@ -6,7 +6,8 @@
 //! (R-ROUTES-4) and the open content of a read-only row (R-ROUTES-5 item 4).
 //! The percentages and the short address come from the shared crate
 //! `musicindex-value` (musicindex ADR 0075 R-VALUE-4, ADR 0076 R-ADDRESS-2).
-//! The site function `shareParts` of `search.html` is the reference.
+//! The segments, the names line, the percentage texts and the sequence of the
+//! rows come from `BoostRoutes` of the shared crate `musicindex-api`.
 //!
 //! This app reads one list of Lightning routes (`HitIt` ADR 0099), not
 //! `value_blocks`. The cell is one block with no block label, so R-ROUTES-6
@@ -14,16 +15,10 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::api::PaymentRoute;
+use musicindex_api::boost::{BoostRoutes, BoostShare, RouteRow, RouteSegment};
+use musicindex_relay_client::live_value::{DestinationKind, LiveValueDestination};
 
-/// R-ROUTES-1 item 4: the bar names at most this number of segments.
-const SHARE_PARTS_MAX: usize = 20;
-/// R-ROUTES-1 item 4: the rest that "Other" can hold, in percent.
-const SHARE_OTHER_MAX: f64 = 10.0;
-/// R-ROUTES-1 item 4: a recipient with this percentage or more gets a name.
-const SHARE_SMALL: f64 = 5.0;
-/// R-ROUTES-2 item 2: the names line names this number of segments.
-const SHARE_NAMED: usize = 3;
+use crate::api::PaymentRoute;
 
 /// The separator of the names line and of the detail line (R-ROUTES-2 item 2).
 pub(crate) const PART_SEPARATOR: &str = " · ";
@@ -117,28 +112,6 @@ pub(crate) struct ValueRoutesView {
     pub empty_text: Option<&'static str>,
 }
 
-/// One recipient with a percentage above 0, in the sequence of the bar.
-#[derive(Debug, Clone)]
-struct SharePart {
-    name: String,
-    percent: f64,
-    share: String,
-    fee: bool,
-}
-
-impl SharePart {
-    /// The text of R-ROUTES-1 item 7 for one recipient.
-    fn detail(&self) -> String {
-        let fee = if self.fee { ", fee" } else { "" };
-        format!(
-            "{} {} (share {}{fee})",
-            self.name,
-            percent_text(Some(self.percent)),
-            self.share
-        )
-    }
-}
-
 /// Parse the raw cell value. A value that is not a route list gives `None`,
 /// and the cell then shows the raw text.
 #[must_use]
@@ -162,7 +135,7 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
     let shares: Vec<Option<f64>> = routes.iter().map(|route| route.split).collect();
     let percents = musicindex_value::percentages(&shares);
     let total = shares_total(&shares);
-    let (segments, bar_label, names) = summary_bar(routes, &percents);
+    let model = shared_routes(routes, &percents);
     let groups = [
         ("RECIPIENTS", false, "No recipients."),
         ("FEES", true, "No fees."),
@@ -173,14 +146,18 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
         empty_text,
         rows: split_order(routes, fee)
             .into_iter()
-            .map(|index| route_row(index, &routes[index], percents[index], total))
+            .zip(&model.groups[usize::from(fee)].rows)
+            .map(|(index, row)| {
+                let text = percents[index].map_or_else(|| "—".to_owned(), |_| percent_text(row));
+                route_row(index, &routes[index], percents[index], &text, total)
+            })
             .collect(),
     })
     .collect();
     ValueRoutesView {
-        segments,
-        bar_label,
-        names,
+        segments: model.segments.iter().map(share_segment).collect(),
+        bar_label: bar_label(&model),
+        names: names_parts(&model),
         groups,
         fee_line: fee_line(routes),
         empty_text: None,
@@ -238,11 +215,10 @@ pub(crate) fn segment_widths(percents: &[f64], width: f32, gap: f32, minimum: f3
     }
 }
 
-/// ADR 0075 R-VALUE-5 item 1: one decimal place, then " %". No percentage
-/// gives "—". The space is a no-break space, as in the site.
-#[must_use]
-pub(crate) fn percent_text(percent: Option<f64>) -> String {
-    percent.map_or_else(|| "—".to_string(), |value| format!("{value:.1}\u{a0}%"))
+/// ADR 0075 R-VALUE-5 item 1: one decimal place, then " %". The text is the
+/// shared text, with a no-break space as in the site.
+fn percent_text(row: &RouteRow) -> String {
+    row.percentage_text.replace(' ', "\u{a0}")
 }
 
 fn is_fee(route: &PaymentRoute) -> bool {
@@ -260,14 +236,6 @@ fn route_name(route: &PaymentRoute) -> String {
         .to_string()
 }
 
-/// The raw share as the feed states it. `f64` display has no ".0".
-fn raw_share(route: &PaymentRoute) -> String {
-    route
-        .split
-        .map(|split| split.to_string())
-        .unwrap_or_default()
-}
-
 fn address(route: &PaymentRoute) -> Option<&str> {
     route
         .address
@@ -276,150 +244,99 @@ fn address(route: &PaymentRoute) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
-/// R-ROUTES-1 and R-ROUTES-2: the segments, the accessible name and the
-/// names line. The site function `shareParts` is the reference.
-fn summary_bar(
-    routes: &[PaymentRoute],
-    percents: &[Option<f64>],
-) -> (Vec<ShareSegment>, String, Vec<String>) {
-    // R-ROUTES-1 items 2 and 3: no segment for 0 % or no percentage. The
-    // recipients that are not fees come first, the largest first.
-    let mut parts: Vec<SharePart> = routes
+/// The shared route model of the routes. Only the destination, the split and
+/// the percentage have an effect here, because no payment is made.
+fn shared_routes(routes: &[PaymentRoute], percents: &[Option<f64>]) -> BoostRoutes {
+    let shares: Vec<BoostShare> = routes
         .iter()
         .zip(percents)
-        .filter_map(|(route, percent)| {
-            percent
-                .filter(|value| *value > 0.0)
-                .map(|percent| SharePart {
-                    name: route_name(route),
-                    percent,
-                    share: raw_share(route),
-                    fee: is_fee(route),
-                })
-        })
-        .collect();
-    parts.sort_by(|a, b| {
-        a.fee
-            .cmp(&b.fee)
-            .then_with(|| b.percent.total_cmp(&a.percent))
-    });
-    if parts.is_empty() {
-        return (Vec::new(), String::new(), Vec::new());
-    }
-
-    // R-ROUTES-1 item 4: name the largest recipients until the bar has 20
-    // named segments, or until the rest is 10 % or less and the next
-    // recipient has less than 5 %.
-    let mut by_size: Vec<usize> = (0..parts.len()).collect();
-    by_size.sort_by(|&a, &b| parts[b].percent.total_cmp(&parts[a].percent));
-    let mut named = vec![false; parts.len()];
-    let mut named_count = 0;
-    let mut rest: f64 = parts.iter().map(|part| part.percent).sum();
-    for index in by_size {
-        let percent = parts[index].percent;
-        if named_count == SHARE_PARTS_MAX || (rest <= SHARE_OTHER_MAX && percent < SHARE_SMALL) {
-            break;
-        }
-        named[index] = true;
-        named_count += 1;
-        rest -= percent;
-    }
-    // "Other" with one recipient hides one name for no space.
-    if parts.len() - named_count == 1 {
-        named.fill(true);
-    }
-
-    let mut segments: Vec<ShareSegment> = parts
-        .iter()
-        .zip(&named)
-        .filter(|(_, named)| **named)
-        .map(|(part, _)| ShareSegment {
-            kind: if part.fee {
-                ShareSegmentKind::Fee
-            } else {
-                ShareSegmentKind::Split
+        .map(|(route, percent)| BoostShare {
+            destination: LiveValueDestination {
+                kind: DestinationKind::Node {
+                    pubkey: address(route).unwrap_or_default().to_owned(),
+                },
+                name: Some(route_name(route)),
+                // The rows zip with `split_order`, so both use one amount.
+                split: split_amount(route),
+                fee: is_fee(route),
+                custom_key: None,
+                custom_value: None,
             },
-            percent: part.percent,
-            tooltip: part.detail(),
+            percent: percent.unwrap_or_default(),
+            msat: 0,
         })
         .collect();
-    let others: Vec<&SharePart> = parts
-        .iter()
-        .zip(&named)
-        .filter(|(_, named)| !**named)
-        .map(|(part, _)| part)
-        .collect();
-    if !others.is_empty() {
-        segments.push(ShareSegment {
-            kind: ShareSegmentKind::Other,
-            percent: others.iter().map(|part| part.percent).sum(),
-            tooltip: others
-                .iter()
-                .map(|part| part.detail())
-                .collect::<Vec<_>>()
-                .join(", "),
-        });
-    }
+    BoostRoutes::new(&shares)
+}
 
-    // R-ROUTES-1 item 8: each recipient with its percentage, and "fee".
-    let bar_label = format!(
-        "Shares: {}",
-        parts
+/// One segment of the bar, with the hover text of R-ROUTES-1 item 7.
+fn share_segment(segment: &RouteSegment) -> ShareSegment {
+    let kind = if segment.is_other {
+        ShareSegmentKind::Other
+    } else if segment.fee {
+        ShareSegmentKind::Fee
+    } else {
+        ShareSegmentKind::Split
+    };
+    let detail = |row: &RouteRow| {
+        let fee = if row.fee { ", fee" } else { "" };
+        format!(
+            "{} {} (share {}{fee})",
+            row.name,
+            percent_text(row),
+            row.share.destination.split
+        )
+    };
+    ShareSegment {
+        kind,
+        percent: segment.rows.iter().map(|row| row.share.percent).sum(),
+        tooltip: segment
+            .rows
             .iter()
-            .map(|part| {
-                let fee = if part.fee { " (fee)" } else { "" };
-                format!("{} {}{fee}", part.name, percent_text(Some(part.percent)))
-            })
+            .map(detail)
             .collect::<Vec<_>>()
-            .join(", ")
-    );
-
-    let legend = names_line(&parts, &named);
-    (segments, bar_label, legend)
+            .join(", "),
+    }
 }
 
-/// R-ROUTES-2 items 2 and 3: the parts of the names line.
-fn names_line(parts: &[SharePart], named: &[bool]) -> Vec<String> {
-    // R-ROUTES-2 item 2: the 3 largest named segments, in the sequence of the bar.
-    let mut largest: Vec<usize> = (0..parts.len()).filter(|&index| named[index]).collect();
-    largest.sort_by(|&a, &b| parts[b].percent.total_cmp(&parts[a].percent));
-    largest.truncate(SHARE_NAMED);
-    largest.sort_unstable();
-    let mut legend: Vec<String> = largest
+/// R-ROUTES-1 item 8: each recipient with its percentage, and "fee".
+fn bar_label(shared: &BoostRoutes) -> String {
+    let rows: Vec<String> = shared
+        .segments
         .iter()
-        .map(|&index| {
-            let part = &parts[index];
-            format!(
-                "{} {}",
-                names_line_name(&part.name),
-                percent_text(Some(part.percent))
-            )
+        .flat_map(|segment| &segment.rows)
+        .map(|row| {
+            let fee = if row.fee { " (fee)" } else { "" };
+            format!("{} {}{fee}", row.name, percent_text(row))
         })
         .collect();
-    // R-ROUTES-2 item 3: "N more" and the total percentage of the rest.
-    let hidden = parts.len() - largest.len();
-    if hidden > 0 {
-        let total: f64 = parts.iter().map(|part| part.percent).sum();
-        let shown: f64 = largest.iter().map(|&index| parts[index].percent).sum();
-        legend.push(format!(
-            "{hidden} more {}",
-            percent_text(Some(total - shown))
-        ));
+    if rows.is_empty() {
+        String::new()
+    } else {
+        format!("Shares: {}", rows.join(", "))
     }
-    legend
 }
 
-/// R-ROUTES-2 item 4: a Lightning address shows only the part before "@".
-fn names_line_name(name: &str) -> &str {
-    name.split_once('@').map_or(name, |(user, _)| user)
+/// R-ROUTES-2: the parts of the shared names line. The percentages use the
+/// no-break space of [`percent_text`].
+fn names_parts(shared: &BoostRoutes) -> Vec<String> {
+    shared
+        .names_line
+        .split(PART_SEPARATOR)
+        .filter(|part| !part.is_empty())
+        .map(|part| part.replace(" %", "\u{a0}%"))
+        .collect()
+}
+
+/// The split of a route. A route with no valid split counts as 0.
+fn split_amount(route: &PaymentRoute) -> f64 {
+    route.split.filter(|value| value.is_finite()).unwrap_or(0.0)
 }
 
 /// R-ROUTES-3 item 4: the routes of one group, the largest share first. Rows
 /// with the same share keep the sequence of the feed. A route with no valid
 /// share counts as 0.
 fn split_order(routes: &[PaymentRoute], fee: bool) -> Vec<usize> {
-    let amount =
-        |route: &PaymentRoute| route.split.filter(|value| value.is_finite()).unwrap_or(0.0);
     let mut indexes: Vec<usize> = routes
         .iter()
         .enumerate()
@@ -427,7 +344,7 @@ fn split_order(routes: &[PaymentRoute], fee: bool) -> Vec<usize> {
         .map(|(index, _)| index)
         .collect();
     // `sort_by` is stable, so equal shares keep the feed sequence.
-    indexes.sort_by(|&a, &b| amount(&routes[b]).total_cmp(&amount(&routes[a])));
+    indexes.sort_by(|&a, &b| split_amount(&routes[b]).total_cmp(&split_amount(&routes[a])));
     indexes
 }
 
@@ -436,11 +353,12 @@ fn route_row(
     index: usize,
     route: &PaymentRoute,
     percent: Option<f64>,
+    percent_text: &str,
     total: f64,
 ) -> ValueRouteRow {
     let name = route_name(route);
     let fee = is_fee(route);
-    let share_text = format!("{}{}", percent_text(percent), if fee { " fee" } else { "" });
+    let share_text = format!("{}{}", percent_text, if fee { " fee" } else { "" });
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a fraction from 0 to 1 fits in f32"
@@ -852,6 +770,15 @@ mod tests {
         assert!((widths[1] - 3.0).abs() < 1e-4 && (widths[2] - 3.0).abs() < 1e-4);
         let total: f32 = widths.iter().sum::<f32>() + 4.0;
         assert!((total - 160.0).abs() < 1e-3, "{widths:?}");
+    }
+
+    /// The row, the hover text and the names line give the same rounded text.
+    #[test]
+    fn each_place_gives_the_same_percentage() {
+        let view = view_for_routes(&[route("A", 87.65, false), route("B", 12.35, false)]);
+        let row = &view.groups[0].rows[1];
+        assert_eq!(view.names[1], format!("B {}", row.share_text));
+        assert!(view.segments[1].tooltip.contains(&row.share_text));
     }
 
     /// ADR 0075 R-VALUE-5 item 2: one recipient gets 100 %, whatever its share.
