@@ -3358,12 +3358,12 @@ pub fn normalized_field_compare_value(field: &str, value: Option<&str>) -> Optio
 
 fn normalized_date_compare_value(value: &str) -> Option<String> {
     let value = value.trim();
-    if value.len() >= 10
-        && value.chars().take(4).all(|ch| ch.is_ascii_digit())
-        && value.as_bytes().get(4) == Some(&b'-')
-        && value.as_bytes().get(7) == Some(&b'-')
-    {
-        return Some(value[..10].to_string());
+    if let Some(day) = value.get(..10).filter(|_| {
+        value.chars().take(4).all(|ch| ch.is_ascii_digit())
+            && value.as_bytes().get(4) == Some(&b'-')
+            && value.as_bytes().get(7) == Some(&b'-')
+    }) {
+        return Some(day.to_string());
     }
     if value.len() == 4 && value.chars().all(|ch| ch.is_ascii_digit()) {
         return Some(value.to_string());
@@ -4184,6 +4184,19 @@ mod tests {
         MusicBrainzCandidate, MusicBrainzRelationOwner, MusicBrainzUrlRelation,
     };
     use crate::track_compare::{ComparisonRow, ComparisonStatus};
+
+    /// A tag can hold any text. Byte 10 of this date is inside `é`.
+    #[test]
+    fn a_date_with_a_character_at_the_cut_does_not_stop_the_app() {
+        assert_eq!(
+            super::normalized_date_compare_value("2024-01-1é").as_deref(),
+            Some("2024-01-1é")
+        );
+        assert_eq!(
+            super::normalized_date_compare_value("2024-01-10é").as_deref(),
+            Some("2024-01-10")
+        );
+    }
 
     #[test]
     fn adr_0080_task_017_track_number_compares_its_number() {

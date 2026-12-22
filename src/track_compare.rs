@@ -21,6 +21,10 @@ use musicindex_feed::{SourceAction, SourceFailure, SourceInput};
 
 const PUBLISHER_TAG_KEY: &str = "V4V_PUBLISHER";
 const MAX_PATH_PART_CHARS: usize = 120;
+/// The largest name of one file or folder in bytes, on Linux and macOS.
+const MAX_FILE_NAME_BYTES: usize = 255;
+/// The extension of a download with no known format. It is the longest one.
+const UNKNOWN_FORMAT_EXTENSION: &str = "download";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelectedEnclosure {
@@ -235,6 +239,7 @@ pub fn local_track_path(cfg: &DownloadConfig, track: &Track, extension: &str) ->
             .or(track.publisher_text.as_deref())
             .or(track.feed_guid.as_deref())
             .unwrap_or("unknown-artist"),
+        MAX_FILE_NAME_BYTES,
     );
     let album_dir = sanitize_path_part(
         track
@@ -242,19 +247,23 @@ pub fn local_track_path(cfg: &DownloadConfig, track: &Track, extension: &str) ->
             .as_deref()
             .or(track.feed_guid.as_deref())
             .unwrap_or("unknown-album"),
+        MAX_FILE_NAME_BYTES,
     );
+    let number = track
+        .track_number
+        .map_or_else(String::new, |number| format!("{number:02} - "));
+    // A conversion can change the extension to FLAC, so the name keeps space
+    // for the longer of the two.
+    let extension_bytes = 1 + extension.len().max("flac".len());
     let title = sanitize_path_part(
         track
             .title
             .as_deref()
             .or(track.track_guid.as_deref())
             .unwrap_or("unknown-track"),
+        MAX_FILE_NAME_BYTES - extension_bytes - number.len(),
     );
-
-    let filename = track.track_number.map_or_else(
-        || format!("{title}.{extension}"),
-        |track_number| format!("{track_number:02} - {title}.{extension}"),
-    );
+    let filename = format!("{number}{title}.{extension}");
 
     cfg.music_dir
         .join("artists")
@@ -585,10 +594,13 @@ fn staged_file_name(
     track: &Track,
     enclosure: &SelectedEnclosure,
 ) -> std::ffi::OsString {
-    let extension = enclosure
-        .format
-        .map_or("download", |format| format.canonical_extension());
-    local_track_path(cfg, track, extension)
+    let extension = enclosure.format.map_or(UNKNOWN_FORMAT_EXTENSION, |format| {
+        format.canonical_extension()
+    });
+    // The bytes can have a different format from the declared one. The name has
+    // space for each extension that the file can get.
+    local_track_path(cfg, track, UNKNOWN_FORMAT_EXTENSION)
+        .with_extension(extension)
         .file_name()
         .map_or_else(|| format!("track.{extension}").into(), ToOwned::to_owned)
 }
@@ -755,7 +767,7 @@ fn normalized(value: Option<&str>) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
-fn sanitize_path_part(value: &str) -> String {
+fn sanitize_path_part(value: &str, max_bytes: usize) -> String {
     let mut out = String::new();
     for ch in value.trim().chars() {
         match ch {
@@ -774,7 +786,7 @@ fn sanitize_path_part(value: &str) -> String {
 
     let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
     let out = out.trim_matches([' ', '.']);
-    let out = truncate_path_part(out, MAX_PATH_PART_CHARS);
+    let out = truncate_path_part(out, MAX_PATH_PART_CHARS, max_bytes);
     if out.is_empty() {
         "unknown".into()
     } else if is_reserved_path_part(&out) {
@@ -784,9 +796,15 @@ fn sanitize_path_part(value: &str) -> String {
     }
 }
 
-fn truncate_path_part(value: &str, max_chars: usize) -> String {
-    let truncated = value.chars().take(max_chars).collect::<String>();
-    truncated.trim_matches([' ', '.']).to_string()
+fn truncate_path_part(value: &str, max_chars: usize, max_bytes: usize) -> String {
+    let end = value
+        .char_indices()
+        .take(max_chars)
+        .map(|(start, ch)| start + ch.len_utf8())
+        .take_while(|end| *end <= max_bytes)
+        .last()
+        .unwrap_or(0);
+    value[..end].trim_matches([' ', '.']).to_string()
 }
 
 fn is_reserved_path_part(value: &str) -> bool {
@@ -889,7 +907,8 @@ mod tests {
 
     use super::{
         compare_track_tags, download_track, local_track_path, select_audio_enclosure,
-        ComparisonRow, ComparisonStatus, SelectedEnclosure, MAX_PATH_PART_CHARS, PUBLISHER_TAG_KEY,
+        staged_file_name, ComparisonRow, ComparisonStatus, SelectedEnclosure, MAX_PATH_PART_CHARS,
+        PUBLISHER_TAG_KEY,
     };
     use crate::api::{SourceEnclosure, Track};
     use crate::audio_format::AudioFormat;
@@ -1035,6 +1054,40 @@ mod tests {
             filename.len(),
             "04 - ".len() + MAX_PATH_PART_CHARS + ".mp3".len()
         );
+    }
+
+    /// One file name holds 255 bytes on Linux. A Japanese character uses three
+    /// bytes, so a limit in characters only gives a name that no file can have.
+    #[test]
+    fn a_long_title_of_another_script_gives_names_that_a_file_can_have() {
+        let folder = tempfile::tempdir().expect("folder");
+        let cfg = DownloadConfig {
+            music_dir: folder.path().to_path_buf(),
+            flac_path: Ok(None),
+        };
+        let mut track = track();
+        track.track_artist = Some("音".repeat(150));
+        track.feed_title = Some("é".repeat(150));
+        track.title = Some("🎵".repeat(150));
+        track.track_number = Some(1234);
+        track.enclosure_url = Some("https://audio.test/song.mp3".into());
+        track.enclosure_type = Some("audio/mpeg".into());
+
+        for extension in ["mp3", "wav", "flac"] {
+            let path = local_track_path(&cfg, &track, extension);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("create folders");
+            std::fs::write(&path, b"audio").expect("write the file");
+            std::fs::write(path.with_extension("flac"), b"audio").expect("write the FLAC file");
+        }
+        for format in [None, Some(AudioFormat::Mp3), Some(AudioFormat::Wav)] {
+            let mut enclosure = select_audio_enclosure(&track).expect("enclosure");
+            enclosure.format = format;
+            let staged = folder
+                .path()
+                .join(staged_file_name(&cfg, &track, &enclosure));
+            std::fs::write(&staged, b"audio").expect("write the staged file");
+            std::fs::write(staged.with_extension("flac"), b"audio").expect("write the FLAC file");
+        }
     }
 
     #[test]
