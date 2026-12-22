@@ -10,6 +10,8 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_search::name_order::sort_key;
+
 use crate::db::saved_searches::{StoredSavedSearch, StoredStartTab};
 use crate::view_models::search_query::{QueryScope, SearchQuery};
 use crate::view_models::workspace::{FrameNavigationEntry, MusicDestination};
@@ -104,14 +106,13 @@ impl From<SearchResultsTab> for StoredStartTab {
     }
 }
 
-/// Tells if `query` is saved. The compare ignores the case of ASCII
-/// letters, as the `NOCASE` index of `saved_searches` does.
+/// Tells if `query` is saved. The compare ignores the letter case and the
+/// count of spaces. It keeps the marks of a letter, because the Index can give
+/// different results for "Øystein" and "Oystein".
 #[must_use]
 pub(crate) fn is_query_saved(saved: &[SavedSearch], query: &str) -> bool {
-    let query = query.trim();
-    saved
-        .iter()
-        .any(|search| search.query.eq_ignore_ascii_case(query))
+    let query = sort_key(query);
+    saved.iter().any(|search| sort_key(&search.query) == query)
 }
 
 /// The control style of a search page action.
@@ -686,6 +687,12 @@ mod tests {
         second.name = "bluegrass 2".to_owned();
         let list = [saved(1, "bluegrass"), second];
         assert!(super::is_query_saved(&list, " BLUEGRASS "));
+        let marked = [SavedSearch {
+            query: "Øystein  Élan".to_owned(),
+            ..list[0].clone()
+        }];
+        assert!(super::is_query_saved(&marked, "øystein élan"));
+        assert!(!super::is_query_saved(&marked, "oystein elan"));
         let present = save_search_action("bluegrass", &list);
         assert_eq!(present.label, "Saved");
         assert!(!present.available);

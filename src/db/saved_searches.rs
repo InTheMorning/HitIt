@@ -21,6 +21,7 @@
 use std::collections::HashSet;
 
 use anyhow::{Context, Result};
+use musicindex_search::name_order::sort_key;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use super::saved_search_seen;
@@ -181,15 +182,23 @@ fn free_name(conn: &Connection, base: &str, except: Option<i64>) -> Result<Strin
     Ok(candidate)
 }
 
-/// Tells if another row than `except` holds `name`, without case.
+/// Tells if another row than `except` holds `name`. The compare ignores the
+/// letter case and the count of spaces. It finds each name that the `NOCASE`
+/// index refuses, and also the case of letters that are not ASCII.
 fn name_held(conn: &Connection, name: &str, except: Option<i64>) -> Result<bool> {
-    conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM saved_searches
-             WHERE name = ?1 COLLATE NOCASE AND (?2 IS NULL OR id <> ?2))",
-        params![name, except],
-        |row| row.get(0),
-    )
-    .context("Check the name of the saved searches")
+    let key = sort_key(name);
+    let mut statement = conn
+        .prepare("SELECT name FROM saved_searches WHERE ?1 IS NULL OR id <> ?1")
+        .context("Look for a saved search name")?;
+    let mut rows = statement
+        .query(params![except])
+        .context("Look for a saved search name")?;
+    while let Some(row) = rows.next().context("Look for a saved search name")? {
+        if sort_key(&row.get::<_, String>(0)?) == key {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The tab that was open when the operator saved a search. It is the
@@ -324,7 +333,7 @@ pub(crate) fn update_saved_search_query(
     else {
         return Ok(SavedSearchQueryWrite::Missing);
     };
-    let name = if name.eq_ignore_ascii_case(&old_query) {
+    let name = if sort_key(&name) == sort_key(&old_query) {
         free_name(conn, query, Some(id))?
     } else {
         name
@@ -590,6 +599,22 @@ mod tests {
 
     /// The table refuses an empty query, a blank name and a tab outside the
     /// three tabs.
+    /// `SQLite` `NOCASE` knows only the case of ASCII letters.
+    #[test]
+    fn a_saved_search_name_ignores_the_case_of_each_letter() {
+        let conn = Connection::open_in_memory().unwrap();
+        upgrades::create_fixture(&conn, CURRENT_VERSION).unwrap();
+        for (query, at) in [("Øystein", 1), ("øystein", 2), ("Oystein", 3)] {
+            insert_saved_search(&conn, query, StoredStartTab::Releases, at).unwrap();
+        }
+        let names: Vec<String> = saved_searches(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|search| search.name)
+            .collect();
+        assert_eq!(names, ["Øystein", "øystein 2", "Oystein"]);
+    }
+
     #[test]
     fn adr_0084_saved_search_empty_query_and_unknown_tab_are_refused() {
         let conn = Connection::open_in_memory().unwrap();

@@ -8,8 +8,9 @@
 //! empty column passes an exclusion.
 //!
 //! ADR 0087 invariant: each value goes into SQL only as a bound parameter.
-//! Each text value goes through `like_contains_pattern`, which escapes the
-//! `LIKE` characters. The SQL text holds placeholders only.
+//! Each text value goes through [`word_text`], which applies the fold of the
+//! crate `musicindex-search` (musicindex ADR 0117 R-CORE-1), and then through
+//! `like_contains_pattern`, which escapes the `LIKE` characters. The SQL text holds placeholders only.
 //!
 //! This module reads no view model type. The application layer converts the
 //! typed query into a [`LibraryTrackSearch`].
@@ -17,6 +18,8 @@
 #![warn(clippy::pedantic)]
 
 use anyhow::{Context, Result};
+use musicindex_search::name_order::fold_marks;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::types::Value;
 use rusqlite::Connection;
 
@@ -139,24 +142,51 @@ impl Parameters {
 /// and `%` stay literal text.
 const WORD_SEPARATORS: [char; 11] = ['(', ')', '[', ']', '-', '/', '&', ',', '.', ':', '"'];
 
+/// The name of the SQL function that gives [`word_text`] of one column.
+const WORD_TEXT_FUNCTION: &str = "hitit_word_text";
+
+/// `text` as folded words: a space first, so the first word also starts after
+/// a space, and one space between two words. The fold comes first, because it
+/// can change a character into a separator, such as a full-width bracket.
+fn word_text(text: &str) -> String {
+    let folded = fold_marks(text).replace(WORD_SEPARATORS, " ");
+    let mut words = String::with_capacity(folded.len() + 1);
+    for word in folded.split_whitespace() {
+        words.push(' ');
+        words.push_str(word);
+    }
+    if words.is_empty() {
+        words.push(' ');
+    }
+    words
+}
+
 /// The `LIKE` pattern that matches `text` at the start of a word of a text
 /// from [`word_text_sql`]. The Index matches words, so a Library search for
 /// "hey" must not find "They" (walk of 2026-11-06).
 fn word_start_pattern(text: &str) -> String {
-    let words = text.replace(WORD_SEPARATORS, " ");
-    let contains = like_contains_pattern(words.trim());
-    format!("% {}", contains.strip_prefix('%').unwrap_or(&contains))
+    like_contains_pattern(&word_text(text))
 }
 
-/// The SQL of `column` as words: a space first, so the first word also starts
-/// after a space, and each separator as a space. An empty column gives one
-/// space, so the condition is never `NULL`.
+/// The SQL of `column` as folded words. An empty column gives one space, so
+/// the condition is never `NULL`.
 fn word_text_sql(column: &str) -> String {
-    let mut sql = format!("COALESCE({column}, '')");
-    for separator in WORD_SEPARATORS {
-        sql = format!("REPLACE({sql}, '{separator}', ' ')");
-    }
-    format!("' ' || {sql}")
+    format!("{WORD_TEXT_FUNCTION}({column})")
+}
+
+/// Gives `conn` the SQL function of [`word_text`]. `SQLite` knows only the
+/// case of ASCII letters.
+fn register_word_text(conn: &Connection) -> Result<()> {
+    conn.create_scalar_function(
+        WORD_TEXT_FUNCTION,
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |context| {
+            let text = context.get::<Option<String>>(0)?;
+            Ok(word_text(text.as_deref().unwrap_or_default()))
+        },
+    )
+    .context("register the word text function")
 }
 
 /// Builds the SQL text and the parameter list of `search`. `LIMIT` binds
@@ -198,6 +228,7 @@ pub fn search_library_tracks(
     if search.clauses.is_empty() || limit == 0 {
         return Ok(Vec::new());
     }
+    register_word_text(conn)?;
     let (sql, values) = library_track_search_sql(search, limit);
     let mut stmt = conn
         .prepare(&sql)
@@ -274,8 +305,7 @@ fn track_ids_condition(ids: &[i64], parameters: &mut Parameters) -> String {
     )
 }
 
-/// A track of a playlist with a word of its name that starts with `text`, without ASCII case
-/// (packet 002 decision D11).
+/// A track of a playlist with a word of its name that starts with `text` (packet 002 decision D11).
 fn playlist_condition(text: &str, parameters: &mut Parameters) -> String {
     format!(
         "EXISTS (SELECT 1 FROM playlist_tracks pt
@@ -455,6 +485,42 @@ mod tests {
         value.to_owned()
     }
 
+    /// Musicindex ADR 0117 R-CORE-1: the search uses the fold of the shared
+    /// crate. It still matches only at the start of a word.
+    #[test]
+    fn a_library_search_ignores_the_case_and_the_marks_of_each_letter() -> Result<()> {
+        let conn = setup_test_db()?;
+        let feed = feed(&conn, "Release")?;
+        let marked = track(
+            &conn,
+            feed,
+            Track {
+                artist: Some("Øystein Élan（Live）"),
+                ..titled("ЖУК 100%")
+            },
+        )?;
+        for word in [
+            "Øystein",
+            "øystein",
+            "o",
+            "OYSTEIN",
+            "élan",
+            "elan",
+            "live",
+            "жук",
+            "100%",
+            "oystein elan",
+        ] {
+            let found = ids(&conn, vec![clause(LibraryClauseKind::AnyText(text(word)))])?;
+            assert_eq!(found, [marked], "{word}");
+        }
+        for word in ["ystein", "lan", "ук", "100_"] {
+            let found = ids(&conn, vec![clause(LibraryClauseKind::AnyText(text(word)))])?;
+            assert!(found.is_empty(), "{word}");
+        }
+        Ok(())
+    }
+
     /// R87-2-01: a word finds a track by each of the five columns.
     #[test]
     fn adr_0087_library_fields_r87_2_01_any_text_matches_the_five_columns() -> Result<()> {
@@ -524,7 +590,7 @@ mod tests {
         )?;
         assert_eq!(
             phrase,
-            vec![dash],
+            vec![bracket, dash],
             "a term with a mark finds the same words"
         );
         Ok(())

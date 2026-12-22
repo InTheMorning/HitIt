@@ -1,9 +1,12 @@
 //! Shared text-filter helpers for view-models.
 //!
-//! This module keeps normalization and case-insensitive containment in one
-//! place so per-VM matchers can focus on field selection.
+//! This module keeps normalization and containment in one place so per-VM
+//! matchers can focus on field selection. The text fold is the one of the
+//! crate `musicindex-search` (musicindex ADR 0117 R-CORE-1).
 
 #![warn(clippy::pedantic)]
+
+use musicindex_search::name_order::fold_marks;
 
 #[must_use]
 pub(crate) fn normalize(filter: Option<String>) -> Option<String> {
@@ -12,10 +15,11 @@ pub(crate) fn normalize(filter: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+/// Tells if `value` holds `filter`. The compare ignores the letter case and
+/// the marks of a letter, so "o" finds "Øystein".
 #[must_use]
 pub(crate) fn contains_normalized(value: &str, filter: &str) -> bool {
-    let filter = filter.to_lowercase();
-    value.to_lowercase().contains(&filter)
+    fold_marks(value).contains(&fold_marks(filter))
 }
 
 #[cfg(test)]
@@ -38,5 +42,12 @@ mod tests {
         assert!(contains_normalized("Lead Singer", "singer"));
         assert!(contains_normalized("Lead Singer", "LEAD"));
         assert!(!contains_normalized("Lead Singer", "drummer"));
+    }
+
+    #[test]
+    fn contains_normalized_ignores_the_marks_of_a_letter() {
+        assert!(contains_normalized("Øystein Élan", "oystein e"));
+        assert!(contains_normalized("Oystein Elan", "ØYSTEIN É"));
+        assert!(contains_normalized("ЖУК", "жук"));
     }
 }

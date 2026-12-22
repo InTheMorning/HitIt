@@ -7,41 +7,41 @@ license = "AGPL-3.0-only"
 description = "Desktop app for MusicIndex music feeds, a local audio library and live value broadcasts"
 
 [dependencies]
-musicindex-node = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-node = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 tempfile = "3"
 # ADR 0123 Decision 12: Studio owns the client protocol.
 studio-app-client = { git = "https://github.com/InTheMorning/musicindex-studio", rev = "edbe213c8e135db74799234b8be9d11059012a55" }
 toml  = "1.0"
-rusqlite = { version = "0.38", features = ["bundled", "backup", "hooks"] }
+rusqlite = { version = "0.38", features = ["bundled", "backup", "functions", "hooks"] }
 reqwest = { version = "0.13", features = ["blocking", "json"] }
 rss = "2"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 serde_json = "1"
 # ADR 0091 step 1: the search parser, the Index plan and the kind rule.
-musicindex-search = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-search = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0158 R-AGREED-1 to R-AGREED-3: the agreed roles, their label
 # and the Backstage set come from the shared crate.
-musicindex-publisher = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-publisher = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0083 R-VERSION-8: share build values and version formatting.
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0075 R-VALUE-4: the share percentages and the short address
 # (musicindex ADR 0076 R-ADDRESS-2) come from the shared crate.
-musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0093 R-TAG-1 and R-TAG-6: the frame code of song and
 # episode files comes from the shared crate.
-musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0093 R-FEED-1 items 2 and 3: the URL read rules of stophammer
 # ADR 0054 §4 and §4a come from the shared parser.
 stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "7c4898dc14bb6ad342ce5549916209e0a983ebbb", default-features = false }
 # musicindex ADR 0092 R-STATION-1 item 5: the feed read of the playlist copy
 # and the enclosure download come from the shared crate.
-musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0150 R-SOURCEORDER-3: the order of the audio sources and the
 # rule for a failed source come from the shared crate.
-musicindex-feed = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-feed = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 # musicindex ADR 0094 R-CONVERT-1: the WAV-to-FLAC conversion and the
 # converter probe come from the shared crate.
-musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 roxmltree = "=0.21.1"
 quick-xml = { version = "=0.37.5", features = ["encoding"] }
 uuid = { version = "=1.23.0", features = ["v4"] }
@@ -92,7 +92,7 @@ ashpd = { version = "=0.13.13", default-features = false, features = ["async-io"
 
 [build-dependencies]
 # musicindex ADR 0083 R-VERSION-8: emit the shared build values.
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e5113aa65fd4bf37d330d4a01ce227c2b0f12afa" }
 
 [dev-dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
