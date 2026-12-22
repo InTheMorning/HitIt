@@ -1175,6 +1175,8 @@ Task: [ADR 0109 task 001](tasks/adr-0109-task-001-changed-feeds-get-one-rss-chec
 
 The agent cannot do these steps. The data of the operator is not available to the agent.
 
+Correction, 2026-12-22: before that date, the playlist did not show the differences of V2. The runtime tests of the task prove the correction. V2 stays open.
+
 ## 50. ADR 0110 Task 002 Reserved Rows On The Show Page - 2026-11-21
 
 Task: [ADR 0110 task 002](tasks/adr-0110-task-002-reserved-rows-on-the-show-page.md). The task is implemented. The mechanical criteria pass. These visual checks are open.
@@ -1554,3 +1556,10 @@ Operator visual checks V1 to V4 remain open.
 - V2: A search result with no feed GUID shows no Library icon and no check box.
 - V3: A curator feed whose agreed role is not artist, for example a label, shows that role in Public playlists.
 - V4: After the scan of "Update n files", "Skipped tag changes (2)" goes away. The two Strange Love files keep `TLEN` `209484` and `194185` ([ADR 0114 task 001](tasks/adr-0114-task-001-hitit-sends-no-tlen-edit.md)).
+
+## 81. Shared Rows And The Removal Of A Route Frame - 2026-12-22
+
+Operator visual checks V1 and V2 remain open. No agent walked them yet.
+
+- V1: A Library file has a payment route, and its feed now gives no route ([ADR 0076](adr/0076-playlist-rss-check-for-stale-musicindex-records.md) Decision 9). "Update n files" shows "Payment route (TXXX:Podcast Value Routes): remove (file: …)". After the confirm, the file has no route frame and the next scan does not list the file.
+- V2: The payment split of a track page shows the fees after the other recipients, and the bar, the names line and the rows agree.

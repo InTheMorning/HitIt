@@ -676,16 +676,16 @@ fn frame_line(frame: &TagFrameChange, shared_key_edits: &[(usize, Id3v24Edit)]) 
             .iter()
             .any(|(group, edit)| *group == frame.group && edit.value == value)
     });
+    let Some(expected_value) = frame.expected_value.as_deref() else {
+        return format!("{name}: remove (file: {file_value})");
+    };
     if file_keeps {
         format!(
             "{name}: add {} (file keeps {file_value})",
-            preview(&frame.expected_value)
+            preview(expected_value)
         )
     } else {
-        format!(
-            "{name}: {} (file: {file_value})",
-            preview(&frame.expected_value)
-        )
+        format!("{name}: {} (file: {file_value})", preview(expected_value))
     }
 }
 
@@ -895,7 +895,7 @@ mod tests {
                     skipped: false,
                     frame_label: "TIT2".into(),
                     file_value: Some("Old title".into()),
-                    expected_value: format!("Song {track_id}"),
+                    expected_value: Some(format!("Song {track_id}")),
                 }],
                 shared_key_edits: Vec::new(),
             },
@@ -925,7 +925,7 @@ mod tests {
             skipped,
             frame_label: label.into(),
             file_value: Some("Old".into()),
-            expected_value: format!("New {label}"),
+            expected_value: Some(format!("New {label}")),
         }
     }
 
@@ -1173,7 +1173,7 @@ mod tests {
                 skipped: false,
                 frame_label: "TYER".into(),
                 file_value: Some("2023-09-11".into()),
-                expected_value: "2023".into(),
+                expected_value: Some("2023".into()),
             }],
             shared_key_edits: vec![(
                 0,
@@ -1191,6 +1191,17 @@ mod tests {
         assert_eq!(
             display.files[1].lines[0].text,
             "TIT2: Song 2 (file: Old title)"
+        );
+    }
+
+    /// ADR 0076 Decision 9: the line of a route that the confirm removes.
+    #[test]
+    fn adr_0076_line_says_remove_for_a_track_with_no_route() {
+        let mut change = frame(0, PODCAST_VALUE_ROUTES_FRAME, false);
+        change.expected_value = None;
+        assert_eq!(
+            frame_line(&change, &[]),
+            "Payment route (TXXX:Podcast Value Routes): remove (file: Old)"
         );
     }
 

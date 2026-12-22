@@ -114,14 +114,23 @@ impl TagUpdateFile {
                 shared_key_edits,
             } => frames
                 .iter()
-                .map(|frame| Id3v24Edit {
-                    frame_label: frame.frame_label.clone(),
-                    value: frame.expected_value.clone(),
+                .filter_map(|frame| {
+                    Some(Id3v24Edit {
+                        frame_label: frame.frame_label.clone(),
+                        value: frame.expected_value.clone()?,
+                    })
                 })
                 .chain(shared_key_edits.iter().map(|(_, edit)| edit.clone()))
                 .collect(),
             TagUpdateFileContent::Unreadable { .. } => Vec::new(),
         }
+    }
+
+    /// `true` when the file lists a change of the payment route frame.
+    #[must_use]
+    pub(crate) fn changes_route_frame(&self) -> bool {
+        matches!(&self.content, TagUpdateFileContent::Differs { frames, .. }
+            if frames.iter().any(|frame| frame.frame_label == PODCAST_VALUE_ROUTES_FRAME))
     }
 
     pub(crate) fn with_groups(&self, keep: &BTreeSet<usize>) -> Option<Self> {
@@ -161,7 +170,7 @@ impl TagUpdateFile {
                 .map(|frame| TagUpdateSkip {
                     track_id: self.track_id,
                     frame_label: frame.frame_label.clone(),
-                    stored_value: frame.expected_value.clone(),
+                    stored_value: frame.skip_value().to_owned(),
                 })
                 .collect(),
             TagUpdateFileContent::Unreadable { .. } => Vec::new(),
@@ -198,8 +207,19 @@ pub(crate) struct TagFrameChange {
     pub(crate) frame_label: String,
     /// The value in the file, or `None` when the file has no such frame.
     pub(crate) file_value: Option<String>,
-    /// The stored value that a confirm writes.
-    pub(crate) expected_value: String,
+    /// The stored value that a confirm writes, or `None` when the confirm
+    /// removes the frame. Only the payment route frame has a removal: the
+    /// database knows that the track has no Lightning route (ADR 0076
+    /// Decision 9).
+    pub(crate) expected_value: Option<String>,
+}
+
+impl TagFrameChange {
+    /// The value that a recorded skip holds (ADR 0108). A removal has an
+    /// empty value, because no stored value is empty.
+    fn skip_value(&self) -> &str {
+        self.expected_value.as_deref().unwrap_or_default()
+    }
 }
 
 /// The database part of the scan for one file.
@@ -212,7 +232,8 @@ pub(crate) struct PlannedFile {
     in_use: bool,
     /// The expected frames without the payment route frame.
     expected: Vec<Id3v24Edit>,
-    /// The stored route, when it has one or more recipients.
+    /// The stored route. An empty route is a known answer: the track has no
+    /// Lightning route. `None` is not known, and the scan lists no change.
     route: Option<Vec<PaymentRoute>>,
     skips: Vec<TagUpdateSkip>,
 }
@@ -269,7 +290,7 @@ fn plan_file(
     let mut expected = crate::metadata_service::id3_edits_for_track_context(&context);
     // ADR 0076 Decision 9: the route frame comes from the stored route only.
     expected.retain(|edit| edit.frame_label != PODCAST_VALUE_ROUTES_FRAME);
-    let route = db::payment_routes::stored_route(conn, track.id)?.filter(|route| !route.is_empty());
+    let route = db::payment_routes::stored_route(conn, track.id)?;
     let title = context
         .track
         .title
@@ -327,7 +348,7 @@ pub(crate) fn compare_planned_files(planned: Vec<PlannedFile>) -> TagUpdateScan 
                     for skip in &file.skips {
                         if !frames.iter().any(|frame| {
                             frame.frame_label == skip.frame_label
-                                && frame.expected_value == skip.stored_value
+                                && frame.skip_value() == skip.stored_value
                         }) {
                             stale_skips.push(skip.clone());
                         }
@@ -346,7 +367,7 @@ pub(crate) fn compare_planned_files(planned: Vec<PlannedFile>) -> TagUpdateScan 
                         let all_skipped = indexes.iter().all(|index| {
                             file.skips.iter().any(|skip| {
                                 frames[*index].frame_label == skip.frame_label
-                                    && frames[*index].expected_value == skip.stored_value
+                                    && frames[*index].skip_value() == skip.stored_value
                             })
                         });
                         if all_skipped {
@@ -443,7 +464,7 @@ fn changed_frames(
                 skipped: false,
                 frame_label: edit.frame_label.clone(),
                 file_value: other.cloned(),
-                expected_value: edit.value.clone(),
+                expected_value: Some(edit.value.clone()),
             });
             continue;
         }
@@ -462,7 +483,7 @@ fn changed_frames(
                     skipped: false,
                     frame_label: edit.frame_label.clone(),
                     file_value: Some(other.clone()),
-                    expected_value: edit.value.clone(),
+                    expected_value: Some(edit.value.clone()),
                 });
                 continue;
             }
@@ -478,24 +499,24 @@ fn changed_frames(
             skipped: false,
             frame_label: edit.frame_label.clone(),
             file_value: file_values.into_iter().next(),
-            expected_value: edit.value.clone(),
+            expected_value: Some(edit.value.clone()),
         });
     }
     if let Some(route) = file.route.as_deref() {
         let file_text = audio_tags_value_routes(tags);
-        let equal = file_text
-            .and_then(parse_value_routes)
-            .is_some_and(|file_route| payment_routes_equal(&file_route, route));
+        let equal = match file_text {
+            Some(text) => parse_value_routes(text)
+                .is_some_and(|file_route| payment_routes_equal(&file_route, route)),
+            None => route.is_empty(),
+        };
         if !equal {
-            if let Some(expected_value) = summarize_value_routes(route) {
-                frames.push(TagFrameChange {
-                    group: 0,
-                    skipped: false,
-                    frame_label: PODCAST_VALUE_ROUTES_FRAME.to_owned(),
-                    file_value: file_text.map(str::to_owned),
-                    expected_value,
-                });
-            }
+            frames.push(TagFrameChange {
+                group: 0,
+                skipped: false,
+                frame_label: PODCAST_VALUE_ROUTES_FRAME.to_owned(),
+                file_value: file_text.map(str::to_owned),
+                expected_value: summarize_value_routes(route),
+            });
         }
     }
     frames
@@ -555,7 +576,7 @@ fn shared_key_edits(
         .filter(|edit| frame_is_compared(&edit.frame_label, format))
         .filter(|edit| {
             !frames.iter().any(|frame| {
-                frame.frame_label == edit.frame_label && frame.expected_value == edit.value
+                frame.frame_label == edit.frame_label && frame.expected_value.as_ref() == Some(&edit.value)
             })
         })
         .filter(|edit| {
@@ -726,7 +747,7 @@ mod tests {
         assert_eq!(file.album.as_deref(), Some("Album One"));
         let title = frame(file, "TIT2").expect("the title frame is listed");
         assert_eq!(title.file_value.as_deref(), Some("Old title"));
-        assert_eq!(title.expected_value, "Song 1");
+        assert_eq!(title.expected_value.as_deref(), Some("Song 1"));
         assert_eq!(file.edits().len(), 1, "only the changed frame is written");
     }
 
@@ -748,7 +769,7 @@ mod tests {
         let skip = TagUpdateSkip {
             track_id: 1,
             frame_label: "TIT2".into(),
-            stored_value: title.expected_value.clone(),
+            stored_value: title.expected_value.clone().unwrap(),
         };
         db::tag_update_skips::record_tag_update_skips(&conn, std::slice::from_ref(&skip)).unwrap();
         db::tag_update_skips::record_tag_update_skips(&conn, std::slice::from_ref(&skip)).unwrap();
@@ -769,7 +790,8 @@ mod tests {
         assert!(selected_skip
             .edits()
             .iter()
-            .any(|edit| edit.frame_label == "TIT2" && edit.value == title.expected_value));
+            .any(|edit| edit.frame_label == "TIT2"
+                && Some(&edit.value) == title.expected_value.as_ref()));
         assert_eq!(
             db::tag_update_skips::tag_update_skips(&conn).unwrap(),
             vec![skip]
@@ -832,7 +854,7 @@ mod tests {
         assert_eq!(scan.count(), 1);
         let route =
             frame(&scan.files[0], PODCAST_VALUE_ROUTES_FRAME).expect("the route frame is listed");
-        let expected = parse_value_routes(&route.expected_value).unwrap();
+        let expected = parse_value_routes(route.expected_value.as_deref().unwrap()).unwrap();
         assert_eq!(expected[0].recipient_name.as_deref(), Some("Stored"));
         assert!(route.file_value.as_deref().unwrap().contains("Old"));
     }
@@ -1144,7 +1166,10 @@ mod tests {
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].frame_label, "TXXX:Podcast Image");
         assert_eq!(frames[0].file_value, None);
-        assert_eq!(frames[0].expected_value, "https://example.test/track.png");
+        assert_eq!(
+            frames[0].expected_value.as_deref(),
+            Some("https://example.test/track.png")
+        );
     }
 
     /// R80-57 (ADR 0080 Decision 9), the Vorbis half: a FLAC file gets the
@@ -1317,12 +1342,12 @@ mod tests {
         let date_skip = TagUpdateSkip {
             track_id: 1,
             frame_label: date.frame_label.clone(),
-            stored_value: date.expected_value.clone(),
+            stored_value: date.expected_value.clone().unwrap(),
         };
         let year_skip = TagUpdateSkip {
             track_id: 1,
             frame_label: year.frame_label.clone(),
-            stored_value: year.expected_value.clone(),
+            stored_value: year.expected_value.clone().unwrap(),
         };
         db::tag_update_skips::record_tag_update_skips(&conn, std::slice::from_ref(&date_skip))
             .unwrap();
@@ -1657,7 +1682,7 @@ mod tests {
         assert_eq!(frames.len(), 1);
         assert_eq!(frames[0].frame_label, "COMM:Podcast Description");
         assert_eq!(frames[0].file_value.as_deref(), Some("Old text"));
-        assert_eq!(frames[0].expected_value, "<p>New text</p>");
+        assert_eq!(frames[0].expected_value.as_deref(), Some("<p>New text</p>"));
     }
 
     /// R76-10-04: a `TIT2`, `TRCK` and `WOAR` comparison gives the same

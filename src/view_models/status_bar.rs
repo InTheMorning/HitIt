@@ -378,7 +378,7 @@ mod tests {
                     skipped: true,
                     frame_label: "TIT2".into(),
                     file_value: None,
-                    expected_value: "Song 1".into(),
+                    expected_value: Some("Song 1".into()),
                 }],
                 shared_key_edits: Vec::new(),
             },

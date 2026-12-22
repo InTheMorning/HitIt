@@ -19,9 +19,10 @@ use anyhow::{anyhow, Result};
 use rusqlite::Connection;
 
 use crate::application::queries::tag_update::TagUpdateFile;
-use crate::audio_tags::write_id3v24_edits;
+use crate::audio_tags::write_id3v24_changes;
 use crate::db;
 use crate::db::tag_update_skips::TagUpdateSkip;
+use crate::metadata::PODCAST_VALUE_ROUTES_FRAME;
 use crate::metadata_service::{with_stored_route_frame, RouteFrameWrite};
 
 /// The result of one listed file after a confirm.
@@ -115,25 +116,36 @@ pub(crate) fn write_tag_updates(
             TagUpdateWriteStatus::InUse
         } else {
             // ADR 0076 Decision 9: a listed route frame gets the stored
-            // route. The function adds no route frame that the list does
-            // not have.
-            let edits = conn
+            // route, and a stored route with no recipient removes the frame.
+            // A file with no listed route frame keeps its route frame.
+            let changes = conn
                 .lock()
                 .map_err(|_| anyhow!("The database lock is not available."))
                 .and_then(|conn| {
-                    with_stored_route_frame(
-                        &conn,
-                        file.track_id,
-                        None,
-                        file.edits(),
-                        RouteFrameWrite::WhenSelected,
-                    )
+                    let write = if file.changes_route_frame() {
+                        RouteFrameWrite::Always
+                    } else {
+                        RouteFrameWrite::WhenSelected
+                    };
+                    let edits =
+                        with_stored_route_frame(&conn, file.track_id, None, file.edits(), write)?;
+                    let no_route = file.changes_route_frame()
+                        && db::payment_routes::stored_route(&conn, file.track_id)?
+                            .is_some_and(|route| route.is_empty());
+                    Ok((edits, no_route))
                 });
-            match edits.and_then(|edits| write_id3v24_edits(&file.path, &edits)) {
+            match changes.and_then(|(edits, no_route)| {
+                let removals: &[&str] = if no_route {
+                    &[PODCAST_VALUE_ROUTES_FRAME]
+                } else {
+                    &[]
+                };
+                write_id3v24_changes(&file.path, &edits, removals)
+            }) {
                 Ok(write) => {
                     on_written(file.track_id);
                     TagUpdateWriteStatus::Written {
-                        frames: write.applied,
+                        frames: write.applied + write.removed_labels.len(),
                         skipped: write.skipped,
                     }
                 }
@@ -158,7 +170,7 @@ mod tests {
 
     use crate::application::queries::tag_update::scan_tag_updates;
     use crate::application::queries::tag_update::test_support::{library, settle, start_session};
-    use crate::audio_tags::{read_audio_tags, Id3v24Edit};
+    use crate::audio_tags::{read_audio_tags, write_id3v24_edits, Id3v24Edit};
 
     fn retitle(path: &std::path::Path, title: &str) {
         write_id3v24_edits(
@@ -331,5 +343,67 @@ mod tests {
         let tags = read_audio_tags(&dir.path().join("song-1.mp3")).unwrap();
         let routes = parse_value_routes(audio_tags_value_routes(&tags).unwrap()).unwrap();
         assert_eq!(routes[0].recipient_name.as_deref(), Some("Newer"));
+    }
+
+    /// A track with no Lightning route keeps no route in its file. The scan
+    /// lists the removal, the skip and the confirm use it, and the next scan
+    /// lists nothing (ADR 0076 Decision 9).
+    #[test]
+    fn adr_0076_tag_update_confirm_removes_the_route_of_a_track_with_no_route() {
+        use crate::application::queries::tag_update::test_support::STORED_ROUTE;
+        use crate::application::queries::tag_update::TagUpdateFileContent;
+        use crate::metadata::audio_tags_value_routes;
+
+        let dir = tempfile::tempdir().unwrap();
+        let conn = library(dir.path(), &[1]);
+        let set_route = |conn: &Connection, route: Option<&str>| {
+            conn.execute(
+                "UPDATE tracks SET payment_routes_json = ?1 WHERE id = 1",
+                [route],
+            )
+            .unwrap();
+        };
+        set_route(&conn, Some(STORED_ROUTE));
+        settle(&conn, dir.path());
+        let path = dir.path().join("song-1.mp3");
+        assert!(audio_tags_value_routes(&read_audio_tags(&path).unwrap()).is_some());
+
+        // A route that is not known gives no change.
+        set_route(&conn, None);
+        assert_eq!(scan_tag_updates(&conn, dir.path()).unwrap().count(), 0);
+
+        set_route(&conn, Some("[]"));
+        let scan = scan_tag_updates(&conn, dir.path()).unwrap();
+        let TagUpdateFileContent::Differs { frames, .. } = &scan.files[0].content else {
+            panic!("the file has tags");
+        };
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].frame_label, PODCAST_VALUE_ROUTES_FRAME);
+        assert_eq!(frames[0].expected_value, None);
+        assert!(scan.files[0].edits().is_empty());
+
+        // A skip of the removal stays while the removal is in the list.
+        let skips = scan.files[0].skips_for_groups(&[frames[0].group].into());
+        db::tag_update_skips::record_tag_update_skips(&conn, &skips).unwrap();
+        let skipped = scan_tag_updates(&conn, dir.path()).unwrap();
+        assert_eq!(skipped.skip_count(), 1);
+        assert!(skipped.stale_skips.is_empty());
+
+        let conn = Mutex::new(conn);
+        let report = write_tag_updates(&conn, &scan.files, |_| {}).unwrap();
+
+        assert_eq!(
+            report.results[0].status,
+            TagUpdateWriteStatus::Written {
+                frames: 1,
+                skipped: Vec::new()
+            }
+        );
+        let tags = read_audio_tags(&path).unwrap();
+        assert_eq!(audio_tags_value_routes(&tags), None);
+        assert_eq!(tags.title.as_deref(), Some("Song 1"));
+        let after = scan_tag_updates(&conn.lock().unwrap(), dir.path()).unwrap();
+        assert_eq!(after.count(), 0);
+        assert!(after.files.is_empty());
     }
 }

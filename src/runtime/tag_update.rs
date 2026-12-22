@@ -314,7 +314,8 @@ mod tests {
                 .find(|frame| frame.frame_label == "TIT2")
                 .unwrap()
                 .expected_value
-                .clone(),
+                .clone()
+                .unwrap(),
             crate::application::queries::tag_update::TagUpdateFileContent::Unreadable {
                 ..
             } => unreachable!(),
