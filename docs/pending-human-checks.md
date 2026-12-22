@@ -1544,6 +1544,8 @@ Operator visual checks V1 and V2 remain open. They need a feed that has an item 
 - V1: Download the release. The status bar and the Inbox show the release title, then "The feed has 1 item with no GUID. The app did not add it."
 - V2: Put a track of that feed in a playlist, then check the feeds of the playlist. The row of the feed shows the same sentence.
 
+The main session walked V2 on Xvfb on 2026-12-22 with a local feed. V2 was Green. This result closes no operator gate. The main session did not walk V1, because a download starts from an Index feed.
+
 ## 80. Audit Corrections - 2026-12-22
 
 Operator visual checks V1 to V4 remain open.
