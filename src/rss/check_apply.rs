@@ -47,6 +47,8 @@ const NOSTR_SCHEMES: [&str; 2] = ["nostr_npub", "nostr_nprofile"];
 pub(crate) struct AppliedDocument {
     /// The number of recorded differences.
     pub(crate) differences: usize,
+    /// The count of the items with no GUID, which the app does not store.
+    pub(crate) items_without_guid: usize,
 }
 
 /// Parse, compare and apply one checked RSS document of one feed.
@@ -79,7 +81,10 @@ pub(crate) fn apply_checked_document(
     write_reader_revision(&tx, feed_id)?;
     let differences = apply.differences;
     tx.commit().context("commit RSS check apply")?;
-    Ok(AppliedDocument { differences })
+    Ok(AppliedDocument {
+        differences,
+        items_without_guid: document.items_without_guid(),
+    })
 }
 
 struct Apply<'a> {

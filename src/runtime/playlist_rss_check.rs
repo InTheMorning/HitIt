@@ -1258,7 +1258,10 @@ fn check_feed(
             },
         );
         let (differences, message) = match applied {
-            Ok(applied) => (applied.differences, None),
+            Ok(applied) => (
+                applied.differences,
+                crate::rss::items_without_guid_notice(applied.items_without_guid),
+            ),
             Err(error) => (
                 0,
                 Some(format!(
@@ -2096,6 +2099,29 @@ mod tests {
         let (bytes, receipt) = crate::rss::retained_document_for_test(url).unwrap();
         assert_eq!(&*bytes, RSS);
         assert_eq!(receipt.unwrap().observation_id, observation_id);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_checked_feed_with_an_item_that_has_no_guid_tells_the_curator() {
+        let url = "https://noguid.test/feed.xml";
+        let (conn, playlist_id, _) = database(&[(url, 1)]);
+        let clock = FakeClock::new();
+        let fetcher = FakeFetcher::new(Arc::clone(&clock), |url: &str| {
+            let body = String::from_utf8(RSS.to_vec()).unwrap().replace(
+                "</channel>",
+                "<item><title>No GUID</title></item></channel>",
+            );
+            response(url, 200, &[], Some(body.as_bytes()))
+        });
+        let session = SessionLifecycle::new();
+        let handle = start(&conn, &fetcher, &clock, &session);
+        assert!(handle.start(playlist_id, RssCheckTrigger::Button));
+        let run = finished(&handle, playlist_id).await;
+        assert_eq!(run.feeds[0].outcome, Some(RssFeedOutcome::Document));
+        assert_eq!(
+            run.feeds[0].message.as_deref(),
+            Some("The feed has 1 item with no GUID. The app did not add it.")
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

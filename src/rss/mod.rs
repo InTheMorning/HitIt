@@ -22,5 +22,5 @@ pub(crate) use host::feed_host;
 pub use host::HostThrottled;
 pub(crate) use identity::validate_nostr_identity;
 pub use identity::{IdentityValidation, NostrIdentity, NostrTlv};
-pub(crate) use subscribe::parse_feed_document;
 pub use subscribe::{fetch_feed_document, musicindex_updated_at_for_body, subscribe_feed_body};
+pub(crate) use subscribe::{items_without_guid_notice, parse_feed_document};

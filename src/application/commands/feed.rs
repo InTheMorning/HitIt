@@ -555,6 +555,24 @@ impl ApplicationCommand for CheckFeedsAndRepairRoutes {
     }
 }
 
+/// The words for a release download that ended with some tracks left out.
+fn incomplete_release_notice(outcome: &SubscribeFeedOutcome) -> Option<String> {
+    let skipped = (outcome.skipped > 0).then(|| {
+        format!(
+            "The app did not complete the download of {} track{}.",
+            outcome.skipped,
+            plural(outcome.skipped)
+        )
+    });
+    let sentences: Vec<String> = skipped
+        .into_iter()
+        .chain(crate::rss::items_without_guid_notice(
+            outcome.items_without_guid,
+        ))
+        .collect();
+    (!sentences.is_empty()).then(|| sentences.join(" "))
+}
+
 /// Command result for subscribing/downloading a feed.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SubscribeFeedResult {
@@ -562,6 +580,7 @@ pub struct SubscribeFeedResult {
     applied_edits: usize,
     skipped: usize,
     message: String,
+    notice: Option<String>,
 }
 
 impl SubscribeFeedResult {
@@ -591,7 +610,14 @@ impl SubscribeFeedResult {
             applied_edits: outcome.applied_edits,
             skipped: outcome.skipped,
             message,
+            notice: incomplete_release_notice(outcome),
         }
+    }
+
+    /// Returns what the download left out, or `None` for a full release.
+    #[must_use]
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
     }
 
     /// Returns how many tracks were downloaded.
@@ -1014,6 +1040,7 @@ mod tests {
                 downloaded: 2,
                 applied_edits: 3,
                 skipped: 1,
+                items_without_guid: 2,
             })
         }
 
@@ -1047,6 +1074,12 @@ mod tests {
         assert_eq!(
             outcome.value().message(),
             "Downloaded feed; downloaded 2 tracks, applied 3 ID3 edits, skipped 1"
+        );
+        assert_eq!(
+            outcome.value().notice(),
+            Some(
+                "The app did not complete the download of 1 track. The feed has 2 items with no GUID. The app did not add them."
+            )
         );
         assert_eq!(outcome.events(), feed_download_changed_events());
 

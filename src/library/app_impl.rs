@@ -3578,6 +3578,7 @@ impl LibraryApp {
         // after the download succeeds, so it joins its feed group with
         // no page view.
         let hydrate_feed_guid = feed.feed_guid.clone();
+        let title = feed.title.clone();
         let failed_identity = identity.clone();
         let command = SubscribeFeed::new(
             Arc::clone(&self.conn),
@@ -3592,7 +3593,8 @@ impl LibraryApp {
             command,
             self.download_context(&identity),
             cx,
-            move |this, _result, cx| {
+            move |this, result, cx| {
+                this.report_incomplete_release(title.as_deref(), &result, cx);
                 if let Some(feed_guid) = hydrate_feed_guid {
                     this.hydrate_album_identity(
                         feed_id,

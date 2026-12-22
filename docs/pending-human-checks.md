@@ -1536,3 +1536,10 @@ Examine the text below the field. The task gives the commands and cleanup.
 Operator visual checks V1 and V2 remain open.
 Examine the Phafe Studio and Ph@fe badges in Backstage.
 [Task 003](tasks/adr-0126-task-003-the-search-tab-backstage.md#operator-visual-check)
+
+## 79. Notices For An Incomplete Download - 2026-12-22
+
+Operator visual checks V1 and V2 remain open. They need a feed that has an item with no GUID.
+
+- V1: Download the release. The status bar and the Inbox show the release title, then "The feed has 1 item with no GUID. The app did not add it."
+- V2: Put a track of that feed in a playlist, then check the feeds of the playlist. The row of the feed shows the same sentence.

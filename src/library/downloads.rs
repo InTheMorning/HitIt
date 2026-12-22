@@ -26,7 +26,7 @@ use super::download_queue::{
 };
 use super::{LibraryApp, LibraryAppEvent};
 use crate::application::commands::download::SubscribeTrack;
-use crate::application::commands::feed::SubscribeFeed;
+use crate::application::commands::feed::{SubscribeFeed, SubscribeFeedResult};
 use crate::application::errors::command::CommandError;
 use crate::application::queries::search::FetchIndexFeedDetail;
 use crate::application::CommandContext;
@@ -309,6 +309,20 @@ impl LibraryApp {
             DownloadOutcome::Stopped
         } else {
             outcome
+        }
+    }
+
+    /// Tells the curator what a release download left out. The download has
+    /// no failure, so the progress item does not show it.
+    pub(super) fn report_incomplete_release(
+        &self,
+        title: Option<&str>,
+        result: &SubscribeFeedResult,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(notice) = result.notice() {
+            let title = title.unwrap_or(UNTITLED_RELEASE);
+            self.emit_app_event(AppEventOwner::Download, format!("{title}: {notice}"), cx);
         }
     }
 
@@ -644,6 +658,7 @@ impl LibraryApp {
         };
         let failed_job = finished_job.clone();
         let failed_identity = identity.clone();
+        let title = feed.title.clone();
         let command = SubscribeFeed::new(
             Arc::clone(&self.conn),
             self.application_services.download_manager(),
@@ -657,7 +672,8 @@ impl LibraryApp {
             command,
             self.download_context(&identity),
             cx,
-            move |this, _result, cx| {
+            move |this, result, cx| {
+                this.report_incomplete_release(title.as_deref(), &result, cx);
                 this.hydrate_album_identity_by_feed_guid(hydrate_feed_guid, cx);
                 this.finish_index_download(&identity, finished_job, DownloadOutcome::Succeeded, cx);
             },

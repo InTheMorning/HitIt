@@ -56,6 +56,8 @@ pub struct SubscribeFeedOutcome {
     pub downloaded: usize,
     pub applied_edits: usize,
     pub skipped: usize,
+    /// The count of the RSS items with no GUID, which the app does not store.
+    pub items_without_guid: usize,
 }
 
 /// The track causes of a failed release download (ADR 0116 task 001).
@@ -249,7 +251,7 @@ pub(crate) fn subscribe_feed_retaining_observed(
     let mut applied_edits = 0usize;
     let mut skipped = 0usize;
     let mut failures = Vec::new();
-    let (local_tracks, _) = local_feed_tracks(&conn, &feed_url, &body)?;
+    let (local_tracks, _, items_without_guid) = local_feed_tracks(&conn, &feed_url, &body)?;
     let tracks = feed.tracks.as_deref().unwrap_or_default();
     let track_count = local_tracks.len();
     for track in tracks {
@@ -367,15 +369,17 @@ pub(crate) fn subscribe_feed_retaining_observed(
         downloaded,
         applied_edits,
         skipped,
+        items_without_guid,
     })
 }
 
 // ADR 0116 task 007: stored rows can include items missing from this document.
+// Gives the rows, the count of all items and the count of the items with no GUID.
 fn local_feed_tracks(
     conn: &Arc<Mutex<Connection>>,
     feed_url: &str,
     body: &[u8],
-) -> Result<(Vec<TrackRow>, usize)> {
+) -> Result<(Vec<TrackRow>, usize, usize)> {
     let document = rss::parse_feed_document(body)?;
     let db = conn.lock().map_err(|_| anyhow!("database lock poisoned"))?;
     let mut seen = std::collections::HashSet::new();
@@ -389,7 +393,11 @@ fn local_feed_tracks(
             db::track_row_by_id(&db, id)?.ok_or_else(|| anyhow!("The stored RSS track is missing."))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok((rows, document.total_item_count))
+    Ok((
+        rows,
+        document.total_item_count,
+        document.items_without_guid(),
+    ))
 }
 
 // ADR 0116 task 007: a position or track number does not identify an item.
@@ -544,7 +552,7 @@ fn subscribe_track_from_search_internal(
         }
     }
 
-    let (local_tracks, rss_item_count) = local_feed_tracks(&conn, &feed_url, &body)?;
+    let (local_tracks, rss_item_count, _) = local_feed_tracks(&conn, &feed_url, &body)?;
     let row = local_track_for_feed_download(&original_track, &local_tracks)
         .or_else(|| local_tracks.first().filter(|_| rss_item_count == 1))
         .cloned()
@@ -1389,6 +1397,38 @@ mod tests {
             .unwrap()
             .is_empty());
         assert!(!cfg(temp.path()).music_dir.exists());
+    }
+
+    #[test]
+    fn a_release_download_counts_the_items_with_no_guid() {
+        let server = FixtureServer::start(|base, path| match path {
+            "/feed.xml" => Some(
+                String::from_utf8(rss_document(base))
+                    .unwrap()
+                    .replace("<guid isPermaLink=\"false\">item-2</guid>", "")
+                    .into_bytes(),
+            ),
+            "/song-1.mp3" => Some(MP3_BODY.to_vec()),
+            _ => None,
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        db::init_schema(&conn).unwrap();
+        db::migrate_schema(&conn).unwrap();
+        let mut feed = request_feed(&server.base);
+        feed.tracks.as_mut().unwrap().truncate(1);
+        let outcome = subscribe_feed_retaining(
+            Arc::new(Mutex::new(conn)),
+            &cfg(temp.path()),
+            SubscribeFeedRequest {
+                feed,
+                musicindex_endpoint: server.base.as_str().into(),
+            },
+            |_, _, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(outcome.downloaded, 1);
+        assert_eq!(outcome.items_without_guid, 1);
     }
 
     #[test]

@@ -27,6 +27,26 @@ pub(crate) struct ParsedFeedDocument {
     pub(crate) total_item_count: usize,
 }
 
+impl ParsedFeedDocument {
+    /// The count of the items with no GUID. The app stores no such item,
+    /// because it has no stable identity.
+    pub(crate) fn items_without_guid(&self) -> usize {
+        self.total_item_count - self.items.len()
+    }
+}
+
+/// Tells the curator that the app did not store `count` items of a feed.
+/// `None` when each item has a GUID.
+pub(crate) fn items_without_guid_notice(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("The feed has 1 item with no GUID. The app did not add it.".to_owned()),
+        count => Some(format!(
+            "The feed has {count} items with no GUID. The app did not add them."
+        )),
+    }
+}
+
 /// The channel values of one document. Column values have the form that
 /// the `feeds` columns store.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
