@@ -1543,3 +1543,12 @@ Operator visual checks V1 and V2 remain open. They need a feed that has an item 
 
 - V1: Download the release. The status bar and the Inbox show the release title, then "The feed has 1 item with no GUID. The app did not add it."
 - V2: Put a track of that feed in a playlist, then check the feeds of the playlist. The row of the feed shows the same sentence.
+
+## 80. Audit Corrections - 2026-12-22
+
+Operator visual checks V1 to V4 remain open.
+
+- V1: A failed step of "End show" shows its cause on its own card. Two failed parts show two "Failed" cards.
+- V2: A search result with no feed GUID shows no Library icon and no check box.
+- V3: A curator feed whose agreed role is not artist, for example a label, shows that role in Public playlists.
+- V4: After the scan of "Update n files", "Skipped tag changes (2)" goes away. The two Strange Love files keep `TLEN` `209484` and `194185` ([ADR 0114 task 001](tasks/adr-0114-task-001-hitit-sends-no-tlen-edit.md)).

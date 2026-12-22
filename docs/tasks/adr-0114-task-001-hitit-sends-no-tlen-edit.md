@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-11-22.
+Implemented - operator visual check open, 2026-11-22.
 
 ## Goal
 

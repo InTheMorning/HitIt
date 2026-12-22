@@ -169,8 +169,9 @@ The app name is HitIt, with the machine name `hitit`
 - [ADR 0117](docs/adr/0117-funding-links-and-the-podroll.md): each funding
   link is a link out in the header of a release page and a track page.
   [Task 001](docs/tasks/adr-0117-task-001-funding-links-in-the-header.md) is
-  implemented, and its checks are open. The podroll section waits for the
-  Stophammer API field.
+  implemented, and its checks are open.
+  [Task 002](docs/tasks/adr-0117-task-002-the-podroll-section.md), the podroll
+  section "Recommended music", is implemented, and its visual checks are open.
 
 ### Show And Broadcast
 
