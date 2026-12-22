@@ -18,6 +18,7 @@ Accepted - 2026-12-12.
 - Restates: musicindex ADR 0143 R-LINKSTATE-1 and R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) in Decisions 11.2, 11.3, 11.6, 11.8 and 26. Decision 26 also restates musicindex ADR 0081 R-CURATOR-5 item 3.
 - Changed by: musicindex ADR 0132 items 83, 84 and 89, with ADR 0143 R-LINKSTATE-3 - 2026-12-12, in Decisions 11.2, 11.3, 11.6, 11.7 and 11.8. The orchestrator session sent this choice on 2026-12-12, after its review of HitIt commit `f4a35e0`. A link with a role from one side only is state 2, "role from the release". A link whose two sides give different roles has no state of ADR 0143 and does not count. A row of the artist group "Artists · role from the release" shows a hollow dot and the level words.
 - Changed by: musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4 and R-AGREED-3 items 6 and 7 - 2026-12-21, in Decision 4 and Decision 11.2. The orchestrator session sent this change on 2026-12-21. The type tab "Labels" is now "Backstage". It holds each feed with an agreed role that is not `artist`, also a word that is not a known role. A feed with `artist` and another agreed role is in the two tabs. The crate `musicindex-publisher` (musicindex-lib `7b5fef9`) gives the set and the type label. Decision 11.3 and the page headers keep the known roles only until a subsequent task applies R-AGREED-2 item 6 (open point 1 of [ADR 0126 task 003](../tasks/adr-0126-task-003-the-search-tab-backstage.md)).
+- Changed by: musicindex ADR 0057 R-ARTIST-2 and musicindex ADR 0112 R-QUERY-19 and R-QUERY-20 - 2026-12-22, in Decisions 8, 9.1, 10, 11.5, 11.6 and 23. The orchestrator session sent these changes after its audit of 2026-12-22. A release belongs to each of its artist pages, and no page is the main artist ([task 004](../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)). The field list shows Music Index values after `release:` and `host:` ([task 005](../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)). HitIt choices, open for the operator: a single with two or more artist pages joins no singles group, and task 004 gives the read of a feed with no agreed role.
 
 ## Context
 
@@ -170,6 +171,8 @@ In the Releases list with the sort A to Z, two or more singles of one artist in 
 
 The group key is the artist identity of Decision 10. Two artists with the same name never share a group.
 
+A single with two or more artist pages (Decision 11.6) joins no group. It shows as its own row, so the Releases list shows it one time. The page of each of its artists lists it.
+
 A name that matches exactly one artist feed has no group of its own. Its singles join the group of that feed, and the group page shows them under "Matched by name", marked as inferred, as the feed page does (Decision 10). A name that matches two or more feeds keeps its own group.
 
 ### 9. Releases With The Sort Newest Groups Singles By A Window
@@ -189,6 +192,7 @@ Example: jSmovie has singles on Oct 20, Oct 15, Oct 8 and Oct 1. With a window o
 - A group with one single is not a group. It shows as the single, with the "Single" kind.
 - Albums and EPs never join a group. They do not start, stop or break a window.
 - A single with no release date joins no group.
+- A single with two or more artist pages joins no group (Decision 8).
 - An artist thus shows at most one group tile for each window. An album of the same artist can show near it.
 
 #### 9.2 A Group Tile Takes The Place Of Its Newest Single
@@ -251,7 +255,7 @@ An artist page has one layout and one of two identities. The page says which ide
 - **Matched by name.** A name can match exactly one artist feed. Then the feed page also lists the releases of that name, in a section "Matched by name". The section says that the relationship is inferred from the name.
   A name matches a feed when its key is the key of the feed title. It also matches when its key is the key of an artist text that a release of that feed states. That name then has no name level page and no row of its own. When two or more feeds match a name, the name keeps its name level page.
 
-The artist name on a release page opens the feed level of the artist feed of Decision 11.6. When the release names no feed, it opens the name level. Decisions 11.5 and 11.6 give the role rows and the "Also named" rows of the other named feeds.
+The artist name on a release page opens the feed level when the release has exactly one artist page (Decision 11.6). With no artist page, it opens the name level. With two or more artist pages, the artist name is text with no link, and one row for each artist page opens that page. Decisions 11.5 and 11.6 give the role rows and the "Also named" rows of the other named feeds.
 
 ### 11. Artists By Confirmation, And The Words Of A Feed Role
 
@@ -310,7 +314,8 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 
 #### 11.5 The Release Page Names Its Artist, And A Role Row Only For Another Role
 
-- The artist name on a release page opens the artist page of the artist feed of Decision 11.6, as Decision 10 gives.
+- The artist name on a release page opens a page as Decision 10 gives. The credit text of the release does not change.
+- A release with two or more artist pages shows one "Artist" row for each artist page, in the sequence of the RSS.
 - The release page has no "Publisher" row.
 - When the agreed role set of the link does not contain `artist`, the release page shows one role row with the source text.
   An example is "Label: Sir Libre Records". The row opens the page of that feed.
@@ -319,13 +324,16 @@ The page of a feed has no type. It shows the level of Decision 11.2 in its heade
 
 The named feeds of an album keep the sequence of the RSS: the `position` of each item with `source` `podcast_publisher`. The first one is the primary named feed.
 
-- The artist feed of the album is the first named feed with an agreed role set that contains `artist`. Else it is the primary named feed with a confirmed link. The release page then gives the note "Artist · role from the release".
-- Sometimes no named feed has an agreed `artist` role, and the primary named feed has an agreed role set without `artist`. Then the album has no artist feed. The artist name opens the name level, and the primary named feed shows as a role row.
+- An **artist page** of the album is a named feed of one of these two kinds:
+  - Stated: the link has an agreed role set that contains `artist`.
+  - From the release: the link is confirmed, no side disagrees, and it has no agreed role. The title of the feed agrees with the credit of the album (musicindex ADR 0156 items 79 to 84). The page then gives the note "Artist · role from the release".
+- The album belongs to each of its artist pages, in the sequence of the RSS. No artist page is the first or the main artist (musicindex ADR 0057 R-ARTIST-2). Each artist list shows the album under each of these artists.
+- HitIt does not hold the `itunes:author` of a named feed. Thus, when no named feed gives an artist page, the primary named feed is the artist page if its link is confirmed, no side disagrees, and it has no agreed role.
+- Else the album has no artist page. The artist name opens the name level.
 - Each other named feed with a stated role shows as a role row of Decision 11.5, for example "Label: Sir Libre Records".
 - Each other named feed with no stated role shows as an "Also named" row with its feed title. The row opens the page of that feed.
 - A named feed with `role_agreement` `one_side` shows as a row with the label "Role from the release". A named feed with `role_agreement` `conflict` shows as a row with the label "Disagrees on the role". Its detail line ends with "the link does not count" (musicindex ADR 0132 item 84). Each of the two rows tells who stated which role, as Decision 11.3 gives.
-- Sometimes no named feed has an agreed `artist` role, and the link of the primary named feed is not confirmed. Then the album has no artist feed. The artist name opens the name level. The primary named feed shows as an "Also named" row.
-- An observation time never selects a named feed. `owned_publisher_feed_guid` uses the artist feed of this decision.
+- An observation time never selects a named feed. A caller that needs one artist feed uses it only when the album has exactly one artist page.
 
 #### 11.7 The Frame Title Of A Feed Page Names Its Relation
 
@@ -508,7 +516,8 @@ A click in the empty search field opens the field list under the field. Each row
 - While the curator types a field name, the list shows the fields that start with that text.
 - After a field name and its colon, the list shows the values of the field:
   - `artist:` shows the matching artist names of the Library and of `GET /v1/artist-names?from=`. The field list sends one such request after each pause.
-  - `release:` shows the matching release titles of the Library.
+  - `release:` shows the matching release titles of the Library and of `GET /v1/feeds/by-name?from=`, one row for each title. The request is the same as the `artist:` request, with a different route (musicindex ADR 0112 R-QUERY-19).
+  - `host:` shows the matching hosts of `GET /v1/hosts` when the node lists the capability `host_list`. Without it, `host:` shows no value rows. No row shows a count (musicindex ADR 0112 R-QUERY-20).
   - `playlist:` shows the matching playlist names.
   - `kind:`, `in:`, `is:`, `has:` and `role:` show their fixed values.
 - The list shows the `role:` row only when the node lists the capability `search_role_filter` (musicindex ADR 0118 R-QUERY-7 item 6).
@@ -682,7 +691,7 @@ Mechanical criteria, each at the layer that owns it:
 - The artists view model gives the level of Decision 11.2 for each `role_agreement` and `album_names_as` combination. Its list rows expose no level text.
 - The artist page view model gives the sections of Decision 11.3 in their sequence, with each release one time. A test uses the Sir Libre Records facts of 2026-10-18: 3 agreed `label` links, 3 conflicts of `label` and `recordLabel`, and 1 listed release.
 - The release page view model gives a role row only when the agreed role set does not contain `artist`.
-- The release view model gives the named feeds in their position sequence, and selects the artist feed by the rule of Decision 11.6. A test with two named feeds and a newer observation of the second feed still selects the first feed.
+- The release view model gives the named feeds in their position sequence, and the artist pages by the rule of Decision 11.6. A test with two agreed `artist` feeds gives the two pages, in the RSS sequence.
 - The tests that name ADR 0057 in `src/view_models/artist_groups.rs` and `src/application/queries/name_lists.rs` check the group sequence and the page of each group of Decision 11.8.
 - The parser gives the words, the phrases, the fields, the exclusions and the errors of a query text. `artist:jsmovie kind:single after:2026-10-01 -title:remix "night drive"` gives five terms.
 - The parser keeps `Re:Union` as one word, and gives an error for `after:yesterday`.

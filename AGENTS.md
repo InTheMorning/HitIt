@@ -122,6 +122,14 @@ The app name is HitIt, with the machine name `hitit`
   `musicindex-publisher` gives the set and the type label. Its checks V1 and
   V2 are open in section 78. The page sections and headers keep the known
   roles only (open point 1 of the task).
+- [ADR 0126 task 004](docs/tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)
+  gives a release to each of its artist pages (musicindex ADR 0057 R-ARTIST-2).
+  [Task 005](docs/tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)
+  gives the Music Index values after `release:` and `host:`. The two tasks are
+  Ready. Task 005 comes first.
+- [ADR 0131](docs/adr/0131-the-status-bar-undoes-a-removal.md), the undo of a
+  removal in the status bar, is Proposed. No code applies it, and the operator
+  accepts it first.
 - [ADR 0092](docs/adr/0092-the-keys-of-a-list-row.md) owns the keys of a list
   row. Public playlists, Live and Search do not have the list focus yet. A
   subsequent task gives it (ADR 0092).
