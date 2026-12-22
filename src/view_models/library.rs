@@ -3853,6 +3853,15 @@ impl LibraryViewModel {
             .search_options()
     }
 
+    /// Whether the node lists `host_list` (ADR 0126 Decision 23).
+    #[must_use]
+    pub(crate) fn index_lists_hosts(&self) -> bool {
+        self.list_pages
+            .get(ListPageKey::Releases)
+            .index_sorts
+            .host_list
+    }
+
     /// Whether the node lists `playlist_links` (Stophammer ADR 0102 §7).
     #[must_use]
     pub(crate) fn index_lists_playlist_links(&self) -> bool {
@@ -11194,6 +11203,7 @@ mod tests {
             playlist_links: false,
             search_medium: false,
             search_role_filter: false,
+            host_list: false,
         });
         assert_eq!(vm.artist_node_sort(), crate::api::ArtistNameSort::Date);
         assert_eq!(labels(&vm, ListScope::All), ["Autechre", "Aphex Twin"]);
@@ -12262,6 +12272,7 @@ mod tests {
                 playlist_links: false,
                 search_medium: false,
                 search_role_filter: false,
+                host_list: false,
             });
             vm.set_list_sort(
                 ListPageKey::Artists,

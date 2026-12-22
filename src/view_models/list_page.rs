@@ -390,6 +390,8 @@ pub(crate) struct NodeSorts {
     pub(crate) search_medium: bool,
     /// The node supports feed role filters.
     pub(crate) search_role_filter: bool,
+    /// The node lists `host_list`.
+    pub(crate) host_list: bool,
 }
 
 impl NodeSorts {
@@ -400,6 +402,7 @@ impl NodeSorts {
         playlist_links: false,
         search_medium: false,
         search_role_filter: false,
+        host_list: false,
     };
     /// The node lists `sort` only.
     #[cfg(test)]
@@ -409,6 +412,7 @@ impl NodeSorts {
         playlist_links: false,
         search_medium: false,
         search_role_filter: false,
+        host_list: false,
     };
 
     /// The search options of the node (ADR 0116 Decision 25).
@@ -430,6 +434,7 @@ impl NodeSorts {
             playlist_links: lists("playlist_links"),
             search_medium: lists("search_medium"),
             search_role_filter: lists("search_role_filter"),
+            host_list: lists("host_list"),
         }
     }
 }
@@ -2154,6 +2159,7 @@ mod tests {
             playlist_links: false,
             search_medium: false,
             search_role_filter: false,
+            host_list: false,
         };
         assert_eq!(key.sorts_in(ListScope::All, newest_node), both);
         assert_eq!(
@@ -2203,6 +2209,7 @@ mod tests {
             playlist_links: false,
             search_medium: false,
             search_role_filter: false,
+            host_list: false,
         });
         pages.set_reversed(key, true);
         let state = *pages.get(key);
@@ -2229,6 +2236,13 @@ mod tests {
         let head = ListPageHeadVm::new(key, *local.get(key), None, None);
         assert_eq!(head.sort.expect("a sort menu").label, "Newest");
         assert!(head.letters.is_none());
+    }
+
+    #[test]
+    fn adr_0126_list_page_host_list_capability() {
+        assert!(NodeSorts::from_capabilities(&["host_list".to_owned()]).host_list);
+        assert!(!NodeSorts::from_capabilities(&["sort".to_owned()]).host_list);
+        assert!(!NodeSorts::default().host_list);
     }
 
     /// Stophammer ADR 0089: the node lists `artist_newest` apart from

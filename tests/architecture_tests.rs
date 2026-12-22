@@ -23965,6 +23965,8 @@ quote it with quote_field_value, and send the MusicIndex request through present
         (VALUES, "gpui"),
         (VIEW, "cx.spawn("),
         (VIEW, "fetch_artist_names("),
+        (VIEW, "fetch_feeds_by_name("),
+        (VIEW, "fetch_hosts("),
         (COMPOSITE, "quote_field_value("),
         (COMPOSITE, "name_sort_key("),
     ] {
@@ -23974,8 +23976,14 @@ quote it with quote_field_value, and send the MusicIndex request through present
             report(file, &format!("holds `{forbidden}`"));
         }
     }
-    if !code(QUERY).contains("INDEX_FIELD_LIST_ARTIST_NAMES") {
-        report(QUERY, "does not hold `INDEX_FIELD_LIST_ARTIST_NAMES`");
+    for profile in [
+        "INDEX_FIELD_LIST_ARTIST_NAMES",
+        "INDEX_FIELD_LIST_RELEASE_NAMES",
+        "INDEX_FIELD_LIST_HOST_NAMES",
+    ] {
+        if !code(QUERY).contains(profile) {
+            report(QUERY, &format!("does not use `{profile}`"));
+        }
     }
     violations
 }
@@ -23983,7 +23991,8 @@ quote it with quote_field_value, and send the MusicIndex request through present
 /// R87-5-19, situational ADR 0087 Decision 3. The value model has no SQL
 /// and no GPUI type, the view sends the MusicIndex request only through
 /// `TopApp` and `present_command`, and the composite reads no field
-/// syntax. Delete this guard when ADR 0087 Decision 3 is superseded.
+/// syntax. ADR 0126 Decision 23 adds the release and host profiles.
+/// Delete this guard when ADR 0126 Decision 23 is superseded.
 #[test]
 fn adr_0087_field_values_r87_5_19_values_come_from_the_value_model() {
     let files: BTreeMap<String, String> = [

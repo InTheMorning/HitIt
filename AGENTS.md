@@ -124,9 +124,10 @@ The app name is HitIt, with the machine name `hitit`
   roles only (open point 1 of the task).
 - [ADR 0126 task 004](docs/tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)
   gives a release to each of its artist pages (musicindex ADR 0057 R-ARTIST-2).
+  Task 004 is next.
   [Task 005](docs/tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)
-  gives the Music Index values after `release:` and `host:`. The two tasks are
-  Ready. Task 005 comes first.
+  gives the Music Index values after `release:` and `host:`. Its visual
+  checks are open in section 82.
 - [ADR 0131](docs/adr/0131-the-status-bar-undoes-a-removal.md), the undo of a
   removal in the status bar, is Proposed. No code applies it, and the operator
   accepts it first.

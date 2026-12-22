@@ -817,6 +817,11 @@ impl LibraryApp {
         self.vm.search_options()
     }
 
+    /// Whether the node lists `host_list` (ADR 0126 Decision 23).
+    pub(crate) fn index_lists_hosts(&self) -> bool {
+        self.vm.index_lists_hosts()
+    }
+
     /// The values of `artist:`, `release:` and `playlist:` for the field
     /// list of the toolbar search field (ADR 0087 Decision 3, packet 005).
     #[must_use]

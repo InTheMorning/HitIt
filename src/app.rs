@@ -487,9 +487,7 @@ impl TopApp {
         let search_field_list = cx.new(|cx| {
             SearchFieldListView::new(global_search_input.clone(), library.clone(), window, cx)
         });
-        // ADR 0087 Decision 3, packet 005: the field list asks for the
-        // MusicIndex names of an `artist:` value, and the top app sends the
-        // request through the command runner.
+        // ADR 0126 Decision 23: the top app sends field list requests through the command runner.
         let field_value_sub = cx.subscribe(
             &search_field_list,
             |this: &mut Self, _, request: &FieldValueRequest, cx| {

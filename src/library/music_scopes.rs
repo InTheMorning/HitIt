@@ -303,7 +303,7 @@ impl LibraryApp {
     /// (musicindex ADR 0053 R-LIST-8 item 4). The answer sets the reverse
     /// button of each Index list. A failed read lets the next list load ask
     /// again.
-    pub(super) fn request_index_sorts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn request_index_sorts(&mut self, cx: &mut Context<Self>) {
         if self.index_sorts_requested {
             return;
         }

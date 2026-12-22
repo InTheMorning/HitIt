@@ -666,6 +666,11 @@ The operator chose the screen on 2026-12-15 (ADR 0127 Decision 5).
 Its operator visual checks V1 to V5 remain open in section 74 of [pending human checks](../pending-human-checks.md).
 The main session walked the panel on Xvfb with isolated publisher command stubs.
 
+## Release And Host Field Values - 2026-12-22
+
+Operator visual checks V1 and V2 remain open in section 82 of [pending human checks](../pending-human-checks.md).
+[ADR 0126 task 005](../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md#operator-visual-check)
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

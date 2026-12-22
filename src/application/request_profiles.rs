@@ -32,6 +32,8 @@ pub(crate) enum RequestPathShape {
     /// `/v1/feeds/by-name` (Stophammer ADR 0070, ADR 0084 packet 016): one
     /// page of releases in name order.
     FeedNameList,
+    /// `/v1/hosts` (ADR 0126 Decision 23).
+    HostList,
     /// `/v1/search` (Stophammer ADR 0076 section 3, ADR 0084 packet 029):
     /// one page of search results.
     Search,
@@ -193,9 +195,17 @@ pub(crate) const INDEX_PUBLIC_PLAYLIST_DETAIL: RequestProfile =
 /// `artist:` values after each pause of the toolbar search field (ADR 0087
 /// Decision 3, packet 005). It sends `from` and `limit=20`. The include
 /// gives the link facts, so a feed that is not an artist gives no name.
-/// Owner: `name_lists::FetchArtistNameValues`.
+/// Owner: `name_lists::FetchFieldNameValues`.
 pub(crate) const INDEX_FIELD_LIST_ARTIST_NAMES: RequestProfile =
     RequestProfile::new(RequestPathShape::ArtistNameList, Some("link_facts"));
+
+/// Music Index release titles for the field list (ADR 0126 Decision 23).
+pub(crate) const INDEX_FIELD_LIST_RELEASE_NAMES: RequestProfile =
+    RequestProfile::new(RequestPathShape::FeedNameList, None);
+
+/// Music Index host names for the field list (ADR 0126 Decision 23).
+pub(crate) const INDEX_FIELD_LIST_HOST_NAMES: RequestProfile =
+    RequestProfile::new(RequestPathShape::HostList, None);
 
 #[cfg(test)]
 mod tests {
@@ -393,5 +403,18 @@ mod tests {
         );
         assert_eq!(INDEX_FIELD_LIST_ARTIST_NAMES.include(), Some("link_facts"));
         assert_eq!(ALL.len(), 12);
+    }
+    #[test]
+    fn adr_0126_field_list_profiles_omit_includes_for_releases_and_hosts() {
+        assert_eq!(
+            INDEX_FIELD_LIST_RELEASE_NAMES.path_shape(),
+            RequestPathShape::FeedNameList
+        );
+        assert_eq!(INDEX_FIELD_LIST_RELEASE_NAMES.include(), None);
+        assert_eq!(
+            INDEX_FIELD_LIST_HOST_NAMES.path_shape(),
+            RequestPathShape::HostList
+        );
+        assert_eq!(INDEX_FIELD_LIST_HOST_NAMES.include(), None);
     }
 }

@@ -1,12 +1,8 @@
-//! The values of `artist:`, `release:` and `playlist:` in the field list
-//! (ADR 0087 Decision 3, packet 005), and the feed hosts of the runnable
-//! example of `host:` (musicindex ADR 0062 R-QUERY-17).
+//! The Library and Music Index values in the field list (ADR 0126 Decision 23).
 //!
-//! The Library values come from the Library tree and the playlists in
-//! memory. The `MusicIndex` names come from one `GET /v1/artist-names?from=`
-//! request after each pause (ADR 0087 operator answer 1 of 2026-10-23).
-//! This module gives the sorted Library values, the match of a typed
-//! prefix, the key of the one request and the state of that request.
+//! The Library gives artist names, release titles and playlist names.
+//! Music Index gives artist names, release titles and hosts after a pause.
+//! The node must list the capability `host_list` to give hosts.
 //!
 //! Each Library text and each `MusicIndex` name is untrusted input. A text
 //! with a control character, a bidirectional control character or more
@@ -21,9 +17,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::api::ArtistNameRow;
 use crate::db;
-use crate::view_models::artists_everything::classify_index_artist;
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::library::{AlbumNode, LibraryTree};
 use crate::view_models::search_query::{
@@ -33,7 +27,7 @@ use crate::view_models::search_query::{
 /// The most Library rows that one field shows.
 pub(crate) const LIBRARY_VALUE_ROW_LIMIT: usize = 8;
 
-/// The most `MusicIndex` rows that the `artist:` field shows.
+/// The maximum number of Music Index rows for one field.
 pub(crate) const INDEX_VALUE_ROW_LIMIT: usize = 8;
 
 /// The most characters of a usable value text.
@@ -224,48 +218,58 @@ fn entries(texts: &[&str]) -> Vec<FieldValueEntry> {
         .collect()
 }
 
-/// The state of the `MusicIndex` name request of the `artist:` field.
+/// A field that can request names from Music Index.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum IndexValueField {
+    Artist,
+    Release,
+    Host,
+}
+
+/// The field and the sort key of the typed prefix.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct FieldValueRequestKey {
+    pub(crate) field: IndexValueField,
+    pub(crate) prefix_key: String,
+}
+
+/// The state of the Music Index name request.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) enum IndexArtistValues {
+pub(crate) enum IndexFieldValues {
     /// No request applies to the text.
     #[default]
     NotRequested,
     /// The pause or the request for `key` runs.
-    Loading { key: String },
+    Loading { key: FieldValueRequestKey },
     /// The usable names of the answer for `key`.
-    Loaded { key: String, names: Vec<String> },
+    Loaded {
+        key: FieldValueRequestKey,
+        names: Vec<String>,
+    },
     /// The request for `key` failed.
-    Failed { key: String },
+    Failed { key: FieldValueRequestKey },
 }
 
-impl IndexArtistValues {
-    /// Gives `Loaded` with the usable names of `rows` for `key`.
-    ///
-    /// A row gives a name only when the Artists list shows its class (ADR
-    /// 0085 Decision 2), its sort key starts with `key`, and its name is
-    /// usable. A name row and a feed row each give their name text. The
-    /// result keeps one name for each sort key, in the order of the answer,
-    /// and at most [`INDEX_VALUE_ROW_LIMIT`] names.
+impl IndexFieldValues {
+    /// Keeps the first eight distinct usable names that start with the prefix.
     #[must_use]
-    pub(crate) fn loaded(key: String, rows: &[ArtistNameRow]) -> Self {
+    pub(crate) fn loaded(key: FieldValueRequestKey, names: Vec<String>) -> Self {
         let mut seen = BTreeSet::new();
-        let names = rows
-            .iter()
-            .filter(|row| classify_index_artist(row).is_shown())
-            .filter(|row| value_text_is_usable(&row.name))
-            .filter(|row| {
-                let row_key = name_sort_key(&row.name);
-                row_key.starts_with(&key) && seen.insert(row_key)
+        let names = names
+            .into_iter()
+            .filter(|name| value_text_is_usable(name))
+            .filter(|name| {
+                let name_key = name_sort_key(name);
+                name_key.starts_with(&key.prefix_key) && seen.insert(name_key)
             })
             .take(INDEX_VALUE_ROW_LIMIT)
-            .map(|row| row.name.clone())
             .collect();
         Self::Loaded { key, names }
     }
 
     /// The key of the request, or `None` for `NotRequested`.
     #[must_use]
-    pub(crate) fn key(&self) -> Option<&str> {
+    pub(crate) fn key(&self) -> Option<&FieldValueRequestKey> {
         match self {
             Self::NotRequested => None,
             Self::Loading { key } | Self::Loaded { key, .. } | Self::Failed { key } => Some(key),
@@ -279,7 +283,8 @@ pub(crate) struct FieldValueRows<'a> {
     /// The Library values.
     pub(crate) library: &'a LibraryFieldValues,
     /// The state of the `MusicIndex` name request.
-    pub(crate) index: &'a IndexArtistValues,
+    pub(crate) index: &'a IndexFieldValues,
+    pub(crate) host_list: bool,
 }
 
 /// The empty sources have no production caller. The tests of packet 004
@@ -289,33 +294,37 @@ impl FieldValueRows<'static> {
     /// No Library value and no request.
     pub(crate) const EMPTY: Self = Self {
         library: &NO_LIBRARY_VALUES,
-        index: &IndexArtistValues::NotRequested,
+        index: &IndexFieldValues::NotRequested,
+        host_list: false,
     };
 }
 
-/// The key of the one `MusicIndex` name request for the text and the
-/// cursor.
+/// Gives the request key for a typed prefix (ADR 0126 Decision 23).
 ///
-/// The result is `Some` only when the cursor is in an `artist:` value, the
-/// sort key of the typed prefix is not empty, and the query can show Index
-/// rows. A Library-only query or a conflict gives `None` (ADR 0087 packet
-/// 005 decision D8).
+/// A Library-only query or a scope conflict gives no key.
 #[must_use]
-pub(crate) fn artist_value_request_key(text: &str, cursor: usize) -> Option<String> {
-    let CursorPartial::FieldValue {
-        field: QueryFieldName::Artist,
-        prefix,
-        ..
-    } = cursor_term(text, cursor).partial
-    else {
+pub(crate) fn field_value_request_key(
+    text: &str,
+    cursor: usize,
+    host_list: bool,
+) -> Option<FieldValueRequestKey> {
+    let CursorPartial::FieldValue { field, prefix, .. } = cursor_term(text, cursor).partial else {
         return None;
     };
-    let key = name_sort_key(&unquote_field_value_prefix(&prefix));
-    if key.is_empty() {
+    let field = match field {
+        QueryFieldName::Artist => IndexValueField::Artist,
+        QueryFieldName::Release => IndexValueField::Release,
+        QueryFieldName::Host if host_list => IndexValueField::Host,
+        _ => return None,
+    };
+    let prefix_key = name_sort_key(&unquote_field_value_prefix(&prefix));
+    if prefix_key.is_empty() {
         return None;
     }
     match SearchQuery::parse(text).scope() {
-        QueryScope::Everything | QueryScope::IndexOnly => Some(key),
+        QueryScope::Everything | QueryScope::IndexOnly => {
+            Some(FieldValueRequestKey { field, prefix_key })
+        }
         QueryScope::LibraryOnly | QueryScope::Conflict => None,
     }
 }
@@ -341,7 +350,6 @@ fn is_bidirectional_control(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::ArtistNameKind;
     use crate::db::TrackRow;
     use crate::view_models::library::{AlbumNode, ArtistNode};
     use crate::views::{FeedMetadataFacts, LocalIdentityFacts};
@@ -358,27 +366,16 @@ mod tests {
         entries.iter().map(|entry| entry.text.clone()).collect()
     }
 
-    fn name_row(name: &str) -> ArtistNameRow {
-        ArtistNameRow {
-            kind: ArtistNameKind::Name,
-            name: name.to_owned(),
-            ..ArtistNameRow::default()
+    fn artist_key(prefix: &str) -> FieldValueRequestKey {
+        FieldValueRequestKey {
+            field: IndexValueField::Artist,
+            prefix_key: prefix.to_owned(),
         }
     }
 
-    fn feed_row(name: &str, roles: Option<&[&str]>, first_named: i64) -> ArtistNameRow {
-        ArtistNameRow {
-            kind: ArtistNameKind::Publisher,
-            name: name.to_owned(),
-            agreed_roles: roles.map(|roles| roles.iter().map(|&role| role.to_owned()).collect()),
-            first_named_count: Some(first_named),
-            ..ArtistNameRow::default()
-        }
-    }
-
-    fn loaded_names(values: &IndexArtistValues) -> Vec<String> {
+    fn loaded_names(values: &IndexFieldValues) -> Vec<String> {
         match values {
-            IndexArtistValues::Loaded { names, .. } => names.clone(),
+            IndexFieldValues::Loaded { names, .. } => names.clone(),
             other => panic!("{other:?} is not Loaded"),
         }
     }
@@ -504,61 +501,65 @@ mod tests {
         assert_eq!(library_h().example_value(QueryFieldName::Host, 0), None);
     }
 
-    /// R87-5-05: `loaded` keeps the shown classes with the key prefix, one
-    /// name for each key, and at most 8 names.
     #[test]
-    fn adr_0087_field_values_r87_5_05_loaded_keeps_shown_artist_names() {
-        let unknown = ArtistNameRow {
-            kind: ArtistNameKind::Unknown,
-            name: "Hal Unknown".to_owned(),
-            ..ArtistNameRow::default()
-        };
-        let rows = [
-            name_row("Haleen"),
-            feed_row("Halo Child", Some(&["artist"]), 1),
-            feed_row("Hal Unverified", None, 2),
-            unknown,
-            feed_row("Hal Label", Some(&["label"]), 1),
-            name_row("Hamster"),
-            feed_row("Haleen", Some(&["artist"]), 1),
-        ];
-        let values = IndexArtistValues::loaded("hal".to_owned(), &rows);
-        assert_eq!(values.key(), Some("hal"));
-        assert_eq!(
-            loaded_names(&values),
-            vec!["Haleen", "Halo Child", "Hal Unverified"]
-        );
+    fn adr_0087_field_values_r87_5_05_loaded_matches_and_limits_names() {
+        let key = artist_key("hal");
+        let names = ["Haleen", "Halo Child", "Hamster", "haleen", "Shaleen"];
+        let values = IndexFieldValues::loaded(key.clone(), names.map(str::to_owned).to_vec());
+        assert_eq!(values.key(), Some(&key));
+        assert_eq!(loaded_names(&values), ["Haleen", "Halo Child"]);
 
-        let many: Vec<ArtistNameRow> = (0..12)
-            .map(|index| name_row(&format!("Hal {index:02}")))
-            .collect();
-        let values = IndexArtistValues::loaded("hal".to_owned(), &many);
+        let many = (0..12).map(|index| format!("Hal {index:02}")).collect();
+        let values = IndexFieldValues::loaded(key, many);
         assert_eq!(loaded_names(&values).len(), INDEX_VALUE_ROW_LIMIT);
-        assert_eq!(IndexArtistValues::NotRequested.key(), None);
+        assert_eq!(IndexFieldValues::NotRequested.key(), None);
         assert_eq!(
-            IndexArtistValues::Failed {
-                key: "x".to_owned()
+            IndexFieldValues::Failed {
+                key: artist_key("x")
             }
             .key(),
-            Some("x")
+            Some(&artist_key("x"))
         );
     }
 
-    /// R87-5-09: the request key needs an `artist:` value with text, and a
-    /// scope that can show Index rows.
+    /// R87-5-09: the artist request needs a prefix and a scope that allows the Index.
     #[test]
     fn adr_0087_field_values_r87_5_09_request_key_rules() {
-        let key = |text: &str| artist_value_request_key(text, text.len());
+        let key = |text: &str| field_value_request_key(text, text.len(), false);
         assert_eq!(
-            artist_value_request_key("artist:Hal", 10).as_deref(),
-            Some("hal")
+            field_value_request_key("artist:Hal", 10, false),
+            Some(artist_key("hal"))
         );
-        assert_eq!(key(r#"artist:"Haleen  M"#).as_deref(), Some("haleen m"));
+        assert_eq!(key(r#"artist:"Haleen  M"#), Some(artist_key("haleen m")));
         assert_eq!(key("artist:"), None);
         assert_eq!(key("title:hal"), None);
         assert_eq!(key("in:library artist:hal"), None);
         assert_eq!(key("playlist:x artist:hal"), None);
-        assert_eq!(key("in:index artist:hal").as_deref(), Some("hal"));
+        assert_eq!(key("in:index artist:hal"), Some(artist_key("hal")));
+    }
+
+    #[test]
+    fn adr_0126_field_values_release_and_host_request_keys() {
+        let key = |text: &str, host_list| field_value_request_key(text, text.len(), host_list);
+        assert_eq!(
+            key("release:ag", false),
+            Some(FieldValueRequestKey {
+                field: IndexValueField::Release,
+                prefix_key: "ag".to_owned(),
+            })
+        );
+        assert_eq!(key("playlist:fri", true), None);
+        assert_eq!(key("host:way", false), None);
+        assert_eq!(
+            key("host:way", true),
+            Some(FieldValueRequestKey {
+                field: IndexValueField::Host,
+                prefix_key: "way".to_owned(),
+            })
+        );
+        assert_eq!(key("host:", true), None);
+        assert_eq!(key("in:library host:way", true), None);
+        assert_eq!(key("in:index playlist:x release:ag", true), None);
     }
 
     /// R87-5-14: a control character, a bidirectional control character
@@ -582,7 +583,7 @@ mod tests {
             );
             let key = name_sort_key(bad).chars().next().map(String::from);
             let key = key.unwrap_or_default();
-            let index = IndexArtistValues::loaded(key, &[name_row(bad)]);
+            let index = IndexFieldValues::loaded(artist_key(&key), vec![bad.to_owned()]);
             assert!(loaded_names(&index).is_empty(), "{bad:?}");
         }
         let values = LibraryFieldValues::from_texts(&[long_ok.as_str(), "<b>x</b>"], &[], &[]);
@@ -590,7 +591,7 @@ mod tests {
             texts(&values.matching(QueryFieldName::Artist, "")),
             vec!["<b>x</b>".to_owned(), long_ok.clone()]
         );
-        let index = IndexArtistValues::loaded("a".to_owned(), &[name_row(&long_ok)]);
+        let index = IndexFieldValues::loaded(artist_key("a"), vec![long_ok.clone()]);
         assert_eq!(loaded_names(&index), vec![long_ok]);
     }
 }

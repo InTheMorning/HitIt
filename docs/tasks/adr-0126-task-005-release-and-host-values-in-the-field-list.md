@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-22.
+Implemented - 2026-12-22. Operator visual checks V1 and V2 remain open.
 
 ## Goal
 
@@ -71,3 +71,24 @@ The main session read these facts on 2026-12-22.
 
 - V1: The rows after `release:` show the Library titles, then the Music Index titles with their source, in Light and Dark.
 - V2: The rows after `host:` show the hosts, with no count.
+
+## Operator Visual Check
+
+Use a desktop session with a reachable Music Index node that lists `host_list`.
+Use a Library release and a different Music Index title with the same prefix.
+Identify a host on the node before you start.
+
+1. Close HitIt. Use these commands to start the updated app.
+
+   ```bash
+   cd ~/build/HitIt
+   cargo build --offline --locked --bin hitit
+   target/debug/hitit
+   ```
+
+2. Record the current Theme value. In Settings, General, select Light.
+3. Open Music and press Ctrl+F. Type `release:` followed by the release prefix.
+4. For V1, make sure the Library titles come first. Each Music Index title must show its source. Two rows with the same title fail the check.
+5. In Settings, General, select Dark. Repeat steps 3 and 4.
+6. For V2, remove the text from the search field. Type `host:` followed by the host prefix. Make sure each row shows a host name. A count fails the check.
+7. Remove the text from the search field. Select the Theme value from step 2. Close HitIt.

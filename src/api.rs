@@ -1,6 +1,7 @@
 use std::fmt;
 
 use anyhow::{anyhow, Context, Result};
+use musicindex_api::generated::HostListResponse;
 use reqwest::blocking::Client as ReqwestClient;
 use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
@@ -1317,6 +1318,19 @@ impl Client {
         let params =
             feeds_by_name_params(limit, cursor, artist_key, from, medium, profile, reverse);
         self.get_json(&["v1", "feeds", "by-name"], &params)
+    }
+
+    /// Fetches one page of host names from `from` (ADR 0126 Decision 23).
+    pub(crate) fn fetch_hosts(
+        &self,
+        limit: i32,
+        from: &str,
+        profile: &RequestProfile,
+    ) -> Result<HostListResponse> {
+        debug_assert_eq!(profile.path_shape(), RequestPathShape::HostList);
+        let mut params = name_list_params(limit, None, profile);
+        params.push(("from", from.to_owned()));
+        self.get_json(&["v1", "hosts"], &params)
     }
 
     pub fn fetch_feed(&self, feed_guid: &str, include: Option<&str>) -> Result<Feed> {

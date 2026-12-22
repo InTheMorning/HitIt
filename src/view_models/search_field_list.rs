@@ -24,7 +24,7 @@ use musicindex_search::field_list::{field_list_rows_with, FieldListRow, Library}
 
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::search_field_values::{
-    artist_value_request_key, FieldValueRows, FieldValueSource, IndexArtistValues,
+    field_value_request_key, FieldValueRows, FieldValueSource, IndexFieldValues,
 };
 use crate::view_models::search_query::{
     cursor_term, quote_field_value, FixedValueInfo, QueryFieldInfo, QueryFieldName, QueryScope,
@@ -449,20 +449,18 @@ impl FieldListVm {
                         scope,
                     )
                 }));
-                if request.field == QueryFieldName::Artist {
-                    let request_key = artist_value_request_key(text, cursor);
-                    if request_key.is_some() && request_key.as_deref() == values.index.key() {
-                        let library_keys: Vec<&str> =
-                            library.iter().map(|entry| entry.key.as_str()).collect();
-                        rows.extend(index_rows(
-                            request.field,
-                            values.index,
-                            &library_keys,
-                            &edit,
-                            scope,
-                            cursor,
-                        ));
-                    }
+                let request_key = field_value_request_key(text, cursor, values.host_list);
+                if request_key.is_some() && request_key.as_ref() == values.index.key() {
+                    let library_keys: Vec<&str> =
+                        library.iter().map(|entry| entry.key.as_str()).collect();
+                    rows.extend(index_rows(
+                        request.field,
+                        values.index,
+                        &library_keys,
+                        &edit,
+                        scope,
+                        cursor,
+                    ));
                 }
             }
         }
@@ -780,12 +778,11 @@ fn text_value_row(
     }
 }
 
-/// The `MusicIndex` rows of `artist:` for the state of the request. A name
-/// whose key is the key of a Library row gives no row (packet 005 decision
-/// D4).
+/// The Music Index rows for the current request (ADR 0126 Decision 23).
+/// A name whose key matches a Library row gives no row.
 fn index_rows(
     field: QueryFieldName,
-    index: &IndexArtistValues,
+    index: &IndexFieldValues,
     library_keys: &[&str],
     value_edit: &ValueEdit,
     scope: QueryScope,
@@ -798,8 +795,8 @@ fn index_rows(
         cursor,
     };
     match index {
-        IndexArtistValues::NotRequested => Vec::new(),
-        IndexArtistValues::Loaded { names, .. } => names
+        IndexFieldValues::NotRequested => Vec::new(),
+        IndexFieldValues::Loaded { names, .. } => names
             .iter()
             .filter(|name| !library_keys.contains(&name_sort_key(name).as_str()))
             .enumerate()
@@ -814,7 +811,7 @@ fn index_rows(
                 )
             })
             .collect(),
-        IndexArtistValues::Loading { .. } => vec![FieldListRowVm {
+        IndexFieldValues::Loading { .. } => vec![FieldListRowVm {
             element_id: format!("search-field-list-loading-{token}"),
             kind: FieldListRowKind::Loading { field },
             label: LOADING_LABEL.to_owned(),
@@ -828,14 +825,21 @@ fn index_rows(
             edit: empty_edit,
             selected: false,
         }],
-        IndexArtistValues::Failed { .. } => vec![FieldListRowVm {
+        IndexFieldValues::Failed { .. } => vec![FieldListRowVm {
             element_id: format!("search-field-list-index-error-{token}"),
             kind: FieldListRowKind::IndexError { field },
             label: INDEX_ERROR_LABEL.to_owned(),
             values_text: None,
             examples: Vec::new(),
             mark: None,
-            note: Some(INDEX_ERROR_NOTE.to_owned()),
+            note: Some(
+                if field == QueryFieldName::Host {
+                    "The next change of the text tries again."
+                } else {
+                    INDEX_ERROR_NOTE
+                }
+                .to_owned(),
+            ),
             a11y_label: INDEX_ERROR_A11Y_LABEL.to_owned(),
             action: FieldListRowAction::Inert,
             availability: FieldListRowAvailability::Unavailable(
@@ -1017,7 +1021,8 @@ mod tests {
             &open,
             &FieldValueRows {
                 library,
-                index: &IndexArtistValues::NotRequested,
+                index: &IndexFieldValues::NotRequested,
+                host_list: false,
             },
         )
         .expect("the list shows")
@@ -1621,19 +1626,28 @@ mod tests {
         text: &str,
         cursor: usize,
         library: &LibraryFieldValues,
-        index: &IndexArtistValues,
+        index: &IndexFieldValues,
     ) -> Option<FieldListVm> {
         FieldListVm::build(
             text,
             cursor..cursor,
             &state(FieldListOpening::Open),
-            &FieldValueRows { library, index },
+            &FieldValueRows {
+                library,
+                index,
+                host_list: false,
+            },
         )
     }
 
-    fn loaded(key: &str, names: &[&str]) -> IndexArtistValues {
-        IndexArtistValues::Loaded {
-            key: key.to_owned(),
+    fn artist_key(prefix: &str) -> crate::view_models::search_field_values::FieldValueRequestKey {
+        let text = format!("artist:{prefix}");
+        field_value_request_key(&text, text.len(), false).unwrap()
+    }
+
+    fn loaded(key: &str, names: &[&str]) -> IndexFieldValues {
+        IndexFieldValues::Loaded {
+            key: artist_key(key),
             names: names.iter().map(|&name| name.to_owned()).collect(),
         }
     }
@@ -1712,19 +1726,73 @@ mod tests {
         assert_eq!(labels(&vm).last(), Some(&"Halo Child"));
     }
 
-    /// R87-5-06: `release:` and `playlist:` show their Library values and
-    /// send no request.
+    /// R87-5-06: The Library supplies values for `release:` and `playlist:`.
     #[test]
     fn adr_0087_field_values_r87_5_06_release_and_playlist_values() {
         let library = library_h();
-        let none = IndexArtistValues::NotRequested;
+        let none = IndexFieldValues::NotRequested;
         let vm = build_values("release:ag", 10, &library, &none).expect("the list shows");
         assert_eq!(labels(&vm), vec!["Aged Friends"]);
         assert_eq!(sources(&vm), vec![Some(FieldValueSource::Library)]);
         let vm = build_values("playlist:fri", 12, &library, &none).expect("the list shows");
         assert_eq!(labels(&vm), vec!["Friday show"]);
-        assert_eq!(artist_value_request_key("release:ag", 10), None);
-        assert_eq!(artist_value_request_key("playlist:fri", 12), None);
+        assert_eq!(field_value_request_key("playlist:fri", 12, false), None);
+    }
+
+    #[test]
+    fn adr_0126_field_values_release_titles_follow_library_rows() {
+        let library = library_h();
+        let text = "release:ag";
+        let artist = loaded("ag", &["Ag Artist"]);
+        let vm = build_values(text, text.len(), &library, &artist).unwrap();
+        assert_eq!(labels(&vm), ["Aged Friends"]);
+
+        let key = field_value_request_key(text, text.len(), false).unwrap();
+        let names = ["aged friends", "Agate", "Agate", "Old Agate", "AGAIN"];
+        let index = IndexFieldValues::loaded(key, names.map(str::to_owned).to_vec());
+        let vm = build_values(text, text.len(), &library, &index).unwrap();
+        assert_eq!(labels(&vm), ["Aged Friends", "Agate", "AGAIN"]);
+        assert_eq!(
+            sources(&vm),
+            [
+                Some(FieldValueSource::Library),
+                Some(FieldValueSource::Index),
+                Some(FieldValueSource::Index),
+            ]
+        );
+        assert_eq!(
+            vm.rows[1].a11y_label,
+            "Value Agate for release:, from Music Index"
+        );
+    }
+
+    #[test]
+    fn adr_0126_field_values_host_rows_show_only_names() {
+        let text = "host:way";
+        let cursor = text.len();
+        let key = field_value_request_key(text, cursor, true).unwrap();
+        let index = IndexFieldValues::loaded(
+            key,
+            vec!["wavlake.example".to_owned(), "way.example".to_owned()],
+        );
+        let library = library_h();
+        let state = state(FieldListOpening::Open);
+        let mut values = FieldValueRows {
+            library: &library,
+            index: &index,
+            host_list: true,
+        };
+        let vm = FieldListVm::build(text, cursor..cursor, &state, &values).unwrap();
+        assert_eq!(labels(&vm), ["way.example"]);
+        assert_eq!(sources(&vm), [Some(FieldValueSource::Index)]);
+        assert_eq!(vm.rows[0].values_text, None);
+        assert_eq!(
+            vm.rows[0].a11y_label,
+            "Value way.example for host:, from Music Index"
+        );
+
+        values.host_list = false;
+        assert!(FieldListVm::build(text, cursor..cursor, &state, &values).is_none());
     }
 
     /// R87-5-10: Tab puts the quoted value and one space into the text. A
@@ -1732,7 +1800,7 @@ mod tests {
     #[test]
     fn adr_0087_field_values_r87_5_10_tab_puts_the_quoted_value_into_the_text() {
         let library = library_h();
-        let none = IndexArtistValues::NotRequested;
+        let none = IndexFieldValues::NotRequested;
         let vm = build_values("artist:hal", 10, &library, &none).expect("the list shows");
         let vm = with_selected(vm, Some(1));
         assert_eq!(
@@ -1771,8 +1839,8 @@ mod tests {
     #[test]
     fn adr_0087_field_values_r87_5_11_loading_row() {
         let library = library_h();
-        let index = IndexArtistValues::Loading {
-            key: "hal".to_owned(),
+        let index = IndexFieldValues::Loading {
+            key: artist_key("hal"),
         };
         let vm = build_values("artist:hal", 10, &library, &index).expect("the list shows");
         assert_eq!(vm.rows.len(), 4);
@@ -1801,8 +1869,8 @@ mod tests {
     #[test]
     fn adr_0087_field_values_r87_5_12_error_row() {
         let library = library_h();
-        let index = IndexArtistValues::Failed {
-            key: "hal".to_owned(),
+        let index = IndexFieldValues::Failed {
+            key: artist_key("hal"),
         };
         let vm = build_values("artist:hal", 10, &library, &index).expect("the list shows");
         assert_eq!(vm.rows.len(), 4);
@@ -1835,8 +1903,8 @@ mod tests {
         assert!(vm.is_none_or(|vm| sources(&vm)
             .iter()
             .all(|source| *source == Some(FieldValueSource::Library))));
-        let loading = IndexArtistValues::Loading {
-            key: "hal".to_owned(),
+        let loading = IndexFieldValues::Loading {
+            key: artist_key("hal"),
         };
         let vm = build_values("artist:", 7, &library, &loading).expect("the list shows");
         assert_eq!(vm.rows.len(), 4);
@@ -1847,7 +1915,7 @@ mod tests {
     #[test]
     fn adr_0087_field_values_r87_5_15_playlist_value_conflicts_with_in_index() {
         let library = library_h();
-        let none = IndexArtistValues::NotRequested;
+        let none = IndexFieldValues::NotRequested;
         let text = "in:index playlist:fri";
         let vm = build_values(text, text.len(), &library, &none).expect("the list shows");
         let row = row(&vm, "Friday show");
@@ -1908,7 +1976,8 @@ mod tests {
             LibraryFieldValues::from_texts(&[], &[], &["Friday Mix", "Night Drive", "Friends"]);
         let rows = FieldValueRows {
             library: &library,
-            index: &IndexArtistValues::NotRequested,
+            index: &IndexFieldValues::NotRequested,
+            host_list: false,
         };
         for text in ["playlist:fri", "playlist:\"fri"] {
             let vm = FieldListVm::build(

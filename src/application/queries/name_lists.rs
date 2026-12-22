@@ -21,6 +21,8 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
+use musicindex_search::name_order::order_key;
+
 use crate::api::{ArtistNameRow, ArtistNameSort, Client, Feed, FeedMedium};
 use crate::application::command_bus::{ApplicationCommand, CommandOutcome, CommandResult};
 use crate::application::command_context::CommandContext;
@@ -28,13 +30,15 @@ use crate::application::errors::command::CommandError;
 use crate::application::queries::PARALLEL_DETAIL_READS;
 use crate::application::request_profiles::{
     INDEX_ARTIST_NAME_LIST, INDEX_FEED_SINGLES, INDEX_FIELD_LIST_ARTIST_NAMES,
-    INDEX_RELEASE_NAME_LIST,
+    INDEX_FIELD_LIST_HOST_NAMES, INDEX_FIELD_LIST_RELEASE_NAMES, INDEX_RELEASE_NAME_LIST,
 };
 use crate::view_models::artist_groups::ArtistGroup;
+use crate::view_models::artists_everything::classify_index_artist;
 use crate::view_models::index_feed_singles::{
     FeedReleaseList, FeedSinglesResult, ReleaseNamePageLoad,
 };
 use crate::view_models::index_name_list::IndexNameListBatch;
+use crate::view_models::search_field_values::{FieldValueRequestKey, IndexValueField};
 use crate::view_models::singles_group::index_single_artist_feed;
 
 /// The result of the request for the singles of one feed: the rows, or
@@ -52,9 +56,8 @@ pub(crate) const FEED_SINGLES_PAGE_LIMIT: i32 = 200;
 /// The most pages that the app reads for one feed (packet 026 decision
 /// D11).
 pub(crate) const FEED_SINGLES_MAX_PAGES: usize = 5;
-/// The row count of the `artist:` value request of the field list (ADR
-/// 0087 packet 005 decision D7). One name can give more than one row.
-pub(crate) const FIELD_LIST_ARTIST_NAME_LIMIT: i32 = 20;
+/// The row limit for one field list request (ADR 0126 Decision 23).
+const FIELD_LIST_NAME_LIMIT: i32 = 20;
 
 /// Fetches one page of `MusicIndex` music releases in name order, and the
 /// `MusicIndex` singles of each new artist feed of the singles on that
@@ -377,20 +380,20 @@ impl ApplicationCommand for FetchArtistNamePage {
     }
 }
 
-/// Fetches the `MusicIndex` artist names at and after one sort key, for
-/// the `artist:` values of the field list (ADR 0087 Decision 3, operator
-/// answer 1 of 2026-10-23). The view model keeps only the names that start
-/// with the key.
+/// Fetches names for one search field (ADR 0126 Decision 23).
 #[derive(Clone, Debug)]
-pub(crate) struct FetchArtistNameValues {
+pub(crate) struct FetchFieldNameValues {
     endpoint: crate::config::MusicIndexEndpoint,
-    key: String,
+    key: FieldValueRequestKey,
 }
 
-impl FetchArtistNameValues {
-    /// Creates the command for the sort key `key`.
+impl FetchFieldNameValues {
+    /// Creates the command for the field and prefix in `key`.
     #[must_use]
-    pub(crate) fn new(endpoint: impl Into<crate::config::MusicIndexEndpoint>, key: String) -> Self {
+    pub(crate) fn new(
+        endpoint: impl Into<crate::config::MusicIndexEndpoint>,
+        key: FieldValueRequestKey,
+    ) -> Self {
         Self {
             endpoint: endpoint.into(),
             key,
@@ -398,31 +401,64 @@ impl FetchArtistNameValues {
     }
 }
 
-impl ApplicationCommand for FetchArtistNameValues {
-    type Output = Vec<ArtistNameRow>;
+impl ApplicationCommand for FetchFieldNameValues {
+    type Output = Vec<String>;
 
     fn execute(self, context: &CommandContext) -> CommandResult<Self::Output> {
         if context.cancellation().is_cancelled() {
             return Err(CommandError::Cancelled);
         }
-        let response = Client::new_with_base_url(self.endpoint)
-            .fetch_artist_names(
-                FIELD_LIST_ARTIST_NAME_LIMIT,
-                None,
-                Some(&self.key),
-                &INDEX_FIELD_LIST_ARTIST_NAMES,
-                false,
-                ArtistNameSort::Name,
-                None,
-            )
-            .map_err(|error| CommandError::Query(format!("{error:#}")))?;
-        Ok(CommandOutcome::without_events(response.data))
+        let client = Client::new_with_base_url(self.endpoint);
+        let prefix = &self.key.prefix_key;
+        let names = match self.key.field {
+            IndexValueField::Artist => client
+                .fetch_artist_names(
+                    FIELD_LIST_NAME_LIMIT,
+                    None,
+                    Some(&order_key(prefix)),
+                    &INDEX_FIELD_LIST_ARTIST_NAMES,
+                    false,
+                    ArtistNameSort::Name,
+                    None,
+                )
+                .map(|response| {
+                    response
+                        .data
+                        .into_iter()
+                        .filter(|row| classify_index_artist(row).is_shown())
+                        .map(|row| row.name)
+                        .collect()
+                }),
+            IndexValueField::Release => client
+                .fetch_feeds_by_name(
+                    FIELD_LIST_NAME_LIMIT,
+                    None,
+                    None,
+                    Some(&order_key(prefix)),
+                    FeedMedium::Music,
+                    &INDEX_FIELD_LIST_RELEASE_NAMES,
+                    false,
+                )
+                .map(|response| {
+                    response
+                        .data
+                        .into_iter()
+                        .filter_map(|row| row.title)
+                        .collect()
+                }),
+            IndexValueField::Host => client
+                .fetch_hosts(FIELD_LIST_NAME_LIMIT, prefix, &INDEX_FIELD_LIST_HOST_NAMES)
+                .map(|response| response.data.into_iter().map(|row| row.host).collect()),
+        }
+        .map_err(|error| CommandError::Query(format!("{error:#}")))?;
+        Ok(CommandOutcome::without_events(names))
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::view_models::search_field_values::field_value_request_key;
     use std::io::{Read, Write};
 
     use std::sync::{Arc, Mutex};
@@ -503,46 +539,88 @@ pub(crate) mod tests {
         );
     }
 
-    /// R87-5-16 (ADR 0087 packet 005): the field list command sends one
-    /// request with `limit=20`, the include `link_facts` and `from`, and
-    /// decodes the rows. A body that does not decode gives an error.
+    /// R87-5-16: The artist request keeps the artist classification and reports decode errors.
     #[test]
     fn adr_0087_field_values_r87_5_16_value_request_sends_one_request() {
         let body = serde_json::json!({
             "data": [
-                {"kind": "name", "name": "Haleen", "sort_name": "haleen",
-                 "key": "haleen", "feed_guid": null, "image_url": null,
-                 "release_count": 2},
-                {"kind": "publisher", "name": "Halo Child", "sort_name": "halo child",
-                 "key": "halo-guid", "feed_guid": "halo-guid", "image_url": null,
-                 "release_count": 1, "agreed_roles": ["artist"],
-                 "first_named_count": 1}
+                {"kind": "name", "name": "Écho Name", "release_count": 2},
+                {"kind": "publisher", "name": "Écho Artist", "agreed_roles": ["artist"],
+                 "first_named_count": 1},
+                {"kind": "publisher", "name": "Écho Unverified", "first_named_count": 2},
+                {"kind": "publisher", "name": "Écho Label", "agreed_roles": ["label"],
+                 "first_named_count": 1},
+                {"kind": "unknown", "name": "Écho Unknown"}
             ],
             "pagination": {"cursor": null, "has_more": false}
         })
         .to_string();
         let (endpoint, requests) = serve(body, 1);
+        let query = "artist:Écho";
+        let key = field_value_request_key(query, query.len(), false).unwrap();
 
-        let rows = FetchArtistNameValues::new(endpoint, "hal".to_owned())
+        let names = FetchFieldNameValues::new(endpoint, key.clone())
             .execute(&CommandContext::next())
             .unwrap()
             .into_parts()
             .0;
 
-        assert_eq!(rows.len(), 2);
-        assert_eq!(
-            rows[1].agreed_roles.as_deref(),
-            Some(&["artist".to_owned()][..])
-        );
+        assert_eq!(names, ["Écho Name", "Écho Artist", "Écho Unverified"]);
         assert_eq!(
             *requests.lock().unwrap(),
-            ["/v1/artist-names?limit=20&include=link_facts&from=hal"]
+            ["/v1/artist-names?limit=20&include=link_facts&from=echo"]
         );
 
         let (endpoint, _) = serve("not json".to_owned(), 1);
-        let result =
-            FetchArtistNameValues::new(endpoint, "hal".to_owned()).execute(&CommandContext::next());
+        let result = FetchFieldNameValues::new(endpoint, key).execute(&CommandContext::next());
         assert!(matches!(result, Err(CommandError::Query(_))));
+    }
+
+    #[test]
+    fn adr_0126_field_values_release_request_reads_titles() {
+        let body = serde_json::json!({
+            "data": [{"title": "Écho One"}, {}, {"title": "Écho Two"}],
+            "pagination": {"has_more": false}
+        })
+        .to_string();
+        let (endpoint, requests) = serve(body, 1);
+        let query = "release:Écho";
+        let key = field_value_request_key(query, query.len(), false).unwrap();
+        let names = FetchFieldNameValues::new(endpoint, key)
+            .execute(&CommandContext::next())
+            .unwrap()
+            .into_parts()
+            .0;
+
+        assert_eq!(names, ["Écho One", "Écho Two"]);
+        assert_eq!(
+            *requests.lock().unwrap(),
+            ["/v1/feeds/by-name?limit=20&medium=music&from=echo"]
+        );
+    }
+
+    #[test]
+    fn adr_0126_field_values_host_request_reads_host_names() {
+        let body = serde_json::json!({
+            "data": [{"host": "écho.example", "feed_count": 99}],
+            "meta": {"api_version": "0.21.0", "node_pubkey": "test"},
+            "pagination": {"has_more": false}
+        })
+        .to_string();
+        let (endpoint, requests) = serve(body, 1);
+        let query = "host:Écho";
+        let key = field_value_request_key(query, query.len(), true).unwrap();
+        let names = FetchFieldNameValues::new(endpoint, key)
+            .execute(&CommandContext::next())
+            .unwrap()
+            .into_parts()
+            .0;
+
+        assert_eq!(names, ["écho.example"]);
+        assert_eq!(
+            *requests.lock().unwrap(),
+            ["/v1/hosts?limit=20&from=%C3%A9cho"]
+        );
     }
 
     /// R16-05: the release name command sends one request for a page, with

@@ -10,8 +10,7 @@
 //! the view compares the text and the selection, and draws again only on a
 //! change.
 //!
-//! In an `artist:` value, the view also keeps the state of the one
-//! `MusicIndex` name request (ADR 0087 Decision 3, packet 005). After each
+//! The view keeps one Music Index name request (ADR 0126 Decision 23). After each
 //! change, a new key arms the pause of `Motion::SearchPause` with a new run
 //! generation. When the pause ends, the view emits [`FieldValueRequest`].
 //! `TopApp` sends the request through `present_command`, so no code here
@@ -33,8 +32,7 @@ use gpui_component::input::{
     Enter, Escape, IndentInline, InputEvent, InputState, MoveDown, MoveUp,
 };
 
-use crate::api::ArtistNameRow;
-use crate::application::queries::name_lists::FetchArtistNameValues;
+use crate::application::queries::name_lists::FetchFieldNameValues;
 use crate::application::CommandContext;
 use crate::library::LibraryApp;
 use crate::presentation::delayed_presenter::present_after;
@@ -47,17 +45,17 @@ use crate::view_models::search_field_list::{
     FieldListOpening, FieldListState, FieldListVm,
 };
 use crate::view_models::search_field_values::{
-    artist_value_request_key, FieldValueRows, IndexArtistValues,
+    field_value_request_key, FieldValueRequestKey, FieldValueRows, IndexFieldValues,
+    IndexValueField,
 };
 
 use super::TopApp;
 
-/// The request for the `MusicIndex` names of one `artist:` key. The view
-/// emits it when the pause of that key ends.
+/// The view emits this Music Index request when the pause ends.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct FieldValueRequest {
-    /// The sort key of the typed value.
-    pub(crate) key: String,
+    /// The field and sort key of the typed value.
+    pub(crate) key: FieldValueRequestKey,
     /// The run generation of the request.
     pub(crate) generation: RunGeneration,
 }
@@ -69,7 +67,7 @@ pub(crate) struct SearchFieldListView {
     library: Entity<LibraryApp>,
     state: FieldListState,
     /// The state of the `MusicIndex` name request.
-    index_values: IndexArtistValues,
+    index_values: IndexFieldValues,
     /// The pause and the run generation of the name request.
     gate: LiveRunGate,
     scroll: ScrollHandle,
@@ -130,8 +128,11 @@ impl SearchFieldListView {
                 cx.notify();
             }
         });
-        // A change of the Library values updates an open list in place.
-        let library_observer = cx.observe(&library, |_, _, cx| cx.notify());
+        // The Library gives the current node capability and the local rows.
+        let library_observer = cx.observe(&library, |this, _, cx| {
+            this.refresh_index_request(cx);
+            cx.notify();
+        });
         let (last_text, last_selection) = read_input(&input, cx);
         Self {
             input,
@@ -144,7 +145,7 @@ impl SearchFieldListView {
                     .map_or(0, |elapsed| u64::try_from(elapsed.as_nanos()).unwrap_or(0)),
                 ..FieldListState::default()
             },
-            index_values: IndexArtistValues::NotRequested,
+            index_values: IndexFieldValues::NotRequested,
             gate: LiveRunGate::default(),
             scroll: ScrollHandle::new(),
             list_bounds: Rc::new(Cell::new(None)),
@@ -165,15 +166,23 @@ impl SearchFieldListView {
     /// the same generation, the view emits [`FieldValueRequest`].
     fn refresh_index_request(&mut self, cx: &mut Context<Self>) {
         let (text, selection) = read_input(&self.input, cx);
-        match artist_value_request_key(&text, selection.start) {
+        match field_value_request_key(&text, selection.start, true) {
+            Some(key)
+                if key.field == IndexValueField::Host
+                    && !self.library.read(cx).index_lists_hosts() =>
+            {
+                self.index_values = IndexFieldValues::NotRequested;
+                self.gate.next_run();
+                self.library.update(cx, LibraryApp::request_index_sorts);
+            }
             None => {
-                self.index_values = IndexArtistValues::NotRequested;
+                self.index_values = IndexFieldValues::NotRequested;
                 self.gate.next_run();
             }
-            Some(key) if self.index_values.key() == Some(key.as_str()) => {}
+            Some(key) if self.index_values.key() == Some(&key) => {}
             Some(key) => {
                 let generation = self.gate.next_run();
-                self.index_values = IndexArtistValues::Loading { key: key.clone() };
+                self.index_values = IndexFieldValues::Loading { key: key.clone() };
                 let ticket = self.gate.text_changed();
                 present_after(Motion::SearchPause.duration(), cx, move |this, cx| {
                     if this.gate.pause_ended(ticket) && this.gate.is_current(generation) {
@@ -189,14 +198,14 @@ impl SearchFieldListView {
     pub(crate) fn apply_index_names(
         &mut self,
         generation: RunGeneration,
-        key: &str,
-        rows: &[ArtistNameRow],
+        key: &FieldValueRequestKey,
+        names: Vec<String>,
         cx: &mut Context<Self>,
     ) {
         if self.answer_is_current(generation, key) {
-            self.index_values = IndexArtistValues::loaded(key.to_owned(), rows);
+            self.index_values = IndexFieldValues::loaded(key.clone(), names);
+            cx.notify();
         }
-        cx.notify();
     }
 
     /// Shows the error row for the failed request for `key`. A failure of
@@ -206,20 +215,18 @@ impl SearchFieldListView {
     pub(crate) fn apply_index_failure(
         &mut self,
         generation: RunGeneration,
-        key: &str,
+        key: &FieldValueRequestKey,
         cx: &mut Context<Self>,
     ) {
         if self.answer_is_current(generation, key) {
-            self.index_values = IndexArtistValues::Failed {
-                key: key.to_owned(),
-            };
+            self.index_values = IndexFieldValues::Failed { key: key.clone() };
+            cx.notify();
         }
-        cx.notify();
     }
 
     /// `true` when `generation` is current and `key` is the key of the
     /// request state (packet 005 decision D10).
-    fn answer_is_current(&self, generation: RunGeneration, key: &str) -> bool {
+    fn answer_is_current(&self, generation: RunGeneration, key: &FieldValueRequestKey) -> bool {
         self.gate.is_current(generation) && self.index_values.key() == Some(key)
     }
 
@@ -332,17 +339,19 @@ impl SearchFieldListView {
 
     fn view_model(&self, cx: &App) -> Option<FieldListVm> {
         let (text, selection) = read_input(&self.input, cx);
-        let library = self.library.read(cx).search_field_values();
+        let library = self.library.read(cx);
+        let local_values = library.search_field_values();
         let values = FieldValueRows {
-            library: &library,
+            library: &local_values,
             index: &self.index_values,
+            host_list: library.index_lists_hosts(),
         };
         FieldListVm::build_with(
             &text,
             selection,
             &self.state,
             &values,
-            self.library.read(cx).search_options(),
+            library.search_options(),
         )
     }
 
@@ -399,7 +408,7 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let command =
-            FetchArtistNameValues::new(self.musicindex_endpoint.clone(), request.key.clone());
+            FetchFieldNameValues::new(self.musicindex_endpoint.clone(), request.key.clone());
         let generation = request.generation;
         let names_list = self.search_field_list.downgrade();
         let failure_list = names_list.clone();
@@ -410,10 +419,10 @@ impl TopApp {
             command,
             CommandContext::next(),
             cx,
-            move |_, rows, cx| {
+            move |_, names, cx| {
                 // The view is gone only when the window closes.
                 let _ = names_list.update(cx, |view, cx| {
-                    view.apply_index_names(generation, &names_key, &rows, cx);
+                    view.apply_index_names(generation, &names_key, names, cx);
                 });
             },
             move |_, _error, cx| {
@@ -895,12 +904,16 @@ mod tests {
         let index_values = |list: &Entity<SearchFieldListView>, cx: &mut VisualTestContext| {
             cx.update(|_, cx| list.read(cx).index_values.clone())
         };
+        let key = |text: &str| field_value_request_key(text, text.len(), false).unwrap();
+        let artist = key("artist:ha");
+        let release = key("release:ha");
+        let longer = key("artist:hal");
         set_text(&input, "artist:ha", cx);
         let first = generation(&list, cx);
         assert_eq!(
             index_values(&list, cx),
-            IndexArtistValues::Loading {
-                key: "ha".to_owned()
+            IndexFieldValues::Loading {
+                key: artist.clone()
             }
         );
         set_text(&input, "artist:hal", cx);
@@ -908,52 +921,61 @@ mod tests {
         let current = generation(&list, cx);
         assert!(first < current);
 
-        let rows = [ArtistNameRow {
-            kind: crate::api::ArtistNameKind::Name,
-            name: "Haleen".to_owned(),
-            ..ArtistNameRow::default()
-        }];
+        let names = || vec!["Haleen".to_owned()];
         cx.update(|_, cx| {
             list.update(cx, |view, cx| {
-                view.apply_index_names(first, "ha", &rows, cx);
+                view.apply_index_names(first, &artist, names(), cx);
             });
         });
         assert_eq!(
             index_values(&list, cx),
-            IndexArtistValues::Loading {
-                key: "ha".to_owned()
+            IndexFieldValues::Loading {
+                key: artist.clone()
             }
         );
         cx.update(|_, cx| {
-            list.update(cx, |view, cx| view.apply_index_failure(first, "ha", cx));
+            list.update(cx, |view, cx| view.apply_index_failure(first, &artist, cx));
         });
         assert!(matches!(
             index_values(&list, cx),
-            IndexArtistValues::Loading { .. }
+            IndexFieldValues::Loading { .. }
         ));
         cx.update(|_, cx| {
             list.update(cx, |view, cx| {
-                view.apply_index_names(current, "hal", &rows, cx);
+                view.apply_index_names(current, &longer, names(), cx);
             });
         });
         assert!(matches!(
             index_values(&list, cx),
-            IndexArtistValues::Loading { .. }
+            IndexFieldValues::Loading { .. }
         ));
         cx.update(|_, cx| {
             list.update(cx, |view, cx| {
-                view.apply_index_names(current, "ha", &rows, cx);
+                view.apply_index_names(current, &artist, names(), cx);
             });
         });
         assert_eq!(
             index_values(&list, cx),
-            IndexArtistValues::Loaded {
-                key: "ha".to_owned(),
+            IndexFieldValues::Loaded {
+                key: artist.clone(),
                 names: vec!["Haleen".to_owned()],
             }
         );
 
+        set_text(&input, "release:ha", cx);
+        let current = generation(&list, cx);
+        cx.update(|_, cx| {
+            list.update(cx, |view, cx| {
+                view.apply_index_names(current, &artist, names(), cx);
+                view.apply_index_failure(current, &artist, cx);
+            });
+        });
+        assert_eq!(
+            index_values(&list, cx),
+            IndexFieldValues::Loading { key: release }
+        );
+
         set_text(&input, "title:x", cx);
-        assert_eq!(index_values(&list, cx), IndexArtistValues::NotRequested);
+        assert_eq!(index_values(&list, cx), IndexFieldValues::NotRequested);
     }
 }

@@ -1563,3 +1563,11 @@ Operator visual checks V1 and V2 remain open. No agent walked them yet.
 
 - V1: A Library file has a payment route, and its feed now gives no route ([ADR 0076](adr/0076-playlist-rss-check-for-stale-musicindex-records.md) Decision 9). "Update n files" shows "Payment route (TXXX:Podcast Value Routes): remove (file: …)". After the confirm, the file has no route frame and the next scan does not list the file.
 - V2: The payment split of a track page shows the fees after the other recipients, and the bar, the names line and the rows agree.
+
+## 82. ADR 0126 Task 005 Release And Host Field Values - 2026-12-22
+
+Operator visual checks V1 and V2 remain open.
+For V1, make sure the Library titles come first in Light and Dark.
+Make sure each Music Index title shows its source.
+For V2, examine the host rows for counts.
+[Task 005](tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md#operator-visual-check)
