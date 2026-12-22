@@ -23,6 +23,8 @@ The MusicIndex oldest-item date shows as the derived fact "First track published
   It also supersedes two Decision I rules. One rule gives fresh RSS the value. The other rule limits MusicIndex to a feed that the app has not fetched.
   It supersedes the provider priority, freshness, expiry and stale-label parts of each field refinement. The other parts stay in force.
 
+- Changed by: musicindex ADR 0150 R-SOURCEORDER-1 to R-SOURCEORDER-3, 2026-12-22, in Decision E. The orchestrator session sent this change. The shared crate gives the order of the audio sources, and a failed source gives the next one.
+
 Amended 2026-10-07: each MusicIndex request asks for each collection that its endpoint supports. A feed request asks for the nine feed collections, `tracks` included. A track request asks for the ten track collections.
 
 The operator decided this on 2026-10-07, after a measurement. The 471-track feed "GLOBAL FEDPILLED" gave 200,233 bytes in 0.080 s with the earlier Index feed list. It gave 200,251 bytes in 0.096 s with every collection. This replaces the include lists of packet 017. [Packet 052](../tasks/archive/adr-0075-task-052-full-include-lists.md) implemented it on 2026-10-07.
@@ -60,8 +62,11 @@ Amended 2026-09-19: added Decision D. The amendment limits the supported purpose
 It tightens this decision and reverses no earlier rule.
 
 Decision E, supported enclosures. Each operation selects only a format that it supports.
-Select the first supported primary enclosure, then the first supported enclosure, then a supported direct enclosure.
-The priority order is shared. Different operation capabilities can produce different selections.
+The order of the sources and the rule for a failed source are musicindex ADR 0150 R-SOURCEORDER-1 to R-SOURCEORDER-3.
+The crate `musicindex-feed` applies them, and HitIt has no choice rule of its own.
+The first source is the alternate with `default="true"`, then the RSS enclosure, then the other alternates in feed order.
+A download that fails tries the next source, and the operator sees an error only after the last source.
+`src/media_sources.rs` owns the list of media types that HitIt can read.
 
 ADR 0076 supersedes Decision F on 2026-09-24.
 

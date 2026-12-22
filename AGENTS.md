@@ -294,7 +294,7 @@ A defect stays in this list until the operator passes its checks.
 
 ### Stored Facts That Agents Need
 
-- Schema version 36 is current. The migration registry of ADR 0016 owns each
+- Schema version 37 is current. The migration registry of ADR 0016 owns each
   schema change.
 - [ADR 0130](docs/adr/0130-the-node-address-gives-the-service-bases.md):
   the setting is the node address, and HitIt reads the index base, the

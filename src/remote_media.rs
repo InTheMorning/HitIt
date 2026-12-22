@@ -146,6 +146,29 @@ fn redirect_url(base: &Url, response: &Response, what: &str) -> Result<Url> {
         .and_then(|url| parse_url(url.as_str(), what))
 }
 
+/// Gives the source failure of a download error, or `None` when the error does
+/// not come from the source (musicindex ADR 0150 R-SOURCEORDER-2 item 2).
+pub(crate) fn source_failure(
+    error: &musicindex_fetch::DownloadError,
+) -> Option<musicindex_feed::SourceFailure> {
+    use musicindex_feed::SourceFailure;
+    use musicindex_fetch::DownloadError;
+    match error {
+        DownloadError::Status { status, .. } => Some(SourceFailure::Http { status: *status }),
+        DownloadError::Blocked { .. } | DownloadError::BadUrl(_) => Some(SourceFailure::Refused),
+        DownloadError::Transport(_) => Some(SourceFailure::Transport),
+        // The crate gives a failed body read as `Io` with the HTTP error inside.
+        DownloadError::Io(error)
+            if error
+                .get_ref()
+                .is_some_and(|inner| inner.is::<reqwest::Error>()) =>
+        {
+            Some(SourceFailure::Transport)
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

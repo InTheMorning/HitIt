@@ -430,6 +430,18 @@ fn missing_rss_track(feed_title: Option<&str>, track: &Track, feed_url: &str) ->
 }
 
 fn fill_missing_download_source_from_local_row(track: &mut Track, local: &TrackRow) {
+    // The index can hold a newer enclosure than the stored RSS sources. The
+    // stored list applies only while it names the enclosure of the index.
+    let same_enclosure = track.enclosure_url.as_deref().is_none_or(|url| {
+        source_text_missing(Some(url))
+            || local
+                .media_candidates
+                .iter()
+                .any(|candidate| candidate.sources.iter().any(|source| source == url))
+    });
+    if track.media_candidates.is_empty() && same_enclosure {
+        track.media_candidates.clone_from(&local.media_candidates);
+    }
     if source_text_missing(track.enclosure_url.as_deref()) {
         track.enclosure_url.clone_from(&local.enclosure_url);
     }
@@ -647,6 +659,7 @@ pub fn track_row_to_api_track(row: &TrackRow) -> Track {
         explicit: row.explicit,
         enclosure_url: drop_placeholder(row.enclosure_url.clone()),
         enclosure_type: drop_placeholder(row.enclosure_type.clone()),
+        media_candidates: row.media_candidates.clone(),
         image_url: drop_placeholder(row.track_image_href.clone()),
         publisher_text: None,
         description: None,
@@ -736,8 +749,8 @@ pub(crate) fn prepare_track_for_subscription_observed(
             });
         }
     }
-    if let Some(enclosure) = select_audio_enclosure(track) {
-        let candidate = local_track_path(cfg, track, enclosure.format.canonical_extension());
+    if let Some(format) = select_audio_enclosure(track).and_then(|enclosure| enclosure.format) {
+        let candidate = local_track_path(cfg, track, format.canonical_extension());
         if candidate.exists() {
             return Ok(PreparedTrack::Existing { path: candidate });
         }
@@ -1009,6 +1022,7 @@ mod tests {
     fn track_row_to_api_track_maps_identity_fields() {
         let row = TrackRow {
             id: 7,
+            media_candidates: Vec::new(),
             feed_id: 3,
             feed_guid: Some("fg".into()),
             item_guid: "ig".into(),
@@ -1082,6 +1096,32 @@ mod tests {
         track.track_guid = Some("older-guid".into());
         track.enclosure_url.clone_from(&rows[0].enclosure_url);
         assert!(local_track_for_feed_download(&track, &rows).is_some());
+    }
+
+    #[test]
+    fn adr_0075_decision_e_stored_sources_apply_only_to_the_same_enclosure() {
+        let stored: Vec<crate::media_sources::MediaCandidate> =
+            serde_json::from_value(serde_json::json!([
+                {"kind": "defaultAlternate", "mimeType": "audio/flac", "sources": ["https://x/d.flac"]},
+                {"kind": "enclosure", "mimeType": "audio/mpeg", "sources": ["https://x/a.mp3"]}
+            ]))
+            .unwrap();
+        let local = TrackRow {
+            media_candidates: stored,
+            ..TrackRow::default()
+        };
+        for (url, count) in [
+            (None, 2),
+            (Some("https://x/a.mp3"), 2),
+            (Some("https://x/new.mp3"), 0),
+        ] {
+            let mut remote = Track {
+                enclosure_url: url.map(str::to_owned),
+                ..Track::default()
+            };
+            fill_missing_download_source_from_local_row(&mut remote, &local);
+            assert_eq!(remote.media_candidates.len(), count, "{url:?}");
+        }
     }
 
     #[test]

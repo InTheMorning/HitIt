@@ -436,6 +436,10 @@ pub struct Track {
     /// field.
     #[serde(skip)]
     pub license_text: Option<String>,
+    /// The audio sources of the RSS item in trial order (ADR 0075 Decision
+    /// E). This app's own RSS reader is the only writer.
+    #[serde(skip)]
+    pub media_candidates: Vec<crate::media_sources::MediaCandidate>,
     pub enclosure_url: Option<String>,
     pub enclosure_type: Option<String>,
     pub enclosure_bytes: Option<i64>,

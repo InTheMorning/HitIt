@@ -15,6 +15,7 @@ use super::helpers::*;
 use super::host::HostThrottled;
 use crate::api::Client as MusicIndexClient;
 use crate::db;
+use crate::media_sources::MediaCandidate;
 
 /// One parsed RSS document: the channel values and one item for each RSS
 /// item with a GUID (ADR 0076 packet 002).
@@ -91,6 +92,8 @@ pub(crate) struct ParsedItem {
     pub(crate) people_json: Option<String>,
     pub(crate) item_value_json: Option<String>,
     pub(crate) extra_json: String,
+    /// The audio sources in trial order (ADR 0075 Decision E).
+    pub(crate) media_candidates: Vec<MediaCandidate>,
     pub(crate) description: Option<String>,
     pub(crate) contributors: Vec<db::LocalContributorInput>,
     pub(crate) links: Vec<db::LocalIdentityLinkInput>,
@@ -199,7 +202,8 @@ pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
             None => continue,
         };
 
-        let (enclosure_url, enclosure_type) = selected_enclosure(item);
+        let media_candidates = crate::media_sources::item_candidates(item);
+        let (enclosure_url, enclosure_type) = stored_enclosure(item, &media_candidates);
         let item_link = item.link().map(|s| s.to_string());
 
         // Provisional music fields (ID3 will become canonical once downloaded)
@@ -248,7 +252,12 @@ pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
             track_image_mime: None,
             people_json: collect_people_json(item.extensions()),
             item_value_json: value_block_json(item.extensions(), "podcast", "value"),
-            extra_json: track_extra_json(transcript_url.as_deref(), transcript_type.as_deref()),
+            extra_json: track_extra_json(
+                transcript_url.as_deref(),
+                transcript_type.as_deref(),
+                &media_candidates,
+            ),
+            media_candidates,
             description: item.description().map(ToOwned::to_owned),
             contributors: contributor_inputs_from_extensions(item.extensions()),
             links: {
@@ -280,55 +289,22 @@ pub(crate) fn parse_feed_document(body: &[u8]) -> Result<ParsedFeedDocument> {
     })
 }
 
-/// ADR 0075 Decision E: the first supported primary enclosure, then the
-/// first supported enclosure. The direct `<enclosure>` and each
-/// `podcast:alternateEnclosure` with `default="true"` are primary. When no
-/// candidate is supported, the direct enclosure stays the stored value, as
-/// before this packet.
-fn selected_enclosure(item: &rss::Item) -> (Option<String>, Option<String>) {
-    let direct = item.enclosure().map(|enclosure| {
-        let mime = enclosure.mime_type().trim();
+/// The stored enclosure: the first source of the shared order (ADR 0075
+/// Decision E). With no candidate, the RSS enclosure stays the stored value,
+/// because the URL also identifies the item.
+fn stored_enclosure(
+    item: &rss::Item,
+    candidates: &[MediaCandidate],
+) -> (Option<String>, Option<String>) {
+    if let Some(first) = candidates.first() {
+        return (first.sources.first().cloned(), first.mime_type.clone());
+    }
+    item.enclosure().map_or((None, None), |enclosure| {
         (
-            enclosure.url().to_string(),
-            (!mime.is_empty()).then(|| mime.to_string()),
-            true,
+            Some(enclosure.url().to_owned()),
+            clean_text(Some(enclosure.mime_type())),
         )
-    });
-    let alternates = item
-        .extensions()
-        .get("podcast")
-        .and_then(|podcast| podcast.get("alternateEnclosure"))
-        .map(|alternates| {
-            alternates
-                .iter()
-                .filter_map(|alternate| {
-                    let url = alternate
-                        .children
-                        .get("source")?
-                        .iter()
-                        .find_map(|source| clean_attr(source, "uri"))?;
-                    let primary = alternate
-                        .attrs
-                        .get("default")
-                        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"));
-                    Some((url, clean_attr(alternate, "type"), primary))
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-    let candidates = direct.iter().cloned().chain(alternates).collect::<Vec<_>>();
-    let supported = |(url, mime, _): &&(String, Option<String>, bool)| {
-        crate::track_compare::enclosure_supported(mime.as_deref(), url)
-    };
-    candidates
-        .iter()
-        .filter(|candidate| candidate.2)
-        .find(supported)
-        .or_else(|| candidates.iter().find(supported))
-        .or(direct.as_ref())
-        .map_or((None, None), |(url, mime, _)| {
-            (Some(url.clone()), mime.clone())
-        })
+    })
 }
 
 /// Direct `podcast:txt purpose="npub"` elements with a valid identity.
@@ -689,8 +665,18 @@ pub(crate) fn upsert_item_columns(
     .context("upsert track")
 }
 
-fn track_extra_json(transcript_url: Option<&str>, transcript_type: Option<&str>) -> String {
+fn track_extra_json(
+    transcript_url: Option<&str>,
+    transcript_type: Option<&str>,
+    media_candidates: &[MediaCandidate],
+) -> String {
     let mut object = serde_json::Map::new();
+    if !media_candidates.is_empty() {
+        object.insert(
+            db::MEDIA_CANDIDATES_KEY.into(),
+            serde_json::json!(media_candidates),
+        );
+    }
     if let Some(transcript_url) = transcript_url
         .map(str::trim)
         .filter(|value| !value.is_empty())

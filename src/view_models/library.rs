@@ -7751,6 +7751,7 @@ mod tests {
             pub_date: None,
             explicit: None,
             transcript_url: None,
+            media_candidates: Vec::new(),
         }
     }
 

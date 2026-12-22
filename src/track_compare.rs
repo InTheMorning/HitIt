@@ -11,12 +11,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context, Result};
 
-use crate::api::{SourceEnclosure, Track};
+use crate::api::Track;
 use crate::audio_format::AudioFormat;
 use crate::audio_tags::AudioTags;
 use crate::config::DownloadConfig;
 use crate::http_client::enclosure_client as download_client;
 use musicindex_convert::ConversionOutcome;
+use musicindex_feed::{SourceAction, SourceFailure, SourceInput};
 
 const PUBLISHER_TAG_KEY: &str = "V4V_PUBLISHER";
 const MAX_PATH_PART_CHARS: usize = 120;
@@ -25,8 +26,21 @@ const MAX_PATH_PART_CHARS: usize = 120;
 pub struct SelectedEnclosure {
     pub url: String,
     pub mime_type: Option<String>,
-    pub is_primary: bool,
-    pub format: AudioFormat,
+    /// The format that the URL or the media type declares, if any.
+    pub format: Option<AudioFormat>,
+}
+
+impl SelectedEnclosure {
+    fn from_action(action: SourceAction) -> Option<Self> {
+        let SourceAction::Try { url, mime_type, .. } = action else {
+            return None;
+        };
+        Some(Self {
+            format: declared_format(mime_type.as_deref(), &url),
+            url,
+            mime_type,
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -208,15 +222,9 @@ pub struct ComparisonRow {
     pub status: ComparisonStatus,
 }
 
+/// Gives the first audio source of a track (ADR 0075 Decision E).
 pub fn select_audio_enclosure(track: &Track) -> Option<SelectedEnclosure> {
-    let source_enclosures = track.source_enclosures.as_deref().unwrap_or_default();
-
-    source_enclosures
-        .iter()
-        .filter(|enclosure| enclosure.is_primary == Some(true))
-        .find_map(selected_source_enclosure)
-        .or_else(|| source_enclosures.iter().find_map(selected_source_enclosure))
-        .or_else(|| selected_track_enclosure(track))
+    SelectedEnclosure::from_action(crate::media_sources::start_trial(track).1)
 }
 
 pub fn local_track_path(cfg: &DownloadConfig, track: &Track, extension: &str) -> PathBuf {
@@ -463,7 +471,7 @@ fn download_track_with(
     cfg: &DownloadConfig,
     track: &Track,
     control: &DownloadControl,
-    download: impl FnOnce(
+    mut download: impl FnMut(
         &str,
         &Path,
         &mut dyn FnMut(musicindex_fetch::Progress) -> ControlFlow<()>,
@@ -473,20 +481,11 @@ fn download_track_with(
     >,
 ) -> Result<DownloadedTrack> {
     control.check()?;
-    let enclosure =
-        select_audio_enclosure(track).ok_or_else(|| anyhow!("no supported audio enclosure"))?;
-    let declared_format = enclosure.format;
-    let final_path_initial = local_track_path(cfg, track, declared_format.canonical_extension());
+    let (mut trial, first) = crate::media_sources::start_trial(track);
+    let mut enclosure = SelectedEnclosure::from_action(first)
+        .ok_or_else(|| anyhow!("no supported audio enclosure"))?;
     let staging = create_staging_dir(cfg)?;
     let staging_dir = staging.path();
-
-    let filename = final_path_initial
-        .file_name()
-        .map(|n| n.to_owned())
-        .unwrap_or_else(|| {
-            std::ffi::OsString::from(format!("track.{}", declared_format.canonical_extension()))
-        });
-    let staged = staging_dir.join(&filename);
 
     // Helper that cleans the staging dir if we bail out before constructing
     // DownloadedTrack (which would otherwise own the cleanup).
@@ -497,65 +496,35 @@ fn download_track_with(
         err
     };
 
-    // musicindex ADR 0092 R-STATION-1 item 5: the download comes from the
-    // shared crate. It leaves no file at `staged` when it fails.
-    let mut latest = DownloadBytes::default();
-    let result = download(&enclosure.url, &staged, &mut |progress| {
-        latest = DownloadBytes {
-            received: progress.received,
-            length: progress.length,
-        };
-        control.report(latest, Instant::now(), false);
-        if control.is_stopped() {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    });
-    control.report(latest, Instant::now(), true);
-    if let Err(err) = result {
-        let err = if control.is_stopped() {
-            musicindex_fetch::DownloadError::Stopped
-        } else {
-            err
-        };
-        // ADR 0116 task 001: keep the host and status without the full URL.
-        let error = match err {
-            musicindex_fetch::DownloadError::Status { url, status } => {
-                crate::remote_media::MediaHttpError::from_url(&url, status).into()
-            }
-            error => {
-                anyhow::Error::new(error).context(format!("download enclosure {}", enclosure.url))
-            }
-        };
-        return Err(cleanup_on_err(error));
-    }
-
-    // The bytes must be a container we support. Falling back to the declared
-    // format here would relabel a redirect landing page as the expected audio
-    // format, and the mismatch warning below would never fire (ADR 0056).
-    let detected_format = match AudioFormat::detect_from_file(&staged) {
-        Ok(format) => format,
-        Err(err) => {
-            return Err(cleanup_on_err(err.context(format!(
-                "downloaded enclosure for {} is not a supported audio container",
-                enclosure.url
-            ))))
+    // musicindex ADR 0150 R-SOURCEORDER-2 item 5: after a failed source, the
+    // download tries the next one. The error is the error of the last source.
+    let (staged, detected_format) = loop {
+        let staged = staging_dir.join(staged_file_name(cfg, track, &enclosure));
+        let (failure, error) =
+            match download_source(&enclosure.url, &staged, control, &mut download) {
+                Ok(format) => break (staged, format),
+                Err(SourceError::Final(error)) => return Err(cleanup_on_err(error)),
+                Err(SourceError::Failed(failure, error)) => (failure, error),
+            };
+        match SelectedEnclosure::from_action(trial.step(SourceInput::Failed(failure))) {
+            Some(next) => enclosure = next,
+            None => return Err(cleanup_on_err(error)),
         }
     };
+    let declared_format = enclosure.format;
 
     let mut warnings: Vec<String> = Vec::new();
-    if detected_format != declared_format {
+    if let Some(declared) = declared_format.filter(|declared| *declared != detected_format) {
         warnings.push(format!(
             "RSS declared {} but file is {}",
-            declared_format.display_label(),
+            declared.display_label(),
             detected_format.display_label()
         ));
     }
 
     // Rename within the staging dir so the extension matches the detected
     // container before we hand the file to the tagging pipeline.
-    let current_path = if detected_format != declared_format {
+    let current_path = if declared_format != Some(detected_format) {
         let stem = staged
             .file_stem()
             .map(|s| s.to_os_string())
@@ -601,6 +570,90 @@ fn download_track_with(
     };
     downloaded.convert(cfg);
     Ok(downloaded)
+}
+
+/// The end of one source in a download.
+enum SourceError {
+    /// The source failed, and the trial selects the next one.
+    Failed(SourceFailure, anyhow::Error),
+    /// A stop, a file limit or a local file error. No other source can help.
+    Final(anyhow::Error),
+}
+
+fn staged_file_name(
+    cfg: &DownloadConfig,
+    track: &Track,
+    enclosure: &SelectedEnclosure,
+) -> std::ffi::OsString {
+    let extension = enclosure
+        .format
+        .map_or("download", |format| format.canonical_extension());
+    local_track_path(cfg, track, extension)
+        .file_name()
+        .map_or_else(|| format!("track.{extension}").into(), ToOwned::to_owned)
+}
+
+/// Downloads one source to `staged` and gives the format of its bytes.
+fn download_source(
+    url: &str,
+    staged: &Path,
+    control: &DownloadControl,
+    download: &mut impl FnMut(
+        &str,
+        &Path,
+        &mut dyn FnMut(musicindex_fetch::Progress) -> ControlFlow<()>,
+    ) -> std::result::Result<
+        musicindex_fetch::Download,
+        musicindex_fetch::DownloadError,
+    >,
+) -> std::result::Result<AudioFormat, SourceError> {
+    // musicindex ADR 0092 R-STATION-1 item 5: the download comes from the
+    // shared crate. It leaves no file at `staged` when it fails.
+    let mut latest = DownloadBytes::default();
+    let result = download(url, staged, &mut |progress| {
+        latest = DownloadBytes {
+            received: progress.received,
+            length: progress.length,
+        };
+        control.report(latest, Instant::now(), false);
+        if control.is_stopped() {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    control.report(latest, Instant::now(), true);
+    if let Err(error) = result {
+        if control.is_stopped() {
+            return Err(SourceError::Final(
+                musicindex_fetch::DownloadError::Stopped.into(),
+            ));
+        }
+        let failure = crate::remote_media::source_failure(&error);
+        // ADR 0116 task 001: keep the host and status without the full URL.
+        let error = match error {
+            musicindex_fetch::DownloadError::Status { url, status } => {
+                crate::remote_media::MediaHttpError::from_url(&url, status).into()
+            }
+            error => anyhow::Error::new(error).context(format!("download enclosure {url}")),
+        };
+        return Err(match failure {
+            Some(failure) => SourceError::Failed(failure, error),
+            None => SourceError::Final(error),
+        });
+    }
+
+    // The bytes must be a container we support. Falling back to the declared
+    // format here would relabel a redirect landing page as the expected audio
+    // format, and the mismatch warning would never fire (ADR 0056).
+    AudioFormat::detect_from_file(staged).map_err(|error| {
+        SourceError::Failed(
+            SourceFailure::Undecodable,
+            error.context(format!(
+                "downloaded enclosure for {url} is not a supported audio container"
+            )),
+        )
+    })
 }
 
 fn create_staging_dir(cfg: &DownloadConfig) -> Result<retained::OwnedStaging> {
@@ -665,49 +718,11 @@ pub fn compare_track_tags(track: &Track, tags: &AudioTags) -> Vec<ComparisonRow>
     rows
 }
 
-fn selected_source_enclosure(enclosure: &SourceEnclosure) -> Option<SelectedEnclosure> {
-    let url = normalized(enclosure.url.as_deref())?;
-    let format = classify_enclosure(enclosure.mime_type.as_deref(), &url)?;
-
-    Some(SelectedEnclosure {
-        url,
-        mime_type: normalized(enclosure.mime_type.as_deref()),
-        is_primary: enclosure.is_primary.unwrap_or(false),
-        format,
-    })
-}
-
-fn selected_track_enclosure(track: &Track) -> Option<SelectedEnclosure> {
-    let url = normalized(track.enclosure_url.as_deref())?;
-    let format = classify_enclosure(track.enclosure_type.as_deref(), &url)?;
-
-    Some(SelectedEnclosure {
-        url,
-        mime_type: normalized(track.enclosure_type.as_deref()),
-        is_primary: true,
-        format,
-    })
-}
-
-/// ADR 0075 Decision E: `true` when the download capability supports the
-/// enclosure. The RSS parse of ADR 0076 packet 002 uses the same check.
-pub(crate) fn enclosure_supported(mime_type: Option<&str>, url: &str) -> bool {
-    classify_enclosure(mime_type, url).is_some()
-}
-
-fn classify_enclosure(mime_type: Option<&str>, url: &str) -> Option<AudioFormat> {
-    let from_mime = mime_type
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .and_then(AudioFormat::from_declared_mime);
-    let from_ext = AudioFormat::from_url_extension(url);
-    // URL extension trumps declared mime on disagreement (feeds frequently lie).
-    match (from_mime, from_ext) {
-        (Some(mime), Some(ext)) if mime != ext => Some(ext),
-        (Some(mime), _) => Some(mime),
-        (None, Some(ext)) => Some(ext),
-        (None, None) => None,
-    }
+/// Gives the declared format of a source. The URL extension wins over the
+/// media type, because feeds frequently declare an incorrect type.
+fn declared_format(mime_type: Option<&str>, url: &str) -> Option<AudioFormat> {
+    AudioFormat::from_url_extension(url)
+        .or_else(|| mime_type.and_then(AudioFormat::from_declared_mime))
 }
 
 fn comparison_row(
@@ -895,13 +910,13 @@ mod tests {
     }
 
     #[test]
-    fn prefers_first_primary_audio_source_enclosure() {
+    fn musicindex_adr_0150_enclosure_comes_before_the_alternates() {
         let mut track = track();
         track.source_enclosures = Some(vec![
             SourceEnclosure {
                 url: Some("https://example.com/notes.txt".into()),
                 mime_type: Some("text/plain".into()),
-                is_primary: Some(true),
+                is_primary: Some(false),
                 ..SourceEnclosure::default()
             },
             SourceEnclosure {
@@ -924,8 +939,7 @@ mod tests {
             Some(SelectedEnclosure {
                 url: "https://example.com/song.mp3".into(),
                 mime_type: Some("audio/mpeg".into()),
-                is_primary: true,
-                format: AudioFormat::Mp3,
+                format: Some(AudioFormat::Mp3),
             })
         );
     }
@@ -952,7 +966,7 @@ mod tests {
         }]);
 
         let selected = select_audio_enclosure(&track).expect("selected");
-        assert_eq!(selected.format, AudioFormat::Wav);
+        assert_eq!(selected.format, Some(AudioFormat::Wav));
     }
 
     #[test]
@@ -1211,6 +1225,66 @@ mod tests {
                 .is_none(),
             "staging must be cleaned after a rejected download"
         );
+    }
+
+    /// musicindex ADR 0150 R-SOURCEORDER-2 items 2 and 5: an HTTP error, a cut
+    /// body and a page that is not audio each give the next source.
+    #[test]
+    fn musicindex_adr_0150_download_tries_the_next_source_after_each_failure() {
+        use std::io::{Read, Write};
+        const MP3: &[u8] = b"ID3\x04\x00\x00\x00\x00\x00\x00mp3data";
+        let answers: [(&str, usize, &[u8]); 4] = [
+            ("404 Not Found", 0, b""),
+            ("200 OK", 900, MP3),
+            ("200 OK", 18, b"<html>moved</html>"),
+            ("200 OK", MP3.len(), MP3),
+        ];
+        let listener = crate::test_ports::fresh_local_listener().unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            answers.map(|(status, length, body)| {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0_u8; 2048];
+                let count = stream.read(&mut request).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+                stream.write_all(body).unwrap();
+                let request = String::from_utf8_lossy(&request[..count]).into_owned();
+                request.split(' ').nth(1).unwrap().to_owned()
+            })
+        });
+        let temp = tempfile::tempdir().unwrap();
+        let cfg = DownloadConfig {
+            music_dir: temp.path().join("music"),
+            flac_path: Ok(None),
+        };
+        let mut track = track();
+        track.source_enclosures = Some(
+            ["a.flac", "b.mp3", "c.mp3", "d.mp3"]
+                .iter()
+                .enumerate()
+                .map(|(position, name)| SourceEnclosure {
+                    url: Some(format!("{base}/{name}")),
+                    is_primary: Some(position == 0),
+                    position: i64::try_from(position).ok(),
+                    ..SourceEnclosure::default()
+                })
+                .collect(),
+        );
+
+        let downloaded = download_track(&cfg, &track).expect("the last source is good");
+
+        assert_eq!(
+            server.join().unwrap(),
+            ["/a.flac", "/b.mp3", "/c.mp3", "/d.mp3"]
+        );
+        assert_eq!(downloaded.enclosure.url, format!("{base}/d.mp3"));
+        assert_eq!(downloaded.format_warning, None);
+        assert_eq!(fs::read(&downloaded.path).unwrap(), MP3);
+        assert!(downloaded.final_path.ends_with("04 - Song- Title-.mp3"));
     }
 
     /// R56-5-01: a declared enclosure byte count that disagrees with the

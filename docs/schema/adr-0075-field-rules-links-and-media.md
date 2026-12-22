@@ -220,43 +220,27 @@ typed list, `source_enclosures` (line 185). `api::SourceEnclosure`, line 325,
 holds `url`, `mime_type`, `bytes`, `rel`, `title`, `is_primary`, `source` and
 `extraction_path`. It has neither `entity_type` nor `entity_id`.
 
-### Three Different Selection Orders
+### One Selection Order
 
-`src/track_compare.rs::select_audio_enclosure`, line 209, selects the first supported primary enclosure.
-It then tries the first supported enclosure, followed by a supported scalar enclosure.
-`selected_source_enclosure`, line 493, requires a nonempty URL and a recognized audio format.
-An unsupported primary entry does not prevent selection of a later supported entry.
+`src/media_sources.rs` gives the media elements of an RSS item, or the fields of
+an `api::Track`, to the crate `musicindex-feed`. The crate gives the sources in
+trial order. `src/track_compare.rs::select_audio_enclosure` returns the first
+source, and `download_track_with` tries each source in turn.
 
-`src/view_models/track.rs::play_url`, line 123, uses a different order. It
-checks the scalar `enclosure_url` first (when non-empty), then the first
-`source_enclosures` entry marked `is_primary` (line 188), then the first
-`source_enclosures` entry with any URL (line 195). This function is a second
-consumer of `source_enclosures`, and its order is not the same as
-`select_audio_enclosure`'s order.
+`tracks.extra_json` keeps the sources of the RSS item under the key
+`media_candidates`. The columns `enclosure_url` and `enclosure_type` hold the
+first source.
 
-`src/views.rs::TrackView`, lines 662 to 664 and 714 to 716, reads only the
-scalar `enclosure_url`, `enclosure_type` and `enclosure_bytes` fields for its
-`audio_url`, `mime` and `bytes` fields. It does not read `source_enclosures`
-at all.
-
-This document treats the enclosure as one conceptual field. The display path
-(`TrackView`), the download-selection path (`select_audio_enclosure`) and the
-playback path (`play_url`) use three different rules for that one field.
+`src/views.rs::TrackView` reads only the scalar `enclosure_url`,
+`enclosure_type` and `enclosure_bytes` fields for its `audio_url`, `mime` and
+`bytes` fields. It selects no source.
 
 ### Accepted Enclosure Rule
 
-The operator accepted ADR 0075 Decision E on 2026-09-19.
-Each operation selects only formats that it supports, in this order:
+[ADR 0075](../adr/0075-metadata-ownership-and-completeness.md) Decision E owns
+the rule. It applies musicindex ADR 0150 R-SOURCEORDER-1 to R-SOURCEORDER-3.
 
-1. The first supported primary enclosure.
-2. The first supported enclosure.
-3. A supported enclosure from the direct scalar fields.
-
-Use one priority order with an explicit capability check for each operation.
-Playback and download can select different files when their supported formats differ.
-Keep the selected URL, MIME type, and byte count from the same enclosure.
-No supported candidate means no available action for that operation.
-The implementation packet must name each capability owner and test the unsupported-primary case.
+No supported source means no available action for that operation.
 This document does not define new playback capabilities or release deferred playback work.
 
 ### Enclosure Transport Correction

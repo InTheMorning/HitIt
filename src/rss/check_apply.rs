@@ -37,8 +37,9 @@ const RSS_SOURCE: &str = "rss";
 /// document raises this value. A feed that holds a lower revision gets its
 /// next request with no validators, so HTTP `304` cannot hide the new value
 /// (ADR 0076 Decision 2). Revision 2 reads the first Lightning value block
-/// (ADR 0099 Decision 1).
-pub(crate) const RSS_READER_REVISION: i64 = 2;
+/// (ADR 0099 Decision 1). Revision 3 reads each source of the alternate
+/// enclosures (ADR 0075 Decision E).
+pub(crate) const RSS_READER_REVISION: i64 = 3;
 const NOSTR_SCHEMES: [&str; 2] = ["nostr_npub", "nostr_nprofile"];
 
 /// The result of one applied document.
@@ -683,6 +684,8 @@ impl Apply<'_> {
                 set_track_column(conn, track_id, "enclosure_type", mime.as_deref())
             },
         )?;
+        // ADR 0075 Decision E: a new alternate does not change the enclosure.
+        db::set_track_media_candidates(self.conn, track_id, &item.media_candidates)?;
 
         let (seconds, raw) = (item.duration_seconds, item.itunes_duration_raw.clone());
         self.element(
@@ -1647,6 +1650,55 @@ mod tests {
             rows(&subscribed, TRACK_COLUMNS_SQL)
         );
         assert_eq!(rows(&checked, TRACK_COLUMNS_SQL).len(), 2);
+    }
+
+    /// ADR 0075 Decision E: a check stores a new alternate of an item with the
+    /// same enclosure, keeps the other JSON keys and records no difference.
+    #[test]
+    fn adr_0075_decision_e_check_stores_the_new_audio_sources() {
+        let before = document(&first());
+        let after = String::from_utf8(before.clone()).unwrap().replace(
+            r#" length="100"/>"#,
+            r#" length="100"/><podcast:alternateEnclosure type="audio/flac"><podcast:source uri="https://b.test/a.flac"/></podcast:alternateEnclosure>"#,
+        );
+        let (conn, feed_id) = subscribed(&before);
+        conn.execute(
+            "UPDATE tracks SET extra_json = json_set(extra_json, '$.other', 1)",
+            [],
+        )
+        .unwrap();
+        let source_count = |conn: &Connection| {
+            crate::db::feed_tracks(conn, 1)
+                .unwrap()
+                .iter()
+                .map(|row| row.media_candidates.len())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(source_count(&conn), [1, 1]);
+
+        let baseline = run(&conn, T1);
+        apply_checked_document(&conn, baseline, feed_id, &before, T1).unwrap();
+        let run_id = run(&conn, T2);
+        let applied = apply_checked_document(&conn, run_id, feed_id, after.as_bytes(), T2).unwrap();
+
+        assert_eq!(applied.differences, 0);
+        assert_eq!(source_count(&conn), [2, 2]);
+        let kept: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM tracks WHERE json_extract(extra_json, '$.other') = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, 2);
+
+        // Another writer changes the enclosure. The old list is then not used.
+        conn.execute(
+            "UPDATE tracks SET enclosure_url = 'https://c.test/x.mp3'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(source_count(&conn), [0, 0]);
     }
 
     /// R2-04: each compared element gives a difference when its value

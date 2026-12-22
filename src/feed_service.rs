@@ -1152,6 +1152,7 @@ mod tests {
             pub_date: None,
             explicit: None,
             transcript_url: None,
+            media_candidates: Vec::new(),
         };
 
         let context = track_row_to_track_context(&track);
@@ -1193,6 +1194,7 @@ mod tests {
             pub_date: None,
             explicit: None,
             transcript_url: None,
+            media_candidates: Vec::new(),
         };
         let track = Track {
             track_guid: Some("track-guid".into()),
@@ -1277,6 +1279,7 @@ mod tests {
             pub_date: None,
             explicit: None,
             transcript_url: None,
+            media_candidates: Vec::new(),
         };
         let track = Track {
             track_guid: Some("\u{2026}".into()),
@@ -1325,6 +1328,7 @@ mod tests {
     #[test]
     fn local_track_row_strips_placeholder_text_at_projection_boundary() {
         let polluted_row = TrackRow {
+            media_candidates: Vec::new(),
             id: 1,
             feed_id: 2,
             feed_guid: Some("feed-guid".into()),

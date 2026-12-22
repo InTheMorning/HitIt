@@ -1,0 +1,236 @@
+//! The audio sources of a track, in the order of the shared crate.
+//!
+//! `musicindex-feed` owns the order and the failure rule (musicindex ADR 0150
+//! R-SOURCEORDER-1 to R-SOURCEORDER-3, ADR 0075 Decision E). This module gives
+//! the crate the media elements of an item and the media types that `HitIt`
+//! can read. It has no choice rule of its own.
+#![warn(clippy::pedantic)]
+
+pub use musicindex_feed::MediaCandidate;
+use musicindex_feed::{
+    media_candidates, AlternateInput, EnclosureInput, ItemMedia, PlayableTypes, SourceAction,
+    SourceInput, SourceTrial,
+};
+
+use crate::api::Track;
+
+/// The media types that a download can read. Each app owns its list
+/// (musicindex ADR 0150 R-SOURCEORDER-3 item 5).
+///
+/// The list includes the spellings that feeds give for these formats, and the
+/// two types for unknown bytes. The first bytes of the file give the format.
+const PLAYABLE_TYPES: &[&str] = &[
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/mpg",
+    "audio/x-mp3",
+    "audio/x-mpeg",
+    "audio/mpeg3",
+    "audio/x-mpeg-3",
+    "audio/flac",
+    "audio/x-flac",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/ogg",
+    "application/ogg",
+    "audio/vorbis",
+    "audio/opus",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/wave",
+    "audio/vnd.wave",
+    "application/octet-stream",
+    "binary/octet-stream",
+];
+
+fn playable() -> PlayableTypes {
+    PlayableTypes::Only(PLAYABLE_TYPES.iter().map(ToString::to_string).collect())
+}
+
+/// Gives the candidates of an RSS item.
+pub(crate) fn item_candidates(item: &rss::Item) -> Vec<MediaCandidate> {
+    let attribute = |element: &rss::extension::Extension, name: &str| {
+        element
+            .attrs
+            .get(name)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    let alternates = item
+        .extensions()
+        .get("podcast")
+        .and_then(|podcast| podcast.get("alternateEnclosure"))
+        .into_iter()
+        .flatten()
+        .map(|alternate| AlternateInput {
+            mime_type: attribute(alternate, "type"),
+            sources: alternate
+                .children
+                .get("source")
+                .into_iter()
+                .flatten()
+                .filter_map(|source| attribute(source, "uri"))
+                .collect(),
+            rel: attribute(alternate, "rel"),
+            default: attribute(alternate, "default")
+                .is_some_and(|value| value.eq_ignore_ascii_case("true")),
+        })
+        .collect();
+    let media = ItemMedia {
+        enclosure: item.enclosure().map(|enclosure| EnclosureInput {
+            url: enclosure.url().to_owned(),
+            mime_type: Some(enclosure.mime_type().to_owned()),
+        }),
+        alternates,
+    };
+    media_candidates(&media, &playable())
+}
+
+/// Gives the candidates of a track.
+///
+/// The stored RSS candidates come first. A track with none uses the fields of
+/// the `MusicIndex` answer. The stored contract gives no `default` field, so
+/// the crate gets no default alternate (R-SOURCEORDER-3 item 3).
+fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
+    if !track.media_candidates.is_empty() {
+        return track.media_candidates.clone();
+    }
+    let (primary, mut alternates): (Vec<_>, Vec<_>) = track
+        .source_enclosures
+        .iter()
+        .flatten()
+        .filter(|enclosure| enclosure.url.is_some())
+        .partition(|enclosure| enclosure.is_primary == Some(true));
+    alternates.sort_by_key(|alternate| alternate.position);
+    let enclosure = primary
+        .first()
+        .map(|enclosure| (&enclosure.url, &enclosure.mime_type))
+        .or(Some((&track.enclosure_url, &track.enclosure_type)))
+        .and_then(|(url, mime_type)| {
+            Some(EnclosureInput {
+                url: url.clone()?,
+                mime_type: mime_type.clone(),
+            })
+        });
+    let media = ItemMedia {
+        enclosure,
+        alternates: alternates
+            .into_iter()
+            .map(|alternate| AlternateInput {
+                mime_type: alternate.mime_type.clone(),
+                sources: alternate.url.iter().cloned().collect(),
+                rel: alternate.rel.clone(),
+                default: false,
+            })
+            .collect(),
+    };
+    media_candidates(&media, &playable())
+}
+
+/// Starts the trial of the sources of a track. The action is the first source.
+pub(crate) fn start_trial(track: &Track) -> (SourceTrial, SourceAction) {
+    let mut trial = SourceTrial::new(track_candidates(track));
+    let first = trial.step(SourceInput::Start);
+    (trial, first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::SourceEnclosure;
+    use crate::audio_format::AudioFormat;
+
+    fn item(elements: &str) -> rss::Item {
+        let text = format!(
+            r#"<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>T</title><link>https://a.test</link><description>D</description><item><guid>1</guid>{elements}</item></channel></rss>"#
+        );
+        rss::Channel::read_from(text.as_bytes())
+            .unwrap()
+            .into_items()
+            .remove(0)
+    }
+
+    fn urls(candidates: &[MediaCandidate]) -> Vec<&str> {
+        candidates
+            .iter()
+            .flat_map(|candidate| candidate.sources.iter().map(String::as_str))
+            .collect()
+    }
+
+    /// R-SOURCEORDER-1: the default alternate comes before the enclosure, each
+    /// source stays, and a different version of the song is not a candidate.
+    #[test]
+    fn musicindex_adr_0150_rss_item_gives_each_source_in_the_shared_order() {
+        let item = item(
+            r#"<enclosure url="https://a.test/main.mp3" type="audio/mpeg" length="1"/>
+            <podcast:alternateEnclosure type="audio/ogg"><podcast:source uri="ipfs://x"/><podcast:source uri="https://a.test/1.ogg"/><podcast:source uri="https://b.test/1.ogg"/></podcast:alternateEnclosure>
+            <podcast:alternateEnclosure type="audio/mpeg" rel="instrumental"><podcast:source uri="https://a.test/inst.mp3"/></podcast:alternateEnclosure>
+            <podcast:alternateEnclosure type="video/mp4"><podcast:source uri="https://a.test/v.mp4"/></podcast:alternateEnclosure>
+            <podcast:alternateEnclosure type="audio/flac" default="true"><podcast:source uri="https://a.test/d.flac"/></podcast:alternateEnclosure>"#,
+        );
+        assert_eq!(
+            urls(&item_candidates(&item)),
+            [
+                "https://a.test/d.flac",
+                "https://a.test/main.mp3",
+                "https://a.test/1.ogg",
+                "https://b.test/1.ogg",
+            ]
+        );
+    }
+
+    /// R-SOURCEORDER-1 item 3: an enclosure with no media type stays.
+    #[test]
+    fn musicindex_adr_0150_enclosure_with_an_empty_type_stays() {
+        let item = item(r#"<enclosure url="https://a.test/play?id=1" type="" length="1"/>"#);
+        assert_eq!(urls(&item_candidates(&item)), ["https://a.test/play?id=1"]);
+    }
+
+    #[test]
+    fn musicindex_adr_0150_index_track_puts_the_enclosure_before_the_alternates() {
+        let source = |url: &str, mime: &str, primary, position| SourceEnclosure {
+            url: Some(url.into()),
+            mime_type: Some(mime.into()),
+            is_primary: Some(primary),
+            position: Some(position),
+            ..SourceEnclosure::default()
+        };
+        let track = Track {
+            source_enclosures: Some(vec![
+                source("https://a.test/2.ogg", "audio/ogg", false, 2),
+                source("https://a.test/1.flac", "audio/flac", false, 1),
+                source("https://a.test/main.mp3", "audio/mpeg", true, 0),
+            ]),
+            ..Track::default()
+        };
+        assert_eq!(
+            urls(&track_candidates(&track)),
+            [
+                "https://a.test/main.mp3",
+                "https://a.test/1.flac",
+                "https://a.test/2.ogg"
+            ]
+        );
+    }
+
+    /// A type that the tag crate starts to read must not disappear here.
+    #[test]
+    fn playable_types_have_each_known_format() {
+        let formats: Vec<_> = PLAYABLE_TYPES
+            .iter()
+            .filter_map(|mime| AudioFormat::from_declared_mime(mime))
+            .collect();
+        for format in [
+            AudioFormat::Mp3,
+            AudioFormat::Flac,
+            AudioFormat::Mp4,
+            AudioFormat::OggVorbis,
+            AudioFormat::OggOpus,
+            AudioFormat::Wav,
+        ] {
+            assert!(formats.contains(&format), "no media type for {format:?}");
+        }
+    }
+}

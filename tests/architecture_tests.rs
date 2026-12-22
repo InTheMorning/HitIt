@@ -25647,3 +25647,46 @@ mod fake*/{
 "#;
     assert_eq!(adr_0130_fixed_hosts(fake), vec![5]);
 }
+
+/// Situational, musicindex ADR 0150 R-SOURCEORDER-3. An enclosure choice
+/// needs a field of the alternates or the crate function. Only
+/// `src/media_sources.rs` reads them.
+#[test]
+fn musicindex_adr_0150_only_media_sources_chooses_an_enclosure() {
+    let owner = Path::new("src/media_sources.rs");
+    let mut violations = Vec::new();
+    let mut owner_uses_the_crate = false;
+    for path in rust_files_under("src") {
+        let relative = path
+            .strip_prefix(env!("CARGO_MANIFEST_DIR"))
+            .unwrap_or(&path);
+        let source = fs::read_to_string(&path).expect("read a source file");
+        let production = production_source(&source);
+        if relative == owner {
+            owner_uses_the_crate = production.contains("media_candidates(&media");
+            continue;
+        }
+        for (line, code) in code_lines(production) {
+            if [
+                ".is_primary",
+                ".source_enclosures",
+                "\"alternateEnclosure\"",
+                "musicindex_feed::media_candidates",
+                "SourceTrial::new",
+            ]
+            .iter()
+            .any(|rule| code.contains(rule))
+            {
+                violations.push(format!("{}:{line}: {code}", relative.display()));
+            }
+        }
+    }
+    assert!(
+        owner_uses_the_crate && violations.is_empty(),
+        "musicindex ADR 0150 R-SOURCEORDER-3, ADR 0075 Decision E: the crate musicindex-feed owns \
+         the order of the audio sources. Get the first source from \
+         track_compare::select_audio_enclosure, or the trial from \
+         media_sources::start_trial:\n{}",
+        violations.join("\n")
+    );
+}

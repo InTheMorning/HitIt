@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
+use crate::media_sources::MediaCandidate;
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
@@ -43,6 +44,8 @@ pub struct TrackRow {
     pub pub_date: Option<i64>,
     pub explicit: Option<bool>,
     pub transcript_url: Option<String>,
+    /// The audio sources of the RSS item in trial order (ADR 0075 Decision E).
+    pub media_candidates: Vec<MediaCandidate>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
@@ -1441,6 +1444,10 @@ fn track_row_from_sql(row: &rusqlite::Row) -> rusqlite::Result<TrackRow> {
         transcript_url: transcript_url_from_extra_json(
             row.get::<_, Option<String>>(20)?.as_deref(),
         ),
+        media_candidates: media_candidates_from_extra_json(
+            row.get::<_, Option<String>>(20)?.as_deref(),
+            row.get::<_, Option<String>>(11)?.as_deref(),
+        ),
     })
 }
 
@@ -1492,6 +1499,70 @@ pub fn transcript_url_from_extra_json(extra_json: Option<&str>) -> Option<String
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned)
+}
+
+/// The key of the audio sources in `tracks.extra_json`.
+pub(crate) const MEDIA_CANDIDATES_KEY: &str = "media_candidates";
+
+/// Reads the stored audio sources. The list is empty when its first source is
+/// not the stored enclosure, because another writer then changed the enclosure.
+fn media_candidates_from_extra_json(
+    extra_json: Option<&str>,
+    enclosure_url: Option<&str>,
+) -> Vec<MediaCandidate> {
+    extra_json
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .and_then(|mut value| {
+            serde_json::from_value::<Vec<MediaCandidate>>(
+                value.get_mut(MEDIA_CANDIDATES_KEY)?.take(),
+            )
+            .ok()
+        })
+        .filter(|candidates| {
+            candidates
+                .first()
+                .and_then(|candidate| candidate.sources.first())
+                .map(String::as_str)
+                == enclosure_url
+        })
+        .unwrap_or_default()
+}
+
+/// Writes the audio sources of a track and keeps the other `extra_json` keys.
+/// Text that is not a JSON object stays as it is.
+pub(crate) fn set_track_media_candidates(
+    conn: &Connection,
+    track_id: i64,
+    candidates: &[MediaCandidate],
+) -> Result<()> {
+    let text: String = conn
+        .query_row(
+            "SELECT extra_json FROM tracks WHERE id = ?1",
+            [track_id],
+            |row| row.get(0),
+        )
+        .context("read tracks.extra_json")?;
+    let Ok(mut object) = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text)
+    else {
+        return Ok(());
+    };
+    let new = (!candidates.is_empty())
+        .then(|| serde_json::to_value(candidates))
+        .transpose()
+        .context("write the audio sources as JSON")?;
+    if object.get(MEDIA_CANDIDATES_KEY) == new.as_ref() {
+        return Ok(());
+    }
+    match new {
+        Some(value) => object.insert(MEDIA_CANDIDATES_KEY.to_owned(), value),
+        None => object.remove(MEDIA_CANDIDATES_KEY),
+    };
+    conn.execute(
+        "UPDATE tracks SET extra_json = ?2 WHERE id = ?1",
+        rusqlite::params![track_id, serde_json::Value::Object(object).to_string()],
+    )
+    .context("write tracks.extra_json")?;
+    Ok(())
 }
 
 impl LocalIdentityOwner {
