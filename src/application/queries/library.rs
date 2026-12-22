@@ -23,6 +23,7 @@ use crate::subscribe_service;
 use crate::view_models::library::{
     AlbumNode, ArtistNode, LibraryTrackRowVm, LibraryTree, LibraryViewModel,
 };
+use crate::view_models::name_order::sort_by_name;
 use crate::view_models::publisher_page::{PublisherPageAlbumFact, PublisherPageFacts};
 use crate::views::{FeedMetadataFacts, FeedView, LocalIdentityFacts};
 use crate::{db, library_service};
@@ -481,11 +482,15 @@ pub(crate) fn build_tree(
                 tracks,
             });
         }
+        sort_by_name(&mut albums, |album| &album.name);
         artists.push(ArtistNode {
             name: artist_name,
             albums,
         });
     }
+    // Musicindex ADR 0053 R-LIST-12 item 1. The list of cached files reads
+    // this order.
+    sort_by_name(&mut artists, |artist| &artist.name);
 
     Ok(LibraryTree { artists })
 }
@@ -4078,6 +4083,36 @@ mod tests {
         );
         assert_eq!(albums[0].release_kind(), ReleaseKind::Single);
         assert_eq!(albums[1].release_kind(), ReleaseKind::Single);
+        Ok(())
+    }
+
+    /// Musicindex ADR 0053 R-LIST-12 item 1: the tree holds its artists and
+    /// its albums in the order of the reader, not in the order of the bytes.
+    #[test]
+    fn adr_0053_r12_the_tree_has_the_name_order_of_the_reader() -> anyhow::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        db::init_schema(&conn)?;
+        for (id, guid, title) in [
+            (1, "g1", "Zulu"),
+            (2, "g2", "Élan 10"),
+            (3, "g3", "élan 9"),
+            (4, "g4", "Solo"),
+        ] {
+            task_038_feed(&conn, id, guid, title)?;
+        }
+        let tracks = [
+            task_038_track(1, 1, "g1", "Zulu", "Zed", 1),
+            task_038_track(2, 2, "g2", "Élan 10", "Zed", 1),
+            task_038_track(3, 3, "g3", "élan 9", "Zed", 1),
+            task_038_track(4, 4, "g4", "Solo", "Øystein", 1),
+        ];
+
+        let tree = build_tree(&tracks, &conn).expect("build the tree");
+
+        let artists: Vec<_> = tree.artists.iter().map(|artist| &artist.name).collect();
+        assert_eq!(artists, ["Øystein", "Zed"]);
+        let albums: Vec<_> = tree.artists[1].albums.iter().map(|a| &a.name).collect();
+        assert_eq!(albums, ["élan 9", "Élan 10", "Zulu"]);
         Ok(())
     }
 

@@ -24,6 +24,7 @@ use crate::runtime::{
     StoredDifference,
 };
 use crate::view_models::format::fmt_duration;
+use crate::view_models::name_order;
 
 /// The podping.me page. ADR 0075 Decision I and ADR 0076 Decision 4 direct
 /// the operator there. The app sends no podping.
@@ -376,12 +377,15 @@ pub(crate) fn remove_from_all_playlists_confirmation(
 ) -> RemoveFromAllPlaylistsConfirmationDisplay {
     let count = playlists.len();
     let noun = if count == 1 { "playlist" } else { "playlists" };
+    // Musicindex ADR 0053 R-LIST-12 item 1.
+    let mut names: Vec<String> = playlists.iter().map(|(_, name)| name.clone()).collect();
+    name_order::sort_by_name(&mut names, String::as_str);
     RemoveFromAllPlaylistsConfirmationDisplay {
         title: format!("Remove {title} from all playlists?"),
         message: format!(
             "The app removes {title} from {count} {noun}. The track stays in the library."
         ),
-        playlists: playlists.iter().map(|(_, name)| name.clone()).collect(),
+        playlists: names,
         cancel_button_id: "remove-from-all-playlists-cancel",
         cancel_label: "Cancel",
         cancel_a11y_label: "Keep the track in its playlists",
@@ -1155,9 +1159,9 @@ mod tests {
     fn adr_0076_route_readiness_remove_everywhere_confirmation_names_each_playlist() {
         let display = remove_from_all_playlists_confirmation(
             "Gone Song",
-            &[(1, "Friday Show".to_owned()), (4, "Warm Up".to_owned())],
+            &[(4, "Warm Up".to_owned()), (1, "Été Show".to_owned())],
         );
-        assert_eq!(display.playlists, vec!["Friday Show", "Warm Up"]);
+        assert_eq!(display.playlists, vec!["Été Show", "Warm Up"]);
         assert_eq!(
             display.message,
             "The app removes Gone Song from 2 playlists. The track stays in the library."

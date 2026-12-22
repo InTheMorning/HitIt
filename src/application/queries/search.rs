@@ -23,6 +23,7 @@ use crate::view_models::library_search_facts::LibrarySearchFacts;
 use crate::view_models::name_level_page::{
     NameLevelIndexRelease, NameLevelIndexState, NameLevelPageVm,
 };
+use crate::view_models::name_order::compare_names;
 use crate::view_models::release_count::with_link_count;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::search_query::{
@@ -246,12 +247,20 @@ impl ApplicationQueryService {
             return Ok(LibrarySearchRows::default());
         }
         let plan = library_track_search(query, facts);
-        let rows = library_service::search_library_tracks(
+        let mut rows = library_service::search_library_tracks(
             conn,
             &plan.search,
             limit.unwrap_or(DEFAULT_LOCAL_LIBRARY_SEARCH_LIMIT),
         )
         .map_err(|error| query_error(&error))?;
+        // Musicindex ADR 0053 R-LIST-12 item 1. The limit still selects the
+        // rows in the order of `SQLite`.
+        let text = |value: &Option<String>| value.clone().unwrap_or_default();
+        rows.sort_by(|a, b| {
+            compare_names(&text(&a.feed_title), &text(&b.feed_title))
+                .then_with(|| a.track_number.cmp(&b.track_number))
+                .then_with(|| compare_names(&text(&a.track_title), &text(&b.track_title)))
+        });
         let matched_count = rows.len();
         let Some(split) = plan.date_split else {
             return Ok(LibrarySearchRows {

@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use rusqlite::Connection;
 use std::path::Path;
 
+use crate::view_models::name_order::sort_by_name;
 use crate::{audio_cache, db, library_service};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -195,14 +196,17 @@ pub fn removal_referring_playlist_names(
     conn: &Connection,
     target: LibraryRemovalTarget,
 ) -> Result<Vec<String>> {
-    match target {
+    let mut names = match target {
         LibraryRemovalTarget::Track(track_id) => {
             library_service::playlist_names_referencing_track(conn, track_id)
         }
         LibraryRemovalTarget::Feed(feed_id) => {
             library_service::playlist_names_referencing_feed(conn, feed_id)
         }
-    }
+    }?;
+    // Musicindex ADR 0053 R-LIST-12 item 1.
+    sort_by_name(&mut names, String::as_str);
+    Ok(names)
 }
 
 /// Execute a planned local-library removal target.
@@ -603,6 +607,29 @@ mod tests {
                 removal_referring_playlist_names(&conn, LibraryRemovalTarget::Track(track_id))?;
             assert_eq!(playlist_reference_count, expected);
             assert_eq!(usize::try_from(playlist_reference_count)?, names.len());
+        }
+        Ok(())
+    }
+
+    /// Musicindex ADR 0053 R-LIST-12 item 1: `SQLite` puts "Élan" after "Zulu".
+    #[test]
+    fn adr_0053_r12_removal_names_the_playlists_in_the_order_of_the_reader() -> Result<()> {
+        let conn = setup_test_db()?;
+        let feed = create_feed(&conn, "https://example.test/names.xml")?;
+        let track = create_track(&conn, feed, "names", "https://example.test/names.mp3")?;
+        library_service::set_track_in_library(&conn, track, true)?;
+        for name in ["Zulu", "Show 10", "Élan", "Show 9"] {
+            let playlist = db::playlist_create(&conn, name)?;
+            db::playlist_append(&conn, playlist, track)?;
+        }
+        for target in [
+            LibraryRemovalTarget::Track(track),
+            LibraryRemovalTarget::Feed(feed),
+        ] {
+            assert_eq!(
+                removal_referring_playlist_names(&conn, target)?,
+                ["Élan", "Show 9", "Show 10", "Zulu"]
+            );
         }
         Ok(())
     }
