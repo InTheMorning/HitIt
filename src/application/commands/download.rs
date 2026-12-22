@@ -591,7 +591,6 @@ mod tests {
     use crate::api::Track;
     use crate::application::command_bus::CommandBus;
     use crate::application::command_context::CommandContext;
-    use crate::application::ports::download_manager::{DownloadOutcome, DownloadRequest};
     use crate::db;
     use crate::metadata::TrackContext;
 
@@ -632,14 +631,6 @@ mod tests {
     struct FakeDownloadManager;
 
     impl DownloadManager for FakeDownloadManager {
-        fn download(
-            &self,
-            _request: DownloadRequest,
-            _context: &CommandContext,
-        ) -> Result<DownloadOutcome, DownloadError> {
-            Ok(DownloadOutcome::new(PathBuf::from("/tmp/fake.mp3")))
-        }
-
         fn subscribe_track(
             &self,
             _conn: SharedConnection,

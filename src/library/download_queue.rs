@@ -853,7 +853,7 @@ impl DownloadQueue {
         state.throttled_at = Some(now);
         if let Some(reason) = &stop_reason {
             state.stopped = Some(reason.clone());
-        } else if running.tries < MAX_TRIES {
+        } else {
             let wait = retry_after.unwrap_or(HOST_WAIT_WITHOUT_RETRY_AFTER);
             state.not_before = Some(now + host_duration(wait));
         }
@@ -1664,6 +1664,36 @@ mod tests {
         assert!(error.contains("wavlake.com"), "{error}");
         assert!(error.contains("HTTP 429"), "{error}");
         assert!(error.contains("3 times"), "{error}");
+    }
+
+    /// ADR 0126 Decision 14: the host still waits after the last try of one
+    /// job, so the next job of that host does not start at once.
+    #[test]
+    fn adr_0126_d14_the_last_try_of_a_job_keeps_the_wait_of_its_host() {
+        let mut queue = DownloadQueue::default();
+        queue.enqueue(feed_job(1, "g1"));
+        queue.enqueue(feed_job(2, "g2"));
+        for try_number in 1..=MAX_TRIES {
+            let job = start_one(&mut queue);
+            let now = at(i64::from(try_number) * 100);
+            assert_eq!(
+                queue.host_turn(&job.identity, Some(WAVLAKE), now),
+                HostTurn::Go
+            );
+            queue.host_throttled(
+                &job.identity,
+                job.job.clone(),
+                WAVLAKE,
+                Some(Duration::from_secs(30)),
+                now,
+            );
+        }
+        let next = start_one(&mut queue);
+        let last = i64::from(MAX_TRIES) * 100;
+        assert_eq!(
+            queue.host_turn(&next.identity, Some(WAVLAKE), at(last)),
+            HostTurn::WaitUntil(at(last + 30))
+        );
     }
 
     /// ADR 0084 Decision 10 as amended 2026-10-24, task 039 (R39-06). A

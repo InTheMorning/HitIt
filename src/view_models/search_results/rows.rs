@@ -304,11 +304,9 @@ pub(super) fn release_row_vm(
     // the same choice packet 033 made for the Releases list.
     let download_state = (!row.playlist)
         .then(|| {
+            // A row with no key has no action, so it shows no icon.
             key.as_ref()
-                .map_or_else(
-                    || Some(ReleaseDownloadStateVm::in_library(false)),
-                    |key| lookup.library_icon(key),
-                )
+                .and_then(|key| lookup.library_icon(key))
                 .map(|state| state.with_title(&row.label))
         })
         .flatten();
@@ -374,12 +372,10 @@ pub(super) fn track_row_vm(
 ) -> SearchResultRowVm {
     let library = row.key.as_ref().and_then(|key| lookup.track(key));
     let key = row.key.clone().map(DetailRowKey::Track);
+    // A row with no key has no action, so it shows no icon.
     let state = key
         .as_ref()
-        .map_or_else(
-            || Some(ReleaseDownloadStateVm::in_library(false)),
-            |key| lookup.library_icon(key),
-        )
+        .and_then(|key| lookup.library_icon(key))
         .map(|state| state.with_title(&row.label));
     let mut menu_facts = crate::view_models::release_page::TrackRowMenuFacts::new(
         &row.id,

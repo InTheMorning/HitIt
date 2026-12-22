@@ -441,7 +441,7 @@ pub(crate) fn render_public_playlist_list_item(
 /// signal (ADR 0101 Decision 2).
 fn curator_badge(badge: &CuratorBadgeVm) -> TagBadge {
     TagBadge::new(TagBadgeDisplay {
-        kind: EntityKind::from_header_role(badge.role),
+        kind: EntityKind::from_row_dot(badge.dot),
         label: Some(SharedString::from(badge.word.clone())),
     })
     .hollow(badge.hollow)
@@ -450,7 +450,7 @@ fn curator_badge(badge: &CuratorBadgeVm) -> TagBadge {
 /// The role dot of a curator row or tile (musicindex ADR 0119 R-CURATOR-8).
 fn curator_dot(badge: &CuratorBadgeVm) -> TagBadge {
     TagBadge::new(TagBadgeDisplay {
-        kind: EntityKind::from_header_role(badge.role),
+        kind: EntityKind::from_row_dot(badge.dot),
         label: None,
     })
     .hollow(badge.hollow)

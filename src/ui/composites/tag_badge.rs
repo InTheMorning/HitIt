@@ -13,6 +13,7 @@ use gpui::{
     div, App, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba, SharedString, Styled,
     Window,
 };
+use musicindex_publisher::row_text::RowDot;
 
 use crate::ui::icons::IconName;
 use crate::ui::tokens::{
@@ -79,6 +80,18 @@ impl EntityKind {
             HeaderRole::Sponsor => Self::Sponsor,
             HeaderRole::Publisher => Self::Publisher,
             HeaderRole::Feed => Self::Feed,
+        }
+    }
+
+    /// The color of a shared role dot (musicindex ADR 0158).
+    #[must_use]
+    pub(crate) fn from_row_dot(dot: RowDot) -> Self {
+        match dot {
+            RowDot::Role(role) => Self::from_legacy_str(role.word()),
+            RowDot::Neutral => Self::NeutralRole,
+            RowDot::Feed => Self::Feed,
+            RowDot::Playlist => Self::Playlist,
+            RowDot::Track => Self::Track,
         }
     }
 

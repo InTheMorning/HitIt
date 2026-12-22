@@ -15,7 +15,6 @@ use gpui::{
     div, AnyElement, App, ClickEvent, FontWeight, Image, IntoElement, Modifiers, ParentElement,
     SharedString, Styled, Window,
 };
-use musicindex_publisher::row_text::RowDot;
 
 use crate::ui::composites::{
     CollectionArt, CollectionArtImage, EntityKind, ListRow, ListRowA11yLabel, TagBadge,
@@ -380,13 +379,7 @@ fn entity_kind_for_badge(badge: &SearchRowBadge) -> EntityKind {
         SearchRowBadge::Release(_) => EntityKind::Release,
         SearchRowBadge::Playlist => EntityKind::Playlist,
         SearchRowBadge::Artist => EntityKind::Artist,
-        SearchRowBadge::Roles(label) => match label.dot {
-            RowDot::Role(role) => EntityKind::from_legacy_str(role.word()),
-            RowDot::Neutral => EntityKind::NeutralRole,
-            RowDot::Feed => EntityKind::Feed,
-            RowDot::Playlist => EntityKind::Playlist,
-            RowDot::Track => EntityKind::Track,
-        },
+        SearchRowBadge::Roles(label) => EntityKind::from_row_dot(label.dot),
         SearchRowBadge::Feed => EntityKind::Feed,
     }
 }

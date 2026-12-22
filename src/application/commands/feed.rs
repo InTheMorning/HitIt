@@ -891,11 +891,9 @@ fn feed_apply_message(tracks_refreshed: usize, feed_errors: &[String]) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     use crate::application::command_bus::CommandBus;
     use crate::application::command_context::CommandContext;
-    use crate::application::ports::download_manager::{DownloadOutcome, DownloadRequest};
     use crate::library_service::AppendToPlaylistOutcome;
     use crate::subscribe_service::SubscribeTrackOutcome;
 
@@ -1013,14 +1011,6 @@ mod tests {
     struct FakeDownloadManager;
 
     impl DownloadManager for FakeDownloadManager {
-        fn download(
-            &self,
-            _request: DownloadRequest,
-            _context: &CommandContext,
-        ) -> Result<DownloadOutcome, DownloadError> {
-            Ok(DownloadOutcome::new(PathBuf::from("/tmp/fake.mp3")))
-        }
-
         fn subscribe_track(
             &self,
             _conn: SharedConnection,

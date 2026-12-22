@@ -10,7 +10,7 @@
 
 #![warn(clippy::pedantic)]
 
-use musicindex_search::name_order::order_key;
+use musicindex_search::name_order::{heading_letter, order_key, ORDER_KEY_OTHER_GROUP};
 
 use crate::view_models::index_name_list::from_keeps;
 use crate::view_models::list_page::ListPageKey;
@@ -39,9 +39,9 @@ impl LetterKey {
     /// The key of the name `name`. The name is read in its sort key form.
     #[must_use]
     pub(crate) fn of_name(name: &str) -> Self {
-        match order_key(name).chars().next() {
-            Some(first) if first.is_ascii_alphabetic() => Self::Letter(first.to_ascii_uppercase()),
-            _ => Self::Other,
+        match heading_letter(&order_key(name)) {
+            ORDER_KEY_OTHER_GROUP => Self::Other,
+            letter => Self::Letter(letter),
         }
     }
 

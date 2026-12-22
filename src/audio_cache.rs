@@ -95,17 +95,21 @@ pub(crate) fn copy_file(source: &Path, destination: &Path) -> Result<()> {
         .create_new(true)
         .open(destination)
         .with_context(|| format!("create destination file {}", destination.display()))?;
-    let copied = io::copy(&mut input, &mut output)
+    let copied = copy_and_sync(&mut input, &mut output, source_len)
         .with_context(|| format!("copy {} to {}", source.display(), destination.display()));
-    if let Err(error) = copied {
+    if copied.is_err() {
         let _ = fs::remove_file(destination);
-        return Err(error);
     }
+    copied
+}
+
+/// The steps after the destination file exists. `copy_file` removes that file
+/// when one of them fails.
+fn copy_and_sync(input: &mut fs::File, output: &mut fs::File, source_len: u64) -> Result<()> {
+    io::copy(input, output)?;
     output.flush()?;
     output.sync_all()?;
-    let destination_len = output.metadata()?.len();
-    if destination_len != source_len {
-        let _ = fs::remove_file(destination);
+    if output.metadata()?.len() != source_len {
         return Err(anyhow!("copied file length differs from its source"));
     }
     Ok(())

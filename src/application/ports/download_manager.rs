@@ -1,7 +1,6 @@
 //! Replaceable download boundary.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
@@ -11,56 +10,6 @@ use crate::library_service::{self, AppendToPlaylistOutcome};
 use crate::subscribe_service::{
     SubscribeFeedOutcome, SubscribeFeedRequest, SubscribeTrackOutcome, SubscribeTrackRequest,
 };
-
-/// Request passed to a download manager implementation.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DownloadRequest {
-    source_url: String,
-    destination: PathBuf,
-}
-
-impl DownloadRequest {
-    /// Creates a download request.
-    #[must_use]
-    pub fn new(source_url: impl Into<String>, destination: PathBuf) -> Self {
-        Self {
-            source_url: source_url.into(),
-            destination,
-        }
-    }
-
-    /// Returns the source URL.
-    #[must_use]
-    pub fn source_url(&self) -> &str {
-        &self.source_url
-    }
-
-    /// Returns the destination path.
-    #[must_use]
-    pub fn destination(&self) -> &Path {
-        &self.destination
-    }
-}
-
-/// Result returned by a download manager implementation.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DownloadOutcome {
-    path: PathBuf,
-}
-
-impl DownloadOutcome {
-    /// Creates a download outcome for a local path.
-    #[must_use]
-    pub const fn new(path: PathBuf) -> Self {
-        Self { path }
-    }
-
-    /// Returns the downloaded file path.
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-}
 
 /// Error returned by a download manager implementation.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -93,17 +42,6 @@ impl std::error::Error for DownloadError {}
 
 /// Replaceable port for subscription and download work.
 pub trait DownloadManager: fmt::Debug + Send + Sync + 'static {
-    /// Downloads media according to the request and command context.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the download fails or is cancelled.
-    fn download(
-        &self,
-        request: DownloadRequest,
-        context: &CommandContext,
-    ) -> Result<DownloadOutcome, DownloadError>;
-
     /// Subscribes/downloads a track using the active download implementation.
     ///
     /// # Errors
@@ -165,16 +103,6 @@ impl ServiceDownloadManager {
 }
 
 impl DownloadManager for ServiceDownloadManager {
-    fn download(
-        &self,
-        _request: DownloadRequest,
-        _context: &CommandContext,
-    ) -> Result<DownloadOutcome, DownloadError> {
-        Err(DownloadError::Failed(
-            "raw download requests are not implemented".to_string(),
-        ))
-    }
-
     fn subscribe_track(
         &self,
         conn: Arc<Mutex<Connection>>,
@@ -250,16 +178,6 @@ impl UnavailableDownloadManager {
 }
 
 impl DownloadManager for UnavailableDownloadManager {
-    fn download(
-        &self,
-        _request: DownloadRequest,
-        _context: &CommandContext,
-    ) -> Result<DownloadOutcome, DownloadError> {
-        Err(DownloadError::Failed(
-            "download manager is not configured".to_string(),
-        ))
-    }
-
     fn subscribe_track(
         &self,
         _conn: Arc<Mutex<Connection>>,

@@ -3163,3 +3163,23 @@ fn adr_0124_search_track_removal_keeps_the_library_cell_empty() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0].download_state.is_none());
 }
+
+/// ADR 0126: a control that cannot act is absent.
+#[test]
+fn adr_0126_a_result_row_with_no_key_shows_no_library_icon() {
+    use super::rows::{release_row_vm, track_row_vm};
+    use super::ReleaseKindPlacement;
+    use crate::view_models::detail_selection::DetailSelection;
+
+    let mut display = FeedResultDisplay::new("row", "Row", SearchResultOrigin::Index);
+    display.key = None;
+    let lookup = RecordedLibrary::default();
+    let selection = DetailSelection::new();
+    let release = release_row_vm(&display, &lookup, &selection, ReleaseKindPlacement::Badge);
+    assert!(release.key.is_none() && release.download_state.is_none());
+
+    let mut display = TrackResultDisplay::new("row", "Row", SearchResultOrigin::Index);
+    display.key = None;
+    let track = track_row_vm(&display, &lookup, &selection);
+    assert!(track.key.is_none() && track.download_state.is_none());
+}
