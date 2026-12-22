@@ -31,8 +31,7 @@ use crate::view_models::release_page::{PodrollRowVm, PodrollSectionVm, PODROLL_H
 use crate::view_models::release_row_actions::ReleaseRowMenuVm;
 use crate::view_models::release_section_order::ReleaseSectionControlsVm;
 use crate::view_models::role_words::{
-    known_roles, role_contains_artist, role_list_text, role_words, stated_sides_text, type_label,
-    KnownRole,
+    known_roles, rel_known_roles, role_list_text, stated_sides_text, type_label, KnownRole,
 };
 use crate::view_models::workspace::ReleaseKey;
 use crate::views::FundingLink;
@@ -859,7 +858,7 @@ impl PublisherPageVm {
         let artist_confirmed = self.facts.albums.iter().any(|album| {
             album.album_names_as == Some(AlbumNamesAs::Publisher)
                 && album.role_agreement == Some(RoleAgreement::Both)
-                && role_contains_artist(album.role.as_deref())
+                && known_roles(album.role.as_deref()).contains(&KnownRole::Artist)
         });
         if artist_confirmed {
             return FeedLevel::Artist;
@@ -901,7 +900,11 @@ impl PublisherPageVm {
         let agreed = self.agreed_known_roles();
         let level = self.level();
         let mut roles = agreed.clone();
-        roles.extend(known_roles(Some(&self.side_role_words().join(","))));
+        // One side can give a role (musicindex ADR 0102 R-WORD-3 item 3).
+        for album in &self.facts.albums {
+            roles.extend(rel_known_roles(album.publisher_rel.as_deref()));
+            roles.extend(rel_known_roles(album.music_rel.as_deref()));
+        }
         // The level Artist or role from the release gives "Artist" when no side
         // states it (ADR 0085 Decision 7).
         if level != FeedLevel::None {
@@ -941,8 +944,8 @@ impl PublisherPageVm {
     /// states `artist`, and each named row has a known rank that is not 1.
     fn is_definitely_not_artist(&self) -> bool {
         let any_side_states_artist = self.facts.albums.iter().any(|album| {
-            role_contains_artist(album.publisher_rel.as_deref())
-                || role_contains_artist(album.music_rel.as_deref())
+            rel_known_roles(album.publisher_rel.as_deref()).contains(&KnownRole::Artist)
+                || rel_known_roles(album.music_rel.as_deref()).contains(&KnownRole::Artist)
         });
         let named_rows: Vec<&PublisherPageAlbumFact> = self
             .facts
@@ -955,24 +958,6 @@ impl PublisherPageVm {
                 .iter()
                 .all(|album| matches!(album.named_rank, Some(rank) if rank != 1));
         !any_side_states_artist && each_named_rank_known_and_not_one
-    }
-
-    /// Every role word that one side of a row states, sorted and unique
-    /// (musicindex ADR 0102 R-WORD-3 item 3: one side can give a role).
-    fn side_role_words(&self) -> Vec<String> {
-        let mut words: Vec<String> = self
-            .facts
-            .albums
-            .iter()
-            .flat_map(|album| {
-                role_words(album.publisher_rel.as_deref())
-                    .into_iter()
-                    .chain(role_words(album.music_rel.as_deref()))
-            })
-            .collect();
-        words.sort();
-        words.dedup();
-        words
     }
 
     /// The header facts of this page, ready to view (ADR 0085 Decision 2,
@@ -1231,9 +1216,8 @@ impl PublisherPageVm {
             Some(RoleAgreement::Both) => {
                 // An agreed set with no known role has no role (musicindex
                 // ADR 0097 R-ROLE-4), so it is a release with no stated role.
-                if role_contains_artist(album.role.as_deref())
-                    || known_roles(album.role.as_deref()).is_empty()
-                {
+                let roles = known_roles(album.role.as_deref());
+                if roles.is_empty() || roles.contains(&KnownRole::Artist) {
                     SectionBucket::Discography
                 } else {
                     SectionBucket::AsRoles
@@ -1937,6 +1921,36 @@ mod tests {
             "Artist \u{b7} Host",
             true,
         );
+    }
+
+    /// Stophammer ADR 0049 §6: the header reads the two forms of a raw `rel`
+    /// from one side.
+    #[test]
+    fn adr_0126_the_header_reads_the_two_rel_forms_of_one_side() {
+        for (rel, role, word) in [
+            ("artist label", HeaderRole::Artist, "Artist \u{b7} Label"),
+            ("Record Label", HeaderRole::Label, "Label"),
+            (
+                "record label, zine",
+                HeaderRole::Publisher,
+                PublisherPageVm::FRAME_TITLE_PUBLISHER,
+            ),
+        ] {
+            let mut one_side = album_with_guid(
+                "w1",
+                Some(AlbumNamesAs::Publisher),
+                Some(RoleAgreement::OneSide),
+                None,
+            );
+            one_side.music_rel = Some(rel.into());
+            one_side.named_rank = Some(2);
+            assert_type_label(
+                &PublisherPageVm::new(facts(vec![one_side])),
+                role,
+                word,
+                false,
+            );
+        }
     }
 
     /// musicindex ADR 0102 R-WORD-3 items 4 and 5, and ADR 0085 Decision 7: a

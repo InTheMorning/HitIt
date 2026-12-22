@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use crate::api::NamedFeedEntry;
 use crate::view_models::artist_identity::ArtistIdentity;
-use crate::view_models::role_words::{role_contains_artist, role_contains_label};
+use crate::view_models::role_words::{known_roles, KnownRole};
 
 /// The `role_agreement` value that tells that both sides agree on the role
 /// of a named feed link (ADR 0085 Decision 6).
@@ -129,7 +129,7 @@ pub(crate) fn index_named_feeds(entries: &[NamedFeedEntry]) -> Vec<NamedFeed> {
 pub(crate) fn select_artist_feed(feeds: &[NamedFeed]) -> ArtistFeed {
     if let Some(index) = feeds.iter().position(|feed| {
         feed.role_agreement.as_deref() == Some(ROLE_AGREEMENT_BOTH)
-            && role_contains_artist(feed.role.as_deref())
+            && known_roles(feed.role.as_deref()).contains(&KnownRole::Artist)
     }) {
         return ArtistFeed::Confirmed(index);
     }
@@ -151,7 +151,7 @@ pub(crate) fn confirmed_label_titles(feeds: &[NamedFeed]) -> Vec<String> {
     let mut titles = Vec::<String>::new();
     for feed in feeds {
         if feed.role_agreement.as_deref() != Some(ROLE_AGREEMENT_BOTH)
-            || !role_contains_label(feed.role.as_deref())
+            || !known_roles(feed.role.as_deref()).contains(&KnownRole::Label)
         {
             continue;
         }

@@ -14,6 +14,8 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_publisher::roles::{normalized_role_values, rel_roles, rel_set};
+
 pub(crate) use musicindex_publisher::roles::KnownRole;
 
 /// The separator between the two sides of a stated-sides text.
@@ -27,43 +29,25 @@ fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-/// Splits `role_set` at `,`, trims each item and drops each empty item. It
-/// keeps the case of the feed. It removes an exact duplicate. It sorts by
-/// the lowercase word, then by the word.
-#[must_use]
-pub(crate) fn role_words(role_set: Option<&str>) -> Vec<String> {
-    let Some(role_set) = role_set else {
-        return Vec::new();
-    };
-    let mut words: Vec<String> = role_set
-        .split(',')
-        .map(str::trim)
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    words.sort_by(|a, b| {
-        a.to_lowercase()
-            .cmp(&b.to_lowercase())
-            .then_with(|| a.cmp(b))
-    });
-    words.dedup();
-    words
-}
-
 /// The separator between two roles of a type label (musicindex ADR 0102
 /// R-WORD-7 item 1): a space, the middle dot and a space.
 const ROLE_SEPARATOR: &str = " \u{b7} ";
 
-/// The known roles of `role_set`, each one time, in the sequence of
-/// musicindex ADR 0097 R-ROLE-1. The function ignores each other word.
-///
-/// `role_set` is a link role from the node. The node joins the roles with
-/// ", ", and a role can hold a space (Stophammer ADR 0049 §6). Thus the
-/// function divides only at commas.
+/// The known roles of a link role that the node normalized, each one time, in
+/// the sequence of musicindex ADR 0097 R-ROLE-1. The function ignores each
+/// other role. `normalized_role_values` owns the division (Stophammer ADR
+/// 0049 §6). Use [`rel_known_roles`] for a raw `rel`.
 #[must_use]
 pub(crate) fn known_roles(role_set: Option<&str>) -> Vec<KnownRole> {
-    let tokens: Vec<&str> = role_set.unwrap_or_default().split(',').collect();
-    musicindex_publisher::roles::known_roles(&tokens)
+    musicindex_publisher::roles::known_roles(&normalized_role_values(role_set.unwrap_or_default()))
+}
+
+/// The known roles of the raw `rel` of one feed, as [`known_roles`] gives
+/// them. `rel_set` owns the division: a comma list, or a white space list
+/// when the value has no comma (Stophammer ADR 0049 §6).
+#[must_use]
+pub(crate) fn rel_known_roles(rel: Option<&str>) -> Vec<KnownRole> {
+    musicindex_publisher::roles::known_roles(&rel_set(rel.unwrap_or_default()))
 }
 
 /// Joins `roles` into a type label with " \u{b7} ": "Artist \u{b7} Label".
@@ -76,32 +60,6 @@ pub(crate) fn type_label(roles: &[KnownRole]) -> String {
         .map(|role| role.screen_word())
         .collect::<Vec<_>>()
         .join(ROLE_SEPARATOR)
-}
-
-/// The role word that confirms an artist link (ADR 0085 Decisions 2 and
-/// 6).
-const ARTIST_ROLE: &str = "artist";
-
-/// Tells if `role_set`'s role words contain `artist`, without case (ADR
-/// 0085 Decisions 2 and 6). `named_feeds::select_artist_feed` and the feed
-/// page level and frame title share this one test.
-#[must_use]
-pub(crate) fn role_contains_artist(role_set: Option<&str>) -> bool {
-    role_words(role_set)
-        .iter()
-        .any(|word| word.eq_ignore_ascii_case(ARTIST_ROLE))
-}
-
-/// The role word that confirms a label link (ADR 0080 Decision 3).
-const LABEL_ROLE: &str = "label";
-
-/// Tells if `role_set`'s role words contain `label`, without case (ADR 0080
-/// Decision 3). Another word, such as `recordLabel`, does not match.
-#[must_use]
-pub(crate) fn role_contains_label(role_set: Option<&str>) -> bool {
-    role_words(role_set)
-        .iter()
-        .any(|word| word.eq_ignore_ascii_case(LABEL_ROLE))
 }
 
 /// Joins `words`: "label", "label and producer", "distributor, label and
@@ -158,19 +116,22 @@ pub(crate) fn stated_sides_text(
     }
 }
 
-/// The text of one side of [`stated_sides_text`]. The known words come
-/// first, in the sequence of the feed, then the unknown words in one
-/// `rel="…"`. A side with no word gives "no role".
+/// The text of one side of [`stated_sides_text`]. The known roles come
+/// first, in the sequence of the feed, then the unknown roles in one
+/// `rel="…"`. A side with no role gives "no role". The unknown roles have
+/// commas between them when one of them holds a space, as in a raw `rel`
+/// (Stophammer ADR 0049 §6).
 fn side_text(rel: Option<&str>) -> String {
-    let (known, unknown): (Vec<&str>, Vec<&str>) = rel
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|word| !word.is_empty())
-        .partition(|word| KnownRole::from_word(word).is_some());
-    let mut parts: Vec<String> = known.into_iter().map(str::to_owned).collect();
+    let (mut parts, unknown): (Vec<String>, Vec<String>) = rel_roles(rel.unwrap_or_default())
+        .into_iter()
+        .partition(|role| KnownRole::from_word(role).is_some());
     if !unknown.is_empty() {
-        parts.push(format!("rel=\"{}\"", unknown.join(" ")));
+        let separator = if unknown.iter().any(|role| role.contains(' ')) {
+            ", "
+        } else {
+            " "
+        };
+        parts.push(format!("rel=\"{}\"", unknown.join(separator)));
     }
     if parts.is_empty() {
         NO_ROLE_LABEL.to_owned()
@@ -183,42 +144,10 @@ fn side_text(rel: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    /// R85-8-01: `role_contains_artist` finds "artist" without case, and
-    /// keeps "label" and "recordLabel" (not "artist") out.
-    #[test]
-    fn adr_0085_feed_page_role_contains_artist_reads_without_case() {
-        assert!(role_contains_artist(Some("artist, producer")));
-        assert!(role_contains_artist(Some("Producer, ARTIST")));
-        assert!(!role_contains_artist(Some("label")));
-        assert!(!role_contains_artist(Some("label, recordLabel")));
-        assert!(!role_contains_artist(None));
-    }
-
-    /// R85-3-10: `role_words` keeps the feed case, removes an exact
-    /// duplicate and sorts. "label" and "recordLabel" stay two words.
-    /// `role_list_text` gives "label", "label and producer" and
+    /// R85-3-10: `role_list_text` gives "label", "label and producer" and
     /// "distributor, label and producer".
     #[test]
-    fn adr_0085_named_feeds_role_words_keeps_case_and_sorts() {
-        assert_eq!(
-            role_words(Some("Producer, label, producer, Label")),
-            vec![
-                "Label".to_owned(),
-                "label".to_owned(),
-                "Producer".to_owned(),
-                "producer".to_owned(),
-            ]
-        );
-        assert_eq!(
-            role_words(Some("label, recordLabel")),
-            vec!["label".to_owned(), "recordLabel".to_owned()]
-        );
-        assert_eq!(
-            role_words(Some(" label , , producer ")),
-            vec!["label".to_owned(), "producer".to_owned()]
-        );
-        assert_eq!(role_words(None), Vec::<String>::new());
-
+    fn adr_0085_named_feeds_role_list_text_joins_with_and() {
         assert_eq!(role_list_text(&["label".to_owned()]), "label");
         assert_eq!(
             role_list_text(&["label".to_owned(), "producer".to_owned()]),
@@ -316,12 +245,39 @@ mod tests {
             known_roles(Some("label, record label")),
             vec![KnownRole::Label]
         );
+    }
+
+    /// Stophammer ADR 0049 §6: a raw `rel` with no comma is a white space
+    /// list, and a raw `rel` with a comma is a comma list.
+    #[test]
+    fn adr_0126_a_raw_rel_reads_the_two_forms() {
         assert_eq!(
-            role_words(Some("record label, zine")),
-            vec!["record label".to_owned(), "zine".to_owned()]
+            rel_known_roles(Some("artist label")),
+            vec![KnownRole::Artist, KnownRole::Label]
         );
-        assert!(!role_contains_artist(Some("artist label")));
-        assert!(!role_contains_label(Some("record label")));
+        assert!(rel_known_roles(Some("record label, zine")).is_empty());
+        assert_eq!(
+            rel_known_roles(Some("Record Label")),
+            vec![KnownRole::Label]
+        );
+        assert!(rel_known_roles(None).is_empty());
+    }
+
+    /// Stophammer ADR 0049 §6 and musicindex ADR 0097 R-ROLE-5 items 3 and
+    /// 4: the text of a side shows each role of a raw `rel` in the letter
+    /// case of the feed.
+    #[test]
+    fn adr_0126_the_text_of_a_side_reads_the_two_rel_forms() {
+        for (rel, text) in [
+            ("artist label", "artist, label"),
+            ("record label, zine", "rel=\"record label, zine\""),
+            ("Record Label", "Label, rel=\"Record\""),
+        ] {
+            assert_eq!(
+                stated_sides_text("A Feed", Some(rel), None),
+                format!("A Feed: {text} \u{b7} the album: no role")
+            );
+        }
     }
 
     /// Musicindex ADR 0102 R-WORD-7 item 1: `type_label` joins the roles

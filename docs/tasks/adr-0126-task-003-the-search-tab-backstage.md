@@ -46,7 +46,7 @@ Each fact is from HitIt `f35c395` with the pin change in the working tree,
 read on 2026-12-21 by the main session. Line numbers can move.
 
 - `Cargo.toml` now has the dependency `musicindex-publisher` at musicindex-lib
-  `607d432`. Its public API:
+  `7b5fef9`. Its public API:
   - `musicindex_publisher::kind::is_backstage(&PublisherRow) -> bool`. It
     reads only `PublisherRow.agreed_roles`. `PublisherRow` derives `Default`.
   - `musicindex_publisher::roles::agreed_values_label(&[S]) -> RoleLabel`.
