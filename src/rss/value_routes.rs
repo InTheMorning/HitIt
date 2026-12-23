@@ -11,6 +11,7 @@
 #![warn(clippy::pedantic)]
 
 use serde_json::Value;
+use stophammer_parser::FeeReading;
 
 use crate::api::PaymentRoute;
 
@@ -122,44 +123,24 @@ fn recipient_route(recipient: &Value) -> Result<PaymentRoute, String> {
                 .ok_or_else(|| format!("split `{split}` is not a number"))
         })
         .transpose()?;
-    let (fee, warning) = parse_fee(text("fee").as_deref());
-    if let Some(warning) = warning {
-        eprintln!("warning: value recipient {:?}: {warning}", text("name"));
+    let fee_text = text("fee");
+    let fee = FeeReading::from_text(fee_text.as_deref());
+    if fee == FeeReading::Unknown {
+        eprintln!(
+            "warning: value recipient {:?}: fee `{}` is not a known value; read as not a fee",
+            text("name"),
+            fee_text.unwrap_or_default()
+        );
     }
     Ok(PaymentRoute {
         recipient_name: text("name"),
         route_type: text("type").map(|route_type| route_type.to_ascii_lowercase()),
         split,
-        fee: Some(fee),
+        fee: Some(fee.is_fee()),
         address: text("address"),
         custom_key: text("customKey"),
         custom_value: text("customValue"),
     })
-}
-
-/// The parsed form of a `fee` attribute (musicindex ADR 0101 R-FEED-4 item
-/// 5), with a warning for a value that the rule does not name.
-///
-/// `true`, `1` and `yes`, in any case, mean a fee. `false`, `0`, `no`, an
-/// empty value and a missing attribute mean not a fee. Each other value means
-/// not a fee and gives a warning. No value removes the recipient.
-fn parse_fee(fee: Option<&str>) -> (bool, Option<String>) {
-    let Some(fee) = fee.map(str::trim).filter(|fee| !fee.is_empty()) else {
-        return (false, None);
-    };
-    let is = |names: [&str; 3]| names.iter().any(|name| fee.eq_ignore_ascii_case(name));
-    if is(["true", "1", "yes"]) {
-        (true, None)
-    } else if is(["false", "0", "no"]) {
-        (false, None)
-    } else {
-        (
-            false,
-            Some(format!(
-                "fee `{fee}` is not a known value; read as not a fee"
-            )),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -219,27 +200,6 @@ mod tests {
             assert_eq!(canonical_routes_json(Some(invalid)), None);
         }
         assert_eq!(canonical_routes_json(None), None);
-    }
-
-    /// musicindex ADR 0101 R-FEED-4 item 5: each `fee` value gives a fee or not a fee,
-    /// and an unknown value gives a warning.
-    #[test]
-    fn adr_0086_fee_values_give_a_fee_or_not_a_fee() {
-        for fee in ["true", "TRUE", "True", "1", "yes", "YES", " yes "] {
-            assert_eq!(parse_fee(Some(fee)), (true, None), "{fee}");
-        }
-        for fee in ["false", "FALSE", "0", "no", "No", "", "  "] {
-            assert_eq!(parse_fee(Some(fee)), (false, None), "{fee:?}");
-        }
-        assert_eq!(parse_fee(None), (false, None));
-        for fee in ["maybe", "2", "y", "on"] {
-            let (is_fee, warning) = parse_fee(Some(fee));
-            assert!(!is_fee, "{fee}");
-            assert!(
-                warning.is_some_and(|warning| warning.contains(fee)),
-                "{fee}"
-            );
-        }
     }
 
     /// musicindex ADR 0101 R-FEED-4 item 5: a recipient with an empty or unknown `fee`
