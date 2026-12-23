@@ -19798,6 +19798,10 @@ const CONTRACT_FIELDS_WITHOUT_A_SCHEMA: &[(&str, &str, &str)] = &[(
     "Feed",
     "podroll",
     "Stophammer 0.23.0 adds this field. The stored 0.21.0 contract stays until 0.23.0 reaches production (ADR 0117 task 002).",
+), (
+    "SourceEnclosure",
+    "is_default",
+    "Stophammer ADR 0132 adds this field after the stored 0.21.0 contract. The production node gave it in release 0.26.0 on 2026-12-23.",
 )];
 
 /// Decoded MusicIndex types with no per-field schema check, and the recorded

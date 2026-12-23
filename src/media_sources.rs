@@ -91,8 +91,9 @@ pub(crate) fn item_candidates(item: &rss::Item) -> Vec<MediaCandidate> {
 /// Gives the candidates of a track.
 ///
 /// The stored RSS candidates come first. A track with none uses the fields of
-/// the `MusicIndex` answer. The stored contract gives no `default` field, so
-/// the crate gets no default alternate (R-SOURCEORDER-3 item 3).
+/// the `MusicIndex` answer. `is_default` gives the default alternate
+/// (R-SOURCEORDER-1 item 1). An answer with no such field gives none
+/// (R-SOURCEORDER-3 item 3).
 fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
     if !track.media_candidates.is_empty() {
         return track.media_candidates.clone();
@@ -122,7 +123,7 @@ fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
                 mime_type: alternate.mime_type.clone(),
                 sources: alternate.url.iter().cloned().collect(),
                 rel: alternate.rel.clone(),
-                default: false,
+                default: alternate.is_default == Some(true),
             })
             .collect(),
     };
@@ -211,6 +212,28 @@ mod tests {
                 "https://a.test/main.mp3",
                 "https://a.test/1.flac",
                 "https://a.test/2.ogg"
+            ]
+        );
+    }
+
+    /// R-SOURCEORDER-1 item 1: the default flag of the index puts its
+    /// alternate before the enclosure and before an earlier alternate.
+    #[test]
+    fn musicindex_adr_0150_index_track_puts_the_default_alternate_first() {
+        let track: Track = serde_json::from_str(
+            r#"{"source_enclosures": [
+                {"url": "https://a.test/main.mp3", "mime_type": "audio/mpeg", "is_primary": true, "is_default": false, "position": 0},
+                {"url": "https://a.test/1.ogg", "mime_type": "audio/ogg", "is_primary": false, "is_default": false, "position": 1},
+                {"url": "https://a.test/2.flac", "mime_type": "audio/flac", "is_primary": false, "is_default": true, "position": 2}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            urls(&track_candidates(&track)),
+            [
+                "https://a.test/2.flac",
+                "https://a.test/main.mp3",
+                "https://a.test/1.ogg"
             ]
         );
     }

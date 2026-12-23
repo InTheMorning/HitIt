@@ -622,6 +622,9 @@ pub struct SourceEnclosure {
     pub rel: Option<String>,
     pub title: Option<String>,
     pub is_primary: Option<bool>,
+    /// The `default` flag of the feed (stophammer ADR 0132 §3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_default: Option<bool>,
     pub source: Option<String>,
     pub extraction_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
