@@ -39,7 +39,7 @@ use crate::view_models::index_feed_singles::{
 };
 use crate::view_models::index_name_list::IndexNameListBatch;
 use crate::view_models::search_field_values::{FieldValueRequestKey, IndexValueField};
-use crate::view_models::singles_group::index_single_artist_feed;
+use crate::view_models::singles_group::index_single_artist_feeds;
 
 /// The result of the request for the singles of one feed: the rows, or
 /// the error text.
@@ -131,14 +131,15 @@ impl FetchReleaseNamePage {
         self
     }
 
-    /// The feeds to read for `rows`: the Library feeds, then the artist
-    /// feed of each single of `rows`, each one time, with no known feed.
+    /// Gives the Library feeds, then each artist feed of the singles in `rows`
+    ///
+    /// The result excludes duplicate and known feeds.
     fn feeds_to_read(&self, rows: &[Feed]) -> Vec<String> {
         let mut seen = self.known_feeds.clone();
         self.library_feeds
             .iter()
             .cloned()
-            .chain(rows.iter().filter_map(index_single_artist_feed))
+            .chain(rows.iter().flat_map(index_single_artist_feeds))
             .filter(|feed_guid| seen.insert(feed_guid.clone()))
             .collect()
     }

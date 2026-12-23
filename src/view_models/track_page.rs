@@ -48,6 +48,7 @@ const INDEX_CONTAINER_ID: &str = "index-detail-track";
 /// publication date" row and "Copy feed URL" read only these facts.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct TrackFeedFacts {
+    pub(crate) artist_credit: Option<String>,
     /// The feed GUID. `None` when the feed states none.
     pub(crate) feed_guid: Option<String>,
     /// The feed title, trimmed. `None` when the feed has no real title.
@@ -70,6 +71,7 @@ impl TrackFeedFacts {
     #[must_use]
     pub(crate) fn from_api_feed(feed: &Feed) -> Self {
         Self {
+            artist_credit: source_text(feed.release_artist.as_deref()),
             feed_guid: feed.feed_guid.clone(),
             title: source_text(feed.title.as_deref()),
             feed_url: source_text(feed.feed_url.as_deref()),
@@ -94,6 +96,7 @@ impl TrackFeedFacts {
     #[must_use]
     pub(crate) fn from_feed_view(feed: &FeedView) -> Self {
         Self {
+            artist_credit: feed.artist.clone(),
             feed_guid: feed.feed_guid.clone(),
             title: feed.title.clone(),
             feed_url: feed.feed_url.clone(),
@@ -251,7 +254,12 @@ impl TrackPageFacts {
     /// track. It is `None` while the feed read runs, or after it fails.
     #[must_use]
     pub(crate) fn from_index_track(track: TrackView, feed: Option<&FeedView>) -> Self {
-        let named_feeds = track.named_feeds.clone();
+        let named_feeds = feed
+            .filter(|feed| !feed.named_feeds.is_empty())
+            .map_or_else(
+                || track.named_feeds.clone(),
+                |feed| feed.named_feeds.clone(),
+            );
         Self {
             track,
             origin: TrackPageOrigin::Index(TrackRowWork::Idle),

@@ -1,14 +1,10 @@
-//! The named feeds of an album, and its artist feed (ADR 0085 Decisions 5
-//! and 6).
-//!
-//! An album can name more than one feed. This module keeps their RSS
-//! sequence and gives the artist feed by the read of Decision 6 ([ADR 0082
-//! task 003](../../docs/tasks/archive/adr-0082-task-003-release-page-named-feeds.md)).
-//! It is pure and has no renderer type.
+//! The named feeds and artist pages of an album (ADR 0126 Decision 11.6).
 
 #![warn(clippy::pedantic)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use musicindex_publisher::names::{credit_match, publisher_names};
 
 use crate::api::NamedFeedEntry;
 use crate::view_models::artist_identity::ArtistIdentity;
@@ -59,12 +55,18 @@ pub(crate) fn group_title<'a>(
     (fallback, false)
 }
 
-/// The artist feed of an album (ADR 0085 Decision 6, read above).
+/// One artist page and its position in the named feed list
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ArtistFeed {
-    Confirmed(usize),
-    Unverified(usize),
-    None,
+pub(crate) struct ArtistPage {
+    pub(crate) feed_index: usize,
+    pub(crate) kind: ArtistPageKind,
+}
+
+/// The source of the artist role (ADR 0126 Decision 11.6)
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ArtistPageKind {
+    Stated,
+    FromRelease,
 }
 
 /// Sorts `feeds` by position (ADR 0085 Decision 6). A null position comes
@@ -86,8 +88,7 @@ pub(crate) fn sort_named_feeds(feeds: &mut [NamedFeed]) {
 ///   Library link (ADR 0085 Decision 2, packet 026 decision D3).
 /// - The entry gives no `rel` and no image, so these are `None`.
 ///
-/// The result has the sequence of [`sort_named_feeds`], so that the Library
-/// and `MusicIndex` use one artist feed rule.
+/// The result follows the same sequence as the Library feeds.
 #[must_use]
 pub(crate) fn index_named_feeds(entries: &[NamedFeedEntry]) -> Vec<NamedFeed> {
     let mut feeds: Vec<NamedFeed> = entries
@@ -111,35 +112,49 @@ pub(crate) fn index_named_feeds(entries: &[NamedFeedEntry]) -> Vec<NamedFeed> {
     feeds
 }
 
-/// The artist feed of `feeds`, already in the sequence of
-/// [`sort_named_feeds`]. The read of ADR 0085 Decision 6, with the amendment
-/// that the operator accepted on 2026-10-18 (ADR 0082 task 003):
+/// Gives one page per artist feed GUID in RSS sequence (ADR 0126 Decision 11.6)
 ///
-/// 1. The artist feed is the first named feed whose link has
-///    `role_agreement` `both` and a role set that contains `artist`. The
-///    release has a **confirmed** artist feed.
-/// 2. Else, the primary named feed is the artist feed when its link does
-///    not have `role_agreement` `both` and is confirmed (`two_way_validated`
-///    `true`). The release has an **unverified** artist feed.
-/// 3. Else, the release has no artist feed.
-///
-/// A count, a name match and an observation time never select the artist
-/// feed.
+/// The title of a confirmed feed without an agreed role can agree with the release credit.
+/// If no page qualifies, a primary feed with such a link can supply the page.
 #[must_use]
-pub(crate) fn select_artist_feed(feeds: &[NamedFeed]) -> ArtistFeed {
-    if let Some(index) = feeds.iter().position(|feed| {
-        feed.role_agreement.as_deref() == Some(ROLE_AGREEMENT_BOTH)
-            && known_roles(feed.role.as_deref()).contains(&KnownRole::Artist)
-    }) {
-        return ArtistFeed::Confirmed(index);
+pub(crate) fn artist_pages(feeds: &[NamedFeed], credit: &str) -> Vec<ArtistPage> {
+    let mut seen = BTreeSet::new();
+    let mut pages: Vec<_> = feeds
+        .iter()
+        .enumerate()
+        .filter_map(|(feed_index, feed)| {
+            let kind = if feed.role_agreement.as_deref() == Some(ROLE_AGREEMENT_BOTH)
+                && known_roles(feed.role.as_deref()).contains(&KnownRole::Artist)
+            {
+                ArtistPageKind::Stated
+            } else if can_take_role_from_release(feed)
+                && feed.title.as_deref().is_some_and(|title| {
+                    credit_match(credit, &publisher_names(title, None, None)).is_some()
+                })
+            {
+                ArtistPageKind::FromRelease
+            } else {
+                return None;
+            };
+            seen.insert(feed.feed_guid.as_str())
+                .then_some(ArtistPage { feed_index, kind })
+        })
+        .collect();
+    if pages.is_empty() && feeds.first().is_some_and(can_take_role_from_release) {
+        pages.push(ArtistPage {
+            feed_index: 0,
+            kind: ArtistPageKind::FromRelease,
+        });
     }
-    let Some(primary) = feeds.first() else {
-        return ArtistFeed::None;
-    };
-    if primary.role_agreement.as_deref() != Some(ROLE_AGREEMENT_BOTH) && primary.confirmed {
-        return ArtistFeed::Unverified(0);
-    }
-    ArtistFeed::None
+    pages
+}
+
+fn can_take_role_from_release(feed: &NamedFeed) -> bool {
+    feed.confirmed
+        && !matches!(
+            feed.role_agreement.as_deref(),
+            Some(ROLE_AGREEMENT_BOTH | "conflict")
+        )
 }
 
 /// The titles of the confirmed labels of `feeds`, in their sequence (ADR 0080
@@ -253,77 +268,129 @@ mod tests {
         assert_eq!(guids, vec!["z", "a", "b", "c"]);
     }
 
-    /// R85-3-02: a first feed with no role and a second feed with agreed
-    /// `artist` give `Confirmed(1)`.
     #[test]
-    fn adr_0085_named_feeds_select_artist_feed_confirms_the_agreed_artist_role() {
-        let feeds = vec![
+    fn adr_0126_artist_pages_keep_each_stated_feed_in_rss_sequence() {
+        let stated = |guid, rank| NamedFeed {
+            role: Some("artist".to_owned()),
+            role_agreement: Some("both".to_owned()),
+            ..feed(guid, Some(rank))
+        };
+        let feeds = [
+            feed("unconfirmed", Some(0)),
+            stated("z-first", 1),
+            stated("a-second", 2),
+            stated("z-first", 3),
+        ];
+        assert_eq!(
+            artist_pages(&feeds, "A & B"),
+            [
+                ArtistPage {
+                    feed_index: 1,
+                    kind: ArtistPageKind::Stated
+                },
+                ArtistPage {
+                    feed_index: 2,
+                    kind: ArtistPageKind::Stated
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn adr_0126_artist_pages_include_a_confirmed_credit_match() {
+        let feeds = [
             NamedFeed {
-                role_agreement: None,
-                confirmed: false,
+                confirmed: true,
                 ..feed("primary", Some(0))
+            },
+            NamedFeed {
+                title: Some("B".to_owned()),
+                confirmed: true,
+                role_agreement: Some("one_side".to_owned()),
+                ..feed("matching", Some(1))
             },
             NamedFeed {
                 role: Some("artist".to_owned()),
                 role_agreement: Some("both".to_owned()),
-                confirmed: true,
-                ..feed("second", Some(1))
+                ..feed("stated", Some(2))
+            },
+            NamedFeed {
+                title: Some("B".to_owned()),
+                ..feed("unconfirmed", Some(3))
             },
         ];
-        assert_eq!(select_artist_feed(&feeds), ArtistFeed::Confirmed(1));
+        assert_eq!(
+            artist_pages(&feeds, "A & B"),
+            [
+                ArtistPage {
+                    feed_index: 1,
+                    kind: ArtistPageKind::FromRelease
+                },
+                ArtistPage {
+                    feed_index: 2,
+                    kind: ArtistPageKind::Stated
+                },
+            ]
+        );
     }
 
-    /// R85-3-03: no agreed `artist`, and a primary feed with no agreed role,
-    /// give `Unverified(0)`. A primary feed with a one-side `artist` role
-    /// also gives `Unverified(0)`. A primary feed with an unconfirmed link
-    /// gives `None`.
     #[test]
-    fn adr_0085_named_feeds_select_artist_feed_gives_unverified_or_none() {
-        let no_role = vec![NamedFeed {
-            role: None,
-            role_agreement: None,
+    fn adr_0126_artist_pages_use_only_the_eligible_primary_feed_as_fallback() {
+        let primary = NamedFeed {
+            title: Some("First Feed".to_owned()),
             confirmed: true,
             ..feed("primary", Some(0))
-        }];
-        assert_eq!(select_artist_feed(&no_role), ArtistFeed::Unverified(0));
-
-        let one_side_artist = vec![NamedFeed {
-            role: Some("artist".to_owned()),
-            role_agreement: Some("one_side".to_owned()),
+        };
+        let secondary = NamedFeed {
+            title: Some("Other Feed".to_owned()),
             confirmed: true,
-            ..feed("primary", Some(0))
+            ..feed("secondary", Some(1))
+        };
+        let fallback = [ArtistPage {
+            feed_index: 0,
+            kind: ArtistPageKind::FromRelease,
         }];
         assert_eq!(
-            select_artist_feed(&one_side_artist),
-            ArtistFeed::Unverified(0)
+            artist_pages(&[primary.clone(), secondary.clone()], "A & B"),
+            fallback
         );
 
-        let unconfirmed = vec![NamedFeed {
-            role: None,
-            role_agreement: None,
+        let one_side = NamedFeed {
+            role_agreement: Some("one_side".to_owned()),
+            ..primary.clone()
+        };
+        assert_eq!(artist_pages(&[one_side], "A & B"), fallback);
+
+        let conflict = NamedFeed {
+            role_agreement: Some("conflict".to_owned()),
+            ..primary.clone()
+        };
+        assert!(artist_pages(&[conflict, secondary], "First Feed").is_empty());
+
+        let unconfirmed = NamedFeed {
             confirmed: false,
-            ..feed("primary", Some(0))
-        }];
-        assert_eq!(select_artist_feed(&unconfirmed), ArtistFeed::None);
+            ..primary
+        };
+        assert!(artist_pages(&[unconfirmed], "First Feed").is_empty());
     }
 
     /// R85-3-04: a primary feed with agreed `label`, and no other agreed
     /// `artist`, gives `None`.
     #[test]
-    fn adr_0085_named_feeds_select_artist_feed_gives_none_for_an_agreed_non_artist_role() {
+    fn adr_0126_artist_pages_exclude_an_agreed_non_artist_role() {
         let feeds = vec![NamedFeed {
             role: Some("label".to_owned()),
             role_agreement: Some("both".to_owned()),
             confirmed: true,
+            title: Some("A".to_owned()),
             ..feed("primary", Some(0))
         }];
-        assert_eq!(select_artist_feed(&feeds), ArtistFeed::None);
+        assert!(artist_pages(&feeds, "A & B").is_empty());
     }
 
-    /// An empty list has no artist feed.
     #[test]
-    fn adr_0085_named_feeds_select_artist_feed_gives_none_for_an_empty_list() {
-        assert_eq!(select_artist_feed(&[]), ArtistFeed::None);
+    fn adr_0126_artist_pages_are_empty_without_named_feeds() {
+        assert!(artist_pages(&[], "A & B").is_empty());
     }
 
     /// R26-03 (ADR 0084 packet 026): `index_named_feeds` gives the rank as

@@ -2,7 +2,7 @@
 
 ## Status
 
-Ready - 2026-12-22. It starts after task 005.
+Implemented - 2026-12-22. Operator visual checks V1 and V2 remain open.
 
 ## Goal
 
@@ -75,3 +75,41 @@ The main session read these facts on 2026-12-22.
 
 - V1: A release with two artist pages shows its credit as text and one "Artist" row for each artist.
 - V2: The Artists list shows the release in the count of each of the two artists.
+
+## Regression Tests
+
+- `adr_0126_artist_pages_keep_each_stated_feed_in_rss_sequence`
+- `adr_0126_artist_pages_include_a_confirmed_credit_match`
+- `adr_0126_artist_pages_use_only_the_eligible_primary_feed_as_fallback`
+- `adr_0126_artist_pages_exclude_an_agreed_non_artist_role`
+- `adr_0126_artist_pages_are_empty_without_named_feeds`
+- `adr_0126_artist_identity_groups_one_feed_or_one_name`
+- `adr_0126_artist_identity_keeps_each_page_and_gives_no_group`
+- `adr_0084_name_level_r17_02_name_identity_uses_the_key`
+- `adr_0126_artists_count_the_release_under_each_artist_page`
+- `adr_0126_library_single_with_two_artist_pages_stays_one_release_row`
+- `adr_0084_index_singles_r26_04_identity_of_index_rows`
+- `adr_0084_index_singles_r26_05_a_label_at_rank_2_makes_no_group`
+- `adr_0126_index_single_with_two_artist_pages_joins_no_singles_group`
+- `adr_0126_index_single_with_two_artist_pages_stays_outside_windows`
+- `release_hero_vm_projects_header_display_contract`
+- `adr_0126_release_keeps_the_credit_and_lists_each_artist_page`
+- `adr_0126_track_name_links_open_the_album_and_each_artist_page`
+- `adr_0085_named_feeds_track_name_link_shows_unverified_artist_note`
+
+## Operator Visual Check
+
+Use a Library release with two artist pages. Use a release that is the only Library release for each artist.
+
+1. Close HitIt. Use these commands in a terminal in the desktop session.
+
+   ```bash
+   cd ~/build/HitIt
+   cargo build --offline --locked --bin hitit
+   target/debug/hitit
+   ```
+
+2. Open Releases. Select In Library. Open the release.
+3. For V1, make sure the credit below the title is plain text. Make sure two Artist rows follow in RSS sequence. Open each row. Make sure it opens the artist page that the row names. A missing row or a credit link fails this check.
+4. For V2, open Artists. Select In Library. Make sure each artist row shows one release. A row for the combined credit fails this check.
+5. Close HitIt.

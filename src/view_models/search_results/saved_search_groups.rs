@@ -174,10 +174,7 @@ fn window_entry(
     } else {
         entry.release_date = row.newest_item_at;
         if row.kind.is_single() {
-            entry.group_key = row
-                .artist_text
-                .as_deref()
-                .and_then(|text| lookup.window_key_for_name(text));
+            entry.group_key = index_group_key(row, lookup).0;
         }
     }
     entry
@@ -191,11 +188,34 @@ fn joined_by_name(row: &FeedResultDisplay, lookup: &dyn SearchLibraryLookup) -> 
     };
     match lookup.release_window_facts(key) {
         Some(album) => album.joined_by_name,
-        None => row
-            .artist_text
-            .as_deref()
-            .and_then(|text| lookup.window_key_for_name(text))
-            .is_some_and(|key| matches!(key.0, ArtistIdentity::Publisher(_))),
+        None => index_group_key(row, lookup).1,
+    }
+}
+
+fn index_group_key(
+    row: &FeedResultDisplay,
+    lookup: &dyn SearchLibraryLookup,
+) -> (Option<SinglesGroupKey>, bool) {
+    let artist_text = row
+        .remote_feed
+        .as_ref()
+        .and_then(|feed| feed.artist.as_deref())
+        .or(row.artist_text.as_deref())
+        .unwrap_or_default();
+    let named_feeds = row
+        .remote_feed
+        .as_ref()
+        .map_or(&[][..], |feed| feed.named_feeds.as_slice());
+    match ArtistIdentity::for_group(named_feeds, artist_text) {
+        Some(identity @ ArtistIdentity::Publisher(_)) => (Some(SinglesGroupKey(identity)), false),
+        Some(ArtistIdentity::Name(_)) => {
+            let key = lookup.window_key_for_name(artist_text);
+            let matched = key
+                .as_ref()
+                .is_some_and(|key| matches!(key.0, ArtistIdentity::Publisher(_)));
+            (key, matched)
+        }
+        None => (None, false),
     }
 }
 
@@ -216,9 +236,17 @@ fn group_title(
         return album.artist_title;
     }
     match &entry.group_key {
-        Some(SinglesGroupKey(ArtistIdentity::Publisher(feed_guid))) => {
-            lookup.window_feed_title(feed_guid)
-        }
+        Some(SinglesGroupKey(ArtistIdentity::Publisher(feed_guid))) => anchor
+            .remote_feed
+            .as_ref()
+            .and_then(|feed| {
+                feed.named_feeds.iter().find_map(|named| {
+                    (named.feed_guid == *feed_guid)
+                        .then_some(named.title.as_deref())
+                        .flatten()
+                })
+            })
+            .map_or_else(|| lookup.window_feed_title(feed_guid), str::to_owned),
         _ => anchor
             .artist_text
             .clone()
@@ -323,9 +351,11 @@ mod tests {
     use crate::view_models::detail_selection::DetailPageRows;
     use crate::view_models::index_name_list::name_sort_key;
     use crate::view_models::list_selection::FocusStep;
+    use crate::view_models::named_feeds::NamedFeed;
     use crate::view_models::release_kind::ReleaseKind;
     use crate::view_models::search_results::{SearchReleaseWindowFacts, SearchResultOrigin};
     use crate::view_models::window_groups::{WindowGroupStateVm, WindowLength};
+    use crate::views::FeedView;
 
     /// The UTC midnight of `date` in October 2026.
     fn oct(date: u32) -> i64 {
@@ -539,6 +569,45 @@ mod tests {
             groups[0].state.count_text().as_deref(),
             Some("1 in library")
         );
+    }
+
+    /// ADR 0126 Decision 9.1: an Index single with one artist page has the
+    /// key of that page. With two artist pages it has no group key, also
+    /// when its credit matches a feed by name.
+    #[test]
+    fn adr_0126_saved_search_index_single_uses_its_artist_pages() {
+        let page = |guid: &str, title: &str| NamedFeed {
+            feed_guid: guid.to_owned(),
+            title: Some(title.to_owned()),
+            position: None,
+            feed_rel: None,
+            album_rel: None,
+            role: Some("artist".to_owned()),
+            role_agreement: Some("both".to_owned()),
+            confirmed: true,
+            image_url: None,
+        };
+        let single = |guid: &str, named_feeds: Vec<NamedFeed>| {
+            let mut row = index_single(guid, Some(oct(20)), "A & B");
+            row.remote_feed = Some(FeedView {
+                artist: Some("A & B".to_owned()),
+                named_feeds,
+                ..FeedView::default()
+            });
+            row
+        };
+        let rows = [
+            single("solo", vec![page("a-guid", "A")]),
+            single("joint", vec![page("a-guid", "A"), page("b-guid", "B")]),
+        ];
+        let mut lookup = RecordedLibrary::default();
+        lookup
+            .name_feeds
+            .insert(name_sort_key("A & B"), "a-guid".to_owned());
+        let entries = saved_search_window_entries(&rows, &lookup);
+        assert_eq!(entries[0].group_key, Some(publisher("a-guid")));
+        assert_eq!(entries[1].group_key, None);
+        assert!(!joined_by_name(&rows[0], &lookup));
     }
 
     /// R86-5-07: an Index single with no `newest_item_at` gives a row. It

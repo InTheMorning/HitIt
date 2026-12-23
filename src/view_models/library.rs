@@ -2701,10 +2701,9 @@ fn name_level_library_release(artist_text: &str, album: &AlbumNode) -> NameLevel
 }
 
 /// The match of each name key to the artist feeds of `tree` (ADR 0084
-/// Decision 7, packet 017 decision D14). The feeds are the feed
-/// identities of the tree, so a label feed never matches (ADR 0085
-/// Decision 2). The key set of a feed holds the key of its title and the
-/// key of the artist text of each of its Library releases.
+/// Decision 7, packet 017 decision D14). Only a release with one artist
+/// page supplies a match. Its feed title and its credit supply the keys
+/// (ADR 0126 Decision 10).
 ///
 /// [`LibraryViewModel::name_feed_matches`] calls this function with
 /// `self.snapshot.tree`. The Releases list singles groups also call it,
@@ -2715,7 +2714,8 @@ pub(crate) fn tree_name_feed_matches(tree: &LibraryTree) -> NameFeedMatches {
     let mut feeds: BTreeMap<String, NameFeedEntry> = BTreeMap::new();
     for artist in &tree.artists {
         for album in &artist.albums {
-            let ArtistIdentity::Publisher(feed_guid) = album.artist_identity(&artist.name) else {
+            let Some(ArtistIdentity::Publisher(feed_guid)) = album.group_identity(&artist.name)
+            else {
                 continue;
             };
             let entry = feeds
@@ -5203,13 +5203,9 @@ impl LibraryViewModel {
     /// Decisions 2 and 6). It reuses the already-loaded tree: no new
     /// query.
     ///
-    /// Each album's artist identity (ADR 0084 Decision 7) decides its
-    /// row. `ArtistIdentity::resolve` gives the feed level only for a
-    /// confirmed or an unverified artist feed (ADR 0085 Decision 2): a
-    /// feed with only an agreed role other than `artist`, for example a
-    /// label, never resolves to it, so it gets no row. An album whose
-    /// artist feed has no row falls to the name level of its artist text,
-    /// the same resolve. Inferred rows show their level (ADR 0126 Decision 11.8).
+    /// An album counts in the row of each of its artist pages (ADR 0126 Decision 11.6).
+    /// An album with no artist page has a name identity.
+    /// Inferred rows show their level (ADR 0126 Decision 11.8).
     ///
     /// [`Self::name_level_members_by_key`] gives the members of each name,
     /// and [`Self::name_feed_matches`] gives its match. A name that matches
@@ -5247,8 +5243,10 @@ impl LibraryViewModel {
         let mut feed_members: BTreeMap<String, Vec<&AlbumNode>> = BTreeMap::new();
         for artist in &self.snapshot.tree.artists {
             for album in &artist.albums {
-                if let ArtistIdentity::Publisher(feed_guid) = album.artist_identity(&artist.name) {
-                    feed_members.entry(feed_guid).or_default().push(album);
+                for identity in album.artist_identities(&artist.name) {
+                    if let ArtistIdentity::Publisher(feed_guid) = identity {
+                        feed_members.entry(feed_guid).or_default().push(album);
+                    }
                 }
             }
         }
@@ -5304,7 +5302,7 @@ impl LibraryViewModel {
         let mut by_key: BTreeMap<String, Vec<NameLevelLibraryRelease>> = BTreeMap::new();
         for artist in &self.snapshot.tree.artists {
             for album in &artist.albums {
-                if let ArtistIdentity::Name(key) = album.artist_identity(&artist.name) {
+                if let Some(ArtistIdentity::Name(key)) = album.group_identity(&artist.name) {
                     by_key
                         .entry(key)
                         .or_default()
@@ -5350,7 +5348,7 @@ impl LibraryViewModel {
                 artist
                     .albums
                     .iter()
-                    .map(move |album| album.artist_identity(&artist.name))
+                    .flat_map(move |album| album.artist_identities(&artist.name))
             })
             .filter_map(|identity| match identity {
                 ArtistIdentity::Publisher(feed_guid) => Some(feed_guid),
@@ -5407,8 +5405,8 @@ impl LibraryViewModel {
         for artist in &self.snapshot.tree.artists {
             for album in &artist.albums {
                 let is_member = matches!(
-                    album.artist_identity(&artist.name),
-                    ArtistIdentity::Name(key) if keys.iter().any(|name| name.key == key)
+                    album.group_identity(&artist.name),
+                    Some(ArtistIdentity::Name(key)) if keys.iter().any(|name| name.key == key)
                 );
                 if let (false, Some(feed_guid)) = (is_member, &album.feed_guid) {
                     guids.insert(feed_guid.clone());
@@ -6776,7 +6774,7 @@ impl LibrarySearchLookup<'_> {
                         continue;
                     };
                     let (group_key, joined_by_name) =
-                        window_group_key(album.artist_identity(&artist.name), matches);
+                        window_group_key(album.group_identity(&artist.name), matches);
                     facts
                         .entry(key)
                         .or_insert_with(|| SearchReleaseWindowFacts {
@@ -6904,7 +6902,7 @@ impl SearchLibraryLookup for LibrarySearchLookup<'_> {
 
     fn window_key_for_name(&self, artist_text: &str) -> Option<SinglesGroupKey> {
         window_group_key(
-            ArtistIdentity::Name(name_sort_key(artist_text)),
+            Some(ArtistIdentity::Name(name_sort_key(artist_text))),
             self.name_matches(),
         )
         .0
@@ -6995,12 +6993,16 @@ impl AlbumNode {
         self.tracks.iter().filter_map(|track| track.pub_date).max()
     }
 
-    /// The artist identity of this release (ADR 0084 Decision 7).
-    /// `artist_text` is the name of the [`ArtistNode`] that holds the
-    /// album.
+    /// The artist identities of this release (ADR 0126 Decision 10)
     #[must_use]
-    pub(crate) fn artist_identity(&self, artist_text: &str) -> ArtistIdentity {
-        ArtistIdentity::resolve(&self.named_feeds, artist_text)
+    pub(crate) fn artist_identities(&self, artist_text: &str) -> Vec<ArtistIdentity> {
+        ArtistIdentity::for_release(&self.named_feeds, artist_text)
+    }
+
+    /// The identity for grouping this release (ADR 0126 Decision 8)
+    #[must_use]
+    pub(crate) fn group_identity(&self, artist_text: &str) -> Option<ArtistIdentity> {
+        ArtistIdentity::for_group(&self.named_feeds, artist_text)
     }
 }
 
@@ -11459,6 +11461,74 @@ mod tests {
             image_url: None,
         }];
         album
+    }
+
+    fn collaboration(album: AlbumNode) -> AlbumNode {
+        let mut album = with_named_feed(album, "a-guid", "A", Some("artist"), Some("both"));
+        album.named_feeds.push(NamedFeed {
+            feed_guid: "b-guid".to_owned(),
+            title: Some("B".to_owned()),
+            position: Some(1),
+            ..album.named_feeds[0].clone()
+        });
+        album
+    }
+
+    #[test]
+    fn adr_0126_artists_count_the_release_under_each_artist_page() {
+        let mut vm = LibraryViewModel::new();
+        vm.replace_tree(LibraryTree {
+            artists: vec![ArtistNode {
+                name: "A & B".to_owned(),
+                albums: vec![collaboration(minimal_album("Joint release", 1))],
+            }],
+        });
+        let rows = vm.artists_list(ListScope::InLibrary, &ArtistGroupPages::default());
+        assert_eq!(rows.len(), 2);
+        for (row, guid) in rows.iter().zip(["a-guid", "b-guid"]) {
+            assert_eq!(
+                row.open,
+                DestinationListRowTarget::Publisher(guid.to_owned())
+            );
+            assert_eq!(row.secondary_text, "1 release");
+            assert!(vm.search_lookup().is_artist_feed(guid));
+        }
+        assert!(vm.name_level_members("a & b").is_empty());
+        assert_eq!(vm.name_feed_matches().get("a & b"), NameFeedMatch::NoFeed);
+    }
+
+    #[test]
+    fn adr_0126_library_single_with_two_artist_pages_stays_one_release_row() {
+        let mut joint = collaboration(scopes_album("Joint single", 1, "joint", 1, 1));
+        let mut solo = scopes_album("Solo single", 2, "solo", 1, 1);
+        solo.named_feeds.push(joint.named_feeds[0].clone());
+        joint.tracks[0].pub_date = Some(20);
+        solo.tracks[0].pub_date = Some(10);
+        let vm = scopes_vm(vec![joint, solo]);
+        let page = IndexNameListPage::default();
+        let recent = RecentFeedsPageVm::loading();
+        let expanded = BTreeSet::new();
+        for sort in [ListSort::AToZ, ListSort::Newest] {
+            let rows = vm.releases_list_rows(ListScope::InLibrary, sort, &page, &recent, &expanded);
+            let [ReleasesListItemVm::Release(joint), ReleasesListItemVm::Release(solo)] =
+                rows.items()
+            else {
+                panic!("each single must give one release row");
+            };
+            assert_eq!(joint.label, "Joint single");
+            assert_eq!(solo.label, "Solo single");
+        }
+        assert_eq!(vm.library_single_artist_feeds(), ["a-guid", "b-guid"]);
+        let key = ReleaseKey::from_index_feed_guid("joint");
+        assert!(vm
+            .release_page_name_links(Vec::new(), Some(&key))
+            .is_empty());
+        assert!(vm
+            .search_lookup()
+            .release_window_facts(&key)
+            .unwrap()
+            .group_key
+            .is_none());
     }
 
     /// ADR 0085 Decision 7 and musicindex ADR 0102 R-WORD-7: a feed row of the

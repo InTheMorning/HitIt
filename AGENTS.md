@@ -124,7 +124,7 @@ The app name is HitIt, with the machine name `hitit`
   roles only (open point 1 of the task).
 - [ADR 0126 task 004](docs/tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)
   gives a release to each of its artist pages (musicindex ADR 0057 R-ARTIST-2).
-  Task 004 is next.
+  Its operator visual checks V1 and V2 are open in section 83.
   [Task 005](docs/tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)
   gives the Music Index values after `release:` and `host:`. Its visual
   checks are open in section 82.

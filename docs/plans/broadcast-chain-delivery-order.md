@@ -671,6 +671,11 @@ The main session walked the panel on Xvfb with isolated publisher command stubs.
 Operator visual checks V1 and V2 remain open in section 82 of [pending human checks](../pending-human-checks.md).
 [ADR 0126 task 005](../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md#operator-visual-check)
 
+## Artist Pages Of A Release - 2026-12-22
+
+Operator visual checks V1 and V2 remain open in section 83 of [pending human checks](../pending-human-checks.md).
+[ADR 0126 task 004](../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md#operator-visual-check)
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

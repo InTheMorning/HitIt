@@ -59,8 +59,7 @@ pub(crate) struct ReleaseDetailBehaviorSlots<'a> {
     pub header_glow: Option<Arc<GlowImage>>,
     /// The name links under the album title.
     pub name_links: Vec<AnyElement>,
-    /// The named feed rows of ADR 0085 Decisions 5 and 6, each other than
-    /// the artist feed. `None` when the release has none.
+    /// The named feed rows of ADR 0126 Decisions 11.5 and 11.6.
     pub named_feed_rows: Option<ReleaseSurfaceElement>,
     pub primary_actions: Vec<ReleaseSurfaceElement>,
     pub identity_actions: Vec<ReleaseSurfaceElement>,
@@ -335,7 +334,7 @@ fn render_contract_header(
         hollow: false,
         label: None,
         title: display.title.into(),
-        subtitle: None,
+        subtitle: display.artist_credit.map(Into::into),
         data_rows: display
             .data_rows
             .into_iter()
@@ -401,9 +400,7 @@ pub fn render_album_name_links(
         .collect()
 }
 
-/// Renders the named feed rows of a release page (ADR 0085 Decisions 5 and
-/// 6), each other than the artist feed. `None` when `rows` is empty: the
-/// panel is then absent.
+/// Renders the named feed rows of a release page (ADR 0126 Decision 11.6)
 #[must_use]
 pub fn render_named_feed_rows(
     rows: Vec<NamedFeedRowVm>,

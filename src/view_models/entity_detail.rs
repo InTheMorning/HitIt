@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use crate::view_models::album_page::{AlbumNameLinkTarget, AlbumNameLinkVm};
 use crate::view_models::format::{fmt_date, fmt_runtime};
-use crate::view_models::named_feeds::{select_artist_feed, ArtistFeed, NamedFeed};
+use crate::view_models::named_feeds::{artist_pages, ArtistPage, ArtistPageKind, NamedFeed};
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::role_words::{
     capitalize_first, known_roles, role_list_text, stated_sides_text,
@@ -595,6 +595,7 @@ pub struct ReleaseHeroVm<'a> {
     pub kind: EntitySurfaceKind,
     pub artwork: Option<&'a ArtworkRef>,
     pub title: &'a str,
+    pub artist_credit: Option<&'a str>,
     pub supporting_line: Option<&'a str>,
 }
 
@@ -604,6 +605,7 @@ impl ReleaseHeroVm<'_> {
         ReleaseHeroDisplay {
             kind: self.kind,
             title: self.title.to_string(),
+            artist_credit: self.artist_credit.map(str::to_owned),
             data_rows: self
                 .supporting_line
                 .map(|supporting_line| ReleaseHeaderDataRowVm {
@@ -624,6 +626,7 @@ impl ReleaseHeroVm<'_> {
 pub struct ReleaseHeroDisplay {
     pub kind: EntitySurfaceKind,
     pub title: String,
+    pub artist_credit: Option<String>,
     pub data_rows: Vec<ReleaseHeaderDataRowVm>,
 }
 
@@ -876,6 +879,11 @@ impl<'a> ReleaseDetailVm<'a> {
                 .as_deref()
                 .and_then(hero_text)
                 .unwrap_or("Unknown Feed"),
+            artist_credit: if self.has_multiple_artist_pages() {
+                self.view.artist.as_deref().and_then(hero_text)
+            } else {
+                None
+            },
             supporting_line: self.view.publisher_text.as_deref().and_then(hero_text),
         }
     }
@@ -1033,8 +1041,7 @@ impl<'a> ReleaseDetailVm<'a> {
     /// The `role_agreement` value that tells that both sides agree on the
     /// role of a named feed link (ADR 0085 Decision 6).
     const ROLE_AGREEMENT_BOTH: &'static str = "both";
-    /// The note of the artist link, when the release has an unverified
-    /// artist feed (ADR 0085 Decisions 5 and 6).
+    /// The artist link note for a role from the release
     pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
     /// The label of a named feed link that disagrees (ADR 0126 Decision 11.6).
     const CONFLICT_LABEL: &'static str = "Disagrees on the role";
@@ -1043,27 +1050,32 @@ impl<'a> ReleaseDetailVm<'a> {
     /// The label of a named feed row with no stated agreement.
     const ALSO_NAMED_LABEL: &'static str = "Also named";
 
-    /// The names under the album title that link to a page (ADR 0083 task
-    /// 005, ADR 0085 Decisions 5 and 6). The artist name opens the page of
-    /// the artist feed, when the release has one, with its note. Else it
-    /// opens the name level, as before ADR 0085.
+    fn artist_pages(&self) -> Vec<ArtistPage> {
+        artist_pages(
+            &self.view.named_feeds,
+            self.view.artist.as_deref().unwrap_or_default(),
+        )
+    }
+
+    pub(crate) fn has_multiple_artist_pages(&self) -> bool {
+        self.artist_pages().len() > 1
+    }
+
+    /// Gives the credit link when the release has at most one artist page
     #[must_use]
     pub fn name_links(&self) -> Vec<AlbumNameLinkVm> {
-        let mut links = Vec::new();
         let Some(artist) = self.view.artist.as_deref().and_then(hero_text) else {
-            return links;
+            return Vec::new();
         };
         let feeds = &self.view.named_feeds;
-        let (target, note) = match select_artist_feed(feeds) {
-            ArtistFeed::Confirmed(index) => (
-                AlbumNameLinkTarget::Publisher(feeds[index].feed_guid.clone()),
-                None,
+        let (target, note) = match self.artist_pages().as_slice() {
+            [page] => (
+                AlbumNameLinkTarget::Publisher(feeds[page.feed_index].feed_guid.clone()),
+                (page.kind == ArtistPageKind::FromRelease)
+                    .then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
             ),
-            ArtistFeed::Unverified(index) => (
-                AlbumNameLinkTarget::Publisher(feeds[index].feed_guid.clone()),
-                Some(Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
-            ),
-            ArtistFeed::None => (AlbumNameLinkTarget::Artist(artist.to_owned()), None),
+            [] => (AlbumNameLinkTarget::Artist(artist.to_owned()), None),
+            _ => return Vec::new(),
         };
         let a11y_label = match &target {
             AlbumNameLinkTarget::Publisher(_) if note.is_some() => {
@@ -1072,36 +1084,53 @@ impl<'a> ReleaseDetailVm<'a> {
             AlbumNameLinkTarget::Publisher(_) => format!("Open the artist page of {artist}"),
             _ => format!("Open the artist {artist}"),
         };
-        links.push(AlbumNameLinkVm {
+        vec![AlbumNameLinkVm {
             label: artist.to_owned(),
             a11y_label,
             note,
             target,
-        });
-        links
+        }]
     }
 
-    /// The named feed rows of the release, each other than the artist feed
-    /// (ADR 0085 Decisions 5 and 6). A release with no artist feed shows
-    /// its first named feed by the same rule.
+    /// Gives named feed rows in RSS sequence, with multiple artist pages first
     #[must_use]
     pub fn named_feed_rows(&self) -> Vec<NamedFeedRowVm> {
         let feeds = &self.view.named_feeds;
-        let artist_index = match select_artist_feed(feeds) {
-            ArtistFeed::Confirmed(index) | ArtistFeed::Unverified(index) => Some(index),
-            ArtistFeed::None => None,
-        };
-        feeds
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| Some(*index) != artist_index)
-            .map(|(_, feed)| Self::named_feed_row(feed))
-            .collect()
+        let pages = self.artist_pages();
+        let mut rows = Vec::new();
+        if pages.len() > 1 {
+            rows.extend(pages.iter().map(|page| {
+                let feed = &feeds[page.feed_index];
+                let title = Self::named_feed_title(feed);
+                NamedFeedRowVm {
+                    label: "Artist".to_owned(),
+                    a11y_label: format!("Open the artist page of {title}"),
+                    value: title,
+                    detail: (page.kind == ArtistPageKind::FromRelease)
+                        .then(|| "role from the release".to_owned()),
+                    target: AlbumNameLinkTarget::Publisher(feed.feed_guid.clone()),
+                }
+            }));
+        }
+        rows.extend(
+            feeds
+                .iter()
+                .filter(|feed| {
+                    !pages
+                        .iter()
+                        .any(|page| feeds[page.feed_index].feed_guid == feed.feed_guid)
+                })
+                .map(Self::named_feed_row),
+        );
+        rows
+    }
+
+    fn named_feed_title(feed: &NamedFeed) -> String {
+        nonempty(feed.title.as_deref()).map_or_else(|| feed.feed_guid.clone(), str::to_owned)
     }
 
     fn named_feed_row(feed: &NamedFeed) -> NamedFeedRowVm {
-        let title =
-            nonempty(feed.title.as_deref()).map_or_else(|| feed.feed_guid.clone(), str::to_owned);
+        let title = Self::named_feed_title(feed);
         let target = AlbumNameLinkTarget::Publisher(feed.feed_guid.clone());
         let a11y_label = format!("Open the page of {title}");
         if feed.role_agreement.as_deref() == Some(Self::ROLE_AGREEMENT_BOTH) {
@@ -1846,6 +1875,7 @@ mod tests {
             ReleaseHeroDisplay {
                 kind: EntitySurfaceKind::Release,
                 title: "Release".into(),
+                artist_credit: None,
                 data_rows: vec![ReleaseHeaderDataRowVm {
                     label: "Feed owner",
                     value: "Publisher".into(),
@@ -1858,6 +1888,7 @@ mod tests {
             kind: EntitySurfaceKind::Release,
             artwork: None,
             title: "Untitled",
+            artist_credit: None,
             supporting_line: None,
         };
         assert_eq!(
@@ -1865,6 +1896,7 @@ mod tests {
             ReleaseHeroDisplay {
                 kind: EntitySurfaceKind::Release,
                 title: "Untitled".into(),
+                artist_credit: None,
                 data_rows: Vec::new(),
             }
         );
@@ -2568,6 +2600,46 @@ mod tests {
                 target: AlbumNameLinkTarget::Publisher("publisher-guid".into()),
             }]
         );
+    }
+
+    #[test]
+    fn adr_0126_release_keeps_the_credit_and_lists_each_artist_page() {
+        let mut feed = feed_view();
+        feed.artist = Some("A & B".to_owned());
+        feed.named_feeds = vec![
+            NamedFeed {
+                role: Some("label".to_owned()),
+                role_agreement: Some("both".to_owned()),
+                ..named_feed("label-guid", Some("Label A"), true)
+            },
+            named_feed("b-guid", Some("B"), true),
+            NamedFeed {
+                role: Some("artist, producer".to_owned()),
+                role_agreement: Some("both".to_owned()),
+                ..named_feed("a-guid", Some("A"), true)
+            },
+        ];
+
+        let vm = ReleaseDetailVm::new(&feed, EntitySurfaceContext::Library);
+        assert!(vm.name_links().is_empty());
+        assert_eq!(vm.hero().display().artist_credit.as_deref(), Some("A & B"));
+        let rows = vm.named_feed_rows();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].label, "Artist");
+        assert_eq!(rows[0].value, "B");
+        assert_eq!(rows[0].detail.as_deref(), Some("role from the release"));
+        assert_eq!(
+            rows[0].target,
+            AlbumNameLinkTarget::Publisher("b-guid".to_owned())
+        );
+        assert_eq!(rows[1].label, "Artist");
+        assert_eq!(rows[1].value, "A");
+        assert_eq!(rows[1].detail, None);
+        assert_eq!(
+            rows[1].target,
+            AlbumNameLinkTarget::Publisher("a-guid".to_owned())
+        );
+        assert_eq!(rows[2].label, "Label");
     }
 
     /// R85-3-14: with an unverified artist feed, the artist link gives the

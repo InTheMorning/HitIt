@@ -393,7 +393,9 @@ fn library_singles_grouped(tree: &LibraryTree) -> LibrarySinglesGrouping<'_> {
             if album.release_kind() != ReleaseKind::Single {
                 continue;
             }
-            let Some(key) = album.release_key() else {
+            let (Some(key), Some(identity)) =
+                (album.release_key(), album.group_identity(&artist.name))
+            else {
                 continue;
             };
             let single = GroupSingle {
@@ -404,7 +406,6 @@ fn library_singles_grouped(tree: &LibraryTree) -> LibrarySinglesGrouping<'_> {
                 in_library: !album.tracks.is_empty()
                     && album.tracks.iter().all(|track| track.is_in_library),
             };
-            let identity = album.artist_identity(&artist.name);
             if let ArtistIdentity::Name(name_key) = &identity {
                 if let NameFeedMatch::MatchedFeed(feed_guid) = matches.get(name_key) {
                     matched_by_name.entry(feed_guid).or_default().push(single);
@@ -439,27 +440,34 @@ fn feed_matched_singles<'a>(
 /// `MusicIndex` singles of each of these feeds.
 #[must_use]
 pub(crate) fn library_single_artist_feeds(tree: &LibraryTree) -> Vec<String> {
-    let grouping = library_singles_grouped(tree);
-    let own_feeds = grouping
-        .own
-        .into_keys()
-        .filter_map(|identity| match identity {
-            ArtistIdentity::Publisher(feed_guid) => Some(feed_guid),
-            ArtistIdentity::Name(_) => None,
-        });
-    own_feeds
-        .chain(grouping.matched_by_name.into_keys())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
+    let matches = tree_name_feed_matches(tree);
+    let mut feeds = BTreeSet::new();
+    for artist in &tree.artists {
+        for album in &artist.albums {
+            if album.release_kind() != ReleaseKind::Single || album.release_key().is_none() {
+                continue;
+            }
+            for identity in album.artist_identities(&artist.name) {
+                match identity {
+                    ArtistIdentity::Publisher(feed_guid) => {
+                        feeds.insert(feed_guid);
+                    }
+                    ArtistIdentity::Name(key) => {
+                        if let NameFeedMatch::MatchedFeed(feed_guid) = matches.get(&key) {
+                            feeds.insert(feed_guid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    feeds.into_iter().collect()
 }
 
-/// The artist identity of a `MusicIndex` release row: the rule of the
-/// Library, with the named feeds of the row (ADR 0085 Decisions 2 and 6,
-/// packet 026).
+/// Gives the group identity of a Music Index release (ADR 0126 Decision 8)
 #[must_use]
-pub(crate) fn index_release_identity(feed: &Feed) -> ArtistIdentity {
-    ArtistIdentity::resolve(
+fn index_release_group_identity(feed: &Feed) -> Option<ArtistIdentity> {
+    ArtistIdentity::for_group(
         &index_named_feeds(feed.named_feeds.as_deref().unwrap_or_default()),
         feed.release_artist.as_deref().unwrap_or_default(),
     )
@@ -475,25 +483,25 @@ fn index_release_is_single(feed: &Feed) -> bool {
     ReleaseKind::resolve(feed.release_kind.as_deref(), track_count) == ReleaseKind::Single
 }
 
-/// The artist feed of a `MusicIndex` single (packet 026). `None` for a row
-/// that is not a single, and for a single at the name level, for example a
-/// single whose link to its feed is not confirmed (decision D7).
+/// Gives each artist feed of a Music Index single for the page requests
 #[must_use]
-pub(crate) fn index_single_artist_feed(feed: &Feed) -> Option<String> {
+pub(crate) fn index_single_artist_feeds(feed: &Feed) -> Vec<String> {
     if !index_release_is_single(feed) {
-        return None;
+        return Vec::new();
     }
-    match index_release_identity(feed) {
-        ArtistIdentity::Publisher(feed_guid) => Some(feed_guid),
+    ArtistIdentity::for_release(
+        &index_named_feeds(feed.named_feeds.as_deref().unwrap_or_default()),
+        feed.release_artist.as_deref().unwrap_or_default(),
+    )
+    .into_iter()
+    .filter_map(|identity| match identity {
+        ArtistIdentity::Publisher(guid) => Some(guid),
         ArtistIdentity::Name(_) => None,
-    }
+    })
+    .collect()
 }
 
-/// The singles of the feed `feed_guid` in `rows`, the releases that name
-/// the feed (packet 026). A single of the feed is a row that is a single
-/// and whose identity is `ArtistIdentity::Publisher(feed_guid)`. A row that
-/// names the feed at rank 2, for example as its label, has another
-/// identity. A row with no feed GUID is not a single of the feed.
+/// Keeps the singles with this feed as their group identity
 #[must_use]
 pub(crate) fn index_singles_of_feed(feed_guid: &str, rows: Vec<Feed>) -> Vec<Feed> {
     rows.into_iter()
@@ -502,7 +510,13 @@ pub(crate) fn index_singles_of_feed(feed_guid: &str, rows: Vec<Feed>) -> Vec<Fee
                 .as_deref()
                 .is_some_and(|guid| !guid.is_empty())
         })
-        .filter(|row| index_single_artist_feed(row).as_deref() == Some(feed_guid))
+        .filter(|row| {
+            index_release_is_single(row)
+                && matches!(
+                    index_release_group_identity(row),
+                    Some(ArtistIdentity::Publisher(guid)) if guid == feed_guid
+                )
+        })
         .collect()
 }
 
@@ -919,22 +933,24 @@ pub(crate) fn release_page_name_links(
     base
 }
 
-/// The artist feed of a single page whose `MusicIndex` singles the page
-/// must read: the artist feed of a single, when the app has no result for
-/// it and no request runs (packet 026 decision D14). `None` for a release
-/// that is not a single, and for a single at the name level.
+/// Gives the feed to read when a single has one artist page
+///
+/// The app reads the feed if it has no result and no request is in progress.
 #[must_use]
-pub(crate) fn single_page_feed_to_read(
+fn single_page_feed_to_read(
     kind: ReleaseKind,
     named_feeds: &[NamedFeed],
+    credit: &str,
     fills: &IndexFeedSingles,
 ) -> Option<String> {
     if kind != ReleaseKind::Single {
         return None;
     }
-    match ArtistIdentity::resolve(named_feeds, "") {
-        ArtistIdentity::Publisher(feed_guid) if fills.needs_request(&feed_guid) => Some(feed_guid),
-        ArtistIdentity::Publisher(_) | ArtistIdentity::Name(_) => None,
+    match ArtistIdentity::for_group(named_feeds, credit) {
+        Some(ArtistIdentity::Publisher(feed_guid)) if fills.needs_request(&feed_guid) => {
+            Some(feed_guid)
+        }
+        _ => None,
     }
 }
 
@@ -945,7 +961,19 @@ pub(crate) fn library_page_feed_to_read(
     album: &AlbumNode,
     fills: &IndexFeedSingles,
 ) -> Option<String> {
-    single_page_feed_to_read(album.release_kind(), &album.named_feeds, fills)
+    let credit = album
+        .stored_values
+        .as_deref()
+        .and_then(|values| values.album_artist.value.as_deref())
+        .or_else(|| {
+            let track = album.tracks.first()?;
+            track
+                .album_artist_name
+                .as_deref()
+                .or(track.artist_name.as_deref())
+        })
+        .unwrap_or_default();
+    single_page_feed_to_read(album.release_kind(), &album.named_feeds, credit, fills)
 }
 
 /// [`single_page_feed_to_read`] for an Index release page, from its loaded
@@ -953,7 +981,12 @@ pub(crate) fn library_page_feed_to_read(
 #[must_use]
 pub(crate) fn index_page_feed_to_read(feed: &FeedView, fills: &IndexFeedSingles) -> Option<String> {
     let kind = ReleaseKind::resolve(feed.release_kind.as_deref(), feed.track_count());
-    single_page_feed_to_read(kind, &feed.named_feeds, fills)
+    single_page_feed_to_read(
+        kind,
+        &feed.named_feeds,
+        feed.artist.as_deref().unwrap_or_default(),
+        fills,
+    )
 }
 
 /// The artist feed whose `MusicIndex` singles a group page must read: the
@@ -1588,10 +1621,7 @@ mod tests {
         )
     }
 
-    /// Gives `album` a confirmed named feed, the same as a confirmed link
-    /// with no agreed role (ADR 0085 Decision 6): the primary named feed
-    /// becomes the unverified artist feed, so `artist_identity` still gives
-    /// `ArtistIdentity::Publisher(guid)`, the same as before ADR 0085.
+    /// Gives the album one confirmed link with no agreed role.
     fn with_publisher(mut album: AlbumNode, guid: &str) -> AlbumNode {
         album.named_feeds = vec![crate::view_models::named_feeds::NamedFeed {
             feed_guid: guid.to_owned(),
@@ -2479,24 +2509,53 @@ mod tests {
     fn adr_0084_index_singles_r26_04_identity_of_index_rows() {
         let haleen = single_naming("h1", "A Haleen single", HALEEN, 1);
         assert_eq!(
-            index_release_identity(&haleen),
-            ArtistIdentity::Publisher(HALEEN.to_owned())
+            index_release_group_identity(&haleen),
+            Some(ArtistIdentity::Publisher(HALEEN.to_owned()))
         );
-        assert_eq!(index_single_artist_feed(&haleen).as_deref(), Some(HALEEN));
+        assert_eq!(index_single_artist_feeds(&haleen), [HALEEN]);
         assert_eq!(
-            index_release_identity(&you_are_enough()),
-            ArtistIdentity::Name("haleen".to_owned())
+            index_release_group_identity(&you_are_enough()),
+            Some(ArtistIdentity::Name("haleen".to_owned()))
         );
-        assert_eq!(index_single_artist_feed(&you_are_enough()), None);
+        assert!(index_single_artist_feeds(&you_are_enough()).is_empty());
         let mut empty = single_naming("e1", "No feed", HALEEN, 1);
         empty.named_feeds = Some(Vec::new());
         assert_eq!(
-            index_release_identity(&empty),
-            ArtistIdentity::Name("haleen".to_owned())
+            index_release_group_identity(&empty),
+            Some(ArtistIdentity::Name("haleen".to_owned()))
         );
         let mut album = single_naming("album", "An album", HALEEN, 1);
         album.episode_count = Some(11);
-        assert_eq!(index_single_artist_feed(&album), None, "not a single");
+        assert!(index_single_artist_feeds(&album).is_empty());
+    }
+
+    #[test]
+    fn adr_0126_index_single_with_two_artist_pages_joins_no_singles_group() {
+        let mut joint = single_naming("joint", "Joint single", HALEEN, 5);
+        joint.release_artist = Some("A & B".to_owned());
+        let named = joint.named_feeds.as_mut().unwrap();
+        named[0].remote_feed_title = Some("A".to_owned());
+        let mut second = named[0].clone();
+        second.publisher_feed_guid = HALEEN_2.to_owned();
+        second.remote_feed_title = Some("B".to_owned());
+        second.album_names_rank = Some(2);
+        named.push(second);
+
+        assert_eq!(index_single_artist_feeds(&joint), [HALEEN, HALEEN_2]);
+        assert_eq!(index_release_group_identity(&joint), None);
+        for guid in [HALEEN, HALEEN_2] {
+            assert!(index_singles_of_feed(guid, vec![joint.clone()]).is_empty());
+        }
+        let view = FeedView {
+            artist: joint.release_artist.clone(),
+            episode_count: joint.episode_count,
+            named_feeds: index_named_feeds(joint.named_feeds.as_deref().unwrap()),
+            ..FeedView::default()
+        };
+        assert_eq!(
+            index_page_feed_to_read(&view, &IndexFeedSingles::default()),
+            None
+        );
     }
 
     #[test]
@@ -2554,10 +2613,7 @@ mod tests {
         assert_eq!(store.iter().next().unwrap().1.len(), 0);
         let tree = LibraryTree::default();
         assert!(singles_groups_everything(&tree, &store).is_empty());
-        assert_eq!(
-            index_single_artist_feed(&rows[0]).as_deref(),
-            Some("artist-a")
-        );
+        assert_eq!(index_single_artist_feeds(&rows[0]), ["artist-a"]);
     }
 
     /// R26-10, R26-14 and R26-16: one Library single and one `MusicIndex`

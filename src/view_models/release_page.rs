@@ -275,10 +275,11 @@ impl ReleasePageFacts {
         // ADR 0084 Decision 6: a single in a group links to its group. The
         // group also holds the MusicIndex singles of its feed (packet 026
         // decision D14).
-        let name_links = library_vm.release_page_name_links(
-            ReleaseDetailVm::new(&feed, EntitySurfaceContext::Library).name_links(),
-            release_key.as_ref(),
-        );
+        let detail = ReleaseDetailVm::new(&feed, EntitySurfaceContext::Library);
+        let group_member_key = release_key
+            .as_ref()
+            .filter(|_| !detail.has_multiple_artist_pages());
+        let name_links = library_vm.release_page_name_links(detail.name_links(), group_member_key);
         let description = album
             .feed_id
             .zip(LibraryViewModel::display_description_text(
@@ -371,7 +372,12 @@ impl ReleasePageFacts {
         links: impl FnOnce(Vec<AlbumNameLinkVm>, Option<&ReleaseKey>) -> Vec<AlbumNameLinkVm>,
     ) -> Self {
         let base = std::mem::take(&mut self.name_links);
-        self.name_links = links(base, self.release_key.as_ref());
+        let detail = ReleaseDetailVm::new(&self.feed, EntitySurfaceContext::Library);
+        let group_member_key = self
+            .release_key
+            .as_ref()
+            .filter(|_| !detail.has_multiple_artist_pages());
+        self.name_links = links(base, group_member_key);
         self
     }
 

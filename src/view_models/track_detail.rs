@@ -10,7 +10,7 @@ use crate::view_models::entity_detail::{
     EntityActionKind, EntityActionTarget, EntityActionTone, EntityActionVm,
 };
 use crate::view_models::format::fmt_date;
-use crate::view_models::named_feeds::{select_artist_feed, ArtistFeed, NamedFeed};
+use crate::view_models::named_feeds::{artist_pages, ArtistPageKind, NamedFeed};
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::track::fmt_dur;
 use crate::view_models::track_metadata_grid::TrackMetadataGridVm;
@@ -186,8 +186,7 @@ impl<'a> TrackDetailVm<'a> {
         self
     }
 
-    /// Sets the facts of the track's feed (R22-03, ADR 0075 Decision B).
-    /// The track's own header never reads them.
+    /// Sets the feed facts for artist links and the feed identity section
     #[must_use]
     pub(crate) const fn with_feed_identity(mut self, feed: Option<&'a TrackFeedFacts>) -> Self {
         self.feed = feed;
@@ -446,16 +445,12 @@ impl<'a> TrackDetailVm<'a> {
         actions
     }
 
-    /// The note of the artist feed link, when the release has an unverified
-    /// artist feed (ADR 0085 Decisions 5 and 6).
+    /// The artist link note for a role from the release
     pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
 
-    /// The name links under the title (ADR 0101 Decision 5: navigation is a
-    /// link on the text). The album name links to its album page. When the
-    /// release of the track has an artist feed (ADR 0085 Decision 6), one
-    /// link opens its page, with the feed title as its label. A name with
-    /// no page target gives no link. The track page shows no role row and
-    /// no "Also named" row; the release page shows them.
+    /// Gives a link to the album and to each of its artist pages
+    ///
+    /// Each artist link uses its feed title (ADR 0126 Decision 11.6).
     #[must_use]
     pub fn name_links(&self) -> Vec<TrackNameLinkVm> {
         let mut links = Vec::new();
@@ -483,23 +478,23 @@ impl<'a> TrackDetailVm<'a> {
                 target,
             });
         }
-        let artist_feed = select_artist_feed(self.named_feeds);
-        let index = match artist_feed {
-            ArtistFeed::Confirmed(index) | ArtistFeed::Unverified(index) => Some(index),
-            ArtistFeed::None => None,
-        };
-        if let Some(index) = index {
-            let feed = &self.named_feeds[index];
+        let credit = self
+            .feed
+            .and_then(|feed| feed.artist_credit.as_deref())
+            .or(self.track.album_artist.as_deref())
+            .unwrap_or_default();
+        for page in artist_pages(self.named_feeds, credit) {
+            let feed = &self.named_feeds[page.feed_index];
             let title = feed
                 .title
                 .as_deref()
                 .and_then(nonempty)
                 .map_or_else(|| feed.feed_guid.clone(), str::to_owned);
-            let unverified = matches!(artist_feed, ArtistFeed::Unverified(_));
             links.push(TrackNameLinkVm {
                 a11y_label: format!("Open the artist page of {title}"),
                 label: title,
-                note: unverified.then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
+                note: (page.kind == ArtistPageKind::FromRelease)
+                    .then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
                 target: TrackNameLinkTarget::Publisher(feed.feed_guid.clone()),
             });
         }
@@ -1664,29 +1659,40 @@ mod tests {
         }
     }
 
-    /// R85-3-16 (carries R83-44 and R4-03): the album link opens the album
-    /// page. The track view model gives one artist feed link with the feed
-    /// title, and no role row. The track alone gives no artist feed link.
+    /// ADR 0126 Decision 11.6 gives one link for each of the album's artist pages.
     #[test]
-    fn adr_0085_named_feeds_track_name_links_open_the_album_and_the_artist_feed() {
-        let track = track_with_identity();
-        let named_feeds = vec![NamedFeed {
-            role: Some("artist".to_owned()),
-            role_agreement: Some("both".to_owned()),
-            ..named_feed("publisher-guid", Some("HeyCitizen"), true)
-        }];
+    fn adr_0126_track_name_links_open_the_album_and_each_artist_page() {
+        let mut track = track_with_identity();
+        track.album_artist = Some("HeyCitizen & B".to_owned());
+        let named_feeds = [
+            named_feed("b-guid", Some("B"), true),
+            NamedFeed {
+                role: Some("artist".to_owned()),
+                role_agreement: Some("both".to_owned()),
+                ..named_feed("publisher-guid", Some("HeyCitizen"), true)
+            },
+        ];
 
         let links = TrackDetailVm::new(&track, TrackDetailSurfaceContext::Library)
             .with_album_feed_id(9)
             .with_named_feeds(&named_feeds)
             .name_links();
-        assert_eq!(links.len(), 2, "one album link and one artist feed link");
+        assert_eq!(links.len(), 3);
         assert_eq!(links[0].target, TrackNameLinkTarget::LibraryAlbum(9));
-        assert_eq!(links[1].label, "HeyCitizen");
-        assert_eq!(links[1].a11y_label, "Open the artist page of HeyCitizen");
-        assert_eq!(links[1].note, None);
+        assert_eq!(links[1].label, "B");
+        assert_eq!(
+            links[1].note.as_deref(),
+            Some("Artist · role from the release")
+        );
         assert_eq!(
             links[1].target,
+            TrackNameLinkTarget::Publisher("b-guid".into())
+        );
+        assert_eq!(links[2].label, "HeyCitizen");
+        assert_eq!(links[2].a11y_label, "Open the artist page of HeyCitizen");
+        assert_eq!(links[2].note, None);
+        assert_eq!(
+            links[2].target,
             TrackNameLinkTarget::Publisher("publisher-guid".into())
         );
 
@@ -1702,8 +1708,7 @@ mod tests {
     #[test]
     fn adr_0085_named_feeds_track_name_link_shows_unverified_artist_note() {
         let track = track_with_identity();
-        // A confirmed link with no agreed role gives the unverified artist
-        // feed (ADR 0085 Decision 6).
+        // The confirmed primary feed supplies the fallback artist page.
         let named_feeds = vec![named_feed("publisher-guid", Some("DETOX"), true)];
 
         let links = TrackDetailVm::new(&track, TrackDetailSurfaceContext::Discover)

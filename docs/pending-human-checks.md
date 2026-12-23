@@ -1571,3 +1571,10 @@ For V1, make sure the Library titles come first in Light and Dark.
 Make sure each Music Index title shows its source.
 For V2, examine the host rows for counts.
 [Task 005](tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md#operator-visual-check)
+
+## 83. ADR 0126 Task 004 Artist Pages Of A Release - 2026-12-22
+
+Operator visual checks V1 and V2 remain open.
+For V1, check the plain credit and the two Artist rows on the release page.
+For V2, check the release count of each artist in the Artists list.
+[Task 004](tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md#operator-visual-check)

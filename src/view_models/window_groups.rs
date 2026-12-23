@@ -790,12 +790,12 @@ fn row_window_facts(
     let (kind, identity, release_date) = match albums.get(feed_guid) {
         Some((artist, album)) => (
             album.release_kind(),
-            album.artist_identity(&artist.name),
+            album.group_identity(&artist.name),
             album.tracks.iter().filter_map(|track| track.pub_date).max(),
         ),
         None => (
             release_kind_of_feed_result(display),
-            ArtistIdentity::resolve(
+            ArtistIdentity::for_group(
                 &remote.named_feeds,
                 remote.artist.as_deref().unwrap_or_default(),
             ),
@@ -836,16 +836,16 @@ fn row_window_facts(
     }
 }
 
-/// The group key of an identity (packet 002 decision D4), and `true` when
-/// a name match gives the key. An empty name and the name "Unknown
-/// Artist" give no key, because they name no artist. A saved search uses
-/// the same rule (ADR 0086 packet 005).
+/// Gives the group key and marks a key from a name match
+///
+/// A release with multiple artist pages gives no key (ADR 0126 Decision 9.1).
+/// An empty name and the name "Unknown Artist" also give no key.
 pub(crate) fn group_key(
-    identity: ArtistIdentity,
+    identity: Option<ArtistIdentity>,
     matches: &NameFeedMatches,
 ) -> (Option<SinglesGroupKey>, bool) {
     match identity {
-        ArtistIdentity::Name(key) => {
+        Some(ArtistIdentity::Name(key)) => {
             if key.is_empty() || key == name_sort_key(UNKNOWN_ARTIST_TEXT) {
                 return (None, false);
             }
@@ -859,7 +859,8 @@ pub(crate) fn group_key(
                 }
             }
         }
-        publisher @ ArtistIdentity::Publisher(_) => (Some(SinglesGroupKey(publisher)), false),
+        Some(publisher @ ArtistIdentity::Publisher(_)) => (Some(SinglesGroupKey(publisher)), false),
+        None => (None, false),
     }
 }
 
@@ -980,6 +981,34 @@ mod tests {
             Some(date),
             Some(artist_feed("feed-jsmovie", "jSmovie")),
         )
+    }
+
+    #[test]
+    fn adr_0126_index_single_with_two_artist_pages_stays_outside_windows() {
+        let mut joint = index_row(
+            "joint",
+            "jSmovie & B",
+            "single",
+            Some(20),
+            Some(artist_feed("feed-jsmovie", "jSmovie")),
+        );
+        let ContentListRowKind::Release(display) = &mut joint.kind else {
+            panic!("the Index row must be a release");
+        };
+        display
+            .remote_feed
+            .as_mut()
+            .unwrap()
+            .named_feeds
+            .push(artist_feed("b-guid", "B"));
+        let solo = jsmovie_single("solo", 10);
+        let facts = window_entries(&[&joint, &solo], &LibraryTree::default());
+        assert!(facts[0].entry.group_key.is_none());
+        let entries: Vec<_> = facts.into_iter().map(|fact| fact.entry).collect();
+        assert_eq!(
+            window_groups(&entries, WindowLength::default()),
+            [WindowItem::Plain(0), WindowItem::Plain(1)]
+        );
     }
 
     /// R86-2-01: singles on Oct 20, Oct 15, Oct 8 and Oct 1 give one group

@@ -1,14 +1,4 @@
-//! The artist identity of a release (ADR 0084 Decision 7, ADR 0085
-//! Decision 6).
-//!
-//! A release with a confirmed or unverified artist feed has the feed level.
-//! Each other release has the name level, keyed by the sort key of its
-//! artist text (ADR 0084 Decision 7, amendment of 2026-10-20).
-//!
-//! This module also gives the match of a name to the artist feeds of the
-//! Library (the rule "Matched by name"). The Artists rows, the feed page
-//! section, the name level page and the search rows all read this one
-//! match.
+//! Artist identities and name matches (ADR 0126 Decisions 10 and 11.6).
 
 #![warn(clippy::pedantic)]
 
@@ -17,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 
 use crate::view_models::index_name_list::name_sort_key;
-use crate::view_models::named_feeds::{select_artist_feed, ArtistFeed, NamedFeed};
+use crate::view_models::named_feeds::{artist_pages, NamedFeed};
 
 /// The mark of a name row of the Artists list and of the page of
 /// a name level page (operator decision of 2026-10-18). It tells a name
@@ -31,10 +21,10 @@ pub(crate) const ARTIST_ROW_SEPARATOR: &str = " \u{b7} ";
 /// `MusicIndex` request for it.
 pub(crate) const UNKNOWN_ARTIST_TEXT: &str = "Unknown Artist";
 
-/// The artist identity of a release (ADR 0084 Decision 7).
+/// One artist identity of a release (ADR 0126 Decision 10)
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum ArtistIdentity {
-    /// The artist feed that the release names, by its feed GUID.
+    /// An artist page of the release, by feed GUID.
     Publisher(String),
     /// The sort key of the artist text of a release that has no artist
     /// feed.
@@ -42,19 +32,28 @@ pub enum ArtistIdentity {
 }
 
 impl ArtistIdentity {
-    /// The feed level when `named_feeds` gives a confirmed or unverified
-    /// artist feed (ADR 0085 Decision 6). Otherwise the name level of the
-    /// sort key of `artist_text`.
-    ///
-    /// Two texts that differ only in case or in white space give one name
-    /// identity (ADR 0084 Decision 7, packet 017 decision D3).
+    /// Gives one identity for each artist page, or one name identity
     #[must_use]
-    pub(crate) fn resolve(named_feeds: &[NamedFeed], artist_text: &str) -> Self {
-        match select_artist_feed(named_feeds) {
-            ArtistFeed::Confirmed(index) | ArtistFeed::Unverified(index) => {
-                Self::Publisher(named_feeds[index].feed_guid.clone())
-            }
-            ArtistFeed::None => Self::Name(name_sort_key(artist_text)),
+    pub(crate) fn for_release(named_feeds: &[NamedFeed], artist_text: &str) -> Vec<Self> {
+        let pages = artist_pages(named_feeds, artist_text);
+        if pages.is_empty() {
+            return vec![Self::Name(name_sort_key(artist_text))];
+        }
+        pages
+            .into_iter()
+            .map(|page| Self::Publisher(named_feeds[page.feed_index].feed_guid.clone()))
+            .collect()
+    }
+
+    /// Gives the group identity when the release has one identity
+    #[must_use]
+    pub(crate) fn for_group(named_feeds: &[NamedFeed], artist_text: &str) -> Option<Self> {
+        match artist_pages(named_feeds, artist_text).as_slice() {
+            [] => Some(Self::Name(name_sort_key(artist_text))),
+            [page] => Some(Self::Publisher(
+                named_feeds[page.feed_index].feed_guid.clone(),
+            )),
+            _ => None,
         }
     }
 }
@@ -267,14 +266,12 @@ mod tests {
         }
     }
 
-    /// R15-01, carried by ADR 0085 Decision 6: a confirmed artist feed
-    /// keeps the feed level, whether it is agreed or unverified. No named
-    /// feed, or an agreed role without artist, gives the name level.
+    /// ADR 0126 Decision 11.6 gives the cases for one artist identity.
     #[test]
-    fn adr_0084_singles_group_r15_01_resolve_follows_decision_7() {
-        let publisher = ArtistIdentity::Publisher("pub-guid".to_owned());
-        let name = ArtistIdentity::Name("haleen".to_owned());
-        let resolve = |feeds: &[NamedFeed]| ArtistIdentity::resolve(feeds, "Haleen");
+    fn adr_0126_artist_identity_groups_one_feed_or_one_name() {
+        let publisher = Some(ArtistIdentity::Publisher("pub-guid".to_owned()));
+        let name = Some(ArtistIdentity::Name("haleen".to_owned()));
+        let resolve = |feeds: &[NamedFeed]| ArtistIdentity::for_group(feeds, "Haleen");
 
         assert_eq!(resolve(&[feed(Some("label"), None, true)]), publisher);
         assert_eq!(
@@ -283,7 +280,7 @@ mod tests {
         );
         assert_eq!(
             resolve(&[feed(Some("label"), Some("conflict"), true)]),
-            publisher
+            name
         );
         assert_eq!(
             resolve(&[feed(Some("artist, producer"), Some("both"), true)]),
@@ -318,8 +315,8 @@ mod tests {
     #[test]
     fn adr_0084_name_level_r17_02_name_identity_uses_the_key() {
         assert_eq!(
-            ArtistIdentity::resolve(&[], "Haleen"),
-            ArtistIdentity::resolve(&[], " haleen ")
+            ArtistIdentity::for_release(&[], "Haleen"),
+            ArtistIdentity::for_release(&[], " haleen ")
         );
         assert_ne!(
             ArtistIdentity::Publisher("haleen".to_owned()),
@@ -438,14 +435,12 @@ mod tests {
         );
     }
 
-    /// R85-3-17: `ArtistIdentity::resolve` gives `Publisher(guid)` of the
-    /// second feed for R85-3-02, and the name level for R85-3-04.
     #[test]
-    fn adr_0085_named_feeds_resolve_matches_select_artist_feed() {
-        let confirmed_second = [
+    fn adr_0126_artist_identity_keeps_each_page_and_gives_no_group() {
+        let pages = [
             NamedFeed {
-                confirmed: false,
-                ..feed(None, None, false)
+                title: Some("A".to_owned()),
+                ..feed(None, None, true)
             },
             NamedFeed {
                 feed_guid: "second-guid".to_owned(),
@@ -456,14 +451,18 @@ mod tests {
             },
         ];
         assert_eq!(
-            ArtistIdentity::resolve(&confirmed_second, "Haleen"),
-            ArtistIdentity::Publisher("second-guid".to_owned())
+            ArtistIdentity::for_release(&pages, "A & B"),
+            [
+                ArtistIdentity::Publisher("pub-guid".to_owned()),
+                ArtistIdentity::Publisher("second-guid".to_owned()),
+            ]
         );
+        assert_eq!(ArtistIdentity::for_group(&pages, "A & B"), None);
 
         let agreed_non_artist = [feed(Some("label"), Some("both"), true)];
         assert_eq!(
-            ArtistIdentity::resolve(&agreed_non_artist, "Haleen"),
-            ArtistIdentity::Name("haleen".to_owned())
+            ArtistIdentity::for_release(&agreed_non_artist, "Haleen"),
+            [ArtistIdentity::Name("haleen".to_owned())]
         );
     }
 }
