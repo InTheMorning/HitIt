@@ -4701,7 +4701,7 @@ dependencies = [
 [[package]]
 name = "musicindex-api"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "base64 0.22.1",
  "musicindex-feed",
@@ -4723,7 +4723,7 @@ dependencies = [
 [[package]]
 name = "musicindex-build-info"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "serde",
 ]
@@ -4731,7 +4731,7 @@ dependencies = [
 [[package]]
 name = "musicindex-convert"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "chrono",
  "musicindex-tags",
@@ -4740,7 +4740,7 @@ dependencies = [
 [[package]]
 name = "musicindex-feed"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "musicindex-node",
  "roxmltree 0.21.2",
@@ -4752,7 +4752,7 @@ dependencies = [
 [[package]]
 name = "musicindex-fetch"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "musicindex-feed",
  "musicindex-fetch-guard",
@@ -4769,7 +4769,7 @@ dependencies = [
 [[package]]
 name = "musicindex-fetch-guard"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "httpdate",
  "reqwest",
@@ -4780,7 +4780,7 @@ dependencies = [
 [[package]]
 name = "musicindex-node"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "serde_json",
 ]
@@ -4788,7 +4788,7 @@ dependencies = [
 [[package]]
 name = "musicindex-publisher"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "musicindex-search",
  "regex",
@@ -4797,7 +4797,7 @@ dependencies = [
 [[package]]
 name = "musicindex-relay-client"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "serde_json",
  "url",
@@ -4806,7 +4806,7 @@ dependencies = [
 [[package]]
 name = "musicindex-runner-common"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "musicindex-fetch-guard",
  "serde",
@@ -4818,7 +4818,7 @@ dependencies = [
 [[package]]
 name = "musicindex-search"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "chrono",
  "serde_json",
@@ -4828,7 +4828,7 @@ dependencies = [
 [[package]]
 name = "musicindex-stream"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "musicindex-relay-client",
  "serde_json",
@@ -4840,7 +4840,7 @@ dependencies = [
 [[package]]
 name = "musicindex-tags"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "anyhow",
  "id3",
@@ -4853,7 +4853,7 @@ dependencies = [
 [[package]]
 name = "musicindex-transcript"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 dependencies = [
  "serde",
  "serde_json",
@@ -4862,7 +4862,7 @@ dependencies = [
 [[package]]
 name = "musicindex-value"
 version = "0.1.0"
-source = "git+https://github.com/InTheMorning/musicindex-lib?rev=c411cc6b44d44e01c2b9424635fc61be3ef95d70#c411cc6b44d44e01c2b9424635fc61be3ef95d70"
+source = "git+https://github.com/InTheMorning/musicindex-lib?rev=06c2fff21938182aea6a53fabf13e5fa8e05d35c#06c2fff21938182aea6a53fabf13e5fa8e05d35c"
 
 [[package]]
 name = "naga"

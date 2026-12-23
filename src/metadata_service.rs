@@ -834,6 +834,62 @@ mod tests {
         assert_eq!(pairs, ["vocals: Josh Moroz", "vocals: Alex Nicol"]);
     }
 
+    /// ADR 0080 Decision 3: a credit name that contains " / " reads back from
+    /// `TXXX:Podcast Contributors` as one name, and the row shows no difference.
+    /// The text of an older file, with no escape, also reads as one name.
+    #[test]
+    fn adr_0080_contributor_name_with_a_slash_reads_back() {
+        let context = vocal_credits_context(&["AC / DC", "Alex Nicol"]);
+        let written = id3_edits_for_track_context(&context)
+            .into_iter()
+            .find(|edit| edit.frame_label == "TXXX:Podcast Contributors")
+            .expect("contributors edit");
+        for value in [
+            written.value.as_str(),
+            "vocals: AC / DC / vocals: Alex Nicol",
+        ] {
+            assert_eq!(
+                crate::audio_tags::parse_contributors(value),
+                [
+                    ("vocals".to_owned(), "AC / DC".to_owned()),
+                    ("vocals".to_owned(), "Alex Nicol".to_owned()),
+                ]
+            );
+            assert_eq!(
+                crate::metadata::display_metadata_value("Contributors", value),
+                "AC / DC: vocals\nAlex Nicol: vocals"
+            );
+            let temp = tempfile::tempdir().expect("temporary directory");
+            let path = temp.path().join("track.mp3");
+            std::fs::write(&path, b"not really an mp3").expect("write fixture");
+            let edit = crate::audio_tags::Id3v24Edit {
+                frame_label: written.frame_label.clone(),
+                value: value.into(),
+            };
+            crate::audio_tags::write_id3v24_edits(&path, &[edit]).expect("write ID3 edits");
+            let result = crate::subscribe_service::compare_downloaded_track_path(&path, &context)
+                .expect("compare downloaded file");
+            let rows = crate::metadata::aligned_compare_rows(
+                &result,
+                &context,
+                None,
+                false,
+                &BTreeSet::new(),
+            );
+            let status = rows.iter().find_map(|row| match row {
+                crate::metadata::MetadataGridRow::Data(row) if row.field == "Contributors" => {
+                    Some(row.id3_status.clone())
+                }
+                _ => None,
+            });
+            assert_eq!(
+                status,
+                Some(crate::track_compare::ComparisonStatus::Match),
+                "value: {value:?}"
+            );
+        }
+    }
+
     /// ADR 0080 task 019 part C: a credit that the crate cannot build as a
     /// `TMCL` text gives a message for the user and no `TMCL` edit.
     #[test]

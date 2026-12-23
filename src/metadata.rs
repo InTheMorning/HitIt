@@ -3154,9 +3154,8 @@ pub fn id3_sort_order_values(field: &str, result: &TagCompareResult) -> Option<S
 }
 
 fn contributor_entries_from_serialized(value: &str) -> Vec<(String, String)> {
-    value
-        .split(" / ")
-        .filter_map(involved_people_entry)
+    crate::audio_tags::parse_contributors(value)
+        .into_iter()
         .filter_map(|(role, name)| contributor_entry(&role, &name))
         .collect()
 }
@@ -3502,11 +3501,14 @@ pub fn summarize_contributors(contributors: &[Contributor]) -> Option<String> {
     )
 }
 
+/// The crate builds the text of `TXXX:Podcast Contributors` (musicindex
+/// ADR 0101). The function gives each pair a role and a name, so the crate
+/// gives no error for an empty part.
 pub fn musicindex_contributors_id3_value(contributors: &[Contributor]) -> Option<String> {
     if contributors.is_empty() {
         return None;
     }
-    let values = contributors
+    let pairs = contributors
         .iter()
         .filter_map(|contributor| {
             let name = contributor
@@ -3519,12 +3521,16 @@ pub fn musicindex_contributors_id3_value(contributors: &[Contributor]) -> Option
                 .role
                 .as_deref()
                 .map(str::trim)
+                .filter(|role| !role.is_empty())
                 .filter(|role| !source_text_is_placeholder(role))
                 .unwrap_or("contributor");
-            Some(format!("{role}: {name}"))
+            Some((role, name))
         })
         .collect::<Vec<_>>();
-    (!values.is_empty()).then(|| values.join(" / "))
+    if pairs.is_empty() {
+        return None;
+    }
+    crate::audio_tags::contributors_value(pairs).ok()
 }
 
 pub fn contributor_id3_rows(contributors: &[Contributor]) -> Vec<(String, &'static str, String)> {
@@ -3894,18 +3900,13 @@ pub fn expanded_metadata_display_string(
 
 fn grouped_contributor_entries(value: &str) -> Vec<(String, Vec<String>)> {
     let mut grouped = BTreeMap::<String, Vec<String>>::new();
-    for part in value.split(" / ") {
-        let Some((role, name)) = part.split_once(": ") else {
-            continue;
-        };
-        let name = name.trim();
+    for (role, name) in crate::audio_tags::parse_contributors(value) {
         if name.is_empty() {
             continue;
         }
-        let role = role.trim();
-        let roles = grouped.entry(name.to_string()).or_default();
-        if !role.is_empty() && !roles.iter().any(|existing| existing == role) {
-            roles.push(role.to_string());
+        let roles = grouped.entry(name).or_default();
+        if !role.is_empty() && !roles.contains(&role) {
+            roles.push(role);
         }
     }
     grouped.into_iter().collect()
