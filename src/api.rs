@@ -625,6 +625,9 @@ pub struct SourceEnclosure {
     /// The `default` flag of the feed (stophammer ADR 0132 §3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_default: Option<bool>,
+    /// The web sources in feed order (stophammer ADR 0132 §3).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<EnclosureSource>,
     pub source: Option<String>,
     pub extraction_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -635,6 +638,12 @@ pub struct SourceEnclosure {
     pub position: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub observed_at: Option<i64>,
+}
+
+/// One web source of an enclosure (stophammer ADR 0132 §3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EnclosureSource {
+    pub uri: String,
 }
 
 /// One transcript claim from a source observation (ADR 0075).

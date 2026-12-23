@@ -12,7 +12,7 @@ use musicindex_feed::{
     SourceInput, SourceTrial,
 };
 
-use crate::api::Track;
+use crate::api::{SourceEnclosure, Track};
 
 /// The media types that a download can read. Each app owns its list
 /// (musicindex ADR 0150 R-SOURCEORDER-3 item 5).
@@ -102,11 +102,11 @@ fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
         .source_enclosures
         .iter()
         .flatten()
-        .filter(|enclosure| enclosure.url.is_some())
         .partition(|enclosure| enclosure.is_primary == Some(true));
     alternates.sort_by_key(|alternate| alternate.position);
     let enclosure = primary
-        .first()
+        .iter()
+        .find(|enclosure| enclosure.url.is_some())
         .map(|enclosure| (&enclosure.url, &enclosure.mime_type))
         .or(Some((&track.enclosure_url, &track.enclosure_type)))
         .and_then(|(url, mime_type)| {
@@ -121,13 +121,27 @@ fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
             .into_iter()
             .map(|alternate| AlternateInput {
                 mime_type: alternate.mime_type.clone(),
-                sources: alternate.url.iter().cloned().collect(),
+                sources: index_sources(alternate),
                 rel: alternate.rel.clone(),
                 default: alternate.is_default == Some(true),
             })
             .collect(),
     };
     media_candidates(&media, &playable())
+}
+
+/// Gives the source URLs of an index alternate in feed order
+/// (R-SOURCEORDER-1 item 4). An answer with no `sources` gives its `url`.
+fn index_sources(alternate: &SourceEnclosure) -> Vec<String> {
+    if alternate.sources.is_empty() {
+        alternate.url.iter().cloned().collect()
+    } else {
+        alternate
+            .sources
+            .iter()
+            .map(|source| source.uri.clone())
+            .collect()
+    }
 }
 
 /// Starts the trial of the sources of a track. The action is the first source.
@@ -140,7 +154,6 @@ pub(crate) fn start_trial(track: &Track) -> (SourceTrial, SourceAction) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::SourceEnclosure;
     use crate::audio_format::AudioFormat;
 
     fn item(elements: &str) -> rss::Item {
@@ -236,6 +249,31 @@ mod tests {
                 "https://a.test/1.ogg"
             ]
         );
+    }
+
+    /// R-SOURCEORDER-1 item 4: an index alternate keeps each of its sources in
+    /// feed order. The `url` field can be null while the list has sources.
+    #[test]
+    fn musicindex_adr_0150_index_alternate_keeps_each_source_in_feed_order() {
+        for url in [r#""https://a.test/one.flac""#, "null"] {
+            let track: Track = serde_json::from_str(&format!(
+                r#"{{"source_enclosures": [
+                    {{"url": "https://a.test/main.mp3", "mime_type": "audio/mpeg", "is_primary": true, "is_default": false, "position": 0, "sources": []}},
+                    {{"url": {url}, "mime_type": "audio/flac", "is_primary": false, "is_default": true, "position": 1, "sources": [
+                        {{"uri": "https://a.test/one.flac", "content_type": null}},
+                        {{"uri": "https://b.test/two.flac", "content_type": "audio/flac"}}
+                    ]}}
+                ]}}"#
+            ))
+            .unwrap();
+            let candidates = track_candidates(&track);
+            assert_eq!(candidates.len(), 2, "{url}");
+            assert_eq!(
+                candidates[0].sources,
+                ["https://a.test/one.flac", "https://b.test/two.flac"],
+                "{url}"
+            );
+        }
     }
 
     /// A type that the tag crate starts to read must not disappear here.

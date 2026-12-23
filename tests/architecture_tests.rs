@@ -19802,6 +19802,10 @@ const CONTRACT_FIELDS_WITHOUT_A_SCHEMA: &[(&str, &str, &str)] = &[(
     "SourceEnclosure",
     "is_default",
     "Stophammer ADR 0132 adds this field after the stored 0.21.0 contract. The production node gave it in release 0.26.0 on 2026-12-23.",
+), (
+    "SourceEnclosure",
+    "sources",
+    "Stophammer ADR 0132 adds this field after the stored 0.21.0 contract. The production node gave it in release 0.26.0 on 2026-12-23.",
 )];
 
 /// Decoded MusicIndex types with no per-field schema check, and the recorded
@@ -19854,6 +19858,10 @@ of the live relay (archived ADR 0018), not the MusicIndex contract.",
         "wraps the already-mapped `Feed` type in Rust code. The app builds it \
 from a decoded `Feed`; it never deserializes `EntityDetail` from a wire \
 response.",
+    ),
+    (
+        "EnclosureSource",
+        "Stophammer ADR 0132 adds this API type after the stored 0.21.0 contract. The production node gave it in release 0.26.0 on 2026-12-23.",
     ),
     (
         "PodrollEntry",
