@@ -1605,7 +1605,8 @@ The list opens on typed text only. A click in the field opens no list.
 
 ## 86. ADR 0124 Task 004 Value Routes With The Keyboard - 2026-12-23
 
-Operator visual checks V1 and V2 remain open.
+Operator visual checks V1 to V3 remain open.
 V1 examines the focus ring of the payment cell and of the recipient rows, in Light and in Dark.
 V2 needs a screen reader, for example Orca. The agent cannot do V2.
+V3 examines Tab and Escape after a mouse click on "Compare ID3". The agent walk of V3 was correct.
 [Task 004](tasks/adr-0124-task-004-value-routes-keyboard-and-names.md#operator-visual-check)

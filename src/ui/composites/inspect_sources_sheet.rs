@@ -96,10 +96,14 @@ impl<T: 'static> InspectSourcesSheetBody<T> {
     ) -> Self {
         let focus = cx.focus_handle();
         // GPUI gives the restore target: the nearest focusable ancestor of
-        // the control that lost the focus (`focus_lost_restore_target`).
-        let focus_lost = cx.on_focus_lost(window, |_, window, cx| {
+        // the control that lost the focus (`focus_lost_restore_target`). A
+        // fast click can disable a button before a frame shows its focus.
+        // Then GPUI gives no target, and the body takes the focus.
+        let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
             if let Some(target) = window.focus_lost_restore_target(cx) {
                 window.focus(&target, cx);
+            } else if window.has_active_sheet(cx) && !window.has_active_dialog(cx) {
+                window.focus(&this.focus, cx);
             }
         });
         Self {
@@ -150,7 +154,10 @@ impl<T: 'static> Render for InspectSourcesSheetBody<T> {
 #[cfg(test)]
 mod tests {
     use gpui::prelude::*;
-    use gpui::{div, AnyElement, Context, Entity, FocusHandle, IntoElement, Render, Window};
+    use gpui::{
+        div, AnyElement, Context, Entity, FocusHandle, InputEvent, IntoElement, Render, Window,
+    };
+    use gpui_component::WindowExt;
 
     use crate::ui::composites::action_button::{action_button, ActionButtonDisplay};
 
@@ -281,15 +288,16 @@ mod tests {
         }
     }
 
-    /// The agent walk of 2026-12-23: Tab moved the focus to a payment row
-    /// below the visible part of the sheet, and the sheet did not scroll.
-    #[gpui::test]
-    fn sheet_scrolls_to_a_control_that_takes_the_focus_from_a_key(cx: &mut gpui::TestAppContext) {
+    /// Opens a sheet with `body` in a `Root` window.
+    fn open_sheet(
+        cx: &mut gpui::TestAppContext,
+        source: Entity<Source>,
+        body: fn(&mut Source, &mut Context<Source>) -> AnyElement,
+    ) -> &mut gpui::VisualTestContext {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::ui::focus_ring::init(cx);
         });
-        let source = cx.update(|cx| cx.new(|_| Source { busy: false }));
         let (_root, cx) = cx.add_window_view(|window, cx| {
             let page = cx.new(|_| Page);
             gpui_component::Root::new(page, window, cx)
@@ -298,18 +306,71 @@ mod tests {
             window.activate_window();
             super::InspectSourcesSheet {
                 source,
-                body: tall_body,
+                body,
                 on_close: |_, _| {},
             }
             .open(window, cx);
         });
-        let draw = |cx: &mut gpui::VisualTestContext| {
-            for _ in 0..3 {
-                cx.run_until_parked();
-                cx.update(|window, cx| window.draw(cx).clear(cx));
-            }
-        };
         draw(cx);
+        cx
+    }
+
+    fn draw(cx: &mut gpui::VisualTestContext) {
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+
+    /// The agent walk of 2026-12-23: after a mouse click on Compare ID3, Tab
+    /// and Escape had no effect. The press gives the focus to the button, and
+    /// a fast click disables it before a frame shows that focus. Thus GPUI
+    /// gives no restore target.
+    #[gpui::test]
+    fn sheet_keeps_the_focus_after_a_mouse_click_disables_compare(cx: &mut gpui::TestAppContext) {
+        let source = cx.update(|cx| cx.new(|_| Source { busy: false }));
+        let cx = open_sheet(cx, source.clone(), compare_body);
+        let compare = cx
+            .debug_bounds("metadata-action:compare-id3")
+            .expect("the Compare button");
+        let position = compare.center();
+        cx.simulate_mouse_move(position, None, gpui::Modifiers::none());
+        // `simulate_click` draws between the press and the release. A fast
+        // click gives the two events before the next frame.
+        cx.update(|window, cx| {
+            let press = gpui::MouseDownEvent {
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            let release = gpui::MouseUpEvent {
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            window.dispatch_event(press.to_platform_input(), cx);
+            window.dispatch_event(release.to_platform_input(), cx);
+        });
+        draw(cx);
+        assert!(
+            source.read_with(cx, |source, _| source.busy),
+            "the click operates Compare"
+        );
+
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert!(
+            !cx.update(WindowExt::has_active_sheet),
+            "ADR 0089 Decision 8: keep the focus in the sheet, so Escape closes it"
+        );
+    }
+
+    /// The agent walk of 2026-12-23: Tab moved the focus to a payment row
+    /// below the visible part of the sheet, and the sheet did not scroll.
+    #[gpui::test]
+    fn sheet_scrolls_to_a_control_that_takes_the_focus_from_a_key(cx: &mut gpui::TestAppContext) {
+        let source = cx.update(|cx| cx.new(|_| Source { busy: false }));
+        let cx = open_sheet(cx, source, tall_body);
         let height = cx.update(|window, _| window.viewport_size().height);
         let top = |cx: &mut gpui::VisualTestContext| {
             cx.debug_bounds("last-control").expect("the control").top()

@@ -1,6 +1,6 @@
 # ADR 0124 Task 004: The Value Routes Panel Opens With The Keyboard
 
-Status: Implemented - 2026-12-23. M1 to M7 are Green. V1 and V2 remain open for the operator.
+Status: Implemented - 2026-12-23. M1 to M7 are Green. V1 to V3 remain open for the operator.
 
 - Owner: [ADR 0124](../adr/0124-the-design-language-follows-the-shared-rules.md) Decision 11, which adopts the shared interface rules. The rules are musicindex ADR 0082 R-ROUTES-1 items 7 and 8 and R-ROUTES-2 item 6, and musicindex ADR 0026 R-FOCUS-1. The invariant "a Music column must bring a focused control into view" is in ADR 0132.
 - Source: operator choice of 2026-12-23, item 11 of [Decisions For The Operator](../pending-human-checks.md#decisions-for-the-operator).
@@ -52,6 +52,7 @@ Visual:
 
 - V1: the ring is complete and easy to see on the cell and on each row, in Light and in Dark.
 - V2: a screen reader says the name of the cell, of a row and of the share bar.
+- V3: after a mouse click on "Compare ID3", Tab moves the focus in the sheet, and Escape closes the sheet.
 
 ## Agent Walk - 2026-12-23
 
@@ -65,7 +66,7 @@ The walk found three defects, and this task corrects them:
 - The scrollbar covered a part of the ring.
 - A mouse click on a row showed the ring.
 
-The walk also found a defect that is also in the version before this task. After a mouse click on "Compare ID3", Tab and Escape have no effect in the sheet. The cause is not known. This task does not correct it.
+The walk also found a defect that is also in the version before this task. After a mouse click on "Compare ID3", Tab and Escape had no effect in the sheet. The press gives the focus to the button. A fast click disables the button before the next frame, so GPUI has no control that gets the focus back. The sheet body now takes the focus. The test `sheet_keeps_the_focus_after_a_mouse_click_disables_compare` failed before the correction. A second walk of the same click was correct: Tab showed the ring on "Hide Compare", and Escape closed the sheet.
 
 These results close no operator gate.
 
@@ -75,10 +76,11 @@ The check needs a downloaded track whose file has payment routes, and a screen r
 
 1. In a terminal, run `cd ~/build/HitIt && cargo run --bin hitit`.
 2. Open the page of the track. Press "…" (More actions for this track), and select "Inspect Sources".
-3. Press Tab until "Compare ID3" has the ring, then press Return. Do not use the mouse here, because of the open defect above.
+3. Press Tab until "Compare ID3" has the ring, then press Return.
 4. V1: Press Tab until the cell of the row "Payments" has the ring. The sheet must scroll to it. A ring with a missing edge is wrong.
 5. Press Return, then Tab. The panel opens, and the first recipient has the ring. Press Space. The details of the recipient show.
 6. Click a different recipient with the mouse. It opens, and no ring shows.
 7. Change the theme in Settings, and do steps 2 to 5 again.
 8. V2: Start the screen reader, and do steps 2 to 5 again. It must say the name of the cell and the name and share of each recipient. Then use its review keys to go to the share bar. It must say each share.
-9. Cleanup: close the sheet with Close, stop the screen reader, and set the theme back to its value before the check. Do not press "Apply tags".
+9. V3: Close the sheet, and do step 2 again. Click "Compare ID3" or "Hide Compare" with a fast mouse click, then press Tab. A control in the sheet must have the ring. Press Escape. The sheet must close.
+10. Cleanup: close the sheet with Close, stop the screen reader, and set the theme back to its value before the check. Do not press "Apply tags".
