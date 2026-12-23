@@ -150,7 +150,8 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
             .into_iter()
             .zip(&model.groups[usize::from(fee)].rows)
             .map(|(index, row)| {
-                let text = percents[index].map_or_else(|| "—".to_owned(), |_| percent_text(row));
+                let text =
+                    percents[index].map_or_else(|| "—".to_owned(), |_| row.percentage_text.clone());
                 route_row(index, &routes[index], percents[index], &text, total)
             })
             .collect(),
@@ -217,12 +218,6 @@ pub(crate) fn segment_widths(percents: &[f64], width: f32, gap: f32, minimum: f3
     }
 }
 
-/// ADR 0075 R-VALUE-5 item 1: one decimal place, then " %". The text is the
-/// shared text, with a no-break space as in the site.
-fn percent_text(row: &RouteRow) -> String {
-    row.percentage_text.replace(' ', "\u{a0}")
-}
-
 fn is_fee(route: &PaymentRoute) -> bool {
     route.fee.unwrap_or(false)
 }
@@ -284,9 +279,7 @@ fn share_segment(segment: &RouteSegment) -> ShareSegment {
         let fee = if row.fee { ", fee" } else { "" };
         format!(
             "{} {} (share {}{fee})",
-            row.name,
-            percent_text(row),
-            row.share.destination.split
+            row.name, row.percentage_text, row.share.destination.split
         )
     };
     ShareSegment {
@@ -309,7 +302,7 @@ fn bar_label(shared: &BoostRoutes) -> String {
         .flat_map(|segment| &segment.rows)
         .map(|row| {
             let fee = if row.fee { " (fee)" } else { "" };
-            format!("{} {}{fee}", row.name, percent_text(row))
+            format!("{} {}{fee}", row.name, row.percentage_text)
         })
         .collect();
     if rows.is_empty() {
@@ -319,14 +312,13 @@ fn bar_label(shared: &BoostRoutes) -> String {
     }
 }
 
-/// R-ROUTES-2: the parts of the shared names line. The percentages use the
-/// no-break space of [`percent_text`].
+/// R-ROUTES-2: the parts of the shared names line.
 fn names_parts(shared: &BoostRoutes) -> Vec<String> {
     shared
         .names_line
         .split(PART_SEPARATOR)
         .filter(|part| !part.is_empty())
-        .map(|part| part.replace(" %", "\u{a0}%"))
+        .map(str::to_owned)
         .collect()
 }
 

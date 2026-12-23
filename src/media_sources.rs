@@ -8,11 +8,11 @@
 
 pub use musicindex_feed::MediaCandidate;
 use musicindex_feed::{
-    media_candidates, AlternateInput, EnclosureInput, ItemMedia, PlayableTypes, SourceAction,
-    SourceInput, SourceTrial,
+    alternate_sources, media_candidates, AlternateInput, EnclosureInput, ItemMedia, PlayableTypes,
+    SourceAction, SourceInput, SourceTrial,
 };
 
-use crate::api::{SourceEnclosure, Track};
+use crate::api::Track;
 
 /// The media types that a download can read. Each app owns its list
 /// (musicindex ADR 0150 R-SOURCEORDER-3 item 5).
@@ -121,27 +121,16 @@ fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
             .into_iter()
             .map(|alternate| AlternateInput {
                 mime_type: alternate.mime_type.clone(),
-                sources: index_sources(alternate),
+                sources: alternate_sources(
+                    alternate.url.as_deref(),
+                    alternate.sources.iter().map(|source| source.uri.as_str()),
+                ),
                 rel: alternate.rel.clone(),
                 default: alternate.is_default == Some(true),
             })
             .collect(),
     };
     media_candidates(&media, &playable())
-}
-
-/// Gives the source URLs of an index alternate in feed order
-/// (R-SOURCEORDER-1 item 4). An answer with no `sources` gives its `url`.
-fn index_sources(alternate: &SourceEnclosure) -> Vec<String> {
-    if alternate.sources.is_empty() {
-        alternate.url.iter().cloned().collect()
-    } else {
-        alternate
-            .sources
-            .iter()
-            .map(|source| source.uri.clone())
-            .collect()
-    }
 }
 
 /// Starts the trial of the sources of a track. The action is the first source.
@@ -154,6 +143,7 @@ pub(crate) fn start_trial(track: &Track) -> (SourceTrial, SourceAction) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::SourceEnclosure;
     use crate::audio_format::AudioFormat;
 
     fn item(elements: &str) -> rss::Item {
