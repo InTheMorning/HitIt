@@ -35,7 +35,7 @@ The MusicIndex API 0.18.1 had no sort direction on these routes. The stored cont
 |---|---|---|---|
 | [001](../../tasks/musicindex-adr-0043-task-001-icons-and-menu.md) | The two icons and the menu entry color | Planning model | Nothing |
 | [002](../../tasks/archive/musicindex-adr-0043-task-002-list-state-and-names.md) | The reversed state and the reversed names in the view model | Coding model | 001 |
-| [003](../../tasks/musicindex-adr-0043-task-003-reverse-control.md) | The control and the local lists | Coding model | 002 |
+| 003 (`docs/tasks/musicindex-adr-0043-task-003-reverse-control.md`, deleted on 2026-12-23) | The control and the local lists | Coding model | 002 |
 | [004](../../tasks/archive/musicindex-adr-0043-task-004-stophammer-request.md) | The Stophammer request | Planning model | Complete: request 15 |
 | 005 | The Index lists | Written after the Stophammer answer | 004 |
 
