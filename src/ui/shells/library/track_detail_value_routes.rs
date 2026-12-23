@@ -15,7 +15,9 @@ use gpui::{
 };
 
 use crate::library::LibraryApp;
-use crate::ui::composites::{DisclosureIndicator, DisclosureIndicatorDisplay};
+use crate::ui::composites::{
+    DisclosureIndicator, DisclosureIndicatorDisplay, DisclosureRow, DisclosureRowDisplay,
+};
 use crate::ui::primitives::{Button, ButtonSize, Divider, MultilineText, Tooltip};
 use crate::ui::style::{color, spacing};
 use crate::ui::tokens::{log_font_family, FontSize, Radius, ValueRoutesShape};
@@ -141,7 +143,13 @@ fn share_preview(
         .flex_col()
         .items_center()
         .gap(spacing::XS)
-        .child(share_stack(&view.segments, column, row_id, cx))
+        .child(share_stack(
+            &view.segments,
+            &view.bar_label,
+            column,
+            row_id,
+            cx,
+        ))
         .child(
             div()
                 .flex()
@@ -165,6 +173,7 @@ fn share_preview(
 /// R-ROUTES-1: the summary bar. Each segment shows its values on hover.
 fn share_stack(
     segments: &[ShareSegment],
+    bar_label: &str,
     column: &str,
     row_id: &str,
     cx: &mut Context<LibraryApp>,
@@ -183,6 +192,12 @@ fn share_stack(
         f32::from(minimum),
     );
     div()
+        .id(SharedString::from(format!("value-share:{column}:{row_id}")))
+        // R-ROUTES-1 item 8: the bar is one image with a name. The rows give
+        // the same values, so a segment is not a Tab stop (operator choice of
+        // 2026-12-23).
+        .role(gpui::Role::Image)
+        .aria_label(bar_label.to_owned())
         .flex()
         .flex_row()
         .gap(gap)
@@ -349,19 +364,19 @@ fn value_route_row(
                 .whitespace_nowrap()
                 .child(SharedString::from(row.share_text.clone())),
         );
-    let mut header = div()
-        .id(SharedString::from(
-            header_id.expect("Library value-route rows have header ids"),
-        ))
-        .cursor_pointer()
-        .px(spacing::LG)
-        .py(spacing::XS)
-        .flex()
-        .flex_col()
-        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _window, cx| {
+    let mut header = DisclosureRow::new(
+        DisclosureRowDisplay {
+            id: SharedString::from(header_id.expect("Library value-route rows have header ids"))
+                .into(),
+            a11y_label: row.a11y_label.clone().into(),
+            expanded,
+        },
+        cx.listener(move |this, _: &gpui::ClickEvent, _window, cx| {
             this.toggle_metadata_cell(header_key.clone(), cx);
-        }))
-        .child(line_one);
+        }),
+    )
+    .padding(spacing::LG, spacing::XS)
+    .child(line_one);
     if let Some(short) = &row.short_address {
         // R-ROUTES-4 item 5: line 2, under the name, cut with an ellipsis. The
         // hover text gives the full address (R-ROUTES-5 item 4).
@@ -467,4 +482,21 @@ fn value_route_open_content(
         );
     }
     content.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    /// Operator choice of 2026-12-23 for musicindex ADR 0082 R-ROUTES-1
+    /// item 8. GPUI puts an element in the accessibility tree only when it has
+    /// a role, so a name with no role reaches no screen reader. The test
+    /// platform has no accessibility tree, thus the test reads the source.
+    #[test]
+    fn the_share_bar_has_a_role_and_a_name() {
+        let source = include_str!("track_detail_value_routes.rs");
+        assert!(
+            source.contains(concat!(".role(gpui::Role::", "Image)"))
+                && source.contains(concat!(".aria_label(bar_label", ".to_owned())")),
+            "musicindex ADR 0082 R-ROUTES-1 item 8: give the share bar its role and its name"
+        );
+    }
 }

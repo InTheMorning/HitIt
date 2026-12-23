@@ -71,6 +71,8 @@ pub(crate) struct ValueRouteRow {
     /// R-ROUTES-5 item 4: the labeled lines of the open content under the
     /// address (operator choice of 2026-11-17).
     pub details: Vec<ValueRouteDetail>,
+    /// The accessible name of the row: its name and its percentage or "fee".
+    pub a11y_label: String,
     /// The accessible name of the Copy button.
     pub copy_label: String,
 }
@@ -368,6 +370,7 @@ fn route_row(
     let short_address = full_address.as_deref().map(musicindex_value::short_address);
     ValueRouteRow {
         index,
+        a11y_label: format!("{name}, {share_text}"),
         copy_label: format!("Copy the address of {name}"),
         name,
         meter_fraction,
@@ -745,6 +748,10 @@ mod tests {
             }
         }
         assert_eq!(recipients[0].copy_label, "Copy the address of Keyed");
+        assert_eq!(
+            recipients[0].a11y_label,
+            format!("Keyed, {}", recipients[0].share_text)
+        );
     }
 
     /// The open address breaks only after "@" and after each dot.

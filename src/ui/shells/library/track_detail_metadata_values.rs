@@ -11,9 +11,9 @@ use gpui::{div, prelude::*, AnyElement, Context, Image, SharedString, Styled};
 
 use crate::library::LibraryApp;
 use crate::ui::composites::{
-    DisclosureIndicator, DisclosureIndicatorDisplay, EntityKind, Thumbnail, ThumbnailSize,
-    TrackMetadataFrameDisplay, TrackMetadataTagCell, TrackMetadataTagDisplay,
-    TrackMetadataTextDisplay, TrackMetadataTextValue,
+    DisclosureIndicator, DisclosureIndicatorDisplay, DisclosureRow, DisclosureRowDisplay,
+    EntityKind, Thumbnail, ThumbnailSize, TrackMetadataFrameDisplay, TrackMetadataTagCell,
+    TrackMetadataTagDisplay, TrackMetadataTextDisplay, TrackMetadataTextValue,
 };
 use crate::ui::primitives::MultilineText;
 use crate::ui::style::{color, spacing, typography};
@@ -45,6 +45,12 @@ pub(super) fn metadata_value_cell(
     if !expandable {
         return compare_cell(&display_value, Some(color));
     }
+    let a11y_label = TrackMetadataGridVm::expandable_cell_a11y_label(
+        logical_field,
+        column,
+        raw_value,
+        base_display,
+    );
     let display = TrackMetadataGridVm::library_expandable_cell_display(column, row_id, expanded);
     let summary = TrackMetadataGridVm::expandable_cell_summary(
         logical_field,
@@ -77,23 +83,30 @@ pub(super) fn metadata_value_cell(
         expanded: cell_expanded,
         ..
     } = display;
-    div()
-        .id(SharedString::from(cell_id))
-        .cursor_pointer()
-        .text_size(typography::SIZE_MICRO)
-        .line_height(typography::LINE_BODY)
-        .flex()
-        .flex_row()
-        .items_start()
-        .gap(spacing::XS)
-        .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _window, cx| {
-            this.toggle_metadata_cell(cell_key.clone(), cx);
-        }))
-        .child(DisclosureIndicator::new(DisclosureIndicatorDisplay {
+    DisclosureRow::new(
+        DisclosureRowDisplay {
+            id: SharedString::from(cell_id).into(),
+            a11y_label: a11y_label.into(),
             expanded: cell_expanded,
-        }))
-        .child(div().flex_1().min_w_0().child(content))
-        .into_any_element()
+        },
+        cx.listener(move |this, _: &gpui::ClickEvent, _window, cx| {
+            this.toggle_metadata_cell(cell_key.clone(), cx);
+        }),
+    )
+    .child(
+        div()
+            .text_size(typography::SIZE_MICRO)
+            .line_height(typography::LINE_BODY)
+            .flex()
+            .flex_row()
+            .items_start()
+            .gap(spacing::XS)
+            .child(DisclosureIndicator::new(DisclosureIndicatorDisplay {
+                expanded: cell_expanded,
+            }))
+            .child(div().flex_1().min_w_0().child(content)),
+    )
+    .into_any_element()
 }
 
 #[expect(

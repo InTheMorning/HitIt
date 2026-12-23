@@ -11,11 +11,15 @@
 
 use gpui::{
     div, prelude::*, AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement,
-    Render, Subscription, Window,
+    Render, ScrollHandle, Subscription, Window,
 };
 use gpui_component::WindowExt;
 
+use crate::ui::composites::music_column_scroll::music_column_tracked_scrollbar;
+use crate::ui::composites::page_scroll_content::page_scroll_content;
+use crate::ui::focus_ring::track_focus_ring_mouse;
 use crate::ui::layouts::INSPECT_SOURCES_SHEET_WIDTH;
+use crate::ui::tokens::Spacing;
 
 /// The title of the sheet. It is the item menu label (ADR 0089 Decision 8).
 const INSPECT_SOURCES_SHEET_TITLE: &str = "Inspect Sources";
@@ -72,10 +76,14 @@ impl<T: 'static> InspectSourcesSheet<T> {
 /// ID3 waits for its result and the button is disabled. Then GPUI moves the
 /// focus to the nearest focusable ancestor, which is this body. Thus Escape
 /// still reaches the sheet (ADR 0089 Decision 8, ADR 0069).
+///
+/// The body fills the sheet and scrolls its content itself. Thus a control
+/// that takes the focus from a key comes into view.
 struct InspectSourcesSheetBody<T: 'static> {
     source: Entity<T>,
     body: fn(&mut T, &mut Context<T>) -> AnyElement,
     focus: FocusHandle,
+    scroll: ScrollHandle,
     _focus_lost: Subscription,
 }
 
@@ -98,6 +106,7 @@ impl<T: 'static> InspectSourcesSheetBody<T> {
             source,
             body,
             focus,
+            scroll: ScrollHandle::new(),
             _focus_lost: focus_lost,
         }
     }
@@ -107,10 +116,34 @@ impl<T: 'static> Render for InspectSourcesSheetBody<T> {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = self.body;
         let content = self.source.update(cx, body);
-        let body = div().track_focus(&self.focus).child(content);
+        let content = div().child(content);
         #[cfg(test)]
-        let body = crate::ui::primitives::fit_probe::overlay_layer("scope-sheet-content", body);
-        body
+        let content =
+            crate::ui::primitives::fit_probe::overlay_layer("scope-sheet-content", content);
+        // The content area of `Sheet` is as high as its content, with the
+        // visible height as its minimum. The absolute layer adds no height,
+        // so the scroll column gets the visible height. The layer covers the
+        // right padding of `Sheet`, which keeps the scrollbar at the edge.
+        let gutter = Spacing::LG.scaled(cx);
+        // The sheet covers the root of the window, so the mouse listener of
+        // the root does not see a click here. A click hides the ring.
+        track_focus_ring_mouse(div().track_focus(&self.focus).flex_1().relative()).child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .right(-gutter)
+                .flex()
+                .flex_col()
+                .child(music_column_tracked_scrollbar(
+                    div()
+                        .id("inspect-sources-scroll")
+                        .child(page_scroll_content(cx).child(content)),
+                    &self.scroll,
+                    None,
+                )),
+        )
     }
 }
 
@@ -212,5 +245,100 @@ mod tests {
                 "the focus moves to the body when the Compare button is disabled"
             );
         });
+    }
+
+    fn tall_body(_: &mut Source, cx: &mut Context<Source>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(div().flex_none().h(gpui::px(3000.)))
+            .child(
+                div()
+                    .flex_none()
+                    .debug_selector(|| "last-control".to_owned())
+                    .child(
+                        action_button(
+                            ActionButtonDisplay {
+                                key: "last",
+                                label: "Last".into(),
+                                a11y_label: "Last".into(),
+                            },
+                            cx,
+                        )
+                        .on_click(|_, _, _| {}),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    struct Page;
+
+    impl Render for Page {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .children(gpui_component::Root::render_sheet_layer(window, cx))
+        }
+    }
+
+    /// The agent walk of 2026-12-23: Tab moved the focus to a payment row
+    /// below the visible part of the sheet, and the sheet did not scroll.
+    #[gpui::test]
+    fn sheet_scrolls_to_a_control_that_takes_the_focus_from_a_key(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::ui::focus_ring::init(cx);
+        });
+        let source = cx.update(|cx| cx.new(|_| Source { busy: false }));
+        let (_root, cx) = cx.add_window_view(|window, cx| {
+            let page = cx.new(|_| Page);
+            gpui_component::Root::new(page, window, cx)
+        });
+        cx.update(|window, cx| {
+            window.activate_window();
+            super::InspectSourcesSheet {
+                source,
+                body: tall_body,
+                on_close: |_, _| {},
+            }
+            .open(window, cx);
+        });
+        let draw = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..3 {
+                cx.run_until_parked();
+                cx.update(|window, cx| window.draw(cx).clear(cx));
+            }
+        };
+        draw(cx);
+        let height = cx.update(|window, _| window.viewport_size().height);
+        let top = |cx: &mut gpui::VisualTestContext| {
+            cx.debug_bounds("last-control").expect("the control").top()
+        };
+        assert!(top(cx) > height, "the control starts below the window");
+        // The Tab stops are Close and the last control.
+        for _ in 0..5 {
+            cx.simulate_keystrokes("tab");
+            draw(cx);
+            if top(cx) < height {
+                break;
+            }
+        }
+        let bounds = cx.debug_bounds("last-control").expect("the control");
+        assert!(
+            bounds.bottom() <= height,
+            "ADR 0090 invariant: scroll the sheet to the focused control"
+        );
+
+        // The walk of 2026-12-23: a click on a payment row showed the ring.
+        assert!(cx.update(|_, cx| crate::ui::focus_ring::focus_ring_shows(cx)));
+        cx.simulate_mouse_down(
+            bounds.center(),
+            gpui::MouseButton::Left,
+            gpui::Modifiers::none(),
+        );
+        assert!(
+            !cx.update(|_, cx| crate::ui::focus_ring::focus_ring_shows(cx)),
+            "musicindex ADR 0026 R-FOCUS-1: a mouse click in the sheet shows no ring"
+        );
     }
 }

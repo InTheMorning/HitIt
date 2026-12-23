@@ -8118,6 +8118,127 @@ mod tests {
         }
     }
 
+    /// Shows the compare grid of the open track with one value routes row.
+    struct ValueRoutesGridRoot {
+        library: gpui::Entity<LibraryApp>,
+    }
+
+    impl gpui::Render for ValueRoutesGridRoot {
+        fn render(
+            &mut self,
+            _window: &mut gpui::Window,
+            cx: &mut gpui::Context<Self>,
+        ) -> impl gpui::IntoElement {
+            use gpui::{div, prelude::*};
+            let row = crate::metadata::AlignedCompareRow {
+                row_id: crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD.into(),
+                field: crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD.into(),
+                rss_value: Some(
+                    r#"[{"recipient_name":"Alice","address":"alice@example.com","split":75.0},{"recipient_name":"Bob","address":"bob@example.com","split":25.0}]"#
+                        .into(),
+                ),
+                id3_value: None,
+                id3_frame: None,
+                musicbrainz_value: None,
+                musicbrainz_key: None,
+                id3_status: crate::track_compare::ComparisonStatus::MissingBoth,
+                musicbrainz_status: crate::track_compare::ComparisonStatus::MissingBoth,
+            };
+            let grid = self.library.update(cx, |library, cx| {
+                let expanded = library
+                    .selected_track_frame_mut()
+                    .expect("the open track")
+                    .expanded_metadata_cells
+                    .clone();
+                crate::ui::shells::library::track_detail_metadata_grid::library_track_metadata_grid(
+                    vec![crate::metadata::MetadataGridRow::Data(row)],
+                    false,
+                    false,
+                    &std::collections::BTreeMap::new(),
+                    &expanded,
+                    None,
+                    "Tags",
+                    cx,
+                )
+            });
+            div().w(gpui::px(600.)).h(gpui::px(600.)).child(grid)
+        }
+    }
+
+    /// Operator choice of 2026-12-23 for musicindex ADR 0082: a keyboard user
+    /// can open the value routes cell and each recipient row. Only a mouse
+    /// click opened them before.
+    #[gpui::test]
+    fn value_routes_cell_and_rows_open_with_the_keyboard(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::ui::focus_ring::init(cx);
+        });
+        let (root, cx) = cx.add_window_view(|window, cx| {
+            let conn = rusqlite::Connection::open_in_memory().expect("an in-memory database");
+            crate::db::init_schema(&conn).expect("the schema");
+            crate::db::migrate_schema(&conn).expect("the migrations");
+            let dir = std::env::temp_dir().join("hitit-value-routes-keyboard-test");
+            let services = crate::application::ApplicationServices::local_with_service_adapters()
+                .expect("the local services");
+            let library = cx.new(|cx| {
+                let mut library = LibraryApp::new(
+                    std::sync::Arc::new(std::sync::Mutex::new(conn)),
+                    crate::media::ImageCache::new(dir.join("cache")),
+                    "http://127.0.0.1:9".into(),
+                    dir,
+                    std::sync::Arc::new(services),
+                    None,
+                    window,
+                    cx,
+                );
+                library.detail =
+                    LibraryDetail::Track(InspectorFrame::for_track(test_track(1, 1, true)).into());
+                library
+            });
+            ValueRoutesGridRoot { library }
+        });
+        let library = cx.update(|_, cx| root.read(cx).library.clone());
+        let expanded = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| {
+                library.update(cx, |library, _| {
+                    let frame = library.selected_track_frame_mut().expect("the open track");
+                    frame
+                        .expanded_metadata_cells
+                        .iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+            })
+        };
+        // GPUI makes a click when the key goes up.
+        let press = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes(key);
+            cx.simulate_event(gpui::KeyUpEvent {
+                keystroke: gpui::Keystroke::parse(key).expect("a key name"),
+            });
+        };
+        cx.update(|window, _| window.activate_window());
+        draw_twice(cx);
+
+        tab_once(cx);
+        press("enter", cx);
+        assert_eq!(expanded(cx), ["rss:Value Routes"], "Return opens the cell");
+        draw_twice(cx);
+
+        // The focus stays on the cell, and the next Tab stop is the first row.
+        tab_once(cx);
+        press("space", cx);
+        assert_eq!(
+            expanded(cx),
+            ["rss:Value Routes", "rss:Value Routes:0"],
+            "Space opens the first recipient row, and no bar segment is a Tab stop"
+        );
+        draw_twice(cx);
+        press("space", cx);
+        assert_eq!(expanded(cx), ["rss:Value Routes"], "Space closes the row");
+    }
+
     #[gpui::test]
     fn adr_0116_task_004_sort_requests_top_only_for_a_change(cx: &mut gpui::TestAppContext) {
         cx.update(gpui_component::init);

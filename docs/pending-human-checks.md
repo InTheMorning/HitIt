@@ -114,6 +114,7 @@ Each item gives the recommendation of the agent. The operator decides.
 9. **A feed or an enclosure on a local network (2026-12-19).** HitIt uses the fetch guard of musicindex ADR 0136, and each feed fetch and each download permits only public addresses, so a source on a local network fails. Must HitIt have a setting that permits such a source? Recommendation: no setting until you have a source on a local network. The [task file](tasks/archive/musicindex-lib-task-001-pin-ffd2899-and-fetch-guard.md) gives the change.
 10. **A performer name that contains " / " (2026-11-22).** The performer rows (`TMCL`) divide such a name into two names. The crate `musicindex-tags` owns this text (musicindex ADR 0101). `TXXX:Podcast Contributors` does not have this fault. Recommendation: ask for a crate change when a release has such a name.
 11. **The parts of musicindex ADR 0082 that HitIt does not meet (2026-11-17).** A segment of the value routes bar cannot get keyboard focus (R-ROUTES-1 item 7). GPUI has no accessibility tree (R-ROUTES-1 item 8, R-ROUTES-2 item 6) and no letter spacing, and the heading uses 11 px (R-ROUTES-3 item 3). The open panel shows in a row under the compare row (R-ROUTES-8 item 1). Must HitIt correct one of these? Recommendation: accept them.
+    Answer, 2026-12-23: correct the keyboard part and the screen reader part. Accept the other differences: no focus on a bar segment, no letter spacing, 11 px headings, and the panel in a row under the compare row. The statement "GPUI has no accessibility tree" was incorrect: the GPUI version of this repository has one. [ADR 0124 task 004](tasks/adr-0124-task-004-value-routes-keyboard-and-names.md) builds the correction, and its checks are in section 86.
 12. **The release page with rare content (2026-05-02).** No person examined a release page with no track, with 100 or more tracks, or with a description of two or more paragraphs ([ADR 0031](adr/0031-release-detail-presentation-contract.md)). The smoke set had no such release. Recommendation: examine one of each when you find it.
 
 ## 1. Optional Tool Isolation — ADR 0066 Task 004
@@ -1601,3 +1602,10 @@ The agent walked it on Xvfb on 2026-12-23 with a scratch Library, and the result
 For V1, examine the one-line rows in Light and in Dark, at a normal width and at a narrow width.
 The list opens on typed text only. A click in the field opens no list.
 [Task 001](tasks/adr-0132-task-001-the-field-list-opens-on-typed-text.md#operator-visual-check)
+
+## 86. ADR 0124 Task 004 Value Routes With The Keyboard - 2026-12-23
+
+Operator visual checks V1 and V2 remain open.
+V1 examines the focus ring of the payment cell and of the recipient rows, in Light and in Dark.
+V2 needs a screen reader, for example Orca. The agent cannot do V2.
+[Task 004](tasks/adr-0124-task-004-value-routes-keyboard-and-names.md#operator-visual-check)

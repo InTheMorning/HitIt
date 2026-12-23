@@ -39,12 +39,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    div, prelude::*, App, ClickEvent, ElementId, InteractiveElement, IntoElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window,
+    div, prelude::*, AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window,
 };
 
 use crate::ui::control_styles::ControlStyle;
+use crate::ui::focus_ring::{focus_ring_shows, focused_control_probe};
 use crate::ui::icons::{Icon, IconName, IconSize};
+use crate::ui::layouts as layout;
 use crate::ui::primitives::{Button, Label, MultilineText, SectionHeader};
 use crate::ui::tokens::{FontSize, Radius, SemanticColor, Size, Spacing};
 
@@ -84,6 +87,22 @@ pub struct DisclosureIndicator {
     expanded: bool,
 }
 
+/// A row or a cell that opens and closes its content.
+///
+/// The row is a Tab stop, and Return or Space toggles it. A screen reader gets
+/// its name and its open state. The focus ring is an inset border that shows
+/// only after a key press (musicindex ADR 0026 R-FOCUS-1, ADR 0073 R-FOCUS-2).
+/// The padding gives the width of the border back, so the content keeps its
+/// position.
+#[derive(IntoElement)]
+#[must_use]
+pub struct DisclosureRow {
+    display: DisclosureRowDisplay,
+    padding: Option<(Pixels, Pixels)>,
+    on_toggle: ClickHandler,
+    children: Vec<AnyElement>,
+}
+
 /// Muted supplemental label shown at the trailing edge of disclosure rows.
 #[derive(IntoElement)]
 #[must_use]
@@ -115,6 +134,14 @@ pub struct DisclosureGroupDisplay {
     pub id: ElementId,
     pub label: SharedString,
     pub a11y_label: SharedString,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DisclosureRowDisplay {
+    pub id: ElementId,
+    /// The name for a screen reader.
+    pub a11y_label: SharedString,
+    pub expanded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,6 +181,32 @@ impl DisclosureGroup {
     ) -> Self {
         self.on_toggle = Some(Rc::new(handler));
         self
+    }
+}
+
+impl DisclosureRow {
+    pub fn new(
+        display: DisclosureRowDisplay,
+        on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self {
+            display,
+            padding: None,
+            on_toggle: Rc::new(on_toggle),
+            children: Vec::new(),
+        }
+    }
+
+    /// The padding of the row. It includes the width of the focus ring.
+    pub fn padding(mut self, horizontal: Pixels, vertical: Pixels) -> Self {
+        self.padding = Some((horizontal, vertical));
+        self
+    }
+}
+
+impl ParentElement for DisclosureRow {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
     }
 }
 
@@ -210,6 +263,41 @@ impl RenderOnce for DisclosureIndicator {
                     .size(DISCLOSURE_ICON_SIZE)
                     .color(crate::ui::tokens::color(cx, DISCLOSURE_ICON_COLOR)),
             )
+    }
+}
+
+impl RenderOnce for DisclosureRow {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let ring = layout::scaled_dimension(layout::CONTROL_FOCUS_RING_WIDTH, cx);
+        let key = SharedString::from(format!("{:?}-focus", self.display.id));
+        let focus = window
+            .use_keyed_state(key, cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let focused = focus.is_focused(window) && focus_ring_shows(cx);
+        let on_toggle = self.on_toggle;
+        let row = div()
+            .id(self.display.id)
+            .role(Role::Button)
+            .aria_label(self.display.a11y_label)
+            .aria_expanded(self.display.expanded)
+            .track_focus(&focus.tab_index(0).tab_stop(true))
+            .relative()
+            .cursor_pointer()
+            .rounded(Radius::SM.scaled(cx))
+            .border(ring)
+            .border_color(gpui::transparent_black())
+            .when(focused, |row| {
+                row.border_color(crate::ui::tokens::color(cx, SemanticColor::Focus))
+                    .child(focused_control_probe())
+            })
+            .on_click(move |event, window, cx| on_toggle(event, window, cx))
+            .children(self.children);
+        match self.padding {
+            Some((horizontal, vertical)) => row.px(horizontal - ring).py(vertical - ring),
+            // With no padding, the margin gives the width of the border back.
+            None => row.m(-ring),
+        }
     }
 }
 

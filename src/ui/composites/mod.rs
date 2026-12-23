@@ -86,8 +86,8 @@ pub use detail_grid::{DetailElementRow, DetailGrid, DetailRow, DetailTextRow};
 pub use detail_header::{DetailHeader, DetailHeaderDataRow, DetailHeaderDisplay, PageTitleKind};
 pub use disclosure_group::{
     disclosure_column, DisclosureGroup, DisclosureGroupDisplay, DisclosureIndicator,
-    DisclosureIndicatorDisplay, DisclosureSupplementDisplay, DisclosureSupplementLabel,
-    DisclosureTextPanel, DisclosureTextPanelDisplay,
+    DisclosureIndicatorDisplay, DisclosureRow, DisclosureRowDisplay, DisclosureSupplementDisplay,
+    DisclosureSupplementLabel, DisclosureTextPanel, DisclosureTextPanelDisplay,
 };
 pub(crate) use download_status_item::download_status_item;
 pub use file_header::FileHeader;

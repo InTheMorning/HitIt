@@ -489,6 +489,26 @@ impl TrackMetadataGridVm {
         metadata_cell_key(column, &format!("{row_id}:{index}"))
     }
 
+    /// The accessible name of a cell that opens: its field, its column and its
+    /// value.
+    #[must_use]
+    pub fn expandable_cell_a11y_label(
+        field: &str,
+        column: &str,
+        raw_value: &str,
+        base_display: &str,
+    ) -> String {
+        let source = if column == "id3" { "file tag" } else { "RSS" };
+        let value = Self::expandable_cell_summary(
+            field,
+            raw_value,
+            base_display,
+            None,
+            ValueRoutesSummaryFallback::DisplayValue,
+        );
+        format!("{}, {source}: {value}", Self::field_label(field))
+    }
+
     #[must_use]
     pub fn library_expandable_cell_display(
         column: &str,
@@ -1350,6 +1370,18 @@ mod tests {
                 header_id: "expandable-id3-Value Routes-hdr".into(),
                 expanded: true,
             }
+        );
+    }
+
+    #[test]
+    fn expandable_cell_name_gives_field_source_and_value() {
+        assert_eq!(
+            TrackMetadataGridVm::expandable_cell_a11y_label("Title", "rss", "Song", "Song"),
+            "Title, RSS: Song"
+        );
+        assert_eq!(
+            TrackMetadataGridVm::expandable_cell_a11y_label("Title", "id3", "Song", "Song"),
+            "Title, file tag: Song"
         );
     }
 
