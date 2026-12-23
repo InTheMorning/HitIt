@@ -1559,7 +1559,9 @@ Operator visual checks V1 to V4 remain open.
 
 ## 81. Shared Rows And The Removal Of A Route Frame - 2026-12-22
 
-Operator visual checks V1 and V2 remain open. No agent walked them yet.
+Operator visual checks V1 and V2 remain open.
+The agent walked V1 and V2 on Xvfb on 2026-12-22 with a scratch Library, and the results were correct. The audio files and the stored routes were test data.
+To see the payment split, open a track page. Select Inspect Sources in the menu, then Compare ID3. Open the Payments row.
 
 - V1: A Library file has a payment route, and its feed now gives no route ([ADR 0076](adr/0076-playlist-rss-check-for-stale-musicindex-records.md) Decision 9). "Update n files" shows "Payment route (TXXX:Podcast Value Routes): remove (file: …)". After the confirm, the file has no route frame and the next scan does not list the file.
 - V2: The payment split of a track page shows the fees after the other recipients, and the bar, the names line and the rows agree.
@@ -1567,6 +1569,7 @@ Operator visual checks V1 and V2 remain open. No agent walked them yet.
 ## 82. ADR 0126 Task 005 Release And Host Field Values - 2026-12-22
 
 Operator visual checks V1 and V2 remain open.
+The agent walked V1 in Light and Dark and V2 on Xvfb on 2026-12-22. The results were correct for `release:ku` and `host:w`.
 For V1, make sure the Library titles come first in Light and Dark.
 Make sure each Music Index title shows its source.
 For V2, examine the host rows for counts.
@@ -1575,6 +1578,7 @@ For V2, examine the host rows for counts.
 ## 83. ADR 0126 Task 004 Artist Pages Of A Release - 2026-12-22
 
 Operator visual checks V1 and V2 remain open.
+The agent walked V1 and V2 on Xvfb on 2026-12-22, and the results were correct. The agent changed the role of the second feed to `artist` in the scratch database. No release on the node had two agreed artist pages in the scan of that day.
 For V1, check the plain credit and the two Artist rows on the release page.
 For V2, check the release count of each artist in the Artists list.
 [Task 004](tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md#operator-visual-check)
