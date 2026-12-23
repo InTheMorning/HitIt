@@ -63,17 +63,23 @@ impl Render for StatusBarView {
         });
         let display = StatusBarDisplay::project(&StatusBarInput {
             events: &self.facts.events,
+            undo_id: library.removal_undo_id(),
             live: &live,
             tag_update: library.tag_update_snapshot(),
             feed_checks: library.playlist_rss_snapshot(),
             report_count: self.facts.report_count,
         });
         let top = self.top.clone();
+        let undo_top = top.clone();
         status_bar(
             display,
-            StatusBarSlots::new().on_open_item(move |detail, window, cx| {
-                let _ = top.update(cx, |this, cx| this.open_status_item(detail, window, cx));
-            }),
+            StatusBarSlots::new()
+                .on_open_item(move |detail, window, cx| {
+                    let _ = top.update(cx, |this, cx| this.open_status_item(detail, window, cx));
+                })
+                .on_undo(move |id, _, cx| {
+                    let _ = undo_top.update(cx, |this, cx| this.undo_removal(Some(id), cx));
+                }),
         )
     }
 }
@@ -88,6 +94,32 @@ impl TopApp {
         };
         self.status_bar_view
             .update(cx, |view, cx| view.set_facts(facts, cx));
+    }
+
+    /// Puts back the latest removal (ADR 0131).
+    pub(super) fn undo_removal(&mut self, expected_id: Option<u64>, cx: &mut Context<Self>) {
+        let restored = self
+            .library
+            .update(cx, |library, cx| library.undo_removal(expected_id, cx));
+        let Some(id) = restored else {
+            return;
+        };
+        if let Some(
+            entry @ crate::view_models::workspace::FrameNavigationEntry::SavedSearch {
+                id: current,
+                ..
+            },
+        ) = self.current_music_entry()
+        {
+            if current == id
+                && self
+                    .saved_search_page
+                    .as_ref()
+                    .is_some_and(|page| page.id == id && page.results().is_none())
+            {
+                self.restore_saved_search_page_for_nav(&entry, cx);
+            }
+        }
     }
 
     /// Opens the detail of a status bar item.

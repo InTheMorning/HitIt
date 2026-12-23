@@ -3,6 +3,7 @@
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
+use crate::db::removal_undo::RemovedRows;
 use crate::{db, track_identity};
 
 #[derive(Clone, Debug)]
@@ -47,18 +48,20 @@ pub fn append_track(conn: &Connection, playlist_id: i64, track_id: i64) -> Resul
     db::playlist_append(conn, playlist_id, track_id)
 }
 
-pub fn remove_track_at(conn: &mut Connection, playlist_id: i64, position: i64) -> Result<()> {
+pub fn remove_track_at(
+    conn: &mut Connection,
+    playlist_id: i64,
+    position: i64,
+) -> Result<Option<RemovedRows>> {
     ensure_non_negative_position(position)?;
     db::playlist_remove_at(conn, playlist_id, position)
 }
 
-/// The playlists that hold a track, with their names (ADR 0076 Decision 7).
-pub fn playlists_holding_track(conn: &Connection, track_id: i64) -> Result<Vec<(i64, String)>> {
-    db::playlists_holding_track(conn, track_id)
-}
-
 /// Removes a track from each playlist that holds it (ADR 0076 Decision 7).
-pub fn remove_track_everywhere(conn: &mut Connection, track_id: i64) -> Result<Vec<i64>> {
+pub fn remove_track_everywhere(
+    conn: &mut Connection,
+    track_id: i64,
+) -> Result<Option<RemovedRows>> {
     db::playlist_remove_track_everywhere(conn, track_id)
 }
 
@@ -93,7 +96,7 @@ pub fn remove_entries(
     conn: &mut Connection,
     playlist_id: i64,
     entries: &[db::PlaylistEntryKey],
-) -> Result<()> {
+) -> Result<Option<RemovedRows>> {
     for entry in entries {
         ensure_non_negative_position(entry.position)?;
     }

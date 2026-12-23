@@ -22,6 +22,7 @@ actions!(
         SkipPlaybackPrevious,
         FocusSearch,
         NewPlaylist,
+        UndoRemoval,
         SelectMusicTab,
         SelectShowTab,
         SelectSettingsTab,
@@ -70,6 +71,7 @@ pub(super) enum AppKeyCommand {
     SkipPlaybackPrevious,
     FocusSearch,
     NewPlaylist,
+    UndoRemoval,
     SelectMusicTab,
     SelectShowTab,
     SelectSettingsTab,
@@ -94,6 +96,7 @@ pub(super) enum AppKeyCommand {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum AppKeyScope {
     Global,
+    OutsideInput,
     ActivePane,
 }
 
@@ -141,6 +144,12 @@ pub(super) const APP_KEY_BINDING_SPECS: &[AppKeyBindingSpec] = &[
         keystroke: "cmd-n",
         label: "New Playlist",
         scope: AppKeyScope::Global,
+    },
+    AppKeyBindingSpec {
+        command: AppKeyCommand::UndoRemoval,
+        keystroke: "cmd-z",
+        label: "Undo Removal",
+        scope: AppKeyScope::OutsideInput,
     },
     AppKeyBindingSpec {
         command: AppKeyCommand::SelectMusicTab,
@@ -307,6 +316,7 @@ impl AppKeyBindingSpec {
             }
             AppKeyCommand::FocusSearch => KeyBinding::new(keystroke, FocusSearch, context),
             AppKeyCommand::NewPlaylist => KeyBinding::new(keystroke, NewPlaylist, context),
+            AppKeyCommand::UndoRemoval => KeyBinding::new(keystroke, UndoRemoval, context),
             AppKeyCommand::SelectMusicTab => KeyBinding::new(keystroke, SelectMusicTab, context),
             AppKeyCommand::SelectShowTab => KeyBinding::new(keystroke, SelectShowTab, context),
             AppKeyCommand::SelectSettingsTab => {
@@ -356,6 +366,7 @@ impl AppKeyBindingSpec {
     fn binding_context(&self) -> Option<&'static str> {
         match self.scope {
             AppKeyScope::Global => None,
+            AppKeyScope::OutsideInput => Some("!Input"),
             AppKeyScope::ActivePane if self.command == AppKeyCommand::ConfirmSelection => {
                 Some(ACTIVE_PANE_CONFIRM_KEY_BINDING_CONTEXT)
             }
@@ -365,6 +376,15 @@ impl AppKeyBindingSpec {
 }
 
 impl TopApp {
+    pub(super) fn handle_undo_removal(
+        &mut self,
+        _: &UndoRemoval,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.undo_removal(None, cx);
+    }
+
     pub(super) fn handle_toggle_playback(
         &mut self,
         _: &TogglePlayback,
@@ -700,6 +720,84 @@ mod tests {
     use gpui::{Action, KeyContext, Keymap, Keystroke};
 
     use super::*;
+
+    #[gpui::test]
+    fn adr_0131_undo_key_yields_to_a_focused_input(cx: &mut gpui::TestAppContext) {
+        use gpui::{div, prelude::*, Entity, FocusHandle, Render};
+        use gpui_component::input::{Input, InputState};
+
+        struct UndoPane {
+            input: Entity<InputState>,
+            pane: FocusHandle,
+            undos: usize,
+        }
+
+        impl Render for UndoPane {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .key_context(ACTIVE_PANE_KEY_CONTEXT)
+                    .track_focus(&self.pane)
+                    .on_action(cx.listener(|this, _: &UndoRemoval, _, _| this.undos += 1))
+                    .child(Input::new(&self.input))
+            }
+        }
+
+        cx.update(gpui_component::init);
+        cx.update(install_key_bindings);
+        let mut pane = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let content = cx.new(|cx| UndoPane {
+                input: cx.new(|cx| InputState::new(window, cx)),
+                pane: cx.focus_handle(),
+                undos: 0,
+            });
+            pane = Some(content.clone());
+            gpui_component::Root::new(content, window, cx)
+        });
+        let pane = pane.unwrap();
+        cx.update(|window, cx| {
+            pane.read(cx)
+                .input
+                .clone()
+                .update(cx, |input, cx| input.focus(window, cx));
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_keystrokes("a");
+        assert_eq!(cx.update(|_, cx| pane.read(cx).input.read(cx).value()), "a");
+        let undo = if cfg!(target_os = "macos") {
+            "cmd-z"
+        } else {
+            "ctrl-z"
+        };
+        cx.simulate_keystrokes(undo);
+        cx.update(|window, cx| {
+            let pane = pane.read(cx);
+            assert_eq!(pane.input.read(cx).value(), "");
+            assert_eq!(pane.undos, 0);
+            window.focus(&pane.pane.clone(), cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_keystrokes(undo);
+        assert_eq!(cx.update(|_, cx| pane.read(cx).undos), 1);
+    }
+
+    #[test]
+    fn adr_0131_macos_undo_binding_uses_command_and_reserves_input() {
+        let mut keymap = Keymap::default();
+        keymap.add_bindings([KeyBinding::new(
+            "cmd-z",
+            gpui_component::input::Undo,
+            Some("Input"),
+        )]);
+        keymap.add_bindings(app_key_bindings_for_platform(true));
+        let pane = KeyContext::parse("ActivePane").unwrap();
+        assert_action::<UndoRemoval>(&keymap, "cmd-z", std::slice::from_ref(&pane));
+        assert_action::<gpui_component::input::Undo>(
+            &keymap,
+            "cmd-z",
+            &[pane, KeyContext::parse("Input").unwrap()],
+        );
+    }
 
     /// Situational ADR 0071: app shortcuts must yield Enter to focused buttons.
     #[gpui::test]
@@ -1189,6 +1287,7 @@ mod tests {
             AppKeyCommand::SkipPlaybackPrevious,
             AppKeyCommand::FocusSearch,
             AppKeyCommand::NewPlaylist,
+            AppKeyCommand::UndoRemoval,
             AppKeyCommand::SelectMusicTab,
             AppKeyCommand::SelectShowTab,
             AppKeyCommand::SelectSettingsTab,
@@ -1250,6 +1349,7 @@ mod tests {
         for spec in APP_KEY_BINDING_SPECS {
             let expected_context = match spec.scope {
                 AppKeyScope::Global => None,
+                AppKeyScope::OutsideInput => Some("!Input"),
                 AppKeyScope::ActivePane if spec.command == AppKeyCommand::ConfirmSelection => {
                     Some(ACTIVE_PANE_CONFIRM_KEY_BINDING_CONTEXT)
                 }

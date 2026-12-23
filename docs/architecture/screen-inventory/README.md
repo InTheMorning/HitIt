@@ -53,6 +53,6 @@ These are defects in today's code. The inventory found them and did not correct 
 
 - **Use Defaults clears the converter path.** `use_default_settings` in `src/app/settings.rs` sets `flac_path` to an empty value and saves. No screen shows `flac_path`.
 - **Save writes two values that no screen shows.** `save_settings` in `src/app.rs` reads `music_dir_input` and `flac_path_input`, which no screen renders.
-- **Destructive actions are marked in different ways.** "Delete playlist" has no confirmation. "Remove from all playlists" has one. "Write Tags" is coded as not destructive.
+- **Destructive actions are marked in different ways.** "Delete playlist" has no confirmation. "Remove from all playlists" has an undo and no confirmation (ADR 0131). "Write Tags" is coded as not destructive.
 - **Two code paths no screen reaches:** a second artist view and shell pair, and a discarded "Remove Feed" action on the Index feed and track pages (see [music.md](music.md)).
 - **The live status strip never shows a real health value.** Its health and recording badges stay Unknown in code.

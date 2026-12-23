@@ -302,6 +302,11 @@ pub struct TopApp {
     _library_sub: gpui::Subscription,
     _field_value_sub: gpui::Subscription,
     _appearance_sub: gpui::Subscription,
+    /// Takes the focus when the focused control goes away and no focusable
+    /// ancestor remains. Without it, no key reaches the root actions, for
+    /// example Ctrl+Z after a removal (ADR 0131 Decision 2).
+    fallback_focus: gpui::FocusHandle,
+    _focus_lost_sub: gpui::Subscription,
     playback_owner: Option<Arc<Mutex<PlaybackOwner<ConfiguredPlaybackDriver>>>>,
     playback_polling: Option<PlaybackPollingHandle>,
     audition_owner:
@@ -592,6 +597,7 @@ impl TopApp {
                 cx.notify();
             }
         });
+        let focus_lost_sub = cx.on_focus_lost(window, Self::restore_lost_focus);
         let endpoint_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
                 .placeholder(musicindex_node::DEFAULT_NODE)
@@ -730,6 +736,8 @@ impl TopApp {
             _library_sub: library_sub,
             _field_value_sub: field_value_sub,
             _appearance_sub: appearance_sub,
+            fallback_focus: cx.focus_handle(),
+            _focus_lost_sub: focus_lost_sub,
             _session_writer_lease: session_writer_lease,
             playback_owner,
             playback_polling: None,
@@ -991,7 +999,7 @@ impl TopApp {
                 self.open_search_results_in_content_list(query, window, cx);
             }
             SearchPageAction::DeleteSavedSearch(search) => {
-                Self::request_saved_search_delete_for(search, window, cx);
+                self.delete_saved_search(search.id, cx);
             }
             SearchPageAction::EditSavedSearchQuery(search) => {
                 self.open_saved_search_query_edit(search, window, cx);
@@ -2158,6 +2166,20 @@ impl TopApp {
         Some(music_focus_target(columns, &entry, search_results_open))
     }
 
+    /// Gives the focus to the nearest focusable ancestor of a control that
+    /// went away, for example the "Remove…" button of a removed row. A
+    /// control outside a list can have no such ancestor. Then the fallback
+    /// handle takes the focus. An open dialog or sheet keeps the page keys off.
+    fn restore_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_component::WindowExt;
+
+        if let Some(target) = window.focus_lost_restore_target(cx) {
+            window.focus(&target, cx);
+        } else if !window.has_active_dialog(cx) && !window.has_active_sheet(cx) {
+            window.focus(&self.fallback_focus, cx);
+        }
+    }
+
     /// Moves the window focus to the Music frame that shows, when the frame
     /// changes (ADR 0089 Invariants). A row click, Enter, Back and Forward
     /// all change the frame, so the keys reach the frame that shows. The
@@ -2596,6 +2618,8 @@ impl Render for TopApp {
                     .min_h_0()
                     .min_w_0()
                     .overflow_hidden()
+                    // An element with no size: a click cannot focus it.
+                    .child(div().track_focus(&self.fallback_focus))
                     // ADR 0084 Decision 10: the download progress item
                     // shows on each section.
                     .child(self.download_status_view.clone())
@@ -2630,6 +2654,7 @@ impl Render for TopApp {
                 .on_action(cx.listener(TopApp::handle_navigate_forward))
                 .on_action(cx.listener(TopApp::handle_focus_search))
                 .on_action(cx.listener(TopApp::handle_new_playlist))
+                .on_action(cx.listener(TopApp::handle_undo_removal))
                 .on_action(cx.listener(TopApp::handle_select_music_tab))
                 .on_action(cx.listener(TopApp::handle_select_show_tab))
                 .on_action(cx.listener(TopApp::handle_select_settings_tab))

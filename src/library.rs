@@ -453,6 +453,7 @@ pub struct LibraryApp {
     /// The pinned copy of the list bar of a group page (ADR 0090 Decision
     /// 5). It keeps the bar position that the last paint recorded.
     list_bar_pin: ListBarPin,
+    removal_undo: removal_undo::RemovalUndo,
     /// The saved searches, in `id` order (ADR 0084 Decision 3, packet
     /// 012). The app reads them at start, and again after each save and
     /// each delete.
@@ -551,6 +552,7 @@ mod live_page;
 mod music_scopes;
 mod public_playlists;
 mod release_page;
+mod removal_undo;
 mod saved_searches;
 mod single_flight;
 mod track_page;

@@ -19,8 +19,8 @@ use std::{
 };
 
 use gpui::{
-    div, size, AppContext, Context, Entity, IntoElement, ParentElement, Pixels, Render, Styled,
-    Window,
+    div, size, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Pixels, Render,
+    Styled, Window,
 };
 
 use super::TopApp;
@@ -41,8 +41,8 @@ use crate::view_models::list_page::{ListPageKey, ListPageState};
 use crate::view_models::sidebar::SidebarDestination;
 use crate::view_models::singles_group::{SinglesGroupPageEntryVm, SinglesGroupPageRowVm};
 use crate::view_models::status_bar::{
-    StatusBarDisplay, StatusEventDisplay, StatusItemDetail, StatusItemDisplay, StatusItemIcon,
-    StatusItemKind,
+    StatusBarDisplay, StatusEventAction, StatusEventDisplay, StatusItemDetail, StatusItemDisplay,
+    StatusItemIcon, StatusItemKind,
 };
 use crate::view_models::workspace::ReleaseKey;
 
@@ -155,6 +155,141 @@ fn adr_0130_failed_defaults_check_keeps_the_other_fields(cx: &mut gpui::TestAppC
                 .is_some());
         });
     });
+}
+
+#[gpui::test]
+fn adr_0131_removal_actions_open_no_dialog(cx: &mut gpui::TestAppContext) {
+    use crate::db::saved_searches::{insert_saved_search, StoredStartTab};
+    use crate::view_models::search_page::SearchPageAction;
+    use crate::view_models::workspace::NavigationPathStart;
+
+    cx.update(init);
+    let mut app = None;
+    let (_, window) = cx.add_window_view(|window, cx| {
+        let entity = cx.new(|cx| top_app(window, cx));
+        app = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    let app = app.unwrap();
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            let id = insert_saved_search(
+                &app.conn.lock().unwrap(),
+                "ambient",
+                StoredStartTab::Tracks,
+                1,
+            )
+            .unwrap();
+            let search = app.library.update(cx, |library, _| {
+                library.reload_saved_searches();
+                library.saved_searches()[0].clone()
+            });
+            assert_eq!(search.id.0, id);
+            app.handle_search_page_action(
+                &SearchPageAction::DeleteSavedSearch(search.clone()),
+                window,
+                cx,
+            );
+            assert!(app.library.read(cx).saved_searches().is_empty());
+            assert!(!gpui_component::WindowExt::has_active_dialog(window, cx));
+
+            let entry = search.entry();
+            app.open_music_page(&entry, NavigationPathStart::NewPath, cx);
+            assert!(app.saved_search_page.as_ref().unwrap().results().is_none());
+            app.undo_removal(None, cx);
+            assert_eq!(app.current_music_entry(), Some(entry));
+            assert!(app.saved_search_page.as_ref().unwrap().results().is_some());
+
+            app.run_saved_search_header_action(
+                crate::view_models::search_results::SavedSearchHeaderAction::Delete,
+                window,
+                cx,
+            );
+            assert!(app.library.read(cx).saved_searches().is_empty());
+            assert!(!gpui_component::WindowExt::has_active_dialog(window, cx));
+
+            app.conn
+                .lock()
+                .unwrap()
+                .execute_batch(
+                    "INSERT INTO feeds (id, feed_url) VALUES (1, 'https://example.test/feed');
+                 INSERT INTO tracks (id, feed_id, item_guid) VALUES (1, 1, 'one');
+                 INSERT INTO playlists (id, name) VALUES (1, 'One');
+                 INSERT INTO playlist_tracks VALUES (1, 1, 0);",
+                )
+                .unwrap();
+            app.library.update(cx, |library, cx| {
+                library.remove_track_from_all_playlists(1, cx);
+            });
+            assert!(!gpui_component::WindowExt::has_active_dialog(window, cx));
+        });
+    });
+}
+
+/// The focused control can go away with its page or its row. The undo key
+/// must still reach the root actions.
+#[gpui::test]
+fn adr_0131_undo_key_operates_after_the_focused_control_goes_away(cx: &mut gpui::TestAppContext) {
+    use crate::app::AppTab;
+    use crate::db::saved_searches::{insert_saved_search, StoredStartTab};
+    use crate::view_models::search_page::SearchPageAction;
+
+    cx.update(init);
+    cx.update(crate::app::keyboard::install_key_bindings);
+    let mut app = None;
+    let (_, window) = cx.add_window_view(|window, cx| {
+        let entity = cx.new(|cx| top_app(window, cx));
+        app = Some(entity.clone());
+        gpui_component::Root::new(entity, window, cx)
+    });
+    let app = app.unwrap();
+    window.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            insert_saved_search(
+                &app.conn.lock().unwrap(),
+                "ambient",
+                StoredStartTab::Tracks,
+                1,
+            )
+            .unwrap();
+            let search = app.library.update(cx, |library, _| {
+                library.reload_saved_searches();
+                library.saved_searches()[0].clone()
+            });
+            app.handle_search_page_action(&SearchPageAction::DeleteSavedSearch(search), window, cx);
+            assert!(app.library.read(cx).saved_searches().is_empty());
+            app.select_tab(AppTab::Settings, window, cx);
+            app.settings
+                .dispatch(crate::view_models::settings::SettingsAction::SelectGroup(
+                    crate::view_models::settings::SettingsGroup::Library,
+                ));
+            app.endpoint_input
+                .update(cx, |input, cx| input.focus(window, cx));
+        });
+        window.draw(cx).clear(cx);
+        app.update(cx, |app, cx| {
+            assert!(app
+                .endpoint_input
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window));
+            // The Audio group has no such field, so the focused field goes away.
+            app.settings
+                .dispatch(crate::view_models::settings::SettingsAction::SelectGroup(
+                    crate::view_models::settings::SettingsGroup::Audio,
+                ));
+            cx.notify();
+        });
+        window.draw(cx).clear(cx);
+        window.draw(cx).clear(cx);
+    });
+    window.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-z"
+    } else {
+        "ctrl-z"
+    });
+    let restored = window.update(|_, cx| app.read(cx).library.read(cx).saved_searches().len());
+    assert_eq!(restored, 1, "ADR 0131: the undo key did not reach TopApp");
 }
 
 /// The probe count and the faults of the shell at `width`. `open` is the
@@ -345,10 +480,12 @@ fn status_bar_display() -> StatusBarDisplay {
         detail,
         enabled: true,
     };
+    let words = format!("Removed \"{LONG_TITLE}\" from \"{LONG_TITLE}\".");
     StatusBarDisplay {
         id: "status-bar",
         event: Some(StatusEventDisplay {
-            words: format!("The app could not download {LONG_TITLE}: the host sent no file."),
+            action: Some(StatusEventAction::undo(1, &words)),
+            words,
             time_label: "08:01:01 UTC".to_owned(),
             a11y_label: "Recorded at 2027-01-15 08:01:01 UTC.".to_owned(),
         }),
@@ -390,10 +527,14 @@ impl Render for StatusBarCase {
         div()
             .size_full()
             .font_family(crate::ui::fonts::FIGTREE_FAMILY)
-            .child(div().w(self.width).overflow_hidden().child(status_bar(
-                status_bar_display(),
-                StatusBarSlots::new().on_open_item(|_, _, _| {}),
-            )))
+            .child(
+                div().w(self.width).overflow_hidden().child(status_bar(
+                    status_bar_display(),
+                    StatusBarSlots::new()
+                        .on_open_item(|_, _, _| {})
+                        .on_undo(|_, _, _| {}),
+                )),
+            )
     }
 }
 
@@ -404,15 +545,18 @@ fn status_bar_faults(width: Pixels) -> (usize, Vec<String>) {
     window.simulate_resize(size(width, WINDOW_HEIGHT));
     window.run_until_parked();
     let found = draw_and_read(window);
+    assert!(fit_probe::recorded_names()
+        .iter()
+        .any(|name| name == "Undo"));
     cx.quit();
     found
 }
 
 /// ADR 0097 §How This Decision Is Checked: the status bar, with a long event
 /// text and each right side item, has no break inside a word, no edge cut
-/// and no overflow at 390 px and at 940 px (ADR 0101 task 008, M7).
+/// and no overflow at 390 px and at 940 px (ADR 0131 task 001, M7).
 #[test]
-fn adr_0097_the_status_bar_fits_at_the_two_widths() {
+fn adr_0131_the_status_bar_with_undo_fits_at_the_two_widths() {
     for width in WIDTHS {
         let (count, faults) = status_bar_faults(width);
         assert!(

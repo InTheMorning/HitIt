@@ -278,13 +278,13 @@ fn download_added_track_slot(
     })
 }
 
-/// ADR 0076 Decision 7: "Remove from all playlists" opens its confirmation.
+/// Runs "Remove from all playlists" (ADR 0131 Decision 5).
 fn remove_from_all_playlists_slot(
     track_id: i64,
     cx: &mut Context<LibraryApp>,
 ) -> crate::ui::shells::playlist::PlaylistCommandHandler {
-    command_slot(cx.listener(move |this, (), window, cx| {
-        this.request_remove_track_from_all_playlists(track_id, window, cx);
+    command_slot(cx.listener(move |this, (), _, cx| {
+        this.remove_track_from_all_playlists(track_id, cx);
     }))
 }
 

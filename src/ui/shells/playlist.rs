@@ -121,7 +121,7 @@ pub(crate) struct PlaylistTrackRowSlot {
     /// "Remove from playlist" of the "removed from feed" block (ADR 0076
     /// Decision 7).
     pub(crate) on_remove: Option<PlaylistCommandHandler>,
-    /// ADR 0076 Decision 7: "Remove from all playlists…" of a removed track.
+    /// Removes the track from all playlists (ADR 0131 Decision 4).
     pub(crate) on_remove_from_all_playlists: Option<PlaylistCommandHandler>,
     /// ADR 0084 packet 025: a click on the row checkbox.
     pub(crate) on_toggle_selection: Option<PlaylistClickHandler>,

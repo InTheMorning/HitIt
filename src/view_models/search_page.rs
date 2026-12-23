@@ -31,7 +31,7 @@ pub(crate) enum SearchPageAction {
     NewSavedSearch,
     /// Puts the query into the toolbar field and runs it.
     RunQuery(String),
-    /// Opens the delete confirmation of a saved search (ADR 0089 Decision 4).
+    /// Deletes a saved search (ADR 0131 Decision 5).
     DeleteSavedSearch(SavedSearch),
     /// Opens the saved search with its query field open (ADR 0089 Decision 4).
     EditSavedSearchQuery(SavedSearch),

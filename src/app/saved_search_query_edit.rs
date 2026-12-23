@@ -283,7 +283,7 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         match action {
-            SavedSearchHeaderAction::Delete => self.request_saved_search_delete(window, cx),
+            SavedSearchHeaderAction::Delete => self.delete_open_saved_search(cx),
             SavedSearchHeaderAction::SaveQuery => self.keep_saved_search_query(cx),
             SavedSearchHeaderAction::CancelQuery => self.cancel_saved_search_query(window, cx),
         }

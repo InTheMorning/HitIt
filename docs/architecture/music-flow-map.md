@@ -229,8 +229,8 @@ and the new count compare the same situation.
     the old per-track control.
 - Dead ends:
   - "Delete playlist" still has no confirmation (`delete_playlist`,
-    `src/library/app_impl.rs`). "Remove from all playlists" still has one
-    (`request_remove_track_from_all_playlists`, same file). Unchanged since 2026-10-08.
+    `src/library/app_impl.rs`). "Remove from all playlists" has an undo
+    and no confirmation (ADR 0131).
   - The old failure to show a playlist again after Back from one of its track pages is fixed
     by finding 7's single location breadcrumb: a page the path already holds cuts the path at
     that page, so the playlist stays reachable.

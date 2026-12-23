@@ -1,11 +1,12 @@
 //! The bounded list of app events (ADR 0101 Decision 7, task 008).
 //!
-//! The status bar shows the latest event of this list. The list holds two
+//! The status bar shows the latest event of this list. The list holds three
 //! kinds of event. The first kind is a show event report (ADRs 0113 and
 //! 0063). The second kind is an event with no visible action, as musicindex
 //! ADR 0026 R-NOTICE-1 item 2 names it: a feed check, a download or a tag
-//! write that fails. Each event keeps the words of its owner and its
-//! recorded time. This module makes no new words.
+//! write that fails. The third kind is a removal with its undo (ADR 0131).
+//! `RemovalWords` makes the words of a removal. Each other event keeps the
+//! words of its owner. Each event keeps its recorded time.
 
 #![warn(clippy::pedantic)]
 
@@ -13,6 +14,7 @@ use std::collections::VecDeque;
 
 use chrono::{DateTime, Utc};
 
+use crate::db::removal_undo::{RemovedRows, UndoResult};
 use crate::view_models::show::EventSectionInput;
 
 /// The most events that the list keeps. The oldest event goes first.
@@ -33,6 +35,7 @@ pub(crate) enum AppEventOwner {
     Download,
     /// A tag write that fails (ADR 0076 Decision 8).
     TagWrite,
+    Removal,
 }
 
 /// One event of the list.
@@ -43,6 +46,7 @@ pub(crate) struct AppEvent {
     pub(crate) words: String,
     /// The time when the owner recorded the event.
     pub(crate) at: DateTime<Utc>,
+    pub(crate) undo_id: Option<u64>,
 }
 
 impl AppEvent {
@@ -77,7 +81,64 @@ impl AppEvent {
         Self {
             owner,
             words: words.into(),
+            undo_id: None,
             at,
+        }
+    }
+}
+
+/// The status messages of one removal (ADR 0131).
+#[derive(Clone)]
+pub(crate) struct RemovalWords {
+    pub(crate) removed: String,
+    pub(crate) restored: String,
+}
+
+impl RemovalWords {
+    pub(crate) fn for_rows(rows: &RemovedRows, from_all_playlists: bool) -> Self {
+        match rows {
+            RemovedRows::Playlists(removal) => {
+                let track = removal
+                    .track_title
+                    .as_deref()
+                    .filter(|title| !title.trim().is_empty())
+                    .map_or_else(|| "this track".to_owned(), |title| format!("\"{title}\""));
+                let (subject, place) = if let [playlist] = removal.playlists.as_slice() {
+                    let count = playlist.removed_count();
+                    let subject = if count == 1 || from_all_playlists {
+                        track
+                    } else {
+                        format!("{count} tracks")
+                    };
+                    (subject, format!("\"{}\"", playlist.name))
+                } else {
+                    (track, format!("{} playlists", removal.playlists.len()))
+                };
+                Self {
+                    removed: format!("Removed {subject} from {place}."),
+                    restored: format!("Put back {subject} in {place}."),
+                }
+            }
+            RemovedRows::SavedSearch(removal) => {
+                let name = &removal.search.name;
+                Self {
+                    removed: format!("Deleted the saved search \"{name}\"."),
+                    restored: format!("Put back the saved search \"{name}\"."),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn undo_result(&self, result: Result<UndoResult, String>) -> String {
+        match result {
+            Ok(UndoResult::Restored) => self.restored.clone(),
+            Ok(UndoResult::PlaylistChanged(name)) => {
+                format!("Undo changed nothing. The playlist \"{name}\" changed after the removal.")
+            }
+            Ok(UndoResult::SavedSearchChanged) => {
+                "Undo changed nothing. The saved searches changed after the deletion.".into()
+            }
+            Err(error) => format!("Undo changed nothing. {error}"),
         }
     }
 }
@@ -126,11 +187,7 @@ impl AppEventList {
     pub(crate) fn record_show_reports(&mut self, input: &EventSectionInput) -> usize {
         let mut recorded = 0;
         for (at, words) in input.report_events() {
-            let event = AppEvent {
-                owner: AppEventOwner::ShowEventReport,
-                words,
-                at,
-            };
+            let event = AppEvent::at(AppEventOwner::ShowEventReport, words, at);
             let seen = self
                 .newest_show_report
                 .as_ref()
@@ -196,6 +253,7 @@ mod tests {
         let mut list = AppEventList::default();
         for second in 0..60 {
             list.record(AppEvent {
+                undo_id: None,
                 owner: AppEventOwner::Download,
                 words: format!("event {second}"),
                 at: at(second),
@@ -222,6 +280,7 @@ mod tests {
         // The same report does not enter the list a second time.
         assert_eq!(list.record_show_reports(&section), 0);
         list.record(AppEvent {
+            undo_id: None,
             owner: AppEventOwner::FeedCheck,
             words: "The request to relay.test failed.".to_owned(),
             at: at(2),
@@ -244,6 +303,7 @@ mod tests {
         assert_eq!(list.record_show_reports(&section), 1);
         for second in 0..60 {
             list.record(AppEvent {
+                undo_id: None,
                 owner: AppEventOwner::Download,
                 words: format!("event {second}"),
                 at: at(100 + second),

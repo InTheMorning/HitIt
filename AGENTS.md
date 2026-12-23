@@ -129,8 +129,9 @@ The app name is HitIt, with the machine name `hitit`
   gives the Music Index values after `release:` and `host:`. Its visual
   checks are open in section 82.
 - [ADR 0131](docs/adr/0131-the-status-bar-undoes-a-removal.md), the undo of a
-  removal in the status bar, is Proposed. No code applies it, and the operator
-  accepts it first.
+  removal in the status bar:
+  [task 001](docs/tasks/adr-0131-task-001-undo-of-a-removal.md) is implemented.
+  Its checks are open in section 84.
 - [ADR 0092](docs/adr/0092-the-keys-of-a-list-row.md) owns the keys of a list
   row. Public playlists, Live and Search do not have the list focus yet. A
   subsequent task gives it (ADR 0092).

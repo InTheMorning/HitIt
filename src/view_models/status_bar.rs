@@ -64,11 +64,32 @@ pub(crate) struct StatusItemDisplay {
     pub(crate) enabled: bool,
 }
 
+/// The button for the latest status message (ADR 0131).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum StatusEventAction {
+    Undo {
+        id: u64,
+        label: &'static str,
+        a11y_label: String,
+    },
+}
+
+impl StatusEventAction {
+    pub(crate) fn undo(id: u64, words: &str) -> Self {
+        Self::Undo {
+            id,
+            label: "Undo",
+            a11y_label: format!("Undo. {words}"),
+        }
+    }
+}
+
 /// The latest event with its recorded time.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct StatusEventDisplay {
     /// The words of the owner.
     pub(crate) words: String,
+    pub(crate) action: Option<StatusEventAction>,
     /// The recorded time, in UTC.
     pub(crate) time_label: String,
     /// The words with the full recorded time.
@@ -78,6 +99,7 @@ pub(crate) struct StatusEventDisplay {
 /// The source facts of the bar.
 pub(crate) struct StatusBarInput<'a> {
     pub(crate) events: &'a AppEventList,
+    pub(crate) undo_id: Option<u64>,
     /// The show state, from `LiveStatusDisplay::from_show_page`.
     pub(crate) live: &'a LiveStatusDisplay,
     pub(crate) tag_update: Option<&'a TagUpdateSnapshot>,
@@ -105,6 +127,7 @@ impl StatusEventDisplay {
         let date = fmt_date_in(ts, locale, offset_secs).unwrap_or_default();
         Self {
             words: event.words.clone(),
+            action: None,
             a11y_label: format!("{} Recorded at {time}, {date}.", event.words),
             time_label: time,
         }
@@ -117,11 +140,16 @@ impl StatusBarDisplay {
     pub(crate) fn project(input: &StatusBarInput<'_>) -> Self {
         let event = input.events.latest().map(|event| {
             let ts = event.at.timestamp();
-            StatusEventDisplay::from_event_in(
+            let mut display = StatusEventDisplay::from_event_in(
                 event,
                 &crate::view_models::name_order::system_locale(),
                 crate::view_models::format::local_offset_secs(ts),
-            )
+            );
+            display.action = event
+                .undo_id
+                .filter(|id| Some(*id) == input.undo_id)
+                .map(|id| StatusEventAction::undo(id, &event.words));
+            display
         });
         let items = [
             feed_item(input.feed_checks),
@@ -251,6 +279,43 @@ mod tests {
     use crate::view_models::show::ShowPageVm;
     use crate::view_models::startup::capabilities::CapabilityReportVm;
 
+    #[test]
+    fn adr_0131_status_action_requires_the_latest_events_undo_id() {
+        let mut events = AppEventList::default();
+        let mut removal = AppEvent::at(AppEventOwner::Removal, "Removed this track.", at(0));
+        removal.undo_id = Some(7);
+        events.record(removal);
+        let display = |events: &AppEventList, undo_id| {
+            StatusBarDisplay::project(&StatusBarInput {
+                events,
+                undo_id,
+                live: &LiveStatusDisplay::from_show_page(&ShowPageVm::idle()),
+                tag_update: None,
+                feed_checks: None,
+                report_count: 0,
+            })
+            .event
+            .unwrap()
+            .action
+        };
+        assert_eq!(
+            display(&events, Some(7)),
+            Some(StatusEventAction::Undo {
+                id: 7,
+                label: "Undo",
+                a11y_label: "Undo. Removed this track.".into(),
+            })
+        );
+        assert_eq!(display(&events, None), None);
+        assert_eq!(display(&events, Some(8)), None);
+        events.record(AppEvent::at(
+            AppEventOwner::Download,
+            "Download failed.",
+            at(1),
+        ));
+        assert_eq!(display(&events, Some(7)), None);
+    }
+
     fn at(second: i64) -> DateTime<Utc> {
         DateTime::from_timestamp(1_800_000_000 + second, 0).expect("a valid time")
     }
@@ -278,6 +343,7 @@ mod tests {
     fn project(events: &AppEventList, show: &ShowPageVm, report_count: usize) -> StatusBarDisplay {
         StatusBarDisplay::project(&StatusBarInput {
             events,
+            undo_id: None,
             live: &LiveStatusDisplay::from_show_page(show),
             tag_update: None,
             feed_checks: None,
@@ -306,11 +372,13 @@ mod tests {
         let none = project(&events, &ShowPageVm::idle(), 0);
         assert_eq!(none.event, None);
         events.record(AppEvent {
+            undo_id: None,
             owner: AppEventOwner::FeedCheck,
             words: "The request to relay.test failed.".to_owned(),
             at: at(0),
         });
         events.record(AppEvent {
+            undo_id: None,
             owner: AppEventOwner::Download,
             words: "The app could not download Song: no space".to_owned(),
             at: at(61),

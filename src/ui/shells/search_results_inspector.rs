@@ -194,7 +194,7 @@ impl SearchResultsInspectorSlots {
     }
 
     /// Adds a typed action to the header, for example "Save search" or
-    /// "Delete…" (packet 012), with its click handler. The actions show in
+    /// "Delete", with its click handler. The actions show in
     /// the order they are added. The handler runs only when the view model
     /// makes the action available.
     pub(crate) fn header_action(

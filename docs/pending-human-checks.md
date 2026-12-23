@@ -1582,3 +1582,11 @@ The agent walked V1 and V2 on Xvfb on 2026-12-22, and the results were correct. 
 For V1, check the plain credit and the two Artist rows on the release page.
 For V2, check the release count of each artist in the Artists list.
 [Task 004](tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md#operator-visual-check)
+
+## 84. ADR 0131 Task 001 Undo Of A Removal - 2026-12-23
+
+Operator visual checks V1 and V2 remain open.
+The agent walked V1 and V2 on Xvfb on 2026-12-23 with a scratch Library, and the results were correct.
+For V1, examine the message and "Undo" in the status bar at a normal width and at a narrow width.
+For V2, make sure the tracks come back at their earlier positions, with the button and with Ctrl+Z.
+[Task 001](tasks/adr-0131-task-001-undo-of-a-removal.md#operator-visual-check)

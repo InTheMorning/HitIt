@@ -2,8 +2,9 @@
 
 ## Status
 
-Proposed - 2026-12-22. The orchestrator session asked for this record. It
-changes no code. The operator accepts it before a task builds it.
+Accepted - 2026-12-23. The operator accepted this record as written. The
+orchestrator session relayed the acceptance.
+[Task 001](../tasks/adr-0131-task-001-undo-of-a-removal.md) implements it.
 
 - Bar: crosses modules. The rule binds each removal of the app, the status bar
   and the keyboard. An agent can also make the opposite choice by mistake and
@@ -23,9 +24,9 @@ Terms:
 
 ## Context
 
-HitIt has no undo of a removal. The key Ctrl+Z does an undo only in a text
-field (`src/app/keyboard.rs`). The removal of entries from a playlist has no
-confirmation and no undo. The deletion of a saved search has a confirmation.
+A removal of entries from a playlist had no confirmation and no undo. The
+deletion of a saved search and "Remove from all playlists" had a confirmation.
+The key Ctrl+Z did an undo only in a text field.
 
 ## Decision
 
@@ -79,27 +80,19 @@ confirmation that it has now.
 A later event can replace the text and the button in the status bar. Ctrl+Z
 then still does the undo.
 
-## Open Points For The Operator
-
-1. Decisions 3, 4 and 5 are an orchestrator proposal, open for the operator,
-   2026-12-11.
-2. Decision 6 is a choice of the website session, open for the operator.
-3. The two tables of Decision 4 are a proposal of the HitIt session.
-
 ## Consequences
 
-- The deletion of a saved search loses its confirmation.
+- The deletion of a saved search and "Remove from all playlists" lose their
+  confirmation.
 - The store gets one function that reads the rows of a removal before it
   deletes them, and one function that puts them back in one transaction.
 - The status bar view model gets the undo as a typed action.
 
 ## Verification
 
-This record has no test, because no code applies it. The task that builds it
-gives these tests:
-
 - Mechanical: for each removal of the first table, a store test compares the
   rows before the removal with the rows after the undo.
 - Mechanical: an undo after a change of the playlist changes no row.
+- Mechanical: a second undo does nothing, and a new removal replaces the undo.
 - Mechanical: Ctrl+Z in a text field does not send the undo action.
 - Visual: the status bar shows the result and Undo at normal and narrow widths.

@@ -34,11 +34,9 @@ enum Surface {
     Inspect,
     Tags,
     DeletePlaylist,
-    RemoveEverywhere,
     RemoveTrack,
     RemoveRelease,
     RemoveSelection,
-    DeleteSearch,
     Defaults,
     DeleteCached,
     ClearCue,
@@ -106,12 +104,9 @@ const SHEETS: &[SheetCase] = &[
     sheet!("Update File Tags", Surface::Tags),
     sheet!("Delete Playlist, row", Surface::DeletePlaylist),
     sheet!("Delete Playlist, page", Surface::DeletePlaylist),
-    sheet!("Remove from All Playlists", Surface::RemoveEverywhere),
     sheet!("Remove from Library, track", Surface::RemoveTrack),
     sheet!("Remove from Library, release", Surface::RemoveRelease),
     sheet!("Remove the selection", Surface::RemoveSelection),
-    sheet!("Delete Saved Search, row", Surface::DeleteSearch),
-    sheet!("Delete Saved Search, page", Surface::DeleteSearch),
     sheet!("Use Defaults", Surface::Defaults),
     sheet!("Delete cached file", Surface::DeleteCached),
     sheet!("Clear the Show Cue", Surface::ClearCue),
@@ -280,8 +275,6 @@ impl Host {
             }),
             Surface::DeletePlaylist => crate::ui::shells::playlist_delete_confirmation::open_playlist_delete_dialog(
                 window, cx, crate::view_models::library::playlist_delete_confirmation(LONG_TITLE, 3), |_, _| {}),
-            Surface::DeleteSearch => crate::ui::shells::saved_search_delete_confirmation::open_saved_search_delete_dialog(
-                window, cx, crate::view_models::search_results::delete_saved_search_confirmation(LONG_TITLE), |_, _| {}),
             Surface::Defaults => crate::ui::shells::settings_defaults_confirmation::open_use_defaults_dialog(
                 window, cx, crate::view_models::settings::use_defaults_confirmation(), |_, _, _| {}),
             Surface::DeleteCached => self.app.update(cx, |app, cx| {
@@ -289,9 +282,6 @@ impl Host {
                     path: "/cache/track.flac".into(), title: LONG_TITLE.into(),
                 }, window, cx);
             }),
-            Surface::RemoveEverywhere => crate::ui::shells::playlist_removal_confirmation::open_remove_from_all_playlists_dialog(
-                window, cx, crate::view_models::playlist_rss_check::remove_from_all_playlists_confirmation(
-                    LONG_TITLE, &[(1, LONG_TITLE.to_owned()), (2, LONG_TITLE.to_owned()), (3, LONG_TITLE.to_owned())]), |_, _| {}),
             Surface::RemoveTrack | Surface::RemoveRelease => crate::ui::shells::library_removal_confirmation::open_library_removal_confirmation_dialog(
                 window, cx, crate::view_models::library_removal::LibraryRemovalConfirmationDisplay {
                     title: if matches!(surface, Surface::RemoveTrack) { "Remove Track from Library?" } else { "Remove Feed from Library?" },

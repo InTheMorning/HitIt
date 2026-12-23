@@ -124,7 +124,7 @@ pub(crate) enum SearchPageActionStyle {
     /// A button that changes no stored data: "Cancel" and "New Saved
     /// Search".
     Plain,
-    /// A destructive button: "Delete…".
+    /// A destructive button: "Delete".
     Destructive,
 }
 
@@ -162,45 +162,15 @@ pub(crate) fn save_search_action(query: &str, saved: &[SavedSearch]) -> SearchPa
     }
 }
 
-/// "Delete…" of the saved-search page.
+/// "Delete" of the saved-search page.
 #[must_use]
 pub(crate) fn delete_saved_search_action(query: &str) -> SearchPageActionDisplay {
     SearchPageActionDisplay {
         id: "music-saved-search-delete",
-        label: "Delete\u{2026}",
+        label: "Delete",
         a11y_label: format!("Delete the saved search \"{query}\""),
         available: true,
         style: SearchPageActionStyle::Destructive,
-    }
-}
-
-/// The text of the delete confirmation of a saved search.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct SavedSearchDeleteConfirmation {
-    pub(crate) title: String,
-    pub(crate) message: String,
-    pub(crate) cancel_button_id: &'static str,
-    pub(crate) cancel_label: &'static str,
-    pub(crate) cancel_a11y_label: &'static str,
-    pub(crate) confirm_button_id: &'static str,
-    pub(crate) confirm_label: &'static str,
-    pub(crate) confirm_a11y_label: String,
-}
-
-/// The delete confirmation of a saved search with the query `query`.
-#[must_use]
-pub(crate) fn delete_saved_search_confirmation(query: &str) -> SavedSearchDeleteConfirmation {
-    SavedSearchDeleteConfirmation {
-        title: "Delete saved search?".to_owned(),
-        message: format!(
-            "Delete the saved search \"{query}\"? The Library and the downloads do not change."
-        ),
-        cancel_button_id: "music-saved-search-delete-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: "Keep the saved search",
-        confirm_button_id: "music-saved-search-delete-confirm",
-        confirm_label: "Delete",
-        confirm_a11y_label: format!("Delete the saved search \"{query}\""),
     }
 }
 
@@ -240,7 +210,7 @@ pub(crate) struct SavedSearchPage {
 /// An action of the title row of a saved-search page (ADR 0089 Decision 4).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SavedSearchHeaderAction {
-    /// "Delete…": opens the delete confirmation.
+    /// Deletes the saved search (ADR 0131 Decision 5).
     Delete,
     /// "Save Query": keeps the typed query.
     SaveQuery,
@@ -309,7 +279,7 @@ impl SavedSearchPage {
     }
 
     /// The actions of the title row, in their order. An open edit shows
-    /// "Save Query" and "Cancel". Otherwise the page shows "Delete…". A
+    /// "Save Query" and "Cancel". The page shows "Delete" when the editor is closed. A
     /// deleted saved search shows no action (ADR 0089 Decision 4).
     #[must_use]
     pub(crate) fn header_actions(&self) -> Vec<(SavedSearchHeaderAction, SearchPageActionDisplay)> {
@@ -415,7 +385,7 @@ impl SavedSearchPage {
         }
     }
 
-    /// The header action of the page: "Delete…", or `None` for a deleted
+    /// The "Delete" button, or `None` for a deleted
     /// saved search.
     #[must_use]
     pub(crate) fn delete_action(&self) -> Option<SearchPageActionDisplay> {
@@ -498,7 +468,7 @@ pub(crate) enum SavedSearchMenuItem {
     Rename,
     /// "Duplicate": a new row with the same query, and " copy" after the name.
     Duplicate,
-    /// "Delete Saved Search…": the delete confirmation.
+    /// Deletes a saved search (ADR 0131 Decision 5).
     Delete,
 }
 
@@ -547,7 +517,7 @@ pub(crate) fn saved_search_menu(search: &SavedSearch) -> [SavedSearchMenuEntry; 
         SavedSearchMenuEntry {
             item: SavedSearchMenuItem::Delete,
             id: "music-saved-search-menu-delete",
-            label: "Delete Saved Search\u{2026}",
+            label: "Delete Saved Search",
             a11y_label: format!("Delete the saved search \"{name}\""),
             available: true,
             destructive: true,
@@ -598,9 +568,9 @@ pub(crate) fn new_saved_search_action() -> SearchPageActionDisplay {
 #[cfg(test)]
 mod tests {
     use super::{
-        delete_saved_search_confirmation, location_after_saved_search_delete, save_search_action,
-        saved_search_restore, saved_search_result_is_current, SavedSearch, SavedSearchHeaderAction,
-        SavedSearchId, SavedSearchPage, SavedSearchRestore, SearchPageActionStyle,
+        location_after_saved_search_delete, save_search_action, saved_search_restore,
+        saved_search_result_is_current, SavedSearch, SavedSearchHeaderAction, SavedSearchId,
+        SavedSearchPage, SavedSearchRestore, SearchPageActionStyle,
     };
     use crate::view_models::search_results::saved_search_query::{
         SavedSearchQueryKeep, SAVED_SEARCH_QUERY_BLANK_TEXT,
@@ -901,23 +871,14 @@ mod tests {
         assert!(!results.is_index_loading(), "the page is not stuck loading");
     }
 
-    /// R12-08 (ADR 0084 Decision 3): the confirmation names the query and
-    /// gives "Delete". After the delete, the location is Search with
-    /// "New releases".
+    /// The delete button is available. The Search page is the next location.
     #[test]
-    fn adr_0084_saved_search_r12_08_delete_confirmation_and_location() {
-        let confirmation = delete_saved_search_confirmation("bluegrass");
-        assert_eq!(
-            confirmation.message,
-            "Delete the saved search \"bluegrass\"? The Library and the downloads do not change."
-        );
-        assert_eq!(confirmation.confirm_label, "Delete");
-
+    fn adr_0131_saved_search_delete_label_and_location() {
         let search = saved(3, "bluegrass");
         let action = open_page(&search)
             .delete_action()
             .expect("an open page gives Delete");
-        assert_eq!(action.label, "Delete\u{2026}");
+        assert_eq!(action.label, "Delete");
         assert!(action.available);
 
         let entry = location_after_saved_search_delete();
@@ -950,7 +911,7 @@ mod tests {
     /// Edit Query, Rename, Duplicate and Delete Saved Search. Each item is
     /// available, and only the delete item is destructive.
     #[test]
-    fn adr_0089_saved_search_menu_has_the_four_items_in_order() {
+    fn adr_0131_saved_search_menu_has_the_four_items_in_order() {
         let search = saved(3, "bluegrass");
         let menu = super::saved_search_menu(&search);
         let labels: Vec<&str> = menu.iter().map(|entry| entry.label).collect();
@@ -960,7 +921,7 @@ mod tests {
                 "Edit Query",
                 "Rename\u{2026}",
                 "Duplicate",
-                "Delete Saved Search\u{2026}"
+                "Delete Saved Search"
             ]
         );
         let items: Vec<super::SavedSearchMenuItem> = menu.iter().map(|entry| entry.item).collect();
@@ -1066,7 +1027,7 @@ mod tests {
     }
 
     /// ADR 0089 Decision 4: an open edit shows "Editing: <name>" in the title
-    /// row, with "Save Query" and "Cancel" in place of "Delete…". Cancel ends
+    /// row, with "Save Query" and "Cancel". Cancel ends
     /// the edit, and the title row shows the stored query again.
     #[test]
     fn adr_0089_saved_search_query_edit_title_and_actions_follow_the_edit() {

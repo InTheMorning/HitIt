@@ -83,8 +83,7 @@ impl LibraryApp {
         result
     }
 
-    /// Deletes the saved search `id`. The Library and the downloads do not
-    /// change. The error text names the database error.
+    /// Deletes the saved search and records its undo.
     pub(crate) fn delete_saved_search(
         &mut self,
         id: SavedSearchId,
@@ -96,7 +95,10 @@ impl LibraryApp {
         };
         self.reload_saved_searches();
         cx.notify();
-        deleted.map(|_| ()).map_err(|error| format!("{error:#}"))
+        if let Some(rows) = deleted.map_err(|error| format!("{error:#}"))? {
+            self.record_removal(rows, false, cx);
+        }
+        Ok(())
     }
 
     /// Opens a saved-search row directly under Search (ADR 0084

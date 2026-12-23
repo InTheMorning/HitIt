@@ -13,6 +13,7 @@ use crate::application::events::playlist::PlaylistEvent;
 use crate::application::events::ApplicationEvent;
 use crate::application::request_profiles::INDEX_PUBLIC_PLAYLIST_DETAIL;
 use crate::config::MusicIndexEndpoint;
+use crate::db::removal_undo::{self, RemovedRows, UndoResult};
 use crate::public_playlist_copy::{self, CopyError, CopyOutcome};
 use crate::runtime::{PlaylistRssCheckHandle, RssCheckTrigger};
 use crate::{db, playlist_service};
@@ -332,16 +333,14 @@ impl RemovePlaylistTrackAt {
 }
 
 impl ApplicationCommand for RemovePlaylistTrackAt {
-    type Output = ();
+    type Output = Option<RemovedRows>;
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let mut conn = self.conn.lock().map_err(|_| poisoned_lock())?;
-        playlist_service::remove_track_at(&mut conn, self.playlist_id, self.position)
+        let removed = playlist_service::remove_track_at(&mut conn, self.playlist_id, self.position)
             .map_err(|error| playlist_command_error(&error))?;
-        Ok(CommandOutcome::new(
-            (),
-            playlist_tracks_changed_events(self.playlist_id),
-        ))
+        let events = removed.as_ref().map_or_else(Vec::new, removal_events);
+        Ok(CommandOutcome::new(removed, events))
     }
 }
 
@@ -484,16 +483,14 @@ impl RemovePlaylistEntries {
 }
 
 impl ApplicationCommand for RemovePlaylistEntries {
-    type Output = ();
+    type Output = Option<RemovedRows>;
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let mut conn = self.conn.lock().map_err(|_| poisoned_lock())?;
-        playlist_service::remove_entries(&mut conn, self.playlist_id, &self.entries)
+        let removed = playlist_service::remove_entries(&mut conn, self.playlist_id, &self.entries)
             .map_err(|error| playlist_command_error(&error))?;
-        Ok(CommandOutcome::new(
-            (),
-            playlist_tracks_changed_events(self.playlist_id),
-        ))
+        let events = removed.as_ref().map_or_else(Vec::new, removal_events);
+        Ok(CommandOutcome::new(removed, events))
     }
 }
 
@@ -617,9 +614,7 @@ impl ApplicationCommand for ConfirmRemovedTrack {
     }
 }
 
-/// Removes a track from each playlist that holds it, after the operator
-/// confirmed the list of playlists (ADR 0076 Decision 7, operator decision
-/// 2026-09-24). The output is the ids of the changed playlists.
+/// Removes a track from each playlist that holds it (ADR 0131 Decision 4).
 #[derive(Clone, Debug)]
 pub(crate) struct RemoveTrackFromAllPlaylists {
     conn: SharedConnection,
@@ -635,17 +630,46 @@ impl RemoveTrackFromAllPlaylists {
 }
 
 impl ApplicationCommand for RemoveTrackFromAllPlaylists {
-    type Output = Vec<i64>;
+    type Output = Option<RemovedRows>;
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let mut conn = self.conn.lock().map_err(|_| poisoned_lock())?;
-        let changed = playlist_service::remove_track_everywhere(&mut conn, self.track_id)
+        let removed = playlist_service::remove_track_everywhere(&mut conn, self.track_id)
             .map_err(|error| playlist_command_error(&error))?;
-        let events = changed
+        let events = removed.as_ref().map_or_else(Vec::new, removal_events);
+        Ok(CommandOutcome::new(removed, events))
+    }
+}
+
+pub(crate) struct UndoPlaylistRemoval {
+    pub(crate) conn: SharedConnection,
+    pub(crate) removed: Arc<RemovedRows>,
+}
+
+impl ApplicationCommand for UndoPlaylistRemoval {
+    type Output = UndoResult;
+
+    fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
+        let mut conn = self.conn.lock().map_err(|_| poisoned_lock())?;
+        let result = removal_undo::restore(&mut conn, &self.removed)
+            .map_err(|error| playlist_command_error(&error))?;
+        let events = if result == UndoResult::Restored {
+            removal_events(&self.removed)
+        } else {
+            Vec::new()
+        };
+        Ok(CommandOutcome::new(result, events))
+    }
+}
+
+fn removal_events(removed: &RemovedRows) -> Vec<ApplicationEvent> {
+    match removed {
+        RemovedRows::Playlists(removal) => removal
+            .playlists
             .iter()
-            .flat_map(|playlist_id| playlist_tracks_changed_events(*playlist_id))
-            .collect();
-        Ok(CommandOutcome::new(changed, events))
+            .flat_map(|playlist| playlist_tracks_changed_events(playlist.id))
+            .collect(),
+        RemovedRows::SavedSearch(_) => Vec::new(),
     }
 }
 
@@ -953,31 +977,26 @@ mod tests {
         Ok(())
     }
 
-    /// R3-14: the confirmation data names each playlist that holds the
-    /// track, and the command removes the track from each one.
+    /// R3-14: the command removes the track from each playlist.
     #[test]
     fn adr_0076_route_readiness_remove_from_all_playlists_removes_each_entry() -> anyhow::Result<()>
     {
         let conn = setup_test_db()?;
         let (gone, other, friday, warm_up) = removed_track_fixture(&conn)?;
-        let names = {
-            let db = conn.lock().expect("lock test db");
-            playlist_service::playlists_holding_track(&db, gone)?
-        };
-        assert_eq!(
-            names,
-            vec![
-                (friday, "Friday Show".to_owned()),
-                (warm_up, "Warm Up".to_owned())
-            ]
-        );
-
         let result = CommandBus::new().execute(
             RemoveTrackFromAllPlaylists::new(Arc::clone(&conn), gone),
             &CommandContext::next(),
         )?;
 
-        assert_eq!(result.value(), &vec![friday, warm_up]);
+        let Some(RemovedRows::Playlists(removal)) = result.value() else {
+            panic!("expected removed playlist rows");
+        };
+        let changed: Vec<_> = removal
+            .playlists
+            .iter()
+            .map(|playlist| playlist.id)
+            .collect();
+        assert_eq!(changed, vec![friday, warm_up]);
         assert_eq!(track_ids(&conn, friday)?, vec![other]);
         assert_eq!(track_ids(&conn, warm_up)?, vec![other]);
         let positions: Vec<(i64, i64)> = {

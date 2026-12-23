@@ -1275,6 +1275,7 @@ impl LibraryApp {
             list_bar_pin,
             detail_column_scroll,
             detail_scroll_binding: super::detail_selection::DetailScrollBinding::default(),
+            removal_undo: super::removal_undo::RemovalUndo::default(),
             saved_searches: Vec::new(),
             open_saved_search: None,
             example_searches: ExampleSearchesDisclosure::Hidden,
@@ -2401,87 +2402,62 @@ impl LibraryApp {
             command,
             CommandContext::next(),
             cx,
-            move |this, (), cx| {
-                this.reload_playlist_rss_marks(playlist_id);
-                this.reload_playlists_then(cx, move |this, cx| {
-                    if this.vm.is_playlist_selected(playlist_id) {
-                        this.select_playlist(playlist_id, cx);
-                    }
-                });
-            },
+            |this, removed, cx| this.finish_playlist_removal(removed, false, cx),
             |this, err, _cx| this.vm.fail_playlist_track_remove(err),
         );
     }
 
-    /// ADR 0076 Decision 7: "Remove from all playlists" of a removed track.
-    /// The confirmation names each playlist that holds the track. The
-    /// command runs only after the operator confirms.
-    pub(crate) fn request_remove_track_from_all_playlists(
+    /// Removes a track from all playlists (ADR 0131 Decision 4).
+    pub(crate) fn remove_track_from_all_playlists(
         &mut self,
         track_id: i64,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let loaded = {
-            let Ok(conn) = self.conn.lock() else {
-                self.vm.set_error_status("database lock poisoned");
-                cx.notify();
-                return;
-            };
-            crate::playlist_service::playlists_holding_track(&conn, track_id).and_then(
-                |playlists| {
-                    let title = db::track_row_by_id(&conn, track_id)?
-                        .and_then(|track| track.track_title)
-                        .unwrap_or_else(|| "this track".to_owned());
-                    Ok((title, playlists))
-                },
-            )
-        };
-        let (title, playlists) = match loaded {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                self.vm.set_error_status(format!("{error:#}"));
-                cx.notify();
-                return;
-            }
-        };
-        if playlists.is_empty() {
-            return;
-        }
-        let display =
-            crate::view_models::playlist_rss_check::remove_from_all_playlists_confirmation(
-                &title, &playlists,
-            );
-        crate::ui::shells::playlist_removal_confirmation::open_remove_from_all_playlists_dialog(
-            window,
-            cx,
-            display,
-            move |this, cx| this.remove_track_from_all_playlists(track_id, cx),
-        );
-    }
-
-    fn remove_track_from_all_playlists(&mut self, track_id: i64, cx: &mut Context<Self>) {
         let command = RemoveTrackFromAllPlaylists::new(Arc::clone(&self.conn), track_id);
         present_command(
             &self.command_runner,
             command,
             CommandContext::next(),
             cx,
-            move |this, changed, cx| {
-                let selected = changed
-                    .iter()
-                    .copied()
-                    .find(|playlist_id| this.vm.is_playlist_selected(*playlist_id));
-                this.reload_playlists_then(cx, move |this, cx| {
-                    if let Some(playlist_id) = selected {
-                        this.select_playlist(playlist_id, cx);
-                    }
-                });
-                this.reload_playlist_rss_track_marks(track_id);
-                this.refresh_current_broadcast_readiness_report(cx);
-            },
+            |this, removed, cx| this.finish_playlist_removal(removed, true, cx),
             |this, err, _cx| this.vm.fail_playlist_track_remove(err),
         );
+    }
+
+    fn finish_playlist_removal(
+        &mut self,
+        removed: Option<db::removal_undo::RemovedRows>,
+        from_all_playlists: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(removed) = removed else {
+            return;
+        };
+        let db::removal_undo::RemovedRows::Playlists(removal) = &removed else {
+            return;
+        };
+        let ids = removal
+            .playlists
+            .iter()
+            .map(|playlist| playlist.id)
+            .collect();
+        self.reload_changed_playlists(ids, cx);
+        self.record_removal(removed, from_all_playlists, cx);
+    }
+
+    pub(super) fn reload_changed_playlists(&mut self, ids: Vec<i64>, cx: &mut Context<Self>) {
+        for &id in &ids {
+            self.reload_playlist_rss_marks(id);
+        }
+        self.refresh_current_broadcast_readiness_report(cx);
+        self.reload_playlists_then(cx, move |this, cx| {
+            let selected = ids
+                .into_iter()
+                .find(|playlist_id| this.vm.is_playlist_selected(*playlist_id));
+            if let Some(playlist_id) = selected {
+                this.select_playlist(playlist_id, cx);
+            }
+        });
     }
 
     pub(crate) fn move_playlist_track(
@@ -2560,15 +2536,9 @@ impl LibraryApp {
             command,
             CommandContext::next(),
             cx,
-            move |this, (), cx| {
-                this.reload_playlist_rss_marks(playlist_id);
-                this.refresh_current_broadcast_readiness_report(cx);
+            move |this, removed, cx| {
                 this.detail_selection.clear_rows();
-                this.reload_playlists_then(cx, move |this, cx| {
-                    if this.vm.is_playlist_selected(playlist_id) {
-                        this.select_playlist(playlist_id, cx);
-                    }
-                });
+                this.finish_playlist_removal(removed, false, cx);
             },
             |this, err, _cx| this.vm.fail_playlist_track_remove(err),
         );

@@ -36,7 +36,7 @@ Two structures hold most Music screens together:
 | Publisher page | "Open Publisher" on a Library track/album, or an Index album in Search Results | `src/ui/shells/publisher.rs` | `src/view_models/publisher_page.rs` | `DetailHeader`, `ListRow`, `Thumbnail`, `TagBadge`, `SectionHeader` |
 | Artist page | A Library artist row, or a `library-artist:` row in the Artists tab | `src/ui/shells/library/feed_list.rs` + `src/ui/shells/artist.rs` | `LibraryArtistDetailVm` (`src/view_models/library.rs`), `ArtistDetailPageVm` | `DetailHeader`, `DetailGrid`, `Thumbnail` |
 | Playlist popover | An "Add to playlist" / "+ Playlist" button on a track, album, or search row | `src/ui/composites/playlist_popover.rs` | `LibraryTrackPlaylistDisplay` / `LibraryAlbumPlaylistDisplay` (`library.rs`) | `Popover`, `Button`, `Divider`, `Input` |
-| Confirmation dialogs | A "Remove" action, or "Remove from all playlists" on a stale playlist row | `src/ui/composites/confirmation_dialog.rs` + `library_removal_confirmation.rs` + `playlist_removal_confirmation.rs` | `src/view_models/library_removal.rs`, `playlist_rss_check.rs` | `Dialog`, `Button`, `Label` |
+| Confirmation dialogs | A "Remove" action | `src/ui/composites/confirmation_dialog.rs` + `library_removal_confirmation.rs` | `src/view_models/library_removal.rs` | `Dialog`, `Button`, `Label` |
 | Tag update popup | The "Update n files" button in the Library feed-update header row | `src/ui/shells/tag_update_confirmation.rs` | `src/view_models/tag_update.rs`, `application/queries/tag_update.rs` | `confirmation_dialog`, `Button`, `Label` |
 
 ---
@@ -648,14 +648,11 @@ Two structures hold most Music screens together:
 ## 14. Confirmation dialogs
 
 1. **Name and reach.** The shared `confirmation_dialog` primitive, used
-   for: removing a feed or track from the library, and "Remove from all
-   playlists" on a stale playlist row. Deleting a playlist itself opens no
+   for: removing a feed or track from the library. Deleting a playlist itself opens no
    dialog at all (see Playlist page, item 5).
 2. **Owner files.** Primitive: `src/ui/composites/confirmation_dialog.rs`.
-   Presenters: `src/ui/shells/library_removal_confirmation.rs`,
-   `playlist_removal_confirmation.rs`. View models:
-   `src/view_models/library_removal.rs`, and a helper in
-   `playlist_rss_check.rs`.
+   Presenter: `src/ui/shells/library_removal_confirmation.rs`. View model:
+   `src/view_models/library_removal.rs`.
 3. **Layout.** A modal dialog, layered over the window: a message, an
    optional scrolling list of affected items, then a right-aligned
    Cancel/Confirm row. No header image or icon. Escape and Cancel are the

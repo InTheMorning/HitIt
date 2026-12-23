@@ -1031,7 +1031,7 @@ pub(crate) struct ListPageHeadVm {
     /// selected.
     pub(crate) select: Option<FrameHeaderActionDisplay>,
     /// The typed actions of a search page, for example "Save Query" and
-    /// "Cancel", or "Delete…" (ADR 0089 Decision 4). They sit at the right
+    /// "Cancel", or "Delete". They sit at the right
     /// of the title row, in this order. Empty for a Music list page.
     pub(crate) actions: Vec<SearchPageActionDisplay>,
 }

@@ -3,7 +3,7 @@
 //! ADR 0101 Decision 7 owns the one status bar at the bottom of the window.
 //! The left side shows the latest app event and truncates. The right side
 //! shows small items that keep their place. The composite renders display
-//! facts and exposes one callback: open the detail of an item.
+//! facts and calls the handlers that the shell supplies.
 
 #![warn(clippy::pedantic)]
 
@@ -19,9 +19,11 @@ use crate::ui::icons::IconName;
 use crate::ui::primitives::{Button as UiButton, Tooltip};
 use crate::ui::tokens::{color, FontSize, SemanticColor, Size, Spacing};
 use crate::view_models::status_bar::{
-    StatusBarDisplay, StatusEventDisplay, StatusItemDetail, StatusItemDisplay, StatusItemIcon,
+    StatusBarDisplay, StatusEventAction, StatusEventDisplay, StatusItemDetail, StatusItemDisplay,
+    StatusItemIcon,
 };
 
+type UndoHandler = Rc<dyn Fn(u64, &mut Window, &mut App) + 'static>;
 type StatusItemHandler = Rc<dyn Fn(StatusItemDetail, &mut Window, &mut App) + 'static>;
 
 /// Callback slots supplied by the app shell.
@@ -29,6 +31,7 @@ type StatusItemHandler = Rc<dyn Fn(StatusItemDetail, &mut Window, &mut App) + 's
 #[must_use]
 pub(crate) struct StatusBarSlots {
     open_item: Option<StatusItemHandler>,
+    undo: Option<UndoHandler>,
 }
 
 impl StatusBarSlots {
@@ -43,6 +46,14 @@ impl StatusBarSlots {
         handler: impl Fn(StatusItemDetail, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.open_item = Some(Rc::new(handler));
+        self
+    }
+
+    pub(crate) fn on_undo(
+        mut self,
+        handler: impl Fn(u64, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.undo = Some(Rc::new(handler));
         self
     }
 }
@@ -77,13 +88,10 @@ impl RenderOnce for StatusBar {
             .flex_shrink_0()
             .px(Spacing::XL.scaled(cx))
             .py(Spacing::XS.scaled(cx))
-            // The bar keeps one row of height when it has no event and no
-            // item, so the content above does not move when an event comes.
-            .min_h(Size::MinHitTarget.scaled(cx))
             .border_t_1()
             .border_color(color(cx, SemanticColor::Separator))
             .bg(color(cx, SemanticColor::GroupBackground))
-            .child(render_event(event.as_ref(), cx))
+            .child(render_event(event.as_ref(), self.slots.undo, cx))
             .child(
                 div()
                     .flex()
@@ -101,7 +109,11 @@ impl RenderOnce for StatusBar {
     }
 }
 
-fn render_event(event: Option<&StatusEventDisplay>, cx: &App) -> impl IntoElement {
+fn render_event(
+    event: Option<&StatusEventDisplay>,
+    undo: Option<UndoHandler>,
+    cx: &App,
+) -> impl IntoElement {
     let tooltip = event.map(|event| Tooltip::new(event.a11y_label.clone()));
     div()
         .id("status-bar-event")
@@ -111,6 +123,9 @@ fn render_event(event: Option<&StatusEventDisplay>, cx: &App) -> impl IntoElemen
         .gap(Spacing::SM.scaled(cx))
         .flex_1()
         .min_w(Size::MenuCompact.scaled(cx))
+        // The event row has the height of a button, with and without an
+        // event. The content above does not move when "Undo" shows or goes.
+        .min_h(Size::MinHitTarget.scaled(cx))
         .text_size(FontSize::Caption.scaled(cx))
         .text_color(color(cx, SemanticColor::SecondaryLabel))
         .when_some(tooltip, |el, tooltip| {
@@ -130,7 +145,32 @@ fn render_event(event: Option<&StatusEventDisplay>, cx: &App) -> impl IntoElemen
                     .truncate()
                     .child(SharedString::from(event.words.clone())),
             )
+            .when_some(event.action.as_ref(), |el, action| {
+                el.child(
+                    div()
+                        .flex_shrink_0()
+                        .child(render_event_action(action, undo)),
+                )
+            })
         })
+}
+
+fn render_event_action(action: &StatusEventAction, undo: Option<UndoHandler>) -> UiButton {
+    let StatusEventAction::Undo {
+        id,
+        label,
+        a11y_label,
+    } = action;
+    let id = *id;
+    let button = UiButton::styled("status-event-undo", ControlStyle::Neutral)
+        .label(*label)
+        .a11y_label(a11y_label.clone())
+        .tooltip(a11y_label.clone())
+        .tab_index(1);
+    match undo {
+        Some(undo) => button.on_activate(move |window, cx| undo(id, window, cx)),
+        None => button.disabled(true),
+    }
 }
 
 fn render_item(item: StatusItemDisplay, handler: Option<StatusItemHandler>) -> UiButton {
@@ -209,6 +249,61 @@ mod tests {
                     StatusBarSlots::new().on_open_item(|_, _, _| {}),
                 ))
         }
+    }
+
+    struct BarHeightRoot(Option<StatusEventDisplay>);
+
+    impl gpui::Render for BarHeightRoot {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(
+                    div()
+                        .debug_selector(|| "page-above-bar".into())
+                        .flex_1()
+                        .min_h_0(),
+                )
+                .child(status_bar(
+                    StatusBarDisplay {
+                        id: "status-bar",
+                        event: self.0.clone(),
+                        items: Vec::new(),
+                    },
+                    StatusBarSlots::new(),
+                ))
+        }
+    }
+
+    /// Agent walk of 2026-12-23: the page moved 9 px when "Undo" came.
+    #[gpui::test]
+    fn adr_0131_undo_does_not_change_the_bar_height(cx: &mut gpui::TestAppContext) {
+        cx.update(gpui_component::init);
+        let (root, cx) = cx.add_window_view(|_, _| BarHeightRoot(None));
+        let words = "Removed \"Song\" from \"Night show\".";
+        let event = |action| StatusEventDisplay {
+            words: words.into(),
+            action,
+            time_label: "10:00".into(),
+            a11y_label: words.into(),
+        };
+        let mut heights = Vec::new();
+        for shown in [
+            None,
+            Some(event(None)),
+            Some(event(Some(StatusEventAction::undo(1, words)))),
+        ] {
+            root.update(cx, |root, cx| {
+                root.0 = shown;
+                cx.notify();
+            });
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let page = cx.debug_bounds("page-above-bar").expect("the page draws");
+            heights.push(page.size.height);
+        }
+        assert_eq!(heights[0], heights[1], "ADR 0131: an event moves the page");
+        assert_eq!(heights[1], heights[2], "ADR 0131: Undo moves the page");
     }
 
     /// Operator walk of 2026-11-17: Tab went from "Reverse" to the status bar

@@ -24,7 +24,6 @@ use crate::runtime::{
     StoredDifference,
 };
 use crate::view_models::format::fmt_duration;
-use crate::view_models::name_order;
 
 /// The podping.me page. ADR 0075 Decision I and ADR 0076 Decision 4 direct
 /// the operator there. The app sends no podping.
@@ -346,53 +345,11 @@ pub(crate) fn removed_from_feed_row(
         remove_from_all_playlists: PlaylistRemovedTrackActionDisplay {
             kind: PlaylistRemovedTrackActionKind::RemoveFromAllPlaylists { track_id },
             id: format!("playlist-removed-remove-all-{playlist_id}-{position}"),
-            label: "Remove from All Playlists…",
+            label: "Remove from All Playlists",
             a11y_label: format!("Remove {title} from all playlists"),
             availability: PlaylistRemovedTrackActionAvailability::Available,
         },
     })
-}
-
-/// The confirmation of "Remove from all playlists". It names each playlist
-/// that holds the track.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct RemoveFromAllPlaylistsConfirmationDisplay {
-    pub(crate) title: String,
-    pub(crate) message: String,
-    pub(crate) playlists: Vec<String>,
-    pub(crate) cancel_button_id: &'static str,
-    pub(crate) cancel_label: &'static str,
-    pub(crate) cancel_a11y_label: &'static str,
-    pub(crate) confirm_button_id: &'static str,
-    pub(crate) confirm_label: &'static str,
-    pub(crate) confirm_a11y_label: String,
-}
-
-/// Builds the confirmation of "Remove from all playlists" from the stored
-/// playlists of the track.
-#[must_use]
-pub(crate) fn remove_from_all_playlists_confirmation(
-    title: &str,
-    playlists: &[(i64, String)],
-) -> RemoveFromAllPlaylistsConfirmationDisplay {
-    let count = playlists.len();
-    let noun = if count == 1 { "playlist" } else { "playlists" };
-    // Musicindex ADR 0053 R-LIST-12 item 1.
-    let mut names: Vec<String> = playlists.iter().map(|(_, name)| name.clone()).collect();
-    name_order::sort_by_name(&mut names, String::as_str);
-    RemoveFromAllPlaylistsConfirmationDisplay {
-        title: format!("Remove {title} from all playlists?"),
-        message: format!(
-            "The app removes {title} from {count} {noun}. The track stays in the library."
-        ),
-        playlists: names,
-        cancel_button_id: "remove-from-all-playlists-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: "Keep the track in its playlists",
-        confirm_button_id: "remove-from-all-playlists-confirm",
-        confirm_label: "Remove",
-        confirm_a11y_label: format!("Remove {title} from {count} {noun}"),
-    }
 }
 
 /// One sentence for a host that the check stopped. It names the host and
@@ -1078,7 +1035,7 @@ mod tests {
     /// R3-13: a playlist row of a removed track exposes the row error and
     /// the two typed playlist actions with accessibility labels.
     #[test]
-    fn adr_0076_route_readiness_playlist_row_exposes_error_and_two_actions() {
+    fn adr_0131_remove_from_all_playlists_label() {
         use crate::runtime::playlist_rss_check::test_support::snapshot_with_differences;
 
         // 2026-09-24 10:00:00 UTC, the recorded time of a check.
@@ -1107,7 +1064,7 @@ mod tests {
         );
         assert_eq!(
             row.remove_from_all_playlists.label,
-            "Remove from All Playlists…"
+            "Remove from All Playlists"
         );
         assert_eq!(
             row.remove_from_all_playlists.a11y_label,
@@ -1126,7 +1083,7 @@ mod tests {
 
     /// musicindex ADR 0064 R-ACT-10: the row
     /// of a removed track shows one button "Remove…". Its menu lists
-    /// "Remove from playlist", then "Remove from all playlists…" (ADR 0020
+    /// "Remove from playlist", then "Remove from all playlists" (ADR 0020
     /// R-ACT-3 item 2).
     #[test]
     fn adr_0064_removed_track_row_shows_one_remove_menu() {
@@ -1148,28 +1105,10 @@ mod tests {
                 },
                 PlaylistRemovedTrackActionKind::RemoveFromAllPlaylists { track_id: 11 },
             ],
-            "musicindex ADR 0064 R-ACT-10: the menu lists \"Remove from Playlist\", then \"Remove from All Playlists…\"."
+            "musicindex ADR 0064 R-ACT-10: the menu lists \"Remove from Playlist\", then \"Remove from All Playlists\"."
         );
         assert_ne!(row.menu_id, row.remove_from_playlist.id);
         assert!(row.menu_a11y_label.contains("Gone Song"));
-    }
-
-    /// R3-14: the confirmation names each playlist that holds the track.
-    #[test]
-    fn adr_0076_route_readiness_remove_everywhere_confirmation_names_each_playlist() {
-        let display = remove_from_all_playlists_confirmation(
-            "Gone Song",
-            &[(4, "Warm Up".to_owned()), (1, "Été Show".to_owned())],
-        );
-        assert_eq!(display.playlists, vec!["Été Show", "Warm Up"]);
-        assert_eq!(
-            display.message,
-            "The app removes Gone Song from 2 playlists. The track stays in the library."
-        );
-        assert_eq!(
-            display.confirm_a11y_label,
-            "Remove Gone Song from 2 playlists"
-        );
     }
 
     /// R5-03: the report exposes "Copy feed URL" for each stale feed, with

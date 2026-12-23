@@ -36,6 +36,19 @@ pub(crate) fn read_seen(conn: &Connection, id: i64) -> Result<Option<BTreeSet<St
     Ok((!keys.is_empty()).then_some(keys))
 }
 
+/// Restores the stored keys of a saved search in the undo transaction.
+pub(super) fn restore_rows(conn: &Connection, id: i64, keys: &BTreeSet<String>) -> Result<()> {
+    let mut insert = conn
+        .prepare("INSERT INTO saved_search_seen (saved_search_id, result_key) VALUES (?1, ?2)")
+        .context("Prepare the seen results restoration")?;
+    for key in keys {
+        insert
+            .execute(params![id, key])
+            .context("Restore a seen result")?;
+    }
+    Ok(())
+}
+
 /// Stores each key of `keys` as seen for the saved search `id`, and the
 /// initialised marker. A key that is already stored changes nothing. The
 /// caller gives the keys, so no function here reads the Library or the
@@ -207,7 +220,7 @@ mod tests {
     fn deleting_a_saved_search_removes_its_seen_rows() {
         let (conn, id) = setup_db();
         mark_seen(&conn, id, &keys(&["artist:a"])).unwrap();
-        assert!(delete_saved_search(&conn, id).unwrap());
+        assert!(delete_saved_search(&conn, id).unwrap().is_some());
         let count: i64 = conn
             .query_row("SELECT count(*) FROM saved_search_seen", [], |row| {
                 row.get(0)

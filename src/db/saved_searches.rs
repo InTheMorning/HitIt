@@ -418,11 +418,18 @@ pub(crate) fn duplicate_saved_search(
 
 /// Each saved search, in `id` order.
 pub(crate) fn saved_searches(conn: &Connection) -> Result<Vec<StoredSavedSearch>> {
+    read_saved_searches(conn, None)
+}
+
+fn read_saved_searches(conn: &Connection, id: Option<i64>) -> Result<Vec<StoredSavedSearch>> {
     let mut statement = conn
-        .prepare("SELECT id, query, start_tab, created_at, name FROM saved_searches ORDER BY id")
+        .prepare(
+            "SELECT id, query, start_tab, created_at, name FROM saved_searches
+                  WHERE ?1 IS NULL OR id = ?1 ORDER BY id",
+        )
         .context("Read the saved searches")?;
     let rows = statement
-        .query_map([], |row| {
+        .query_map([id], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, String>(1)?,
@@ -448,12 +455,47 @@ pub(crate) fn saved_searches(conn: &Connection) -> Result<Vec<StoredSavedSearch>
     Ok(searches)
 }
 
-/// Deletes the saved search `id`. Gives `true` when a row was deleted.
-pub(crate) fn delete_saved_search(conn: &Connection, id: i64) -> Result<bool> {
-    let deleted = conn
-        .execute("DELETE FROM saved_searches WHERE id = ?1", params![id])
+/// Restores a saved search in the undo transaction if its id and name are available.
+pub(super) fn try_restore_row(conn: &Connection, search: &StoredSavedSearch) -> Result<bool> {
+    let id_held: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM saved_searches WHERE id = ?1)",
+            [search.id],
+            |row| row.get(0),
+        )
+        .context("Check the saved search id")?;
+    if id_held || name_held(conn, &search.name, None)? {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT INTO saved_searches (id, query, start_tab, created_at, name) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![search.id, search.query, search.start_tab.as_str(), search.created_at, search.name],
+    )
+    .context("Restore the saved search")?;
+    Ok(true)
+}
+
+/// Deletes the saved search and keeps its stored rows for undo.
+pub(crate) fn delete_saved_search(
+    conn: &Connection,
+    id: i64,
+) -> Result<Option<super::removal_undo::RemovedRows>> {
+    use super::removal_undo::{RemovedRows, SavedSearchRemoval};
+
+    let tx = conn
+        .unchecked_transaction()
+        .context("Start the saved search deletion")?;
+    let Some(search) = read_saved_searches(&tx, Some(id))?.pop() else {
+        return Ok(None);
+    };
+    let seen = super::saved_search_seen::read_seen(&tx, id)?.unwrap_or_default();
+    tx.execute("DELETE FROM saved_searches WHERE id = ?1", params![id])
         .context("Delete the saved search")?;
-    Ok(deleted > 0)
+    tx.commit().context("Commit the saved search deletion")?;
+    Ok(Some(RemovedRows::SavedSearch(SavedSearchRemoval {
+        search,
+        seen,
+    })))
 }
 
 #[cfg(test)]
@@ -585,8 +627,8 @@ mod tests {
             vec!["bluegrass", "ambient", "jazz", "Bluegrass 2"]
         );
 
-        assert!(delete_saved_search(&conn, second).unwrap());
-        assert!(!delete_saved_search(&conn, second).unwrap());
+        assert!(delete_saved_search(&conn, second).unwrap().is_some());
+        assert!(delete_saved_search(&conn, second).unwrap().is_none());
         assert_eq!(
             saved_searches(&conn)
                 .unwrap()

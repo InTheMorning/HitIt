@@ -2573,94 +2573,47 @@ pub fn playlist_append(conn: &Connection, playlist_id: i64, track_id: i64) -> Re
     Ok(())
 }
 
-pub fn playlist_remove_at(conn: &mut Connection, playlist_id: i64, position: i64) -> Result<()> {
+pub fn playlist_remove_at(
+    conn: &mut Connection,
+    playlist_id: i64,
+    position: i64,
+) -> Result<Option<removal_undo::RemovedRows>> {
     let tx = conn.transaction().context("start transaction")?;
-
-    tx.execute(
-        "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?2",
-        rusqlite::params![playlist_id, position],
-    )
-    .context("delete track at position")?;
-
-    tx.execute(
-        "UPDATE playlist_tracks SET position = position - 1 WHERE playlist_id = ?1 AND position > ?2",
-        rusqlite::params![playlist_id, position],
-    )
-    .context("shift positions")?;
-
-    tx.execute(
-        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
-        rusqlite::params![playlist_id],
-    )
-    .context("update playlist timestamp")?;
-
+    let Some((track_id, position)) = playlist_track_at(&tx, playlist_id, position)? else {
+        return Ok(None);
+    };
+    let removed = removal_undo::remove_playlist_rows(
+        &tx,
+        [(playlist_id, vec![PlaylistEntryKey { track_id, position }])].into(),
+    )?;
     tx.commit().context("commit transaction")?;
-
-    Ok(())
+    Ok(removed)
 }
 
-/// The playlists that hold a track, with their names, in name order
-/// (ADR 0076 Decision 7).
-pub fn playlists_holding_track(conn: &Connection, track_id: i64) -> Result<Vec<(i64, String)>> {
-    let mut statement = conn
-        .prepare(
-            "SELECT DISTINCT p.id, p.name FROM playlists p
-             JOIN playlist_tracks pt ON pt.playlist_id = p.id
-             WHERE pt.track_id = ?1
-             ORDER BY p.name COLLATE NOCASE, p.id",
-        )
-        .context("prepare playlists holding track")?;
-    let rows = statement
-        .query_map([track_id], |row| Ok((row.get(0)?, row.get(1)?)))
-        .context("query playlists holding track")?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .context("collect playlists holding track")?;
-    Ok(rows)
-}
-
-/// Removes each entry of a track from each playlist in one transaction
-/// (ADR 0076 Decision 7). Each playlist keeps a gapless position order. The
-/// function returns the ids of the changed playlists.
-pub fn playlist_remove_track_everywhere(conn: &mut Connection, track_id: i64) -> Result<Vec<i64>> {
+/// Removes all playlist entries of the track.
+pub fn playlist_remove_track_everywhere(
+    conn: &mut Connection,
+    track_id: i64,
+) -> Result<Option<removal_undo::RemovedRows>> {
     let tx = conn.transaction().context("start transaction")?;
-    let entries = tx
-        .prepare(
-            "SELECT playlist_id, position FROM playlist_tracks
-             WHERE track_id = ?1
-             ORDER BY playlist_id, position DESC",
-        )
-        .context("prepare track entries")?
-        .query_map([track_id], |row| {
+    let mut entries = BTreeMap::<_, Vec<_>>::new();
+    {
+        let mut statement =
+            tx.prepare("SELECT playlist_id, position FROM playlist_tracks WHERE track_id = ?1")?;
+        let positions = statement.query_map([track_id], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
-        })
-        .context("query track entries")?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .context("collect track entries")?;
-    let mut changed = Vec::new();
-    for (playlist_id, position) in entries {
-        tx.execute(
-            "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?2",
-            rusqlite::params![playlist_id, position],
-        )
-        .context("delete track entry")?;
-        tx.execute(
-            "UPDATE playlist_tracks SET position = position - 1 WHERE playlist_id = ?1 AND position > ?2",
-            rusqlite::params![playlist_id, position],
-        )
-        .context("shift positions")?;
-        if changed.last() != Some(&playlist_id) {
-            changed.push(playlist_id);
+        })?;
+        for entry in positions {
+            let (playlist_id, position) = entry.context("Read the track position")?;
+            entries
+                .entry(playlist_id)
+                .or_default()
+                .push(PlaylistEntryKey { track_id, position });
         }
     }
-    for playlist_id in &changed {
-        tx.execute(
-            "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
-            [playlist_id],
-        )
-        .context("update playlist timestamp")?;
-    }
+    let removed = removal_undo::remove_playlist_rows(&tx, entries)?;
     tx.commit().context("commit transaction")?;
-    Ok(changed)
+    Ok(removed)
 }
 
 pub fn playlist_reorder(conn: &mut Connection, playlist_id: i64, from: i64, to: i64) -> Result<()> {
@@ -2824,9 +2777,8 @@ pub fn playlist_move_entries(
     Ok(order.len())
 }
 
-/// Removes the entries `entries` from a playlist in one transaction (ADR
-/// 0084 Decision 10, packet 025). It deletes in descending position order
-/// and closes each gap. The tracks stay in the Library.
+/// Removes the selected entries and closes the gaps from the removal.
+/// One transaction records the rows for undo (ADR 0131).
 ///
 /// # Errors
 ///
@@ -2836,30 +2788,12 @@ pub fn playlist_remove_entries(
     conn: &mut Connection,
     playlist_id: i64,
     entries: &[PlaylistEntryKey],
-) -> Result<()> {
+) -> Result<Option<removal_undo::RemovedRows>> {
     let tx = conn.transaction().context("start transaction")?;
-    playlist_checked_track_ids(&tx, playlist_id, entries)?;
-    let positions: std::collections::BTreeSet<i64> =
-        entries.iter().map(|entry| entry.position).collect();
-    for position in positions.into_iter().rev() {
-        tx.execute(
-            "DELETE FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?2",
-            rusqlite::params![playlist_id, position],
-        )
-        .context("delete track entry")?;
-        tx.execute(
-            "UPDATE playlist_tracks SET position = position - 1 WHERE playlist_id = ?1 AND position > ?2",
-            rusqlite::params![playlist_id, position],
-        )
-        .context("shift positions")?;
-    }
-    tx.execute(
-        "UPDATE playlists SET updated_at = strftime('%s','now') WHERE id = ?1",
-        rusqlite::params![playlist_id],
-    )
-    .context("update playlist timestamp")?;
+    let removed =
+        removal_undo::remove_playlist_rows(&tx, [(playlist_id, entries.to_vec())].into())?;
     tx.commit().context("commit transaction")?;
-    Ok(())
+    Ok(removed)
 }
 
 pub fn playlist_first_track(conn: &Connection, playlist_id: i64) -> Result<Option<(i64, i64)>> {
@@ -3139,6 +3073,7 @@ mod provider_snapshot_schema;
 pub(crate) mod publisher_feed_image;
 pub(crate) mod publisher_link_facts;
 pub(crate) mod publisher_relationships;
+pub mod removal_undo;
 pub mod rss_check_runs;
 pub(crate) mod rss_field_holds;
 pub(crate) mod saved_search_seen;

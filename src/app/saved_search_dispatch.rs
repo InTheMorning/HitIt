@@ -8,16 +8,14 @@
 
 #![warn(clippy::pedantic)]
 
-use gpui::{div, prelude::*, AnyElement, App, Context, Window};
+use gpui::{div, prelude::*, AnyElement, App, Context};
 
-use crate::ui::shells::saved_search_delete_confirmation::open_saved_search_delete_dialog;
 use crate::ui::shells::search_results_inspector::{
     render_search_empty_state, render_search_results_inspector, SearchResultsInspectorSlots,
 };
 use crate::view_models::search_results::{
-    delete_saved_search_confirmation, location_after_saved_search_delete, saved_search_restore,
-    saved_search_result_is_current, SavedSearch, SavedSearchId, SavedSearchPage,
-    SavedSearchRestore, SearchResultsTab,
+    location_after_saved_search_delete, saved_search_restore, saved_search_result_is_current,
+    SavedSearch, SavedSearchId, SavedSearchPage, SavedSearchRestore, SearchResultsTab,
 };
 use crate::view_models::workspace::{FrameNavigationEntry, NavigationPathStart};
 
@@ -130,37 +128,15 @@ impl TopApp {
         }
     }
 
-    /// "Delete Saved Search…" of the item menu of a row on the Search page:
-    /// opens the same confirmation as "Delete…" of the saved-search page.
-    pub(super) fn request_saved_search_delete_for(
-        search: &SavedSearch,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let display = delete_saved_search_confirmation(&search.query);
-        let id = search.id;
-        open_saved_search_delete_dialog(window, cx, display, move |this, cx| {
-            this.delete_saved_search(id, cx);
-        });
-    }
-
-    /// "Delete…" of the saved-search page: opens the confirmation.
-    pub(super) fn request_saved_search_delete(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(page) = self.saved_search_page.as_ref() else {
-            return;
-        };
-        if page.results().is_none() {
-            return;
+    /// Deletes the saved search of the open page.
+    pub(super) fn delete_open_saved_search(&mut self, cx: &mut Context<Self>) {
+        if let Some(page) = self
+            .saved_search_page
+            .as_ref()
+            .filter(|page| page.results().is_some())
+        {
+            self.delete_saved_search(page.id, cx);
         }
-        let display = delete_saved_search_confirmation(&page.query);
-        let id = page.id;
-        open_saved_search_delete_dialog(window, cx, display, move |this, cx| {
-            this.delete_saved_search(id, cx);
-        });
     }
 
     /// Deletes the saved search `id`. After the delete, the location
@@ -192,7 +168,7 @@ impl TopApp {
     }
 
     /// Renders the saved-search page of the detail column: the view model
-    /// and the renderer of packet 010, with "Delete…" in its header and the
+    /// and the renderer of packet 010, with "Delete" in its header and the
     /// bar at the bottom of the column.
     #[expect(
         clippy::too_many_lines,

@@ -9,8 +9,7 @@ and each Show popup or dialog. Source: a read-only inspection of
 
 Show has no popup or dialog of its own. The window-level sheet and dialog
 layers (`src/ui/shells/window_layers.rs`) exist for Library flows
-(`library_removal_confirmation.rs`, `playlist_removal_confirmation.rs`,
-`tag_update_confirmation.rs`). No code path opens one from Show.
+(`library_removal_confirmation.rs`, `tag_update_confirmation.rs`). No code path opens one from Show.
 
 | Screen | Reached by | Shell file | View model | Key composites |
 |---|---|---|---|---|

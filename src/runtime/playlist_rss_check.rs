@@ -2577,7 +2577,10 @@ mod tests {
         let changed =
             crate::db::playlist_remove_track_everywhere(&mut conn.lock().unwrap(), track_id)
                 .unwrap();
-        assert_eq!(changed.len(), 2);
+        let Some(crate::db::removal_undo::RemovedRows::Playlists(removal)) = changed else {
+            panic!("expected removed playlist rows");
+        };
+        assert_eq!(removal.playlists.len(), 2);
         assert!(handle.reload_track_marks(track_id));
         wait_for(&handle, |snapshot| {
             playlists
