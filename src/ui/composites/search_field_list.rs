@@ -4,8 +4,8 @@
 //! has no focus handle, so the keyboard focus stays in the search field.
 //! The search field view captures the list keys. This composite only draws
 //! the surface, the notices and the rows of [`FieldListVm`]. Each id, text
-//! and label comes from the view model. No text calls `truncate()` (ADR
-//! 0063). Long text wraps.
+//! and label comes from the view model. ADR 0132 Decision 23 gives each row
+//! one line. Notices and Music Index errors can use more lines.
 //!
 //! The row list is at most 320 px high (`Size::ColumnRegular`). When the
 //! window is lower, the list stops at the bottom of the window and scrolls
@@ -13,10 +13,7 @@
 //! the position of the field from the previous frame, and asks for one new
 //! frame when that position changes.
 //!
-//! Each row carries `flex_shrink_0()`, so it keeps the height of its two
-//! lines. The row list has a maximum height and scrolls, with a scroll bar
-//! (ADR 0087 Decision 3, ADR 0076 Decision 8). A row that shrank would paint
-//! its second line over the next row.
+//! Each row keeps its height in the scrolling list (ADR 0076 Decision 8).
 
 #![warn(clippy::pedantic)]
 
@@ -34,7 +31,8 @@ use crate::ui::primitives::status_badge::render_row_badge;
 use crate::ui::primitives::surface::{Surface, SurfaceElevation, SURFACE_BORDER_WIDTH};
 use crate::ui::tokens::{color, FontSize, Radius, SemanticColor, Size, Spacing, Weight};
 use crate::view_models::search_field_list::{
-    FieldExampleKind, FieldListNoticeKind, FieldListNoticeVm, FieldListRowVm, FieldListVm,
+    FieldExampleKind, FieldListExample, FieldListNoticeKind, FieldListNoticeVm, FieldListRowKind,
+    FieldListRowVm, FieldListVm,
 };
 
 /// The handler of a mouse down on a row. It gets the row index.
@@ -271,60 +269,64 @@ fn render_row(
     } else {
         SemanticColor::FloatingBackground
     };
-    let title_line = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(Spacing::XS.scaled(cx))
+    let wraps = matches!(row.kind, FieldListRowKind::IndexError { .. });
+    let keep_label = matches!(
+        row.kind,
+        FieldListRowKind::Field { .. } | FieldListRowKind::FixedValue { .. }
+    );
+    let label = div()
         .min_w_0()
-        .child(
-            div()
-                .min_w_0()
-                .text_size(FontSize::Body.scaled(cx))
-                .font_weight(Weight::Semibold.into())
-                .text_color(color(cx, label_color))
-                .child(SharedString::from(row.label)),
-        )
-        .when_some(row.mark, |line, mark| {
-            line.child(render_row_badge(mark.label(), cx))
-        });
-    let detail_line = div()
+        .debug_selector({
+            let label = row.label.clone();
+            move || label
+        })
+        .when(keep_label, |label| {
+            label.flex_shrink_0().whitespace_nowrap()
+        })
+        .when(!keep_label && !wraps, gpui::Styled::truncate)
+        .text_size(FontSize::Body.scaled(cx))
+        .font_weight(Weight::Semibold.into())
+        .text_color(color(cx, label_color))
+        .child(SharedString::from(row.label));
+    let content = div()
         .flex()
-        .flex_wrap()
-        .gap(Spacing::MD.scaled(cx))
         .min_w_0()
-        .when_some(row.values_text, |line, text| {
-            line.child(caption(text, SemanticColor::SecondaryLabel, cx))
+        .when(wraps, |content| {
+            content.flex_col().gap(Spacing::XXS.scaled(cx))
+        })
+        .when(!wraps, |content| {
+            content.items_center().gap(Spacing::XS.scaled(cx))
+        })
+        .child(label)
+        .when_some(row.mark, |content, mark| {
+            content.child(
+                div()
+                    .flex_shrink_0()
+                    .debug_selector(move || mark.label().to_owned())
+                    .child(render_row_badge(mark.label(), cx)),
+            )
+        })
+        // The reason of a row that is off stays complete. The values and the
+        // examples get shorter first.
+        .when_some(row.note, |content, text| {
+            let selector = text.clone();
+            content.child(
+                caption(text, SemanticColor::SecondaryLabel, wraps, cx)
+                    .debug_selector(move || selector)
+                    .when(!wraps, |note| note.flex_shrink_0().max_w_full()),
+            )
+        })
+        .when_some(row.values_text, |content, text| {
+            content.child(caption(text, SemanticColor::SecondaryLabel, false, cx))
         })
         .children(
             row.examples
                 .into_iter()
                 .enumerate()
                 .map(|(position, example)| {
-                    let text = caption(example.text, example_color(example.kind), cx);
-                    if example.click.is_none() {
-                        return text;
-                    }
-                    let handler = on_example.cloned();
-                    let id = SharedString::from(example.element_id);
-                    div()
-                        .id(id.clone())
-                        .debug_selector(move || id.to_string())
-                        .min_w_0()
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                            cx.stop_propagation();
-                            if let Some(handler) = &handler {
-                                handler(index, position, window, cx);
-                            }
-                        })
-                        .child(text)
-                        .into_any_element()
+                    render_example(example, index, position, on_example, cx)
                 }),
-        )
-        .when_some(row.note, |line, text| {
-            line.child(caption(text, SemanticColor::SecondaryLabel, cx))
-        });
+        );
     let element_id = row.element_id;
     div()
         .id(SharedString::from(element_id.clone()))
@@ -333,7 +335,6 @@ fn render_row(
         .flex_col()
         .flex_shrink_0()
         .justify_center()
-        .gap(Spacing::XXS.scaled(cx))
         .min_w_0()
         .min_h(Size::RowMd.scaled(cx))
         .px(Spacing::SM.scaled(cx))
@@ -351,8 +352,32 @@ fn render_row(
                 handler(index, window, cx);
             }
         })
-        .child(title_line)
-        .child(detail_line)
+        .child(content)
+        .into_any_element()
+}
+
+fn render_example(
+    example: FieldListExample,
+    row: usize,
+    position: usize,
+    on_example: Option<&ExampleHandler>,
+    cx: &App,
+) -> AnyElement {
+    let text = caption(example.text, example_color(example.kind), false, cx);
+    if example.click.is_none() {
+        return text.into_any_element();
+    }
+    let handler = on_example.cloned();
+    let id = SharedString::from(example.element_id);
+    text.id(id.clone())
+        .debug_selector(move || id.to_string())
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            cx.stop_propagation();
+            if let Some(handler) = &handler {
+                handler(row, position, window, cx);
+            }
+        })
         .into_any_element()
 }
 
@@ -366,13 +391,13 @@ fn example_color(kind: FieldExampleKind) -> SemanticColor {
 }
 
 /// One caption text of a row.
-fn caption(text: String, text_color: SemanticColor, cx: &App) -> AnyElement {
+fn caption(text: String, text_color: SemanticColor, wraps: bool, cx: &App) -> gpui::Div {
     div()
         .min_w_0()
+        .when(!wraps, gpui::Styled::truncate)
         .text_size(FontSize::Caption.scaled(cx))
         .text_color(color(cx, text_color))
         .child(SharedString::from(text))
-        .into_any_element()
 }
 
 #[cfg(test)]
@@ -380,8 +405,11 @@ mod tests {
     use gpui::{px, Bounds, Context, Pixels, Render, TestAppContext, VisualTestContext, Window};
 
     use super::*;
+    use crate::ui::primitives::fit_probe::figtree_test_context;
     use crate::view_models::search_field_list::{FieldListOpening, FieldListState};
-    use crate::view_models::search_field_values::FieldValueRows;
+    use crate::view_models::search_field_values::{
+        field_value_request_key, FieldValueRows, IndexFieldValues, LibraryFieldValues,
+    };
 
     #[test]
     fn adr_0058_placeholder_example_is_muted() {
@@ -432,16 +460,14 @@ mod tests {
         Box::leak(name.to_owned().into_boxed_str())
     }
 
-    /// The field list of the empty text, open with the focus.
-    fn open_list(text: &str) -> FieldListVm {
+    fn open_list(text: &str, values: &FieldValueRows<'_>) -> FieldListVm {
         let state = FieldListState {
             opening: FieldListOpening::Open,
             focused: true,
             selected: None,
             visit: 0,
         };
-        FieldListVm::build(text, text.len()..text.len(), &state, &FieldValueRows::EMPTY)
-            .expect("the list shows")
+        FieldListVm::build(text, text.len()..text.len(), &state, values).expect("the list shows")
     }
 
     fn draw(cx: &mut VisualTestContext) {
@@ -474,41 +500,131 @@ mod tests {
         }
     }
 
-    /// R87-10-01 (ADR 0087 Decision 3, ADR 0076 Decision 8): each row of the
-    /// 12 fields keeps the height of its own content. The rows do not
-    /// overlap, and `artist:` has the same height as in a list of one row.
-    #[gpui::test]
-    fn adr_0087_field_list_r87_10_01_rows_keep_their_height(cx: &mut TestAppContext) {
+    #[test]
+    fn adr_0132_search_field_list_rows_fit_at_360_pixels() {
+        let mut cx = figtree_test_context();
         cx.update(gpui_component::init);
-        let full = open_list("");
-        assert_eq!(full.rows.len(), 12, "the empty text shows the 12 fields");
-        let artist = full
-            .rows
-            .iter()
-            .find(|row| row.label == "artist:")
-            .expect("the field artist: shows")
-            .clone();
-        let one_row = FieldListVm {
-            rows: vec![artist.clone()],
-            notices: Vec::new(),
-            selected: None,
-            a11y_label: String::new(),
-        };
-        let (view, cx) = cx.add_window_view(|_, _| FieldListTest::new(one_row));
-        draw(cx);
-        let one_height = row_bounds(cx, &artist.element_id).size.height;
 
-        view.update(cx, |view, cx| {
-            view.vm = full.clone();
+        let mut field = open_list("in:index p", &FieldValueRows::EMPTY)
+            .rows
+            .remove(0);
+        let long = "A long release title with several words and spaces ".repeat(3);
+        field.values_text = Some(long.clone());
+        field.examples[0].text.clone_from(&long);
+        field.note = Some(long.clone());
+
+        let library = LibraryFieldValues::from_texts(&[], &["A short title"], &[]);
+        let query = "release:a";
+        let key = field_value_request_key(query, query.len(), false).unwrap();
+        let mut vm = open_list(
+            query,
+            &FieldValueRows {
+                library: &library,
+                index: &IndexFieldValues::loaded(key.clone(), vec![long.clone()]),
+                host_list: false,
+            },
+        );
+        let error = open_list(
+            query,
+            &FieldValueRows {
+                index: &IndexFieldValues::Failed { key },
+                ..FieldValueRows::EMPTY
+            },
+        )
+        .rows
+        .remove(0);
+        vm.rows.swap(0, 1);
+        vm.rows.insert(0, field);
+        vm.rows.push(error);
+        assert_eq!(vm.rows.len(), 4);
+        assert!(vm.rows[1].a11y_label.contains(long.trim_end()));
+
+        let (view, window) = cx.add_window_view(|_, _| FieldListTest::new(vm.clone()));
+        window.simulate_resize(gpui::size(px(800.0), px(900.0)));
+        draw(window);
+        draw(window);
+        let protected = ["playlist:", "Library only", "Music Index"];
+        let widths = protected.map(|id| row_bounds(window, id).size.width);
+
+        window.simulate_resize(gpui::size(px(360.0), px(900.0)));
+        draw(window);
+        draw(window);
+        let short_height = row_bounds(window, &vm.rows[2].element_id).size.height;
+        assert_eq!(
+            row_bounds(window, &vm.rows[0].element_id).size.height,
+            short_height
+        );
+        assert_eq!(
+            row_bounds(window, &vm.rows[1].element_id).size.height,
+            short_height
+        );
+        assert!(row_bounds(window, &vm.rows[3].element_id).size.height > short_height);
+        for (id, width) in protected.into_iter().zip(widths) {
+            assert!(width > Pixels::ZERO);
+            assert_eq!(row_bounds(window, id).size.width, width, "{id}");
+        }
+        let title = row_bounds(window, &vm.rows[1].label);
+        let mark = row_bounds(window, "Music Index");
+        assert!(title.right() <= mark.left());
+        assert!(mark.right() <= row_bounds(window, &vm.rows[2].element_id).right());
+        assert_rows_do_not_overlap(window, &vm.rows);
+
+        // Give the same field row short details and check its height again.
+        view.update(window, |view, cx| {
+            let field = &mut view.vm.rows[0];
+            field.values_text = Some("Values".into());
+            field.examples.clear();
+            field.note = None;
             cx.notify();
         });
-        draw(cx);
-        let height = row_bounds(cx, &artist.element_id).size.height;
+        draw(window);
         assert_eq!(
-            height, one_height,
-            "ADR 0087 Decision 3 (each row gives one field, its values and one example): row \"artist:\" is {height:?} high in the list and {one_height:?} high alone. Keep `.flex_shrink_0()` on the row element in render_row of src/ui/composites/search_field_list.rs.",
+            row_bounds(window, &vm.rows[0].element_id).size.height,
+            short_height
         );
-        assert_rows_do_not_overlap(cx, &full.rows);
+        cx.quit();
+    }
+
+    #[test]
+    fn adr_0132_search_field_list_keeps_the_reason_of_an_unavailable_row() {
+        let mut cx = figtree_test_context();
+        cx.update(gpui_component::init);
+        let vm = open_list("in:index p", &FieldValueRows::EMPTY);
+        let row = vm.rows[0].clone();
+        let note = row.note.clone().expect("the row gives its reason");
+        let (_view, window) = cx.add_window_view(|_, _| FieldListTest::new(vm));
+        window.simulate_resize(gpui::size(px(800.0), px(900.0)));
+        draw(window);
+        draw(window);
+        let width = row_bounds(window, &note).size.width;
+        assert!(width > Pixels::ZERO);
+        window.simulate_resize(gpui::size(px(360.0), px(900.0)));
+        draw(window);
+        draw(window);
+        let bounds = row_bounds(window, &note);
+        assert_eq!(bounds.size.width, width);
+        assert!(bounds.right() <= row_bounds(window, &row.element_id).right());
+        cx.quit();
+    }
+
+    fn many_values() -> FieldListVm {
+        let library = LibraryFieldValues::from_texts(&["Artist"], &[], &[]);
+        let mut vm = open_list(
+            "artist:",
+            &FieldValueRows {
+                library: &library,
+                ..FieldValueRows::EMPTY
+            },
+        );
+        let template = vm.rows.remove(0);
+        vm.rows = (0..30)
+            .map(|index| FieldListRowVm {
+                element_id: format!("search-field-list-value-test-{index}"),
+                label: format!("value{index:02}"),
+                ..template.clone()
+            })
+            .collect();
+        vm
     }
 
     /// R87-10-03 (ADR 0087 Decision 3): 30 value rows keep the height of one
@@ -516,18 +632,8 @@ mod tests {
     #[gpui::test]
     fn adr_0087_field_list_r87_10_03_many_value_rows_keep_their_height(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        let template = open_list("")
-            .rows
-            .into_iter()
-            .next()
-            .expect("the field list has a row");
-        let rows: Vec<FieldListRowVm> = (0..30)
-            .map(|index| FieldListRowVm {
-                element_id: format!("search-field-list-value-test-{index}"),
-                label: format!("value{index}"),
-                ..template.clone()
-            })
-            .collect();
+        let rows = many_values().rows;
+        assert_eq!(rows.len(), 30);
         let one_row = FieldListVm {
             rows: vec![rows[0].clone()],
             notices: Vec::new(),
@@ -595,7 +701,7 @@ mod tests {
     #[gpui::test]
     fn field_list_height_follows_the_window(cx: &mut TestAppContext) {
         cx.update(gpui_component::init);
-        let (_view, cx) = cx.add_window_view(|_, _| FieldListTest::new(open_list("")));
+        let (_view, cx) = cx.add_window_view(|_, _| FieldListTest::new(many_values()));
         cx.simulate_resize(gpui::size(px(800.0), px(900.0)));
         draw(cx);
         draw(cx);

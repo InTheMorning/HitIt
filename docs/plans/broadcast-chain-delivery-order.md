@@ -676,6 +676,11 @@ Operator visual checks V1 and V2 remain open in section 82 of [pending human che
 Operator visual checks V1 and V2 remain open in section 83 of [pending human checks](../pending-human-checks.md).
 [ADR 0126 task 004](../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md#operator-visual-check)
 
+## The Search Field List - 2026-12-23
+
+Operator visual check V1 remains open in section 85 of [pending human checks](../pending-human-checks.md).
+[ADR 0132 task 001](../tasks/adr-0132-task-001-the-field-list-opens-on-typed-text.md#operator-visual-check)
+
 ## References
 
 - `docs/architecture/broadcast-chain.md`

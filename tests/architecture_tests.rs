@@ -23872,7 +23872,7 @@ fn field_list_focus_violations(composite: &str, view: &str) -> Vec<String> {
         violations.push(format!(
             "ADR 0087 Decision 3 (the field list keeps the focus in the search field): {file} \
 {violation}.\nDraw the list with deferred and Positioner. Keep the focus in the search field.\n\
-Take each text, label and id from FieldListVm. Do not use the popover primitive or truncate()."
+Take each text, label and id from FieldListVm. Use truncate() on a row item with a width constraint."
         ));
     };
     let composite_code = code_only(production_source(composite));
@@ -23882,15 +23882,25 @@ Take each text, label and id from FieldListVm. Do not use the popover primitive 
             report(COMPOSITE, &format!("does not call `{required}`"));
         }
     }
-    for forbidden in [
-        "Popover",
-        "track_focus(",
-        ".focus(",
-        ".truncate()",
-        ".truncated()",
-    ] {
+    for forbidden in ["Popover", "track_focus(", ".focus(", ".truncated()"] {
         if composite_code.contains(forbidden) {
             report(COMPOSITE, &format!("holds `{forbidden}`"));
+        }
+    }
+    let lines: Vec<_> = composite_code.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if line.contains(".truncate()") || line.contains("::truncate") {
+            let start = lines[..=index]
+                .iter()
+                .rposition(|line| line.contains("div()"))
+                .unwrap_or(index);
+            let chain = lines[start..=index].join("\n");
+            if !["flex_1()", "max_w(", ".w(", "min_w_0()"]
+                .iter()
+                .any(|constraint| chain.contains(constraint))
+            {
+                report(COMPOSITE, "calls `truncate()` without a width constraint");
+            }
         }
     }
     let literals = string_literals(&composite_code);
@@ -23991,8 +24001,8 @@ quote it with quote_field_value, and send the MusicIndex request through present
 /// R87-5-19, situational ADR 0087 Decision 3. The value model has no SQL
 /// and no GPUI type, the view sends the MusicIndex request only through
 /// `TopApp` and `present_command`, and the composite reads no field
-/// syntax. ADR 0126 Decision 23 adds the release and host profiles.
-/// Delete this guard when ADR 0126 Decision 23 is superseded.
+/// syntax. ADR 0132 Decision 23 adds the release and host profiles.
+/// Delete this guard when ADR 0132 Decision 23 is superseded.
 #[test]
 fn adr_0087_field_values_r87_5_19_values_come_from_the_value_model() {
     let files: BTreeMap<String, String> = [
@@ -24409,7 +24419,7 @@ fn task_039_host_gate_violations(files: &BTreeMap<String, String>) -> Vec<String
 }
 
 /// Situational ADR 0116 task 001: download errors use the shared detail words.
-/// ADR 0126 restates ADR 0116. Delete this guard when ADR 0126 is superseded.
+/// ADR 0132 restates ADR 0116. Delete this guard when ADR 0132 is superseded.
 #[test]
 fn adr_0116_task_001_download_failures_use_command_error_detail() {
     for path in ["src/library/downloads.rs", "src/library/app_impl.rs"] {

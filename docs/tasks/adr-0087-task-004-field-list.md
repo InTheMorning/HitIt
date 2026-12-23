@@ -2,6 +2,9 @@
 
 Status: Implemented - 2026-10-23. Cases R87-4-01 to R87-4-20 pass. Mechanical checks are Green. The operator passed V2, V3 and V5 on 2026-10-23 and V4, V7 and V8 on 2026-10-24. V1 and V6 failed. Packet 010 V1 walks V1 again. V6 and V9 are open, in the final walk of the run of 2026-10-23.
 
+ADR 0132 Decision 23 replaces two rules of this packet on 2026-12-23. The list opens on typed text only, and
+a term with no letters shows no field rows. A row is one line.
+
 ## Goal
 
 Show the field list under the toolbar search field. A click in the empty field opens the list.
@@ -541,8 +544,8 @@ Use the prefix `adr_0087_field_list_` for each unit test. Cases R87-4-01 to R87-
 
 These are for the operator. No test proves them.
 
-- V1: click in the empty toolbar search field. The field list opens directly under the field. It
-  shows 11 rows. Each row shows a field, its values and one example.
+- V1: type `r` in the toolbar search field. The field list opens directly under the field. It
+  shows the fields that start with `r`. Each row shows a field, its values and one example.
 - V2: while the list is open, the caret in the field continues to blink. Type `ar`. The text goes
   into the field, and the list shows only `artist:`.
 - V3: press Down and Up. The selected row moves and wraps at the two ends. The selected row has a
@@ -554,15 +557,15 @@ These are for the operator. No test proves them.
   [packet 008](archive/adr-0087-task-008-field-list-stays-open.md) V3: the list shows the 11 fields.
 - V5: type `after:yesterday`. The list shows the error text "after: needs a date, for example
   2026-10-01".
-- V6: the rows `is:`, `playlist:` and `has:` show the mark "Library only". Type `in:index `. These
-  rows show the note "Not available with in:index", and Down skips them.
+- V6: type `i`, `p` and `h`, one at a time. The rows `is:`, `playlist:` and `has:` show the mark
+  "Library only". Do it again after `in:index `. These rows show the note "Not available with in:index", and Down skips them.
 - V7: press Escape. The list closes, and the text stays. Type one more character.
 
   The list opens again. Press Enter with no selected row. The search runs, as before this packet.
 - V8: click a row in the Music column. The list closes. Press Up and Down in the field with the
   list closed. Nothing changes in the field or in the Music column, as before this packet.
 - V9: Light and Dark themes, a normal width and a narrow width. The list stays in the window. It
-  shows over the Music columns, not under them. No text is clipped. Long text wraps.
+  shows over the Music columns, not under them. A long row ends with an ellipsis. A long message wraps.
 
 ## Exclusions
 

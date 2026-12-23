@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by ADR 0126 - 2026-12-12. [ADR 0126](../0126-the-music-shell-pages-lists-and-search.md) restates each live rule with the same decision numbers, and its item map gives the items that changed. Accepted - 2026-11-25.
+Superseded by ADR 0126 - 2026-12-12. [ADR 0126](0126-the-music-shell-pages-lists-and-search.md) restates each live rule with the same decision numbers, and its item map gives the items that changed. Accepted - 2026-11-25.
 
 - Accepted: 2026-11-25. This ADR restates each live rule of ADR 0098 with the same decision numbers. It applies the three changes that ADR 0098 recorded, and the operator decision of 2026-11-25 on My playlists (Decision 5). The orchestrator session sent that decision on 2026-11-25.
 - Supersedes: [ADR 0098](0098-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.

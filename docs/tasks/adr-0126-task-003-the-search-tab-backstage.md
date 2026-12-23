@@ -15,7 +15,7 @@ agreed words too. HitIt takes the set and the label from the crate
 
 ## Authority
 
-[ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md) Decision 4
+[ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decision 4
 and Decision 11.2, with the "Changed by" line of 2026-12-21, own each rule of
 this task. They apply musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4
 and R-AGREED-3 items 6 and 7

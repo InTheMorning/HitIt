@@ -10,7 +10,7 @@ A release with two or more artist pages belongs to each of these artists. HitIt 
 
 ## Authority
 
-[ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md) Decisions 8, 9.1, 10, 11.5 and 11.6, which apply musicindex ADR 0057 R-ARTIST-2. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decisions 8, 9.1, 10, 11.5 and 11.6, which apply musicindex ADR 0057 R-ARTIST-2. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. `/tmp` is a RAM disk: put no file of more than 100 MB there, and delete your temporary files at the end. Before each Cargo command, run `. /tmp/claude-1000/s/475123854851/scratchpad/env.sh` in the same shell, and use `--offline --locked`. Do not change `Cargo.toml` or `Cargo.lock`. Do not run the app.
 

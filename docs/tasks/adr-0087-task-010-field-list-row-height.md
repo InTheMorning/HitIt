@@ -4,6 +4,9 @@ Status: Implemented - 2026-10-25. The visual checks V1 to V5 are open in [pendin
 
 Depends on: [packet 008](archive/adr-0087-task-008-field-list-stays-open.md).
 
+ADR 0132 Decision 23 changes this packet on 2026-12-23. The list opens on typed text only, no state shows
+each field, and a row is one line. The visual criteria and the steps below follow that rule.
+
 ## Problem
 
 The final walk of 2026-10-24 found this defect (run record, walk log, "ADR 0087 packet 008, new
@@ -223,14 +226,13 @@ A row in the scrolling field list must keep its content height. Keep `.flex_shri
 
 Each criterion is visual. Only a person can examine it in the running app. No test proves it.
 
-- V1 (packet 004 V1 again): click in the empty search field. Each row shows the field name, then
-  its values and its example under the name. No text of a row touches the next row. Scroll to
-  the bottom. The last rows `is:`, `playlist:` and `has:` show in full.
-- V2: type `haleen ` with a space. The full list shows with the layout of V1.
-- V3 (packet 005 V7 again): type `artist:`. The names show with no overlap. A long name wraps,
-  and its row grows to hold each line and its mark.
-- V4: with the full list open, press Down 11 times. The selection moves to `has:`, and the list
-  scrolls so that `has:` shows.
+- V1 (packet 004 V1 again): type `r` in the search field. Each row shows the field name, its values
+  and its example on one line. No text of a row touches the next row.
+- V2: type `haleen ` with a space. No list shows.
+- V3 (packet 005 V7 again): type `artist:`. The names show with no overlap. A long name
+  ends with an ellipsis, and its mark shows in full.
+- V4: with the names of `artist:a` open, press Down until the last row. The list scrolls so that the
+  selected row shows.
 - V5: Light and Dark themes, a normal width and a narrow width. The list stays in the window. The
   scroll bar shows at the right edge of the rows and covers no text.
 
@@ -334,20 +336,18 @@ needs an artist with a long name, or MusicIndex for more names.
 1. Build the app: `cd ~/build/HitIt && cargo build --release`.
 2. Start the app: `./target/release/hitit`.
 3. Open the Music tab.
-4. V1: click in the empty toolbar search field.
-   - Look at: each row shows the field name, and under it the values and the example. Scroll the
-     list to the bottom with the wheel. The rows `is:`, `playlist:` and `has:` show in full.
-   - Wrong: a field name touches the line above it, a row shows only in part at the bottom, or
-     `playlist:` or `has:` cannot be reached.
-5. V2: type `haleen ` with the space.
-   - Look at: the full list shows with the layout of step 4.
-   - Wrong: the rows overlap.
+4. V1: type `r` in the toolbar search field.
+   - Look at: each row shows the field name, the values and the example on one line.
+   - Wrong: a field name touches the row above it, or a row has two lines.
+5. V2: delete the text. Type `haleen ` with the space.
+   - Look at: no list shows.
+   - Wrong: a list of the fields shows.
 6. V3: delete the text. Type `artist:`. Wait for the names.
-   - Look at: no name touches the next row. A long name wraps, and its row grows. Its mark
-     "Library" or "MusicIndex" stays in its own row.
-   - Wrong: a mark or a second line of a name is drawn on the next row.
-7. V4: delete the text. Press Down 11 times.
-   - Look at: the selection moves to `has:`. The list scrolls, and `has:` shows in full.
+   - Look at: no name touches the next row. A long name ends with an ellipsis. Its mark
+     "Library" or "MusicIndex" shows in full.
+   - Wrong: a mark is cut, or a name is drawn on the next row.
+7. V4: delete the text. Type `artist:a`. Wait for the names. Press Down until the last row.
+   - Look at: the list scrolls, and the selected row shows in full.
    - Wrong: the selected row is out of view.
 8. V5: in Settings, change the theme to Light, then to Dark. Make the window narrow, then wide.
    Do step 4 again each time.

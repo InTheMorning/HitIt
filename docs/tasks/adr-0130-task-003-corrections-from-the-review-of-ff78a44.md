@@ -8,7 +8,7 @@ Implemented - 2026-12-21.
 
 - [ADR 0130](../adr/0130-the-node-address-gives-the-service-bases.md)
   Decision 3 item 4, for corrections 1 and 2.
-- [ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md)
+- [ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md)
   Decisions 4 and 11.2, for corrections 3, 4 and 5.
 
 ## Goal

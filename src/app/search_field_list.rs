@@ -25,8 +25,8 @@ use std::rc::Rc;
 
 use gpui::Div;
 use gpui::{
-    prelude::*, App, Bounds, Context, Empty, Entity, EventEmitter, MouseButton, Pixels, Point,
-    ScrollHandle, SharedString, Stateful, Subscription, WeakEntity, Window,
+    prelude::*, App, Bounds, Context, Empty, Entity, EventEmitter, Pixels, Point, ScrollHandle,
+    SharedString, Stateful, Subscription, WeakEntity, Window,
 };
 use gpui_component::input::{
     Enter, Escape, IndentInline, InputEvent, InputState, MoveDown, MoveUp,
@@ -78,9 +78,6 @@ pub(crate) struct SearchFieldListView {
     field_bottom: Rc<Cell<Option<Pixels>>>,
     last_text: SharedString,
     last_selection: Range<usize>,
-    /// The text at the last Enter that ran the search, until the next
-    /// input event.
-    submitted_text: Option<SharedString>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -96,36 +93,23 @@ impl SearchFieldListView {
         cx: &mut Context<Self>,
     ) -> Self {
         let events = cx.subscribe_in(&input, window, |this, input, event: &InputEvent, _, cx| {
-            let submitted_text = this.submitted_text.take();
             let event = match event {
                 InputEvent::Focus => FieldListEvent::Focus,
                 InputEvent::Blur => FieldListEvent::Blur,
-                InputEvent::Change => {
-                    // After Enter runs the search, the input can send a
-                    // `Change` with the same text. That is not typing, so
-                    // the list stays closed.
-                    if submitted_text.is_some_and(|text| text == input.read(cx).value()) {
-                        return;
-                    }
-                    FieldListEvent::Change
-                }
-                InputEvent::PressEnter { .. } => {
-                    this.submitted_text = Some(input.read(cx).value());
-                    FieldListEvent::Submit
-                }
+                InputEvent::Change if input.read(cx).value() == this.last_text => return,
+                InputEvent::Change => FieldListEvent::Change,
+                InputEvent::PressEnter { .. } => FieldListEvent::Submit,
             };
-            this.state.apply(event);
-            this.refresh_index_request(cx);
-            cx.notify();
+            this.input_event(event, cx);
         });
         let observer = cx.observe(&input, |this, input, cx| {
             let (text, selection) = read_input(&input, cx);
             if text != this.last_text || selection != this.last_selection {
-                this.last_text = text;
-                this.last_selection = selection;
-                this.state.apply(FieldListEvent::CursorMoved);
-                this.refresh_index_request(cx);
-                cx.notify();
+                let list_shown = text == this.last_text
+                    && this
+                        .view_model_at(&text, this.last_selection.clone(), cx)
+                        .is_some();
+                this.input_event(FieldListEvent::CursorMoved { list_shown }, cx);
             }
         });
         // The Library gives the current node capability and the local rows.
@@ -152,7 +136,6 @@ impl SearchFieldListView {
             field_bottom: Rc::new(Cell::new(None)),
             last_text,
             last_selection,
-            submitted_text: None,
             _subscriptions: [events, observer, library_observer],
         }
     }
@@ -166,7 +149,10 @@ impl SearchFieldListView {
     /// the same generation, the view emits [`FieldValueRequest`].
     fn refresh_index_request(&mut self, cx: &mut Context<Self>) {
         let (text, selection) = read_input(&self.input, cx);
-        match field_value_request_key(&text, selection.start, true) {
+        let key = (self.state.opening == FieldListOpening::Open && selection.is_empty())
+            .then(|| field_value_request_key(&text, selection.start, true))
+            .flatten();
+        match key {
             Some(key)
                 if key.field == IndexValueField::Host
                     && !self.library.read(cx).index_lists_hosts() =>
@@ -308,8 +294,7 @@ impl SearchFieldListView {
                 input.set_selected_range(select, cx);
                 input.focus(window, cx);
             });
-            self.state.apply(FieldListEvent::Inserted);
-            cx.notify();
+            self.input_event(FieldListEvent::Inserted, cx);
             return;
         }
         self.apply_edit(&click.edit, window, cx);
@@ -318,9 +303,10 @@ impl SearchFieldListView {
         });
     }
 
-    /// Sends one open state event, for example a click in the field.
-    fn send(&mut self, event: FieldListEvent, cx: &mut Context<Self>) {
+    fn input_event(&mut self, event: FieldListEvent, cx: &mut Context<Self>) {
+        (self.last_text, self.last_selection) = read_input(&self.input, cx);
         self.state.apply(event);
+        self.refresh_index_request(cx);
         cx.notify();
     }
 
@@ -333,12 +319,16 @@ impl SearchFieldListView {
             .get()
             .is_some_and(|bounds| bounds.contains(&position));
         if !in_list && self.state.opening == FieldListOpening::Open {
-            self.send(FieldListEvent::OutsideClick, cx);
+            self.input_event(FieldListEvent::OutsideClick, cx);
         }
     }
 
     fn view_model(&self, cx: &App) -> Option<FieldListVm> {
         let (text, selection) = read_input(&self.input, cx);
+        self.view_model_at(&text, selection, cx)
+    }
+
+    fn view_model_at(&self, text: &str, selection: Range<usize>, cx: &App) -> Option<FieldListVm> {
         let library = self.library.read(cx);
         let local_values = library.search_field_values();
         let values = FieldValueRows {
@@ -347,7 +337,7 @@ impl SearchFieldListView {
             host_list: library.index_lists_hosts(),
         };
         FieldListVm::build_with(
-            &text,
+            text,
             selection,
             &self.state,
             &values,
@@ -362,8 +352,7 @@ impl SearchFieldListView {
             input.set_selected_range(edit.cursor..edit.cursor, cx);
             input.focus(window, cx);
         });
-        self.state.apply(FieldListEvent::Inserted);
-        cx.notify();
+        self.input_event(FieldListEvent::Inserted, cx);
     }
 }
 
@@ -441,7 +430,8 @@ fn read_input(input: &Entity<InputState>, cx: &App) -> (SharedString, Range<usiz
     (input.value(), input.selected_range())
 }
 
-/// Adds the list keys and the click event to the field wrapper.
+/// Connects the field wrapper to the list.
+/// A click away from the field and the list closes the list.
 ///
 /// The listeners run in the capture phase, before the input. A listener
 /// stops a key only when the list used it. Otherwise the input gets the key.
@@ -454,7 +444,6 @@ pub(crate) fn install_field_list_keys(
     let tab = list.downgrade();
     let enter = list.downgrade();
     let escape = list.downgrade();
-    let click = list.downgrade();
     let outside = list.downgrade();
     wrapper
         .capture_action(move |_: &MoveUp, window, cx| {
@@ -473,12 +462,6 @@ pub(crate) fn install_field_list_keys(
         })
         .capture_action(move |_: &Escape, window, cx| {
             capture_key(&escape, FieldListKey::Escape, window, cx);
-        })
-        .capture_any_mouse_down(move |event, _, cx| {
-            if event.button == MouseButton::Left {
-                // The view is gone only when the window closes.
-                let _ = click.update(cx, |view, cx| view.send(FieldListEvent::Click, cx));
-            }
         })
         .on_mouse_down_out(move |event, _, cx| {
             // The view is gone only when the window closes.
@@ -505,7 +488,7 @@ fn capture_key(
 mod tests {
     use std::{cell::Cell, rc::Rc};
 
-    use gpui::{div, Focusable as _, TestAppContext, VisualTestContext};
+    use gpui::{div, Focusable as _, MouseButton, TestAppContext, VisualTestContext};
     use gpui_component::input::Input;
 
     use super::*;
@@ -520,12 +503,14 @@ mod tests {
         fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
             // The wrapper is as high as the search field, so the list starts under
             // the field and not at the bottom of the window.
-            install_field_list_keys(
-                div().id("field-wrapper").relative().h(gpui::px(36.0)),
-                &self.list,
+            div().size_full().child(
+                install_field_list_keys(
+                    div().id("field-wrapper").relative().h(gpui::px(36.0)),
+                    &self.list,
+                )
+                .child(Input::new(&self.input))
+                .child(self.list.clone()),
             )
-            .child(Input::new(&self.input))
-            .child(self.list.clone())
         }
     }
 
@@ -658,27 +643,25 @@ mod tests {
         assert!(input_focused(&input, cx));
     }
 
-    /// R87-10-02 (ADR 0087 Decision 3, packet 010 decision D3): the Down key
-    /// selects the last field, `has:`, and the row list scrolls it into view.
-    /// The row keeps its height, and the list holds its maximum height.
     #[gpui::test]
     fn adr_0087_field_list_r87_10_02_down_keeps_the_selected_row_in_view(cx: &mut TestAppContext) {
         let (_input, list, _, cx) = setup(cx);
-        cx.update(|_, cx| list.update(cx, |view, cx| view.send(FieldListEvent::Click, cx)));
-        assert!(list_shows(&list, cx), "the empty field shows the list");
-        cx.simulate_keystrokes("down down down down down down down down down down down down");
+        cx.simulate_resize(gpui::size(gpui::px(800.0), gpui::px(200.0)));
+        cx.simulate_input("artist:a");
+        let names = (0..8).map(|index| format!("Artist {index:02}")).collect();
+        finish_name_request(&list, names, cx);
+        for _ in 0..8 {
+            cx.simulate_keystrokes("down");
+        }
         cx.run_until_parked();
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-        cx.run_until_parked();
+        draw(cx);
 
         let vm = cx
             .update(|_, cx| list.read(cx).view_model(cx))
             .expect("the list shows");
-        assert_eq!(vm.selected, Some(11));
-        let row = &vm.rows[11];
-        assert!(row.label.starts_with("has"), "row 11 is has:");
+        assert_eq!(vm.selected, Some(7));
+        let row = &vm.rows[7];
+        assert_eq!(row.label, "Artist 07");
         let row_id: &'static str = Box::leak(row.element_id.clone().into_boxed_str());
         let row_bounds = cx.debug_bounds(row_id).expect("the selected row renders");
         let list_bounds = cx
@@ -747,23 +730,17 @@ mod tests {
         assert_eq!(text_and_cursor(&input, cx), ("artist:".to_owned(), 7..7));
         assert!(input_focused(&input, cx));
 
-        cx.update(|window, cx| {
-            input.update(cx, |input, cx| {
-                input.set_value("in:index ", window, cx);
-                input.set_selected_range(9..9, cx);
-            });
-            list.update(cx, |view, cx| view.send(FieldListEvent::Click, cx));
-        });
-        // Row 9 is `is:`. `in:index` makes it unavailable.
+        set_text(&input, "in:index ", cx);
+        cx.simulate_keystrokes("i s");
         let unavailable = cx.update(|_, cx| {
             let vm = list.read(cx).view_model(cx).expect("the list shows");
-            !vm.rows[9].availability.is_available()
+            !vm.rows[0].availability.is_available()
         });
         assert!(unavailable);
         cx.update(|window, cx| {
-            list.update(cx, |view, cx| view.click_row(9, window, cx));
+            list.update(cx, |view, cx| view.click_row(0, window, cx));
         });
-        assert_eq!(text_and_cursor(&input, cx).0, "in:index ");
+        assert_eq!(text_and_cursor(&input, cx).0, "in:index is");
         assert!(input_focused(&input, cx));
     }
 
@@ -773,6 +750,7 @@ mod tests {
     #[gpui::test]
     fn adr_0058_placeholder_click_starts_no_live_run(cx: &mut TestAppContext) {
         let (input, list, enters, cx) = setup(cx);
+        cx.simulate_keystrokes("a r t");
         let changes = Rc::new(Cell::new(0));
         cx.update(|_, cx| {
             let changes = changes.clone();
@@ -782,7 +760,6 @@ mod tests {
                 }
             })
             .detach();
-            list.update(cx, |view, cx| view.send(FieldListEvent::Click, cx));
         });
         let index = cx.update(|_, cx| {
             let vm = list.read(cx).view_model(cx).expect("the list shows");
@@ -808,88 +785,171 @@ mod tests {
         assert!(input_focused(&input, cx));
     }
 
-    /// Asserts that the list shows one `Field` row for each query field,
-    /// and gives the view model.
-    fn assert_list_shows_each_field(
-        input: &Entity<InputState>,
+    fn draw(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+    }
+
+    fn click_field(input: &Entity<InputState>, cursor: usize, cx: &mut VisualTestContext) {
+        draw(cx);
+        let position = cx.update(|_, cx| {
+            input
+                .read(cx)
+                .range_to_bounds(&(cursor..cursor))
+                .expect("the input range renders")
+                .center()
+                + gpui::point(gpui::px(0.25), Pixels::ZERO)
+        });
+        cx.simulate_mouse_down(position, MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_up(position, MouseButton::Left, gpui::Modifiers::none());
+    }
+
+    fn finish_name_request(
         list: &Entity<SearchFieldListView>,
+        names: Vec<String>,
         cx: &mut VisualTestContext,
-    ) -> FieldListVm {
-        let text = text_and_cursor(input, cx).0;
-        let vm = cx.update(|_, cx| list.read(cx).view_model(cx));
-        let vm = vm.unwrap_or_else(|| panic!("{}", list_closed_message(&text)));
-        assert_eq!(vm.rows.len(), 12, "{}", list_closed_message(&text));
-        assert!(
-            vm.rows
-                .iter()
-                .all(|row| matches!(row.kind, FieldListRowKind::Field { .. })),
-            "{}",
-            list_closed_message(&text)
-        );
-        vm
+    ) {
+        cx.update(|_, cx| {
+            list.update(cx, |view, cx| {
+                let key = view.index_values.key().expect("a name request").clone();
+                view.apply_index_names(view.gate.current_run(), &key, names, cx);
+            });
+        });
     }
 
-    fn list_closed_message(text: &str) -> String {
-        format!(
-            "ADR 0087 Decision 3 (the field list is the help for the next term): the list closed \
-             after {text:?}.\nAn empty field name after a space shows each field. Do not hide the \
-             rows in FieldListVm::build, and do not close the list on FieldListEvent::Inserted."
-        )
+    #[test]
+    fn adr_0132_search_field_list_click_opens_no_list() {
+        let mut app = crate::ui::primitives::fit_probe::figtree_test_context();
+        let (input, list, _, cx) = setup(&mut app);
+        assert!(!list_shows(&list, cx));
+        click_field(&input, 0, cx);
+        assert!(input_focused(&input, cx));
+        assert!(!list_shows(&list, cx));
+
+        cx.simulate_keystrokes("a r t escape");
+        cx.simulate_keystrokes("delete");
+        assert!(!list_shows(&list, cx));
+        click_field(&input, 3, cx);
+        assert_eq!(text_and_cursor(&input, cx), ("art".to_owned(), 3..3));
+        assert!(!list_shows(&list, cx));
     }
 
-    /// ADR 0087 Decision 3: the field list is the help for the next term.
-    ///
-    /// R87-8-05 (ADR 0087 packet 008) is the regression test of packet 003
-    /// V6 and packet 004 V6. After a value row goes into the text, and after
-    /// a typed space, the list stays open and shows each field. Escape and
-    /// Enter with no selected row still close the list.
+    #[test]
+    fn adr_0132_search_field_list_tracks_cursor_only_from_visible_rows() {
+        let mut app = crate::ui::primitives::fit_probe::figtree_test_context();
+        let (input, list, _, cx) = setup(&mut app);
+        cx.simulate_keystrokes("a r t");
+        let labels = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| {
+                list.read(cx)
+                    .view_model(cx)
+                    .expect("the list shows")
+                    .rows
+                    .into_iter()
+                    .map(|row| row.label)
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(labels(cx), ["artist:"]);
+        click_field(&input, 1, cx);
+        assert_eq!(labels(cx), ["artist:", "after:"]);
+
+        cx.simulate_keystrokes("end space f o o");
+        assert!(!list_shows(&list, cx));
+        click_field(&input, 3, cx);
+        assert_eq!(text_and_cursor(&input, cx).1, 3..3);
+        assert!(!list_shows(&list, cx));
+
+        cx.simulate_keystrokes("end space left left left left left");
+        assert_eq!(text_and_cursor(&input, cx), ("art foo ".to_owned(), 3..3));
+        assert!(!list_shows(&list, cx));
+    }
+
     #[gpui::test]
-    fn adr_0087_field_list_r87_8_05_list_stays_open_for_the_next_term(cx: &mut TestAppContext) {
+    fn adr_0132_search_field_list_after_inserting_a_field_or_value(cx: &mut TestAppContext) {
         let (input, list, enters, cx) = setup(cx);
-
-        cx.simulate_keystrokes("k i n d :");
+        cx.simulate_keystrokes("k i tab");
+        assert_eq!(text_and_cursor(&input, cx), ("kind:".to_owned(), 5..5));
+        cx.update(|_, cx| {
+            let vm = list.read(cx).view_model(cx).expect("the fixed values show");
+            assert_eq!(
+                vm.rows
+                    .iter()
+                    .map(|row| row.label.as_str())
+                    .collect::<Vec<_>>(),
+                ["album", "ep", "single", "playlist"]
+            );
+            assert!(vm
+                .rows
+                .iter()
+                .all(|row| matches!(row.kind, FieldListRowKind::FixedValue { .. })));
+        });
         cx.simulate_keystrokes("down enter");
         assert_eq!(
             text_and_cursor(&input, cx),
             ("kind:album ".to_owned(), 11..11)
         );
-        assert_list_shows_each_field(&input, &list, cx);
+        assert!(!list_shows(&list, cx));
         assert!(input_focused(&input, cx));
         assert_eq!(enters.get(), 0);
 
-        cx.simulate_keystrokes("i n");
-        let vm = cx.update(|_, cx| list.read(cx).view_model(cx));
-        let vm = vm.unwrap_or_else(|| panic!("{}", list_closed_message("kind:album in")));
-        let labels: Vec<&str> = vm.rows.iter().map(|row| row.label.as_str()).collect();
-        assert_eq!(labels, vec!["in:"]);
-        cx.simulate_keystrokes("tab i n d e x space");
-        assert_eq!(text_and_cursor(&input, cx).0, "kind:album in:index ");
-        let vm = assert_list_shows_each_field(&input, &list, cx);
-        assert!(!vm.rows[9].availability.is_available());
-        assert_eq!(vm.rows[9].label, "is:");
-
-        set_text(&input, "kind:", cx);
-        cx.update(|window, cx| {
-            list.update(cx, |view, cx| view.click_row(2, window, cx));
-        });
-        assert_eq!(text_and_cursor(&input, cx).0, "kind:single ");
-        assert_list_shows_each_field(&input, &list, cx);
-
-        cx.simulate_keystrokes("escape");
+        cx.simulate_keystrokes("left");
         assert!(!list_shows(&list, cx));
-        assert_eq!(text_and_cursor(&input, cx).0, "kind:single ");
-        cx.simulate_keystrokes("a");
-        assert!(
-            list_shows(&list, cx),
-            "{}",
-            list_closed_message("kind:single a")
-        );
+        cx.simulate_keystrokes("end a");
+        assert!(list_shows(&list, cx));
+    }
+
+    #[gpui::test]
+    fn adr_0132_search_field_list_shows_names_when_they_arrive(cx: &mut TestAppContext) {
+        let (input, list, _, cx) = setup(cx);
+        cx.simulate_input("artist:h");
+        finish_name_request(&list, vec!["Haleen".to_owned()], cx);
+        assert_eq!(text_and_cursor(&input, cx), ("artist:h".to_owned(), 8..8));
+        cx.update(|_, cx| {
+            let vm = list.read(cx).view_model(cx).expect("the name shows");
+            assert_eq!(vm.rows.len(), 1);
+            assert_eq!(vm.rows[0].label, "Haleen");
+            assert!(matches!(vm.rows[0].kind, FieldListRowKind::Value { .. }));
+        });
 
         set_text(&input, "", cx);
-        cx.simulate_keystrokes("h a l e e n");
-        cx.simulate_keystrokes("enter");
-        assert_eq!(enters.get(), 1);
+        cx.simulate_input("playlist:");
         assert!(!list_shows(&list, cx));
+        cx.update(|_, cx| {
+            let library = list.read(cx).library.clone();
+            library.update(cx, |library, cx| {
+                library.load_fit_fixtures();
+                cx.notify();
+            });
+        });
+        assert_eq!(text_and_cursor(&input, cx), ("playlist:".to_owned(), 9..9));
+        cx.update(|_, cx| {
+            let vm = list
+                .read(cx)
+                .view_model(cx)
+                .expect("the playlist name shows");
+            assert_eq!(vm.rows.len(), 1);
+            assert!(matches!(vm.rows[0].kind, FieldListRowKind::Value { .. }));
+        });
+    }
+
+    #[gpui::test]
+    fn adr_0132_search_field_list_opens_for_notices(cx: &mut TestAppContext) {
+        use crate::view_models::search_field_list::FieldListNoticeKind;
+        let (input, list, _, cx) = setup(cx);
+        for (text, kind) in [
+            ("after:yesterday", FieldListNoticeKind::FieldError),
+            ("in:library in:index", FieldListNoticeKind::ScopeConflict),
+        ] {
+            set_text(&input, "", cx);
+            cx.simulate_input(text);
+            cx.update(|_, cx| {
+                let vm = list.read(cx).view_model(cx).expect("the notice shows");
+                assert_eq!(vm.notices.len(), 1);
+                assert_eq!(vm.notices[0].kind, kind);
+            });
+        }
     }
 
     /// R87-5-18 (ADR 0087 packet 005): an answer of an older generation
@@ -905,10 +965,18 @@ mod tests {
             cx.update(|_, cx| list.read(cx).index_values.clone())
         };
         let key = |text: &str| field_value_request_key(text, text.len(), false).unwrap();
+        let change_text = |text: &str, cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                input.update(cx, |input, cx| {
+                    input.replace_all(text.to_owned(), window, cx);
+                    input.set_selected_range(text.len()..text.len(), cx);
+                });
+            });
+        };
         let artist = key("artist:ha");
         let release = key("release:ha");
         let longer = key("artist:hal");
-        set_text(&input, "artist:ha", cx);
+        change_text("artist:ha", cx);
         let first = generation(&list, cx);
         assert_eq!(
             index_values(&list, cx),
@@ -916,8 +984,8 @@ mod tests {
                 key: artist.clone()
             }
         );
-        set_text(&input, "artist:hal", cx);
-        set_text(&input, "artist:ha", cx);
+        change_text("artist:hal", cx);
+        change_text("artist:ha", cx);
         let current = generation(&list, cx);
         assert!(first < current);
 
@@ -962,7 +1030,7 @@ mod tests {
             }
         );
 
-        set_text(&input, "release:ha", cx);
+        change_text("release:ha", cx);
         let current = generation(&list, cx);
         cx.update(|_, cx| {
             list.update(cx, |view, cx| {
@@ -975,7 +1043,7 @@ mod tests {
             IndexFieldValues::Loading { key: release }
         );
 
-        set_text(&input, "title:x", cx);
+        change_text("title:x", cx);
         assert_eq!(index_values(&list, cx), IndexFieldValues::NotRequested);
     }
 }

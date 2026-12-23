@@ -2,23 +2,23 @@
 
 ## Status
 
-Accepted - 2026-12-12.
+Superseded by ADR 0132 - 2026-12-23. [ADR 0132](../0132-the-music-shell-pages-lists-and-search.md) restates each live rule with the same decision numbers, and its item map gives the items that changed. Accepted - 2026-12-12.
 
 - Accepted: 2026-12-12. This ADR restates each live rule of ADR 0116 with the same decision numbers. It applies the three changes that ADR 0116 recorded, and the link state words of musicindex ADR 0143. The orchestrator session sent that change on 2026-12-12, after the operator accepted musicindex ADR 0143 on 2026-12-12.
 - Bar: crosses repositories. musicindex owns the words of the link states, and musicindex.org, Studio and Rainbrook use the same words. An agent can also make the opposite choice by mistake: HitIt showed "Unverified artist" and "(unverified link)" for two of the states.
-- Supersedes: [ADR 0116](archive/0116-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.
-- Restates: [ADR 0091](0091-search-parser-moves-to-the-shared-crate.md). The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. ADR 0091 stays current.
+- Supersedes: [ADR 0116](0116-the-music-shell-pages-lists-and-search.md), the Music shell, its pages, its lists and its search.
+- Restates: [ADR 0091](../0091-search-parser-moves-to-the-shared-crate.md). The parser, the Index plan and the kind rule of Decisions 21 to 25 are in the `musicindex-search` crate. ADR 0091 stays current.
 - Restates: musicindex ADR 0097 R-WORD-15 (musicindex commit `4d19352`) in Decision 11.7.
 - Restates: musicindex ADR 0102 (musicindex commit `0bcdda9`) in Decision 11.1 and in the verification list. Its word rules are a convention, with no word guard.
 - Restates: musicindex ADR 0080 R-LIST-2 and R-LIST-3 (musicindex commits `7c8e5aa`, `ea2cd55`, `799c35d` and `c523fa6`) in Decision 5.
 - Uses: musicindex ADR 0098 R-LIST-15 items 1 to 6 (musicindex commit `34c57c9`) in Decisions 4, 5 and 13. Item 6 replaces the R-LIST-9 row "Playlists that a person curates" for a list that the user edits.
-- Restates: [ADR 0119](0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) in Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it.
+- Restates: [ADR 0119](../0119-the-tag-write-report-goes-to-the-status-bar-and-the-inbox.md) in Decision 2. The Inbox also holds the report of the last tag write until the operator dismisses it.
 - Restates: musicindex ADR 0119 R-CURATOR-7 (musicindex commit `9dd3214`) in Decision 26. Public playlists gives one row for each curator feed, then "Other playlists".
 - Restates: musicindex ADR 0118 R-QUERY-21 to R-QUERY-23 (musicindex-lib commit `c6ef74a`) in Decisions 3, 22, 23 and 25.
 - Restates: musicindex ADR 0143 R-LINKSTATE-1 and R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) in Decisions 11.2, 11.3, 11.6, 11.8 and 26. Decision 26 also restates musicindex ADR 0081 R-CURATOR-5 item 3.
 - Changed by: musicindex ADR 0132 items 83, 84 and 89, with ADR 0143 R-LINKSTATE-3 - 2026-12-12, in Decisions 11.2, 11.3, 11.6, 11.7 and 11.8. The orchestrator session sent this choice on 2026-12-12, after its review of HitIt commit `f4a35e0`. A link with a role from one side only is state 2, "role from the release". A link whose two sides give different roles has no state of ADR 0143 and does not count. A row of the artist group "Artists · role from the release" shows a hollow dot and the level words.
-- Changed by: musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4 and R-AGREED-3 items 6 and 7 - 2026-12-21, in Decision 4 and Decision 11.2. The orchestrator session sent this change on 2026-12-21. The type tab "Labels" is now "Backstage". It holds each feed with an agreed role that is not `artist`, also a word that is not a known role. A feed with `artist` and another agreed role is in the two tabs. The crate `musicindex-publisher` (musicindex-lib `7b5fef9`) gives the set and the type label. Decision 11.3 and the page headers keep the known roles only until a subsequent task applies R-AGREED-2 item 6 (open point 1 of [ADR 0126 task 003](../tasks/adr-0126-task-003-the-search-tab-backstage.md)).
-- Changed by: musicindex ADR 0057 R-ARTIST-2 and musicindex ADR 0112 R-QUERY-19 and R-QUERY-20 - 2026-12-22, in Decisions 8, 9.1, 10, 11.5, 11.6 and 23. The orchestrator session sent these changes after its audit of 2026-12-22. A release belongs to each of its artist pages, and no page is the main artist ([task 004](../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)). The field list shows Music Index values after `release:` and `host:` ([task 005](../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)). HitIt choices, open for the operator: a single with two or more artist pages joins no singles group, and task 004 gives the read of a feed with no agreed role.
+- Changed by: musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4 and R-AGREED-3 items 6 and 7 - 2026-12-21, in Decision 4 and Decision 11.2. The orchestrator session sent this change on 2026-12-21. The type tab "Labels" is now "Backstage". It holds each feed with an agreed role that is not `artist`, also a word that is not a known role. A feed with `artist` and another agreed role is in the two tabs. The crate `musicindex-publisher` (musicindex-lib `7b5fef9`) gives the set and the type label. Decision 11.3 and the page headers keep the known roles only until a subsequent task applies R-AGREED-2 item 6 (open point 1 of [ADR 0126 task 003](../../tasks/adr-0126-task-003-the-search-tab-backstage.md)).
+- Changed by: musicindex ADR 0057 R-ARTIST-2 and musicindex ADR 0112 R-QUERY-19 and R-QUERY-20 - 2026-12-22, in Decisions 8, 9.1, 10, 11.5, 11.6 and 23. The orchestrator session sent these changes after its audit of 2026-12-22. A release belongs to each of its artist pages, and no page is the main artist ([task 004](../../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)). The field list shows Music Index values after `release:` and `host:` ([task 005](../../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)). HitIt choices, open for the operator: a single with two or more artist pages joins no singles group, and task 004 gives the read of a feed with no agreed role.
 
 ## Context
 
@@ -54,7 +54,7 @@ The sidebar is one list with no group labels. The toolbar has no section tabs.
 A line follows these destinations. Below the line are Show, Inbox and Settings.
 
 - Show stays a screen mount (ADR 0060). Settings keeps its pages.
-- The feed state and "Check All Feeds" stay at the bottom of the sidebar until the status bar of [ADR 0124](0124-the-design-language-follows-the-shared-rules.md) Decision 7 takes them.
+- The feed state and "Check All Feeds" stay at the bottom of the sidebar until the status bar of [ADR 0124](../0124-the-design-language-follows-the-shared-rules.md) Decision 7 takes them.
 - "Copy to My Playlists…" is in the item menu of a public playlist.
 - Discover, Tracks and Needs attention are not destinations. Releases with the sort Newest takes the "New releases" view of Discover. The Search page takes the saved searches. A track stays reachable from a release page, a playlist and the Tracks tab of the results. The Inbox takes the tracks of Needs attention (Decision 2).
 
@@ -106,7 +106,7 @@ In each other condition, it can be a view of one run.
 
 ### 4. Each List Page Has Its Defaults
 
-R-LIST-1 gives the form of sort and view. musicindex ADR 0053 R-LIST-9 gives the sorts of each kind of list, and its [phase plan](../plans/musicindex-adr-0053-list-controls-phase-plan.md) applies them here. This table gives the defaults (R-LIST-1 item 6, R-LIST-10 item 3). Each page keeps its own sort, view and scope.
+R-LIST-1 gives the form of sort and view. musicindex ADR 0053 R-LIST-9 gives the sorts of each kind of list, and its [phase plan](../../plans/musicindex-adr-0053-list-controls-phase-plan.md) applies them here. This table gives the defaults (R-LIST-1 item 6, R-LIST-10 item 3). Each page keeps its own sort, view and scope.
 
 | Page | Sort at the start | View at the start | Scope |
 | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ The scope of Releases and Artists is the segmented control "All | In Library", b
 - All holds the Index items and the Library items. Each Library item keeps its state.
 - In Library holds what is downloaded, downloading or failed.
 - A release that the curator removed shows only in All.
-- In Library shows a count. All shows no count, because the Index gives no total. [Open request 13](../plans/hitit-open-requests.md) asks for a total.
+- In Library shows a count. All shows no count, because the Index gives no total. [Open request 13](../../plans/hitit-open-requests.md) asks for a total.
 - With the sort Newest, Releases groups the singles of one artist by the window of Decision 9. With the sort A to Z, it uses the group of Decision 8.
 
 ### 5. The Curator Sets The Order Of My Playlists
@@ -148,13 +148,13 @@ Each release, track, artist and playlist has one page, whatever its origin. The 
 | Artist | Decision 10 |
 | Playlist | Its local id |
 
-A page shows its Library state with a word, for example "In Library", "3 of 7 tracks" or "Not downloaded". Its actions follow that state ([ADR 0124](0124-the-design-language-follows-the-shared-rules.md) Decision 5).
+A page shows its Library state with a word, for example "In Library", "3 of 7 tracks" or "Not downloaded". Its actions follow that state ([ADR 0124](../0124-the-design-language-follows-the-shared-rules.md) Decision 5).
 
 A click on a Library row and a click on an Index row open the same page. A list is a page, and an item opens over it. The words "list column" and "detail column" in an earlier record mean the list page and the item page.
 
 ### 7. A Release Has A Kind
 
-The curator sees "Release" for a feed of music, in place of "Album" and "Feed". Many releases are singles. Internal names do not change ([ADR 0060](0060-workflow-surface-structure.md) Vocabulary).
+The curator sees "Release" for a feed of music, in place of "Album" and "Feed". Many releases are singles. Internal names do not change ([ADR 0060](../0060-workflow-surface-structure.md) Vocabulary).
 
 Each release shows its kind: Album, EP or Single. Labels that name a release use its kind, for example "Download single".
 
@@ -222,7 +222,7 @@ In selection mode, the checkbox of a group tile selects each single of the windo
 
 #### 9.5 The Pager Loads Until Each Window Closes, Up To A Cap
 
-A window is closed when the app has a row whose release date is older than the start of the window. The recency order then shows that no other single of the window exists. The recency order of [ADR 0062](0062-music-content-surface.md) stays.
+A window is closed when the app has a row whose release date is older than the start of the window. The recency order then shows that no other single of the window exists. The recency order of [ADR 0062](../0062-music-content-surface.md) stays.
 
 After a page arrives, the app loads one more page while a window of a loaded group is open. It loads at most 5 extra pages, 100 feeds, for one page request. At most 4 feed detail reads of a page run at the same time. The pager keeps its loading state during the extra loads, and the tiles show when the loads stop.
 
@@ -242,14 +242,14 @@ Settings has a value for the window length in days. The value is 1 to 60. The de
 
 - The value is in `config.toml` with `#[serde(default)]`, so an older `config.toml` keeps loading.
 - A change of the value makes the groups again in the mounted view. The curator does not move away and back.
-- The Settings row uses the shared guarded editor of [ADR 0069](0069-grouped-settings-and-selective-presets.md) task 002.
+- The Settings row uses the shared guarded editor of [ADR 0069](../0069-grouped-settings-and-selective-presets.md) task 002.
 - **Configuration exception.** ADR 0066 holds back each configuration-format change until its task 004 passes. The operator made one exception on 2026-10-23: this setting adds one key with `#[serde(default)]`. The exception releases no other key, preset or format change.
 
 ### 10. One Artist Page With Two Levels
 
 An artist page has one layout and one of two identities. The page says which identity it has.
 
-- **Feed level.** The page of a feed that albums name, keyed by its feed GUID ([ADR 0077](0077-publisher-feed-artist-binding.md) Decision 1). It shows the feed title, its confirmation level and the releases of Decisions 11.2 to 11.4.
+- **Feed level.** The page of a feed that albums name, keyed by its feed GUID ([ADR 0077](../0077-publisher-feed-artist-binding.md) Decision 1). It shows the feed title, its confirmation level and the releases of Decisions 11.2 to 11.4.
 - **Name level.** A labeled grouping of the releases that name an artist text and name no publisher feed, for example "Releases that name Ledbetter". Its level word is "Name only". The page says that a name is not an identity. A name level page never merges with a feed page. The "Matched by name" rule below lists such releases on a feed page, marked as inferred.
   The key of a name is its sort key, as Stophammer ADR 0070 gives it: white space collapsed and lowercase. Two names that differ only in case or white space are one name.
 - **Matched by name.** A name can match exactly one artist feed. Then the feed page also lists the releases of that name, in a section "Matched by name". The section says that the relationship is inferred from the name.
@@ -373,7 +373,7 @@ The Music content area has one navigation stack. Each page change goes into it: 
 
 - A page shows the back icons and its title (R-TOOLBAR-1). No page shows a breadcrumb.
 - Back and Forward show a page at the scroll position that it had in that history entry. A new open of a page, by a sidebar click, a row, a link or a search, shows the page at the top.
-- No screen keeps a second navigation stack. This completes [ADR 0046](0046-workspace-frame-architecture.md) Invariant 2 for Music.
+- No screen keeps a second navigation stack. This completes [ADR 0046](../0046-workspace-frame-architecture.md) Invariant 2 for Music.
 
 ### 13. Selection Is One Shared Behavior In One List Bar
 
@@ -400,7 +400,7 @@ The controls of the selection are in one list bar:
 7. A destructive action keeps its role (musicindex ADR 0042 R-ACT-4) and its confirmation.
 8. The page has no selection band and no selection bar at its bottom.
 
-Each page moves to the list bar in a packet of the [ADR 0090 phase plan](../plans/adr-0090-list-bar-phase-plan.md). Until its packet, a page keeps its earlier position: "Select" in the title row of the list page, and the action bar at the bottom of the list.
+Each page moves to the list bar in a packet of the [ADR 0090 phase plan](../../plans/adr-0090-list-bar-phase-plan.md). Until its packet, a page keeps its earlier position: "Select" in the title row of the list page, and the action bar at the bottom of the list.
 
 A list page has its title row above its rows. A later packet decides if that row is the list bar, and checks musicindex ADR 0080 R-LIST-1 item 4 first. A change to that rule needs a record in `../musicindex`.
 
@@ -431,9 +431,9 @@ These host rules apply to the RSS request of a download only. They do not apply 
 
 ### 16. Each Track Row Keeps A Place For Audition
 
-Each track row and each release page keep a position for an audition control. The audition player of [ADR 0068](0068-show-cue-and-audition-isolation.md) fills it. Until then, no control shows in that position: a control that cannot act is absent.
+Each track row and each release page keep a position for an audition control. The audition player of [ADR 0068](../0068-show-cue-and-audition-isolation.md) fills it. Until then, no control shows in that position: a control that cannot act is absent.
 
-Open point: [ADR 0068](0068-show-cue-and-audition-isolation.md) Answer 1, B, Accepted on 2026-11-11, puts the Audition part in the now-playing panel (Decision 18). Thus the row position can be not necessary. The operator decides this point before the ADR 0068 packets start, and until then this rule stays.
+Open point: [ADR 0068](../0068-show-cue-and-audition-isolation.md) Answer 1, B, Accepted on 2026-11-11, puts the Audition part in the now-playing panel (Decision 18). Thus the row position can be not necessary. The operator decides this point before the ADR 0068 packets start, and until then this rule stays.
 
 ### 17. The Logo Frames A Collection
 
@@ -455,7 +455,7 @@ The right side holds the panel of R-SHELL-1 item 5, only while something plays o
 - Play stays on the current page and opens the panel. It does not move to the Show page.
 - The curator can expand and collapse the panel.
 
-ADR 0068 decides the audio route of Play. Its [revision of 2026-11-11](0068-show-cue-and-audition-isolation.md#revision-for-the-adr-0089-shell---2026-11-11) gives the panel a Show part and an Audition part.
+ADR 0068 decides the audio route of Play. Its [revision of 2026-11-11](../0068-show-cue-and-audition-isolation.md#revision-for-the-adr-0089-shell---2026-11-11) gives the panel a Show part and an Audition part.
 
 ### 19. Inspect Sources Is A Sheet
 
@@ -540,7 +540,7 @@ After the curator stops typing for a pause, the search runs against the Library 
 
 ### 25. The Index Receives Filters, Never Syntax
 
-HitIt sends the words and the phrases in `q`, and each Index field as its own parameter. Stophammer never parses the field syntax (musicindex ADR 0049 R-QUERY-1 item 4). [Open request 10](../plans/hitit-open-requests.md#10-search-accepts-words-phrases-and-field-filters) asked for these parameters. Stophammer deployed them in release 0.15.0.
+HitIt sends the words and the phrases in `q`, and each Index field as its own parameter. Stophammer never parses the field syntax (musicindex ADR 0049 R-QUERY-1 item 4). [Open request 10](../../plans/hitit-open-requests.md#10-search-accepts-words-phrases-and-field-filters) asked for these parameters. Stophammer deployed them in release 0.15.0.
 
 - `q` holds the words and the phrases with no `-`. A query with fields and no word sends no `q`.
 - `artist:`, `title:` and `release:` give the parameters `artist`, `title` and `release`. Two values of one field join with a space, so each value applies.
@@ -706,7 +706,7 @@ Mechanical criteria, each at the layer that owns it:
 - A result of an older generation does not change the search page view model.
 - A saved search with field text gives the same typed query after a restart.
 
-Visual criteria, for the operator, in Light and Dark, at normal and narrow width. [Pending human checks](../pending-human-checks.md) holds each open check.
+Visual criteria, for the operator, in Light and Dark, at normal and narrow width. [Pending human checks](../../pending-human-checks.md) holds each open check.
 
 - The app starts on Releases, and an item opens over its list.
 - Back returns to the list at the same scroll position, with the row marked.
@@ -728,7 +728,7 @@ Visual criteria, for the operator, in Light and Dark, at normal and narrow width
 
 ## Item Map
 
-Each decision, section and invariant of [ADR 0116](archive/0116-the-music-shell-pages-lists-and-search.md) has the same number and name here. Only these items change:
+Each decision, section and invariant of [ADR 0116](0116-the-music-shell-pages-lists-and-search.md) has the same number and name here. Only these items change:
 
 | Item of ADR 0116 | Change in this ADR |
 | --- | --- |

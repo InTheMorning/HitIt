@@ -83,16 +83,16 @@ The app name is HitIt, with the machine name `hitit`
 
 ### Music Shell
 
-- [ADR 0126](docs/adr/0126-the-music-shell-pages-lists-and-search.md) is the
+- [ADR 0132](docs/adr/0132-the-music-shell-pages-lists-and-search.md) is the
   current record for the Music pages, lists and search. It restates the
-  archived ADR 0116 and ADR 0098 with the same decision numbers. The item map
+  archived ADRs 0126, 0116 and 0098 with the same decision numbers. The item map
   of ADR 0098 gives the place of each item of the archived ADRs 0084 to 0087,
   0089 and 0090.
 - My playlists has the Curator Order only, with no sort menu and no Reverse.
   Its Rows view and its Tiles view show that order, and only a row moves
-  (ADR 0126 Decision 5).
+  (ADR 0132 Decision 5).
 - Public playlists gives one row for each curator feed, then "Other playlists"
-  (ADR 0126 Decision 26, musicindex ADR 0119 R-CURATOR-7). Its checks are open
+  (ADR 0132 Decision 26, musicindex ADR 0119 R-CURATOR-7). Its checks are open
   in section 57.
 - [ADR 0126 task 001](docs/tasks/adr-0126-task-001-the-link-states-use-the-shared-words.md)
   applies the link state words of musicindex ADR 0143. Its checks are open in
@@ -128,6 +128,9 @@ The app name is HitIt, with the machine name `hitit`
   [Task 005](docs/tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)
   gives the Music Index values after `release:` and `host:`. Its visual
   checks are open in section 82.
+- [ADR 0132 task 001](docs/tasks/adr-0132-task-001-the-field-list-opens-on-typed-text.md)
+  opens the search field list on typed text only, with one line for each row
+  (ADR 0132 Decision 23). Its check V1 is open in section 85.
 - [ADR 0131](docs/adr/0131-the-status-bar-undoes-a-removal.md), the undo of a
   removal in the status bar:
   [task 001](docs/tasks/adr-0131-task-001-undo-of-a-removal.md) is implemented.
@@ -249,11 +252,11 @@ The app name is HitIt, with the machine name `hitit`
 - The MP4 `TYER` difference in "Update n files": the fix is implemented.
   [ADR 0080 packet 013](docs/tasks/adr-0080-task-013-mp4-date-shares-one-value.md)
   owns the open operator check.
-- A Music column must bring a focused control into view (ADR 0126 Invariants).
+- A Music column must bring a focused control into view (ADR 0132 Invariants).
   [ADR 0090 task 005](docs/tasks/adr-0090-task-005-each-music-column-shows-the-focus.md)
   implements the fix. Its checks are open in section 15.
 - A feed page with two or more roles shows "Publisher", and Sir Libre Records
-  shows "Publisher" for `rel="recordLabel"`. ADR 0126 Decision 11.7 and
+  shows "Publisher" for `rel="recordLabel"`. ADR 0132 Decision 11.7 and
   musicindex ADR 0097 own the rules.
   [ADR 0085 task 001](docs/tasks/adr-0085-task-001-type-label-of-known-roles.md)
   implements the fix. Its checks are open in section 16.
@@ -333,21 +336,21 @@ A defect stays in this list until the operator passes its checks.
 playlists and Live, then Show, Inbox and Settings. Music is curation and holds
 index results and the library together. `Show` is broadcasting. Search is a
 toolbar command on each page, and the Search destination holds the saved
-searches. ADR 0126 Decision 1.
+searches. ADR 0132 Decision 1.
 
-**One list bar above the rows.** A list of selectable rows has one bar directly above its rows, with selection at its left and sort and view at its right. ADR 0126 Decision 13. The singles group page and the window group page have it, and the [phase plan](docs/plans/adr-0090-list-bar-phase-plan.md) moves each other page.
+**One list bar above the rows.** A list of selectable rows has one bar directly above its rows, with selection at its left and sort and view at its right. ADR 0132 Decision 13. The singles group page and the window group page have it, and the [phase plan](docs/plans/adr-0090-list-bar-phase-plan.md) moves each other page.
 
 **Curation shows nothing operational.** While nothing plays and no show is
 active, `Music` and `Settings` show no queue, no transport, and no broadcast
-status. A surface that cannot act is absent, not disabled. ADR 0126 Decision 18.
+status. A surface that cannot act is absent, not disabled. ADR 0132 Decision 18.
 
-**One page for each item.** A list is a page, and an item opens over it (musicindex ADR 0080, ADR 0126 Decision 6). Each release, track, artist and playlist has one
-page, whatever its origin. The Library is a state that each page and list shows, not a place. ADR 0126 Decision 6.
+**One page for each item.** A list is a page, and an item opens over it (musicindex ADR 0080, ADR 0132 Decision 6). Each release, track, artist and playlist has one
+page, whatever its origin. The Library is a state that each page and list shows, not a place. ADR 0132 Decision 6.
 
 **The words of a feed role.** A feed shows the word of its role, not the RSS word. The word rules are a convention
-with no word guard: musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7, and ADR 0126 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, with a confirmed role or with the role from the release.
-A link state uses the words of musicindex ADR 0143 R-LINKSTATE-2: "Artist · role from the release" and "claim" (ADR 0126 Decisions 11 and 26). A role that only one side gives is "role from the release". A link whose two sides give different roles does not count, and its section is "Links that disagree on the role" (musicindex ADR 0132 items 83 and 84, ADR 0126 Decision 11.3).
-Each artist list shows the stated artists, then the artists with a role from the release, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0126 Decision 11.8).
+with no word guard: musicindex ADR 0102 R-WORD-3, R-WORD-4 and R-WORD-7, and ADR 0132 Decision 11 applies them here. A feed that albums name through a confirmed link is an artist, with a confirmed role or with the role from the release.
+A link state uses the words of musicindex ADR 0143 R-LINKSTATE-2: "Artist · role from the release" and "claim" (ADR 0132 Decisions 11 and 26). A role that only one side gives is "role from the release". A link whose two sides give different roles does not count, and its section is "Links that disagree on the role" (musicindex ADR 0132 items 83 and 84, ADR 0132 Decision 11.3).
+Each artist list shows the stated artists, then the artists with a role from the release, then the names with no feed (musicindex ADR 0057 R-ARTIST-1, ADR 0132 Decision 11.8).
 
 **Shared interface rules come from musicindex.** The musicindex ADRs of ADR 0124 Decision 11 own the interface rules that
 musicindex.org, Studio and HitIt share. ADR 0124 adopts them and gives the HitIt design language. A change to a

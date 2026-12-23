@@ -10,7 +10,7 @@ HitIt shows the words of musicindex ADR 0143 for a link state. A playlist in "Ot
 
 ## Authority
 
-[ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md) Decisions 11 and 26 own the words of the item pages and of Public playlists in HitIt. They restate musicindex ADR 0143 R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) and musicindex ADR 0081 R-CURATOR-5 item 3. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decisions 11 and 26 own the words of the item pages and of Public playlists in HitIt. They restate musicindex ADR 0143 R-LINKSTATE-2 (musicindex commits `1c10054` and `e074914`) and musicindex ADR 0081 R-CURATOR-5 item 3. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. `/tmp` is a RAM disk: put no file of more than 100 MB there, and delete your temporary files at the end.
 

@@ -10,7 +10,7 @@ HitIt divides the links with no agreed role into the two cases of musicindex ADR
 
 ## Authority
 
-[ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md) Decisions 11.2, 11.3, 11.6, 11.7 and 11.8 own these rules. Its "Changed by" line of 2026-12-12 restates musicindex ADR 0132 items 83, 84 and 89, and musicindex ADR 0143 R-LINKSTATE-3. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decisions 11.2, 11.3, 11.6, 11.7 and 11.8 own these rules. Its "Changed by" line of 2026-12-12 restates musicindex ADR 0132 items 83, 84 and 89, and musicindex ADR 0143 R-LINKSTATE-3. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. `/tmp` is a RAM disk: put no file of more than 100 MB there, and delete your temporary files at the end.
 

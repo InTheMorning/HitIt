@@ -44,7 +44,7 @@ enum Surface {
     Playlist,
     Row(Row),
     Search(&'static str),
-    SearchError,
+    SearchKind(&'static str),
     PageMenu(Page),
     Menu(Menu),
     MusicBrainz,
@@ -126,9 +126,9 @@ const SHEETS: &[SheetCase] = &[
         Surface::StudioConfirm(crate::view_models::show::studio::StudioShowAction::Delete)
     ),
     sheet!("Copy Public Playlist", Surface::CopyPlaylist),
-    sheet!("Search field list, fields", Surface::Search("")),
+    sheet!("Search field list, fixed values", Surface::SearchKind("")),
     sheet!("Search field list, matching fields", Surface::Search("art")),
-    sheet!("Search field list, error", Surface::SearchError),
+    sheet!("Search field list, error", Surface::SearchKind("wrong")),
     sheet!("MusicBrainz release picker", Surface::MusicBrainz),
     // Release, track, singles group and list bars use this shared popover.
     sheet!(
@@ -562,14 +562,14 @@ impl Host {
             }
             Some(Surface::Menu(menu)) => self.menu_content(menu, cx),
             Some(Surface::Search(query)) => self.search_list(query),
-            Some(Surface::SearchError) => {
+            Some(Surface::SearchKind(value)) => {
                 use crate::view_models::search_query::{QueryFieldName, QUERY_FIELDS};
                 let token = QUERY_FIELDS
                     .iter()
                     .find(|field| field.name == QueryFieldName::Kind)
                     .expect("the shared field table has Kind")
                     .token;
-                self.search_list(&format!("{token}wrong"))
+                self.search_list(&format!("{token}{value}"))
             }
             Some(Surface::PageMenu(page)) => {
                 use crate::view_models::{

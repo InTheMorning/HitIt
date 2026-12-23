@@ -63,23 +63,21 @@ pub enum FieldListOpening {
     /// The list does not show.
     #[default]
     Closed,
-    /// The list shows.
+    /// The list can show rows or notices for the current text.
     Open,
 }
 
 /// One event that changes the open state of the field list.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FieldListEvent {
-    /// The search field got the keyboard focus.
+    /// The search field got the keyboard focus. Focus opens no list.
     Focus,
     /// The search field lost the keyboard focus.
     Blur,
-    /// A left mouse button went down in the search field.
-    Click,
     /// The text of the search field changed.
     Change,
-    /// The cursor or the selection moved, and the text did not change.
-    CursorMoved,
+    /// The input changed with no `InputEvent::Change`.
+    CursorMoved { list_shown: bool },
     /// The Escape key closed the list.
     Escape,
     /// A mouse button went down outside the search field and the list.
@@ -118,26 +116,21 @@ impl FieldListState {
     fn apply_event(&mut self, event: FieldListEvent) {
         match event {
             FieldListEvent::Focus => {
-                // ADR 0087 Decision 3: only a click or typing opens the list.
-                // The field gets the focus again when the window gets the
-                // focus, and from each shortcut.
                 self.focused = true;
                 self.selected = None;
             }
-            FieldListEvent::Click | FieldListEvent::Inserted => {
-                // After a row goes into the text, the list stays open for
-                // the next term. Thus the state does not depend on the order
-                // of this event and the `Change` of the edit.
-                self.opening = FieldListOpening::Open;
-                self.selected = None;
-            }
-            FieldListEvent::Change => {
+            FieldListEvent::Change | FieldListEvent::Inserted => {
                 if self.focused {
                     self.opening = FieldListOpening::Open;
                 }
                 self.selected = None;
             }
-            FieldListEvent::CursorMoved => self.selected = None,
+            FieldListEvent::CursorMoved { list_shown } => {
+                if !list_shown {
+                    self.opening = FieldListOpening::Closed;
+                }
+                self.selected = None;
+            }
             FieldListEvent::Escape | FieldListEvent::Submit | FieldListEvent::OutsideClick => {
                 self.opening = FieldListOpening::Closed;
             }
@@ -431,11 +424,19 @@ impl FieldListVm {
                     .next()
                     .is_some_and(char::is_whitespace);
             let edit = ValueEdit { range, add_space };
-            rows.extend(list.rows.iter().map(|row| match row {
-                FieldListRow::Field(info) => {
-                    field_row(info, edit.range.clone(), scope, values, state.visit)
+            let has_field_prefix = !edit.range.is_empty();
+            rows.extend(list.rows.iter().filter_map(|row| match row {
+                FieldListRow::Field(info) if has_field_prefix => Some(field_row(
+                    info,
+                    edit.range.clone(),
+                    scope,
+                    values,
+                    state.visit,
+                )),
+                FieldListRow::Field(_) => None,
+                FieldListRow::Value { field, value } => {
+                    Some(value_row(*field, value, &edit, scope))
                 }
-                FieldListRow::Value { field, value } => value_row(*field, value, &edit, scope),
             }));
             if let Some(request) = &list.names {
                 let library = values.library.matching(request.field, &request.prefix);
@@ -986,30 +987,22 @@ mod tests {
     }
 
     #[test]
-    fn adr_0087_field_list_r87_4_01_empty_text_shows_each_field() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), 12);
-        for (row, info) in vm.rows.iter().zip(
-            QUERY_FIELDS
-                .iter()
-                .filter(|info| info.name != QueryFieldName::Role),
-        ) {
-            assert_eq!(row.kind, FieldListRowKind::Field { field: info.name });
-            assert_eq!(row.label, info.token);
-            assert_eq!(row.values_text.as_deref(), Some(info.values_text));
-            let first = row.examples.first().expect("each field row has an example");
-            assert_eq!(first.text, info.example);
-            assert!(!row.selected);
+    fn adr_0132_search_field_list_requires_a_typed_field_prefix() {
+        for text in ["", "-", "foo ", "kind:single ", "artist:\"Haleen Moss\" "] {
+            assert_eq!(build_end(text, FieldListOpening::Open), None, "{text:?}");
         }
-        assert!(vm.notices.is_empty());
-        assert_eq!(vm.selected, None);
-    }
-
-    fn field_row_of<'a>(vm: &'a FieldListVm, token: &str) -> &'a FieldListRowVm {
-        vm.rows
-            .iter()
-            .find(|row| row.label == token)
-            .expect("the row exists")
+        for text in ["ar", "kind:"] {
+            assert_eq!(
+                FieldListVm::build(
+                    text,
+                    0..2,
+                    &state(FieldListOpening::Open),
+                    &FieldValueRows::EMPTY
+                ),
+                None,
+                "{text:?}"
+            );
+        }
     }
 
     fn build_visit(text: &str, library: &LibraryFieldValues, visit: u64) -> FieldListVm {
@@ -1033,24 +1026,26 @@ mod tests {
     /// renderer draws it muted.
     #[test]
     fn adr_0058_placeholder_row_selects_its_text_and_runs_no_search() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
         for info in QUERY_FIELDS
             .iter()
             .filter(|info| info.placeholder.is_some())
         {
             let placeholder = info.placeholder.expect("filtered");
-            let row = field_row_of(&vm, info.token);
+            let prefix = bare_token(info.token);
+            let vm = build_end(prefix, FieldListOpening::Open).expect("the list shows");
+            let row = row(&vm, info.token);
             let example = &row.examples[0];
             assert_eq!(example.kind, FieldExampleKind::Placeholder);
             let click = example.click.as_ref().expect("a placeholder has a click");
-            let text = click.edit.apply("");
+            let text = click.edit.apply(prefix);
             assert_eq!(text, info.example);
             assert_eq!(&text[click.select.clone()], placeholder);
             // The edit puts text only. No action submits the search.
             assert_eq!(row.action, FieldListRowAction::InsertField(info.name));
         }
         // A field with no placeholder keeps its fixed example.
-        let kind = field_row_of(&vm, "kind:");
+        let vm = build_end("kind", FieldListOpening::Open).expect("the list shows");
+        let kind = row(&vm, "kind:");
         assert_eq!(kind.examples.len(), 1);
         assert_eq!(kind.examples[0].kind, FieldExampleKind::Fixed);
         assert!(kind.examples[0].click.is_none());
@@ -1060,12 +1055,13 @@ mod tests {
     /// example.
     #[test]
     fn adr_0058_no_label_calls_a_placeholder_an_example() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
         for info in QUERY_FIELDS
             .iter()
             .filter(|info| info.placeholder.is_some())
         {
-            let row = field_row_of(&vm, info.token);
+            let prefix = bare_token(info.token);
+            let vm = build_end(prefix, FieldListOpening::Open).expect("the list shows");
+            let row = row(&vm, info.token);
             assert!(!row.a11y_label.contains("example"), "{}", row.a11y_label);
             assert!(row.a11y_label.contains("placeholder"));
         }
@@ -1077,13 +1073,14 @@ mod tests {
     fn adr_0058_runnable_example_quotes_a_loaded_value() {
         let library =
             LibraryFieldValues::from_texts(&["Haleen Moss"], &["Aged Friends"], &["Friday show"]);
-        let vm = build_visit("", &library, 1);
         for (token, value) in [
             ("artist:", "Haleen Moss"),
             ("release:", "Aged Friends"),
             ("playlist:", "Friday show"),
         ] {
-            let row = field_row_of(&vm, token);
+            let prefix = bare_token(token);
+            let vm = build_visit(prefix, &library, 1);
+            let row = row(&vm, token);
             assert_eq!(row.examples.len(), 2, "{token}");
             let runnable = &row.examples[1];
             assert_eq!(runnable.kind, FieldExampleKind::Runnable);
@@ -1092,12 +1089,13 @@ mod tests {
                 format!("{token}{}", quote_field_value(value))
             );
             let click = runnable.click.as_ref().expect("a runnable example clicks");
-            assert_eq!(click.edit.apply(""), runnable.text);
+            assert_eq!(click.edit.apply(prefix), runnable.text);
             assert_eq!(click.select, runnable.text.len()..runnable.text.len());
         }
         // The loaded data has no track title, so `title:` shows only its
         // placeholder.
-        assert_eq!(field_row_of(&vm, "title:").examples.len(), 1);
+        let vm = build_visit("title", &library, 1);
+        assert_eq!(row(&vm, "title:").examples.len(), 1);
     }
 
     /// musicindex ADR 0058 R-QUERY-12 item 2: two visits can give two
@@ -1107,14 +1105,14 @@ mod tests {
         let library = LibraryFieldValues::from_texts(&["Ann", "Bob", "Cyd", "Dee"], &[], &[]);
         let mut list = state(FieldListOpening::Closed);
         list.apply(FieldListEvent::Focus);
-        list.apply(FieldListEvent::Click);
+        list.apply(FieldListEvent::Change);
         let first = list.visit;
         list.apply(FieldListEvent::Escape);
-        list.apply(FieldListEvent::Click);
+        list.apply(FieldListEvent::Change);
         assert_eq!(list.visit, first + 1);
         let example_of = |visit: u64| {
-            let vm = build_visit("", &library, visit);
-            field_row_of(&vm, "artist:").examples[1].text.clone()
+            let vm = build_visit("art", &library, visit);
+            row(&vm, "artist:").examples[1].text.clone()
         };
         let texts: BTreeSet<String> = (first..first + 4).map(example_of).collect();
         assert!(texts.len() > 1, "visits gave one example: {texts:?}");
@@ -1126,9 +1124,9 @@ mod tests {
     /// shows only the placeholder.
     #[test]
     fn adr_0058_no_loaded_data_gives_only_the_placeholder() {
-        let vm = build_visit("", &LibraryFieldValues::default(), 5);
         for token in ["artist:", "title:", "release:", "playlist:"] {
-            let row = field_row_of(&vm, token);
+            let vm = build_visit(bare_token(token), &LibraryFieldValues::default(), 5);
+            let row = row(&vm, token);
             assert_eq!(row.examples.len(), 1, "{token}");
             assert_eq!(row.examples[0].kind, FieldExampleKind::Placeholder);
         }
@@ -1183,11 +1181,15 @@ mod tests {
 
     #[test]
     fn adr_0087_field_list_r87_4_05_library_only_fields_have_a_mark() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
-        for row in &vm.rows {
-            let library_only = matches!(row.label.as_str(), "is:" | "playlist:" | "has:");
+        for info in QUERY_FIELDS
+            .iter()
+            .filter(|info| info.name != QueryFieldName::Role)
+        {
+            let vm =
+                build_end(bare_token(info.token), FieldListOpening::Open).expect("the list shows");
+            let library_only = matches!(info.token, "is:" | "playlist:" | "has:");
             let expected = library_only.then_some(FieldListMark::LibraryOnly);
-            assert_eq!(row.mark, expected, "row {}", row.label);
+            assert_eq!(row(&vm, info.token).mark, expected, "row {}", info.token);
         }
         assert_eq!(FieldListMark::LibraryOnly.label(), "Library only");
     }
@@ -1210,19 +1212,18 @@ mod tests {
 
     #[test]
     fn adr_0087_field_list_r87_4_07_scope_conflict_makes_rows_unavailable() {
-        let vm = build_at("in:index ", 9, FieldListOpening::Open).expect("the list shows");
-        for row in &vm.rows {
-            let library_only = matches!(row.label.as_str(), "is:" | "playlist:" | "has:");
-            if library_only {
-                assert_eq!(
-                    row.availability,
-                    FieldListRowAvailability::Unavailable(FieldListRowUnavailable::ScopeConflict)
-                );
-                assert_eq!(row.note.as_deref(), Some("Not available with in:index"));
-            } else {
-                assert_eq!(row.availability, FieldListRowAvailability::Available);
-                assert_eq!(row.note, None);
-            }
+        for (text, label) in [
+            ("in:index i", "is:"),
+            ("in:index p", "playlist:"),
+            ("in:index h", "has:"),
+        ] {
+            let vm = build_end(text, FieldListOpening::Open).expect("the list shows");
+            let row = row(&vm, label);
+            assert_eq!(
+                row.availability,
+                FieldListRowAvailability::Unavailable(FieldListRowUnavailable::ScopeConflict)
+            );
+            assert_eq!(row.note.as_deref(), Some("Not available with in:index"));
         }
         let vm = build_at("is:ready in:", 12, FieldListOpening::Open).expect("the list shows");
         assert_eq!(
@@ -1268,21 +1269,16 @@ mod tests {
             FieldListKeyOutcome::Select(3)
         );
 
-        // In `in:index `, the rows 9 to 11 (`is:`, `playlist:`, `has:`)
-        // are not available.
-        let vm = build_at("in:index ", 9, FieldListOpening::Open).expect("the list shows");
-        let at = |index| with_selected(vm.clone(), index);
+        let vm = build_end("in:index i", FieldListOpening::Open).expect("the list shows");
+        let available = vm.rows.iter().position(|row| row.label == "in:").unwrap();
+        let unavailable = vm.rows.iter().position(|row| row.label == "is:").unwrap();
         assert_eq!(
-            at(Some(8)).key(FieldListKey::Down),
-            FieldListKeyOutcome::Select(0)
+            with_selected(vm.clone(), Some(available)).key(FieldListKey::Down),
+            FieldListKeyOutcome::Select(available)
         );
         assert_eq!(
-            at(Some(0)).key(FieldListKey::Up),
-            FieldListKeyOutcome::Select(8)
-        );
-        assert_eq!(
-            at(None).key(FieldListKey::Up),
-            FieldListKeyOutcome::Select(8)
+            with_selected(vm, Some(unavailable)).key(FieldListKey::Up),
+            FieldListKeyOutcome::Select(available)
         );
 
         let mut vm = build_end("kind:", FieldListOpening::Open).expect("the list shows");
@@ -1356,8 +1352,8 @@ mod tests {
     }
 
     #[test]
-    fn adr_0087_field_list_r87_4_12_escape_closes_and_change_or_click_opens() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
+    fn adr_0132_search_field_list_escape_closes_and_change_opens() {
+        let vm = build_end("art", FieldListOpening::Open).expect("the list shows");
         assert_eq!(vm.key(FieldListKey::Escape), FieldListKeyOutcome::Close);
 
         let mut state = state(FieldListOpening::Open);
@@ -1367,10 +1363,6 @@ mod tests {
             None
         );
         state.apply(FieldListEvent::Change);
-        assert!(FieldListVm::build("ar", 2..2, &state, &FieldValueRows::EMPTY).is_some());
-        state.apply(FieldListEvent::Escape);
-        state.apply(FieldListEvent::Click);
-        assert_eq!(state.opening, FieldListOpening::Open);
         assert!(FieldListVm::build("ar", 2..2, &state, &FieldValueRows::EMPTY).is_some());
     }
 
@@ -1401,24 +1393,30 @@ mod tests {
         assert_eq!(state.opening, FieldListOpening::Closed);
         assert!(state.focused);
 
-        for event in [FieldListEvent::Change, FieldListEvent::CursorMoved] {
+        for event in [
+            FieldListEvent::Change,
+            FieldListEvent::CursorMoved { list_shown: true },
+        ] {
             state.select(Some(1));
             state.apply(event);
             assert_eq!(state.selected, None, "{event:?}");
         }
         state.select(Some(1));
         let opening = state.opening;
-        state.apply(FieldListEvent::CursorMoved);
+        state.apply(FieldListEvent::CursorMoved { list_shown: true });
         assert_eq!(state.opening, opening);
+        state.apply(FieldListEvent::CursorMoved { list_shown: false });
+        assert_eq!(state.opening, FieldListOpening::Closed);
     }
 
     #[test]
     fn adr_0087_field_list_r87_4_15_labels_and_actions() {
-        let vm = build_end("", FieldListOpening::Open).expect("the list shows");
+        let vm = build_end("art", FieldListOpening::Open).expect("the list shows");
         assert_eq!(
             row(&vm, "artist:").a11y_label,
             "Field artist:, an artist name, placeholder artist:\"artist name\""
         );
+        let vm = build_end("is", FieldListOpening::Open).expect("the list shows");
         assert!(row(&vm, "is:").a11y_label.ends_with(", Library only"));
         for row in &vm.rows {
             let FieldListRowKind::Field { field } = &row.kind else {
@@ -1446,7 +1444,7 @@ mod tests {
             );
         }
 
-        let vm = build_at("in:index ", 9, FieldListOpening::Open).expect("the list shows");
+        let vm = build_end("in:index is", FieldListOpening::Open).expect("the list shows");
         assert_eq!(
             row(&vm, "is:").a11y_label,
             "Field is:, downloaded, partial, ready, removed, for example is:downloaded, Library only, \
@@ -1472,7 +1470,7 @@ mod tests {
         for (text, opening) in [
             ("café ar", FieldListOpening::Open),
             ("é kind:s", FieldListOpening::Open),
-            ("naïve ", FieldListOpening::Open),
+            ("naïve a", FieldListOpening::Open),
             ("ü in:", FieldListOpening::Open),
         ] {
             let vm = build_end(text, opening).expect("the list shows");
@@ -1482,135 +1480,6 @@ mod tests {
                 let changed = row.edit.apply(text);
                 assert!(changed.is_char_boundary(row.edit.cursor), "{text:?}");
             }
-        }
-    }
-
-    /// Asserts that the list for `text` at its end shows one `Field` row
-    /// for each row of `QUERY_FIELDS`, in that order.
-    fn assert_each_field(text: &str) -> FieldListVm {
-        let vm = build_end(text, FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), QUERY_FIELDS.len() - 1, "{text:?}");
-        for (row, info) in vm.rows.iter().zip(
-            QUERY_FIELDS
-                .iter()
-                .filter(|info| info.name != QueryFieldName::Role),
-        ) {
-            assert_eq!(
-                row.kind,
-                FieldListRowKind::Field { field: info.name },
-                "{text:?}"
-            );
-        }
-        vm
-    }
-
-    /// R87-8-01 (ADR 0087 packet 008): after a plain word and a space, the
-    /// list shows each field. A selection still gives no list.
-    #[test]
-    fn adr_0087_field_list_r87_8_01_each_field_after_a_word_and_a_space() {
-        let vm = assert_each_field("haleen ");
-        for row in &vm.rows {
-            assert_eq!(row.edit.range, 7..7, "row {}", row.label);
-        }
-        for text in ["", "ar", "kind:", "haleen "] {
-            assert_eq!(
-                FieldListVm::build(
-                    text,
-                    0..2,
-                    &state(FieldListOpening::Open),
-                    &FieldValueRows::EMPTY
-                ),
-                None,
-                "{text:?}"
-            );
-        }
-    }
-
-    /// R87-8-02 (ADR 0087 packet 008): after `in:index ` typed by hand, the
-    /// list shows each field, and Down skips the three Library-only rows.
-    #[test]
-    fn adr_0087_field_list_r87_8_02_each_field_after_in_index_and_a_space() {
-        let vm = build_at("in:index ", 9, FieldListOpening::Open).expect("the list shows");
-        assert_eq!(vm.rows.len(), 12);
-        for label in ["is:", "playlist:", "has:"] {
-            assert_eq!(
-                row(&vm, label).availability,
-                FieldListRowAvailability::Unavailable(FieldListRowUnavailable::ScopeConflict)
-            );
-            assert_eq!(
-                row(&vm, label).note.as_deref(),
-                Some("Not available with in:index")
-            );
-        }
-        assert_eq!(vm.key(FieldListKey::Down), FieldListKeyOutcome::Select(0));
-        let mut selected = None;
-        for _ in 0..vm.rows.len() * 2 {
-            let FieldListKeyOutcome::Select(next) =
-                with_selected(vm.clone(), selected).key(FieldListKey::Down)
-            else {
-                panic!("Down selects a row");
-            };
-            assert!(vm.rows[next].availability.is_available(), "row {next}");
-            selected = Some(next);
-        }
-    }
-
-    /// R87-8-03 (ADR 0087 packet 008): after a field term and a space, and
-    /// after a value row put a value and a space into the text, the list
-    /// shows each field.
-    #[test]
-    fn adr_0087_field_list_r87_8_03_each_field_after_a_field_term() {
-        let vm = assert_each_field("kind:single ");
-        assert_each_field("artist:\"Haleen Moss\" ");
-
-        let release = vm
-            .rows
-            .iter()
-            .position(|row| row.label == "release:")
-            .expect("the release: row");
-        let FieldListKeyOutcome::Apply(edit) =
-            with_selected(vm, Some(release)).key(FieldListKey::Tab)
-        else {
-            panic!("Tab applies the selected row");
-        };
-        assert_eq!(edit.apply("kind:single "), "kind:single release:");
-        assert_eq!(edit.cursor, 20);
-    }
-
-    /// R87-8-04 (ADR 0087 packet 008): `Inserted` keeps the list open in
-    /// each order with `Change`. Escape, the search and a blur close it.
-    #[test]
-    fn adr_0087_field_list_r87_8_04_inserted_keeps_the_list_open() {
-        let open = FieldListState {
-            selected: Some(1),
-            ..state(FieldListOpening::Open)
-        };
-
-        let mut inserted = open;
-        inserted.apply(FieldListEvent::Inserted);
-        assert_eq!(inserted.opening, FieldListOpening::Open);
-        assert_eq!(inserted.selected, None);
-
-        for events in [
-            [FieldListEvent::Inserted, FieldListEvent::Change],
-            [FieldListEvent::Change, FieldListEvent::Inserted],
-        ] {
-            let mut state = open;
-            for event in events {
-                state.apply(event);
-            }
-            assert_eq!(state.opening, FieldListOpening::Open, "{events:?}");
-        }
-
-        for event in [
-            FieldListEvent::Escape,
-            FieldListEvent::Submit,
-            FieldListEvent::OutsideClick,
-            FieldListEvent::Blur,
-        ] {
-            let mut state = open;
-            state.apply(event);
-            assert_eq!(state.opening, FieldListOpening::Closed, "{event:?}");
         }
     }
 
@@ -2027,12 +1896,11 @@ mod tests {
                 search_role_filter,
                 ..musicindex_search::plan::PlanOptions::default()
             };
-            let list =
-                FieldListVm::build_with("", 0..0, &state, &FieldValueRows::EMPTY, options).unwrap();
-            assert_eq!(
-                list.rows.iter().any(|row| row.label.contains("role:")),
-                search_role_filter
-            );
+            let list = FieldListVm::build_with("ro", 2..2, &state, &FieldValueRows::EMPTY, options);
+            assert_eq!(list.is_some(), search_role_filter);
+            if let Some(list) = list {
+                assert_eq!(labels(&list), ["role:"]);
+            }
         }
     }
 }

@@ -10,7 +10,7 @@ After `release:` with a typed prefix, the field list shows the release titles of
 
 ## Authority
 
-[ADR 0126](../adr/0126-the-music-shell-pages-lists-and-search.md) Decision 23, which applies musicindex ADR 0112 R-QUERY-19 and R-QUERY-20. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
+[ADR 0126](../adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decision 23, which applies musicindex ADR 0112 R-QUERY-19 and R-QUERY-20. The `rust-dev` skill applies to each Rust change. Write each comment in Simplified Technical English (`~/.agents/skills/asd-ste100/SKILL.md`).
 
 An implementer does not commit. It leaves the change in the working tree and reports. `/tmp` is a RAM disk: put no file of more than 100 MB there, and delete your temporary files at the end. Before each Cargo command, run `. /tmp/claude-1000/s/475123854851/scratchpad/env.sh` in the same shell, and use `--offline --locked`. Do not change `Cargo.toml` or `Cargo.lock`. Do not run the app.
 

@@ -199,7 +199,7 @@ The [agent walk of 2026-12-11](reviews/agent-walk-2026-12-11.md#section-2-with-t
 - Packet 030 V4: [ADR 0116 task 006](tasks/adr-0116-task-006-each-submitted-search-keeps-its-page.md) is Implemented.
   Its V1 and V2 are open. Each submitted search keeps its history entry. The agent did not start the app.
 
-[ADR 0126](adr/0126-the-music-shell-pages-lists-and-search.md) Decision 1 (restated from ADR 0116) retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
+[ADR 0126](adr/archive/0126-the-music-shell-pages-lists-and-search.md) Decision 1 (restated from ADR 0116) retires ADR 0083 task 007 V6, packet 031 V9 and packet 033 V8, because the Tracks list and Discover are no destinations now.
 
 ## Method: Reach A Publisher Service State
 
@@ -418,7 +418,7 @@ target/debug/hitit &
 mv ~/.config/hitit/config.toml.v009-check ~/.config/hitit/config.toml
 ```
 
-  For packet 010, start the app with the usual configuration. Click the empty search field and scroll the field list to its end.
+  For packet 010, start the app with the usual configuration. Type `artist:a` in the search field and scroll the field list to its end. A click opens no list (ADR 0132 Decision 23).
 - The open checks:
   - [ADR 0087 packet 009](tasks/adr-0087-task-009-one-error-for-the-latest-text.md) V1 and V2. V1 replaces packet 007 V4. With MusicIndex not reachable, a live run of `haleen` then `haleen d` shows one note for `haleen d` and no retained action for a live run. V2 checks that Enter keeps one retained action with "Edit endpoint".
   - [ADR 0087 packet 010](tasks/adr-0087-task-010-field-list-row-height.md) V1 to V5. V1 walks packet 004 V1 again. V3 walks packet 005 V7 again. Each row keeps its height, the list scrolls to its end, and the scroll bar covers no text.
@@ -482,7 +482,7 @@ target/debug/hitit &
 - [Packet 013](tasks/adr-0089-task-013-narrow-tab-bar.md) V1 to V3: the tab bar.
 - [Packet 014](tasks/adr-0089-task-014-row-rules.md) V1 to V4: the rows.
 - [Packet 015](tasks/adr-0089-task-015-inspect-sources-sheet.md) V1 to V4: the sheet.
-- The search field list (ADR 0087 Decision 3), reported in the walk of 2026-11-06: a click on the page or the sidebar closes the list. A click on a list row keeps it open. A click on Search opens no list, and no list opens when the window gets the focus again.
+- The search field list (ADR 0087 Decision 3), reported in the walk of 2026-11-06: a click on the page or the sidebar closes the list. A click on a list row keeps it open. A click in the search field or on Search opens no list (ADR 0132 Decision 23), and no list opens when the window gets the focus again.
 - The keyboard focus (ADR 0089 Decision 9): Tab reaches the sidebar rows and the list. A row shows the focus when the list gets it. A mouse click shows no ring.
 - The letter bar (ADR 0089 Decision 9): Tab stops once at the bar. Left, Right, Home and End move the cursor with no request. Enter or Space runs the letter.
 - Edit Query (ADR 0089 Decision 4): the toolbar field holds the query with its field list. The title shows "Editing: <name>" with Save Query and Cancel. Enter saves, Escape cancels, and leaving the page or a new search cancels.
@@ -524,7 +524,7 @@ target/debug/hitit &
   | Packet 7 | Use item 4 of "What The Agent Could Not Run" to find names with numbers. Open a Library list that shows them, and select A to Z |
   | Packets 8 and 9, R-WORD-9, musicindex ADR 0057 | Click Artists and select "All". For R-WORD-9, click the letter `#` |
   | Packet 3 and ADR 0092 | Click My playlists. Push Tab until a row shows the focus |
-  | The search pins | Click the empty search field. For `kind:foo` and `-remix`, push Ctrl+F, type the text and push Enter |
+  | The search pins | For `kind:foo` and `-remix`, push Ctrl+F, type the text and push Enter |
   | R-WORD-10 | Push Ctrl+F, type `Sir Libre Records` and push Enter. Open the Artists tab and the feed row. Do the same for `Crash Landing` |
   | R-WORD-9, search | Push Ctrl+F, type `olamide` and push Enter. Open the Artists tab. Do the same for `jsmovie` |
 - musicindex ADR 0054 replaces the reverse icon of packets 1 to 9 on 2026-11-08. A sort menu lists the usual and the reversed direction of each sort. The tracks of a release and the entries of a public playlist have a text toggle "Reverse". The steps below use these controls.
@@ -554,7 +554,7 @@ target/debug/hitit &
 - Packet 9: on Artists in All, the sort menu lists A to Z and Newest. Newest starts with the artists of the newest releases and shows no letter bar. The menu entry "Oldest" reverses it. In Library, Newest puts the artist of the newest Library release first.
 - Packet 9, Show more and the scope: the agent Xvfb run of 2026-11-08 shows, in Light and Dark, that "Show more" with Newest in All adds rows after the last row. With Newest selected, "In Library" shows "No artists yet" in the empty Library, and "All" shows the rows again with Newest.
 - The pin of `musicindex-search` at `634e4cc` (ADR 0091): Enter on `kind:foo` shows "This search cannot run". Enter on `-remix` shows the note "Music Index needs a word or a field to search for" above the Library rows. The Artists tab of `kind:single` shows "kind: does not apply to artists and labels". The agent screenshots of 2026-11-08 show these. A person checks that the words are clear.
-- The pin at `e84bab5` (musicindex ADR 0058 R-QUERY-11 and R-QUERY-12): click the empty search field. The rows `artist:`, `title:` and `release:` show a muted placeholder such as `artist:"artist name"`. `artist:` and `release:` also show a darker example from the Library.
+- The pin at `e84bab5` (musicindex ADR 0058 R-QUERY-11 and R-QUERY-12): type `a`, `t` and `re` in the search field, one at a time (ADR 0132 Decision 23). The rows `artist:`, `title:` and `release:` show a muted placeholder such as `artist:"artist name"`. `artist:` and `release:` also show a darker example from the Library.
 - The pin at `e84bab5`, the clicks: click the placeholder. The field shows `artist:"artist name"` with "artist name" selected, and no search runs. When you type a name, the search runs. When you click a darker example, the search runs.
 - The pin at `e84bab5`, the visits: close and open the list again. The darker examples can change. The agent screenshots of 2026-11-08 show these in Light and Dark. A person checks that the placeholder and the example are easy to tell apart.
 - musicindex ADR 0085 R-WORD-10: open the feed pages of Sir Libre Records and Crash Landing. Each page has a shared releases section below the releases.
@@ -909,10 +909,10 @@ Task: [ADR 0101 task 012](tasks/adr-0101-task-012-light-levels-on-surfaces.md).
 
 - V1: in Light, the page is white. The toolbar, the cards of Show and the Cuelist panel are light gray. Tell if the gray toolbar is correct.
 - V2: in Light, open My playlists with one playlist or more. An open playlist entry is white in its gray group.
-- V3: open the sort menu of Releases and click in the search field. Each layer has one soft shadow, in Light and in Dark.
+- V3: open the sort menu of Releases. Then type `a` in the search field. Each layer has one soft shadow, in Light and in Dark.
 - V4: move the pointer over a row of Releases. The hover fill shows in Light and in Dark.
 - V5: the Dark theme looks as before.
-- V6: make the window 300 px high and click in the search field. The field list stops at the window bottom and scrolls.
+- V6: make the window 300 px high and type `artist:a` in the search field. The field list stops at the window bottom and scrolls.
 - Incorrect: a group is white in Light, or a layer has no shadow or two shadows.
 - Incorrect: a hover does not show on a list row, or the field list goes below the window.
 
@@ -1590,3 +1590,11 @@ The agent walked V1 and V2 on Xvfb on 2026-12-23 with a scratch Library, and the
 For V1, examine the message and "Undo" in the status bar at a normal width and at a narrow width.
 For V2, make sure the tracks come back at their earlier positions, with the button and with Ctrl+Z.
 [Task 001](tasks/adr-0131-task-001-undo-of-a-removal.md#operator-visual-check)
+
+## 85. ADR 0132 Task 001 The Search Field List - 2026-12-23
+
+Operator visual check V1 remains open.
+The agent walked it on Xvfb on 2026-12-23 with a scratch Library, and the results were correct.
+For V1, examine the one-line rows in Light and in Dark, at a normal width and at a narrow width.
+The list opens on typed text only. A click in the field opens no list.
+[Task 001](tasks/adr-0132-task-001-the-field-list-opens-on-typed-text.md#operator-visual-check)
