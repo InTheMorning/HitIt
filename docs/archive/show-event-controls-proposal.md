@@ -262,7 +262,7 @@ not establish successful delivery. The card describes readiness for the
 selected event and cannot claim it is ready because another event is configured.
 
 Attach already invokes `target add --replace`, as specified by
-[task 014](../tasks/archive/adr-0059-task-014-attach-event-to-publisher-target.md) and
+task 014 (`docs/tasks/archive/adr-0059-task-014-attach-event-to-publisher-target.md`, deleted on 2026-12-23) and
 enforced by `adr_0059_packet_014_attach_event_replaces_target_and_restarts_publisher`
 in the publisher-target service tests (situational, ADR 0059). An existing
 association at that name is replaced; the operator does not need to detach it
