@@ -28,36 +28,33 @@ use crate::view_models::track_metadata_grid::{
 };
 
 pub(super) fn metadata_group_cell(
-    group: crate::metadata::MetadataGroupRow,
+    group: &crate::metadata::MetadataGroupRow,
     columns: u16,
     cx: &mut Context<LibraryApp>,
 ) -> gpui::AnyElement {
     let group_key = group.key;
     let display = TrackMetadataGridVm::group_heading_display(
-        &group.label,
+        group_key,
         group.unused_count,
-        group_key.as_deref(),
+        group.has_disclosure,
     );
-    let expanded = group.expanded;
-    if let (Some(group_key), Some(disclosure_id)) = (group_key, display.disclosure_id) {
-        return TrackMetadataGroupCell::new(TrackMetadataGroupDisplay {
-            label: SharedString::from(display.label),
-            columns,
-        })
-        .disclosure_group(
-            SharedString::from(disclosure_id),
-            !expanded,
-            cx.listener(move |this, _, _, cx| {
-                this.toggle_id3_frame_group(group_key.clone(), cx);
-            }),
-        )
-        .into_any_element();
-    }
-    TrackMetadataGroupCell::new(TrackMetadataGroupDisplay {
+    let cell = TrackMetadataGroupCell::new(TrackMetadataGroupDisplay {
         label: SharedString::from(display.label),
+        a11y_label: SharedString::from(display.a11y_label),
         columns,
-    })
-    .into_any_element()
+    });
+    if let Some(disclosure_id) = display.disclosure_id {
+        return cell
+            .disclosure_group(
+                SharedString::from(disclosure_id),
+                !group.expanded,
+                cx.listener(move |this, _, _, cx| {
+                    this.toggle_id3_frame_group(group_key.to_owned(), cx);
+                }),
+            )
+            .into_any_element();
+    }
+    cell.into_any_element()
 }
 
 pub(super) fn metadata_rss_cell(
@@ -84,7 +81,7 @@ pub(super) fn metadata_rss_cell(
         cx,
     );
     TrackMetadataFieldCell::new(TrackMetadataFieldDisplay {
-        label: SharedString::from(TrackMetadataGridVm::field_label(&row.field)),
+        label: SharedString::from(TrackMetadataGridVm::row_field_label(row)),
         value: value_element,
     })
     .into_any_element()

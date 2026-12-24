@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 010: The Tag And Metadata Labels
 
-Status: Ready - 2026-12-24. Run 1 is implemented. Run 2, V1 and V2 are open.
+Status: Implemented - 2026-12-24. Runs 1 and 2 are implemented. The main session walked V1 and V2.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 010 and its section "The Two Uses Of A Metadata Name".
@@ -120,3 +120,28 @@ Run 1 is implemented. These English texts changed:
 - A count has the group separator of the number formatter, for example "Update 1,000 files" (R-LANG-5).
 
 These texts stay in the code: the `anyhow` causes, the reasons of the tag crate, the frame names, the identifiers of controls and the actor name "Library tag update". Packet 011 examines the actor names, because the maintenance report shows them.
+
+## Result Of Run 2
+
+Run 2 is implemented. These English texts changed:
+
+- The summary of one payment route is "[1 item]". It was "[1 items]".
+- The MusicBrainz release picker shows "1 track". It was "1 tracks".
+- A count has the group separator of the number formatter, for example "1,000 tracks" (R-LANG-5).
+
+The row data keeps the English field keys and the raw value "Yes". The grid view model gives each shown name. The guard `local_track_pubdate_and_explicit_projection_path_is_guarded` now searches for the constant `EXPLICIT_METADATA_YES`. Its meaning is the same.
+
+These functions had no production user and are deleted: `feed_title`, `track_title`, `id3_header_title`, `summarize_contributors`, `expanded_metadata_display_value` and `id3_field_display_label`.
+
+These texts stay in the code: the frame identifiers, the MusicBrainz relation types, the instrument names and the `anyhow` causes.
+
+Packet 011 owns the other texts of a download result. They are in `src/application/conversion_recovery.rs`, `src/subscribe_service.rs`, `src/subscribe_service/materialization.rs`, `src/application/commands/feed.rs` and `src/application/commands/metadata.rs`. The packet first finds out which of them a view shows.
+
+Packet 011 also owns the words "show" and "hide" in `src/ui/primitives/section_header.rs`. The walk found them beside each group heading.
+
+## Agent Walk - 2026-12-24
+
+The main session walked the checks on Xvfb with a test library of one track. The language of the computer was Quebec French.
+
+- V1: Green. The sheet shows the field names, the group headings, "[3 items]" and the transcript summaries. The test track has no contributor, and the walk did not start a MusicBrainz lookup. Unit tests give those texts.
+- V2: Green. The button shows "Update 1 file", and the dialog shows each change with its file value. Escape closed the dialog, not "Cancel". The walk wrote no tag.

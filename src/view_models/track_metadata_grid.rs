@@ -7,11 +7,13 @@
 
 #![warn(clippy::pedantic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::localization::{label, message};
 use crate::metadata::{
     expanded_metadata_display_string, id3_frame_base, id3_frame_version,
     metadata_field_is_expandable, summarize_contributor_value, Id3FrameVersion, MetadataColumn,
+    PendingId3Edit,
 };
 use crate::track_compare::ComparisonStatus;
 
@@ -134,7 +136,7 @@ impl TrackMetadataGridVm {
         format_label
             .map(str::trim)
             .filter(|label| !label.is_empty())
-            .unwrap_or("Tags")
+            .unwrap_or_else(|| label("item-metadata-tags"))
     }
 
     #[must_use]
@@ -189,10 +191,127 @@ impl TrackMetadataGridVm {
     /// item 1, musicindex commit `49895b9`, operator choice of 2026-12-03).
     #[must_use]
     pub fn field_label(field: &str) -> String {
-        match field {
-            crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD => "Payments".to_string(),
-            _ => field.to_string(),
+        if let Some(instrument) = crate::metadata::performer_instrument_field(field) {
+            return message(
+                "tag-metadata-field-performer",
+                &[("instrument", instrument.into())],
+            );
         }
+        if let Some((name, number)) = field.rsplit_once(' ') {
+            if matches!(name, "Website" | "RSS feed website") {
+                if let Ok(position) = number.parse::<usize>() {
+                    if position < 2 || position.to_string() != number {
+                        return field.to_owned();
+                    }
+                    return message(
+                        "tag-metadata-field-numbered-website",
+                        &[
+                            ("field", Self::field_label(name).into()),
+                            ("number", position.into()),
+                        ],
+                    );
+                }
+            }
+        }
+        Self::fixed_field_label(field).unwrap_or(field).to_owned()
+    }
+
+    #[must_use]
+    pub fn row_field_label(row: &crate::metadata::AlignedCompareRow) -> String {
+        if row.id3_frame.is_none()
+            && row.musicbrainz_key.as_deref().is_some_and(|key| {
+                key.starts_with("release.relations.") || key.starts_with("release-group.relations.")
+            })
+        {
+            return row.field.clone();
+        }
+        Self::field_label(&row.field)
+    }
+
+    fn fixed_field_label(field: &str) -> Option<&'static str> {
+        Some(match field {
+            "Title" => label("item-feed-title-fact"),
+            "Artist" => label("item-metadata-artist"),
+            "Album artist" => label("playlist-check-field-album-artist"),
+            "Album/Feed" => label("tag-metadata-field-album-feed"),
+            "Track #" => label("item-metadata-track-number"),
+            "Publisher" => label("tag-metadata-field-publisher"),
+            "RSS track guid" => label("tag-metadata-field-rss-track-guid"),
+            "RSS feed guid" => label("tag-metadata-field-rss-feed-guid"),
+            "Nostr handle" => label("tag-metadata-field-nostr-handle"),
+            "RSS feed nostr handle" => label("tag-metadata-field-rss-feed-nostr-handle"),
+            "Website" => label("item-identity-website"),
+            "Funding" => label("tag-metadata-field-funding"),
+            "Label" => label("tag-metadata-field-label"),
+            "Language" => label("item-metadata-language"),
+            "License URL" => label("tag-metadata-field-license-url"),
+            "License name" => label("tag-metadata-field-license-name"),
+            "RSS feed website" => label("tag-metadata-field-rss-feed-website"),
+            "RSS feed funding" => label("tag-metadata-field-rss-feed-funding"),
+            "Release date" => label("tag-metadata-field-release-date"),
+            "Release year" => label("tag-metadata-field-release-year"),
+            "Duration" => label("item-metadata-duration"),
+            "Explicit" => label("item-metadata-explicit"),
+            "Artwork" => label("playlist-check-field-artwork"),
+            "Podcast Image" => label("tag-metadata-field-podcast-image"),
+            "Transcript" => label("tag-metadata-field-transcript"),
+            "Transcript text" => label("tag-metadata-field-transcript-text"),
+            "Contributors" => label("item-contributors-title"),
+            crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD => {
+                label("tag-metadata-field-value-routes")
+            }
+            "Description" => label("item-metadata-description"),
+            "Album description" => label("tag-metadata-field-album-description"),
+            "Source format" => label("tag-metadata-field-source-format"),
+            "RSS item pubdate" => label("tag-metadata-field-rss-item-pubdate"),
+            "Tempo" => label("tag-metadata-field-tempo"),
+            "MusicBrainz recording" => label("tag-metadata-field-musicbrainz-recording"),
+            "MusicBrainz release" => label("tag-metadata-field-musicbrainz-release"),
+            "MusicBrainz release group" => label("tag-metadata-field-musicbrainz-release-group"),
+            "Release country" => label("tag-metadata-field-release-country"),
+            "Release status" => label("tag-metadata-field-release-status"),
+            "Release packaging" => label("tag-metadata-field-release-packaging"),
+            "Barcode" => label("tag-metadata-field-barcode"),
+            "Release note" => label("tag-metadata-field-release-note"),
+            "Release type" => label("tag-metadata-field-release-type"),
+            "Release secondary types" => label("tag-metadata-field-release-secondary-types"),
+            "Media" => label("tag-metadata-field-media"),
+            "Disc #" => label("tag-metadata-field-disc-number"),
+            "Disc subtitle" => label("tag-metadata-field-disc-subtitle"),
+            "Track note" => label("tag-metadata-field-track-note"),
+            "ISRC" => label("tag-metadata-field-isrc"),
+            "License" => label("tag-metadata-field-license"),
+            "Involved people" => label("tag-metadata-field-involved-people"),
+            "Original lyricist" => label("tag-metadata-field-original-lyricist"),
+            "Original artist" => label("tag-metadata-field-original-artist"),
+            "Remixer" => label("tag-metadata-field-remixer"),
+            "Composer" => label("tag-metadata-field-composer"),
+            "Lyricist" => label("tag-metadata-field-lyricist"),
+            "Lead performer" => label("tag-metadata-field-lead-performer"),
+            "Conductor" => label("tag-metadata-field-conductor"),
+            "File format" => label("tag-metadata-field-file-format"),
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub fn pending_id3_conflict_descriptions(
+        edits: &BTreeMap<String, PendingId3Edit>,
+    ) -> Vec<String> {
+        crate::metadata::pending_id3_conflicts(edits)
+            .into_iter()
+            .map(|(target, fields)| {
+                let fields = fields
+                    .into_iter()
+                    .map(Self::field_label)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                message(
+                    "tag-metadata-conflict-target",
+                    &[("target", target.into()), ("fields", fields.into())],
+                )
+            })
+            .collect()
     }
 
     #[must_use]
@@ -259,11 +378,6 @@ impl TrackMetadataGridVm {
     #[must_use]
     pub fn used_id3_field_row_id(frame_id: &str) -> String {
         format!("id3-field-{}", Self::compare_row_id(frame_id))
-    }
-
-    #[must_use]
-    pub fn id3_field_display_label(frame_id: &str) -> String {
-        format!("ID3 {frame_id}")
     }
 
     #[must_use]
@@ -355,14 +469,14 @@ impl TrackMetadataGridVm {
         fallback: ValueRoutesSummaryFallback,
     ) -> String {
         if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(raw_value) {
-            format!("[{} items]", arr.len())
+            message("tag-metadata-items-summary", &[("count", arr.len().into())])
         } else {
             match fallback {
                 ValueRoutesSummaryFallback::DisplayValue => display_value.to_string(),
                 ValueRoutesSummaryFallback::MultilineCount => {
                     let lines = display_value.lines().count();
                     if lines > 1 {
-                        format!("[{lines} lines]")
+                        message("tag-metadata-lines-summary", &[("count", lines.into())])
                     } else {
                         display_value.to_string()
                     }
@@ -438,26 +552,59 @@ impl TrackMetadataGridVm {
         }
     }
 
+    fn group_label(key: &str) -> &'static str {
+        match key {
+            "identification-release-structure" => {
+                label("tag-metadata-group-identification-release-structure")
+            }
+            "people-credits" => label("tag-metadata-group-people-credits"),
+            "descriptive-technical-rights-text" => {
+                label("tag-metadata-group-descriptive-technical-rights-text")
+            }
+            "url-link-frames" => label("tag-metadata-group-url-link-frames"),
+            "lyrics-comments-artwork-user-facing-content" => {
+                label("tag-metadata-group-lyrics-comments-artwork-user-facing-content")
+            }
+            "identity-linking-private-registration" => {
+                label("tag-metadata-group-identity-linking-private-registration")
+            }
+            "timing-seeking-audio-analysis-playback-control" => {
+                label("tag-metadata-group-timing-seeking-audio-analysis-playback-control")
+            }
+            "music-disc-acquisition-commerce" => {
+                label("tag-metadata-group-music-disc-acquisition-commerce")
+            }
+            _ => label("tag-metadata-group-other"),
+        }
+    }
+
     #[must_use]
-    pub fn group_heading_label(label: &str, unused_count: usize) -> String {
+    pub fn group_heading_label(key: &str, unused_count: usize) -> String {
+        let heading = Self::group_label(key);
         if unused_count == 0 {
-            label.to_string()
+            heading.to_string()
         } else {
-            format!("{label} ({unused_count} unused)")
+            message(
+                "tag-metadata-group-unused",
+                &[("heading", heading.into()), ("count", unused_count.into())],
+            )
         }
     }
 
     #[must_use]
     pub fn group_heading_display(
-        label: &str,
+        key: &str,
         unused_count: usize,
-        group_key: Option<&str>,
+        has_disclosure: bool,
     ) -> TrackMetadataGroupHeadingDisplay {
-        let label = Self::group_heading_label(label, unused_count);
+        let label = Self::group_heading_label(key, unused_count);
         TrackMetadataGroupHeadingDisplay {
-            a11y_label: format!("Toggle {label} metadata group"),
+            a11y_label: message(
+                "tag-metadata-group-accessible",
+                &[("heading", label.as_str().into())],
+            ),
             label,
-            disclosure_id: group_key.map(|key| format!("section:id3-frame-group:{key}")),
+            disclosure_id: has_disclosure.then(|| format!("section:id3-frame-group:{key}")),
         }
     }
 
@@ -498,7 +645,6 @@ impl TrackMetadataGridVm {
         raw_value: &str,
         base_display: &str,
     ) -> String {
-        let source = if column == "id3" { "file tag" } else { "RSS" };
         let value = Self::expandable_cell_summary(
             field,
             raw_value,
@@ -506,7 +652,15 @@ impl TrackMetadataGridVm {
             None,
             ValueRoutesSummaryFallback::DisplayValue,
         );
-        format!("{}, {source}: {value}", Self::field_label(field))
+        let values = [
+            ("field", Self::field_label(field).into()),
+            ("value", value.into()),
+        ];
+        if column == "id3" {
+            message("tag-metadata-file-cell-accessible", &values)
+        } else {
+            message("tag-metadata-rss-cell-accessible", &values)
+        }
     }
 
     #[must_use]
@@ -557,7 +711,7 @@ impl TrackMetadataGridVm {
 
     pub fn new(show_id3: bool, show_musicbrainz: bool, tag_column_label: &str) -> Self {
         let mut headings = vec![TrackMetadataGridHeading {
-            label: "RSS".to_string(),
+            label: label("item-identity-rss").to_string(),
             indent: 96.0,
         }];
         if show_id3 {
@@ -925,10 +1079,6 @@ mod tests {
             TrackMetadataGridVm::used_id3_field_row_id("TIT2"),
             "id3-field-tit2"
         );
-        assert_eq!(
-            TrackMetadataGridVm::id3_field_display_label("TIT2"),
-            "ID3 TIT2"
-        );
     }
 
     #[test]
@@ -1148,7 +1298,7 @@ mod tests {
                 None,
                 ValueRoutesSummaryFallback::DisplayValue,
             ),
-            "[1 items]"
+            "[1 item]"
         );
         assert_eq!(
             TrackMetadataGridVm::expandable_cell_summary(
@@ -1293,32 +1443,193 @@ mod tests {
     }
 
     #[test]
-    fn group_heading_label_appends_unused_count_only_when_present() {
+    fn adr_0162_metadata_rows_have_english_labels() {
+        let metadata = include_str!("../metadata.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let compare = include_str!("../track_compare.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let (_, subscribe) = include_str!("../subscribe_service.rs")
+            .split_once("pub fn compare_downloaded_track_path(")
+            .unwrap();
+        let subscribe = subscribe.split("#[cfg(test)]").next().unwrap();
+        let mut fields = BTreeSet::new();
+        for (source, marker, preceding_arguments) in [
+            (metadata, "push_track_metadata_row(", 2),
+            (metadata, "push_compare_row(", 1),
+            (metadata, "push_if_differs(", 1),
+            (metadata, "push_musicbrainz_only_row(", 3),
+            (metadata, "push(", 0),
+            (metadata, "field:", 0),
+            (metadata, "class(", 1),
+            (metadata, "const INVOLVED: &str =", 0),
+            (compare, "comparison_row(", 0),
+            (subscribe, "crate::metadata::push_compare_row(", 1),
+        ] {
+            for arguments in source.split(marker).skip(1) {
+                let argument = arguments
+                    .splitn(preceding_arguments + 1, ',')
+                    .last()
+                    .unwrap();
+                if let Some((field, _)) = argument
+                    .trim_start()
+                    .strip_prefix('"')
+                    .and_then(|text| text.split_once('"'))
+                {
+                    fields.insert(field);
+                }
+            }
+        }
+        assert!(fields.len() >= 50);
+        for field in fields {
+            let expected = if field == crate::metadata::MUSICINDEX_VALUE_ROUTES_FIELD {
+                "Payments"
+            } else {
+                field
+            };
+            assert_eq!(
+                TrackMetadataGridVm::fixed_field_label(field),
+                Some(expected),
+                "{field}"
+            );
+            assert_eq!(TrackMetadataGridVm::field_label(field), expected);
+        }
         assert_eq!(
-            TrackMetadataGridVm::group_heading_label("People", 0),
-            "People"
+            TrackMetadataGridVm::field_label("TXXX:Podcast Description"),
+            "TXXX:Podcast Description"
         );
         assert_eq!(
-            TrackMetadataGridVm::group_heading_label("People", 3),
-            "People (3 unused)"
+            TrackMetadataGridVm::field_label("official homepage"),
+            "official homepage"
+        );
+        assert_eq!(
+            TrackMetadataGridVm::field_label("Performer [guitar]"),
+            "Performer [guitar]"
+        );
+        assert_eq!(TrackMetadataGridVm::field_label("Website 2"), "Website 2");
+        assert_eq!(
+            TrackMetadataGridVm::field_label("RSS feed website 2"),
+            "RSS feed website 2"
+        );
+    }
+
+    #[test]
+    fn adr_0162_metadata_group_keys_have_english_headings() {
+        let headings = [
+            "Identification / release structure",
+            "People / credits",
+            "Descriptive / technical / rights text",
+            "URL link frames",
+            "Lyrics / comments / artwork / user-facing content",
+            "Identity / linking / private / registration",
+            "Timing / seeking / audio-analysis / playback-control",
+            "Music-disc / acquisition / commerce",
+        ];
+        assert_eq!(crate::metadata::ID3V24_FRAME_GROUPS.len(), headings.len());
+        for (key, heading) in crate::metadata::ID3V24_FRAME_GROUPS.iter().zip(headings) {
+            assert_eq!(TrackMetadataGridVm::group_heading_label(key, 0), heading);
+        }
+        assert_eq!(
+            TrackMetadataGridVm::group_heading_label(crate::metadata::OTHER_METADATA_GROUP, 0),
+            "Other metadata"
+        );
+        assert_eq!(
+            TrackMetadataGridVm::group_heading_label("people-credits", 1),
+            "People / credits (1 unused)"
+        );
+        assert_eq!(
+            TrackMetadataGridVm::group_heading_label("people-credits", 2),
+            "People / credits (2 unused)"
+        );
+    }
+
+    #[test]
+    fn adr_0162_metadata_value_summaries_cover_counts() {
+        for (raw, expected) in [
+            ("[]", "[0 items]"),
+            ("[{}]", "[1 item]"),
+            ("[{}, {}]", "[2 items]"),
+        ] {
+            assert_eq!(
+                TrackMetadataGridVm::value_routes_summary(
+                    raw,
+                    "",
+                    ValueRoutesSummaryFallback::DisplayValue
+                ),
+                expected
+            );
+        }
+        for (raw, expected) in [
+            ("", "Unknown"),
+            ("guitar: Alice", "1 contributor"),
+            ("guitar: Alice / drums: Bob", "2 contributors"),
+        ] {
+            assert_eq!(
+                TrackMetadataGridVm::contributor_summary(raw, "Unknown"),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_pending_conflicts_display_field_labels() {
+        let edits = BTreeMap::from([
+            (
+                "first".into(),
+                PendingId3Edit {
+                    field: "Value Routes".into(),
+                    frame: "TIT2".into(),
+                    value: "First".into(),
+                    source: MetadataColumn::Rss,
+                },
+            ),
+            (
+                "second".into(),
+                PendingId3Edit {
+                    field: "Title".into(),
+                    frame: "TIT2".into(),
+                    value: "Second".into(),
+                    source: MetadataColumn::MusicBrainz,
+                },
+            ),
+        ]);
+        assert_eq!(
+            TrackMetadataGridVm::pending_id3_conflict_descriptions(&edits),
+            ["TIT2 (Payments, Title)"]
+        );
+        assert_eq!(edits["first"].field, "Value Routes");
+    }
+
+    #[test]
+    fn group_heading_label_appends_unused_count_only_when_present() {
+        assert_eq!(
+            TrackMetadataGridVm::group_heading_label("people-credits", 0),
+            "People / credits"
+        );
+        assert_eq!(
+            TrackMetadataGridVm::group_heading_label("people-credits", 3),
+            "People / credits (3 unused)"
         );
     }
 
     #[test]
     fn group_heading_display_projects_label_and_disclosure_id() {
         assert_eq!(
-            TrackMetadataGridVm::group_heading_display("People", 3, Some("people-credits")),
+            TrackMetadataGridVm::group_heading_display("people-credits", 3, true),
             TrackMetadataGroupHeadingDisplay {
-                label: "People (3 unused)".to_string(),
-                a11y_label: "Toggle People (3 unused) metadata group".to_string(),
+                label: "People / credits (3 unused)".to_string(),
+                a11y_label: "Toggle People / credits (3 unused) metadata group".to_string(),
                 disclosure_id: Some("section:id3-frame-group:people-credits".to_string()),
             }
         );
         assert_eq!(
-            TrackMetadataGridVm::group_heading_display("People", 0, None),
+            TrackMetadataGridVm::group_heading_display("people-credits", 0, false),
             TrackMetadataGroupHeadingDisplay {
-                label: "People".to_string(),
-                a11y_label: "Toggle People metadata group".to_string(),
+                label: "People / credits".to_string(),
+                a11y_label: "Toggle People / credits metadata group".to_string(),
                 disclosure_id: None,
             }
         );

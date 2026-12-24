@@ -5,6 +5,7 @@ use crate::api::*;
 use crate::audio_tags::{
     id3v24_edit_label_is_writable, split_license_list, AudioTags, Id3Field, Id3v24Edit,
 };
+use crate::localization::{label, message};
 use crate::musicbrainz::{
     MusicBrainzCandidate, MusicBrainzLookup, MusicBrainzRelationOwner, MusicBrainzUrlRelation,
 };
@@ -23,34 +24,19 @@ pub const ID3V24_FRAME_IDS: &[&str] = &[
     "USER", "USLT", "WCOM", "WCOP", "WOAF", "WOAR", "WOAS", "WORS", "WPAY", "WPUB", "WXXX",
 ];
 
-pub const ID3V24_FRAME_GROUPS: &[(&str, &str)] = &[
-    (
-        "identification-release-structure",
-        "Identification / release structure",
-    ),
-    ("people-credits", "People / credits"),
-    (
-        "descriptive-technical-rights-text",
-        "Descriptive / technical / rights text",
-    ),
-    ("url-link-frames", "URL link frames"),
-    (
-        "lyrics-comments-artwork-user-facing-content",
-        "Lyrics / comments / artwork / user-facing content",
-    ),
-    (
-        "identity-linking-private-registration",
-        "Identity / linking / private / registration",
-    ),
-    (
-        "timing-seeking-audio-analysis-playback-control",
-        "Timing / seeking / audio-analysis / playback-control",
-    ),
-    (
-        "music-disc-acquisition-commerce",
-        "Music-disc / acquisition / commerce",
-    ),
+pub const ID3V24_FRAME_GROUPS: &[&str] = &[
+    "identification-release-structure",
+    "people-credits",
+    "descriptive-technical-rights-text",
+    "url-link-frames",
+    "lyrics-comments-artwork-user-facing-content",
+    "identity-linking-private-registration",
+    "timing-seeking-audio-analysis-playback-control",
+    "music-disc-acquisition-commerce",
 ];
+
+pub const OTHER_METADATA_GROUP: &str = "other";
+pub const EXPLICIT_METADATA_YES: &str = "Yes";
 
 pub const MUSICINDEX_METADATA_SOURCE: &str = "musicindex";
 pub const MUSICINDEX_VALUE_ROUTES_FIELD: &str = "Value Routes";
@@ -165,8 +151,8 @@ pub struct MetadataDragValue {
 
 #[derive(Clone, Debug)]
 pub struct MetadataGroupRow {
-    pub key: Option<String>,
-    pub label: String,
+    pub key: &'static str,
+    pub has_disclosure: bool,
     pub expanded: bool,
     pub unused_count: usize,
 }
@@ -581,7 +567,7 @@ pub fn feed_publication_date_from_parts(
 }
 
 fn explicit_metadata_value(explicit: bool) -> Option<String> {
-    explicit.then(|| "Yes".to_string())
+    explicit.then(|| EXPLICIT_METADATA_YES.to_string())
 }
 
 /// The track's own release date. ADR 0075 section 4: a feed fact never
@@ -844,71 +830,6 @@ fn normalized_source_value(value: Option<&str>) -> Option<String> {
 }
 
 // MusicBrainz helpers
-
-pub fn musicbrainz_release_summary(candidate: &MusicBrainzCandidate) -> String {
-    let mut parts = Vec::new();
-    if let Some(country) = &candidate.country {
-        parts.push(country.clone());
-    }
-    if let Some(format) = &candidate.format {
-        parts.push(format.clone());
-    }
-    if let Some(tracks) = candidate.total_tracks {
-        parts.push(format!("{tracks} tracks"));
-    }
-
-    let mut value = if parts.is_empty() {
-        candidate
-            .release_title
-            .clone()
-            .unwrap_or_else(|| candidate.title.clone())
-    } else {
-        parts.join(" - ")
-    };
-
-    if let Some(date) = &candidate.release_date {
-        value.push_str(&format!(" ({date})"));
-    }
-    value
-}
-
-pub fn musicbrainz_release_option_label(candidate: &MusicBrainzCandidate) -> String {
-    let release = candidate
-        .release_title
-        .clone()
-        .unwrap_or_else(|| candidate.title.clone());
-    format!("{} - {}", musicbrainz_release_summary(candidate), release)
-}
-
-pub fn musicbrainz_subtitle(
-    frame_musicbrainz_selected: usize,
-    result: &MusicBrainzLookupResult,
-    candidate: &MusicBrainzCandidate,
-) -> String {
-    let rank = if result
-        .lookup
-        .candidates
-        .get(frame_musicbrainz_selected)
-        .is_some()
-    {
-        frame_musicbrainz_selected + 1
-    } else {
-        1
-    };
-    let score = if let Some(musicbrainz_score) = candidate.musicbrainz_score {
-        format!(
-            "Best: #{} · {}% local · {} MB",
-            rank, candidate.similarity_score, musicbrainz_score
-        )
-    } else {
-        format!("Best: #{} · {}% local", rank, candidate.similarity_score)
-    };
-    if let Some(release_id) = &candidate.release_id {
-        format!("{score} · {release_id}")
-    } else {
-        format!("{score} · {}", candidate.recording_id)
-    }
-}
 
 // Metadata grid/rows
 
@@ -1857,17 +1778,12 @@ pub fn aligned_compare_rows(
 
     let mut rows = Vec::new();
     let aligned_frame_ids = aligned_id3_frame_ids(&grouped_rows);
-    for &(group_key, label) in ID3V24_FRAME_GROUPS {
+    for &group_key in ID3V24_FRAME_GROUPS {
         let group_rows = grouped_rows.remove(group_key).unwrap_or_default();
         let unused = unused_id3v24_frames_for_group(result, group_key);
         let used = used_id3_fields_for_group(result, group_key, &aligned_frame_ids);
         let expanded = expanded_id3_frame_groups.contains(group_key);
-        rows.push(metadata_group_row(
-            label,
-            Some(group_key),
-            expanded,
-            unused.len(),
-        ));
+        rows.push(metadata_group_row(group_key, true, expanded, unused.len()));
         rows.extend(
             group_rows
                 .into_iter()
@@ -1918,10 +1834,10 @@ pub fn grouped_metadata_rows(
     mut grouped_rows: BTreeMap<&'static str, Vec<MetadataGridRow>>,
 ) -> Vec<MetadataGridRow> {
     let mut rows = Vec::new();
-    for &(group_key, label) in ID3V24_FRAME_GROUPS {
+    for &group_key in ID3V24_FRAME_GROUPS {
         if let Some(group_rows) = grouped_rows.remove(group_key) {
             if !group_rows.is_empty() {
-                rows.push(metadata_group_row(label, None, false, 0));
+                rows.push(metadata_group_row(group_key, false, false, 0));
                 rows.extend(group_rows);
             }
         }
@@ -1929,7 +1845,7 @@ pub fn grouped_metadata_rows(
 
     for (_group_key, group_rows) in grouped_rows {
         if !group_rows.is_empty() {
-            rows.push(metadata_group_row("Other metadata", None, false, 0));
+            rows.push(metadata_group_row(OTHER_METADATA_GROUP, false, false, 0));
             rows.extend(group_rows);
         }
     }
@@ -2426,14 +2342,14 @@ fn source_value_for_metadata_field(field: &str, track_context: &TrackContext) ->
 }
 
 pub fn metadata_group_row(
-    label: &str,
-    key: Option<&str>,
+    key: &'static str,
+    has_disclosure: bool,
     expanded: bool,
     unused_count: usize,
 ) -> MetadataGridRow {
     MetadataGridRow::Group(MetadataGroupRow {
-        key: key.map(str::to_string),
-        label: label.to_string(),
+        key,
+        has_disclosure,
         expanded,
         unused_count,
     })
@@ -2733,7 +2649,12 @@ pub fn tmcl_errors(contributors: &[Contributor]) -> Vec<String> {
         .into_iter()
         .filter(|(_, frame, _)| *frame == "TMCL")
         .filter_map(|(field, _, value)| tmcl_value(&field, &value)?.err())
-        .map(|error| format!("App wrote no TMCL frame: {error}"))
+        .map(|error| {
+            message(
+                "tag-download-tmcl-failed",
+                &[("error", error.to_string().into())],
+            )
+        })
         .collect()
 }
 
@@ -2882,7 +2803,7 @@ pub fn id3v24_drag_copy_frame_is_writable(frame_label: &str) -> bool {
     frame_label != "TLEN" && id3v24_edit_label_is_writable(frame_label)
 }
 
-pub fn pending_id3_conflict_descriptions(edits: &BTreeMap<String, PendingId3Edit>) -> Vec<String> {
+pub fn pending_id3_conflicts(edits: &BTreeMap<String, PendingId3Edit>) -> Vec<(String, Vec<&str>)> {
     let mut by_target = BTreeMap::<String, Vec<&PendingId3Edit>>::new();
     for edit in edits.values() {
         by_target
@@ -2907,12 +2828,8 @@ pub fn pending_id3_conflict_descriptions(edits: &BTreeMap<String, PendingId3Edit
             if values.len() < 2 {
                 return None;
             }
-            let fields = edits
-                .iter()
-                .map(|edit| edit.field.as_str())
-                .collect::<Vec<_>>()
-                .join(", ");
-            Some(format!("{target} ({fields})"))
+            let fields = edits.iter().map(|edit| edit.field.as_str()).collect();
+            Some((target, fields))
         })
         .collect()
 }
@@ -3462,45 +3379,6 @@ pub fn release_year_from_value(value: &str) -> Option<String> {
 
 // Value summary helpers
 
-pub fn summarize_contributors(contributors: &[Contributor]) -> Option<String> {
-    if contributors.is_empty() {
-        return None;
-    }
-    let mut by_name = BTreeMap::<String, Vec<String>>::new();
-    for contributor in contributors {
-        let Some(name) = contributor
-            .name
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-        else {
-            continue;
-        };
-        let role = contributor.role.as_deref().map(str::trim).unwrap_or("");
-        if role.is_empty() {
-            by_name.entry(name.to_string()).or_default();
-        } else {
-            by_name
-                .entry(name.to_string())
-                .or_default()
-                .push(role.to_string());
-        }
-    }
-    Some(
-        by_name
-            .into_iter()
-            .map(|(name, roles)| {
-                if roles.is_empty() {
-                    name
-                } else {
-                    format!("{name}: {}", roles.join(", "))
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" · "),
-    )
-}
-
 /// The crate builds the text of `TXXX:Podcast Contributors` (musicindex
 /// ADR 0101). The function gives each pair a role and a name, so the crate
 /// gives no error for an empty part.
@@ -3792,8 +3670,9 @@ pub fn display_metadata_value(field: &str, value: &str) -> String {
     match field {
         "Contributors" => display_picard_people_list(value),
         "Value Routes" => display_value_routes(value),
-        "Transcript" => display_embedded_text_summary(value, "Embedded synced transcript"),
-        "Transcript text" => display_embedded_text_summary(value, "Embedded transcript"),
+        "Transcript" => display_embedded_text_summary(value, true),
+        "Transcript text" => display_embedded_text_summary(value, false),
+        "Explicit" if value == EXPLICIT_METADATA_YES => label("item-metadata-explicit-yes").into(),
         _ => value.to_string(),
     }
 }
@@ -3850,37 +3729,27 @@ pub fn display_pretty_json_tree(value: &str) -> Option<String> {
     serde_json::to_string_pretty(&json).ok()
 }
 
-fn display_embedded_text_summary(value: &str, label: &str) -> String {
+fn display_embedded_text_summary(value: &str, synced: bool) -> String {
     if value.starts_with("http://") || value.starts_with("https://") || value.starts_with('/') {
         return value.to_string();
     }
     let lines = value.lines().filter(|line| !line.trim().is_empty()).count();
-    if lines == 0 {
-        label.to_string()
+    let values = [("count", lines.into())];
+    if synced {
+        message("tag-metadata-synced-transcript-summary", &values)
     } else {
-        format!("{label} ({lines} line{})", plural(lines))
+        message("tag-metadata-transcript-summary", &values)
     }
 }
 
 pub fn summarize_contributor_value(value: &str) -> Option<String> {
     let count = grouped_contributor_entries(value).len();
-    match count {
-        0 => None,
-        1 => Some("1 contributor".into()),
-        count => Some(format!("{count} contributors")),
-    }
-}
-
-pub fn expanded_metadata_display_value<'a>(
-    field: &str,
-    raw_value: &'a str,
-    display_value: &'a str,
-) -> &'a str {
-    match field {
-        "Transcript" | "Transcript text" => raw_value,
-        _ if display_value.is_empty() => raw_value,
-        _ => display_value,
-    }
+    (count > 0).then(|| {
+        message(
+            "tag-metadata-contributors-summary",
+            &[("count", count.into())],
+        )
+    })
 }
 
 pub fn expanded_metadata_display_string(
@@ -3912,14 +3781,6 @@ fn grouped_contributor_entries(value: &str) -> Vec<(String, Vec<String>)> {
     grouped.into_iter().collect()
 }
 
-fn plural(count: usize) -> &'static str {
-    if count == 1 {
-        ""
-    } else {
-        "s"
-    }
-}
-
 pub fn selected_musicbrainz_candidate(
     frame_musicbrainz_selected: usize,
     result: &MusicBrainzLookupResult,
@@ -3931,35 +3792,10 @@ pub fn selected_musicbrainz_candidate(
         .or_else(|| result.lookup.candidates.first())
 }
 
-pub fn id3_header_title(result: &TagCompareResult) -> String {
-    result
-        .rows
-        .iter()
-        .find(|row| row.field == "Title")
-        .and_then(|row| row.tag_value.clone())
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| "Embedded id3".into())
-}
-
 // General helpers
 
 pub fn entity_key(entity_type: &str, entity_id: &str) -> String {
     format!("{entity_type}:{entity_id}")
-}
-
-pub fn feed_title(feed: &Feed) -> String {
-    feed.title
-        .clone()
-        .or_else(|| feed.feed_guid.clone())
-        .unwrap_or_else(|| "Untitled".into())
-}
-
-pub fn track_title(track: &Track) -> String {
-    track
-        .title
-        .clone()
-        .or_else(|| track.track_guid.clone())
-        .unwrap_or_else(|| "Untitled".into())
 }
 
 pub fn fmt_dur(secs: i32) -> String {
@@ -4147,12 +3983,12 @@ mod tests {
     use super::{
         aligned_compare_rows, auto_populated_pending_id3_edits, compare_id3_field_values,
         compare_track_rows, contributor_id3_rows, display_contributor_tree, display_metadata_value,
-        expand_woar_metadata_rows, expanded_metadata_display_string,
-        expanded_metadata_display_value, feed_publication_pubdate, feed_release_pubdate,
-        id3_frame_base, musicindex_contributors_id3_value, musicindex_release_date,
-        pending_id3_edits_for_apply, pending_id3_target_key, sanitize_track_context_source_text,
-        source_text_is_placeholder, summarize_contributor_value, track_metadata_rows,
-        track_release_pubdate, MetadataGridRow, TagCompareResult, TrackContext,
+        expand_woar_metadata_rows, expanded_metadata_display_string, feed_publication_pubdate,
+        feed_release_pubdate, id3_frame_base, musicindex_contributors_id3_value,
+        musicindex_release_date, pending_id3_edits_for_apply, pending_id3_target_key,
+        sanitize_track_context_source_text, source_text_is_placeholder,
+        summarize_contributor_value, track_metadata_rows, track_release_pubdate, MetadataGridRow,
+        TagCompareResult, TrackContext,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -4227,6 +4063,74 @@ mod tests {
     }
 
     #[test]
+    fn adr_0162_metadata_transcript_summaries_cover_counts() {
+        for (field, raw, expected) in [
+            ("Transcript text", "", "Embedded transcript"),
+            ("Transcript text", "one", "Embedded transcript (1 line)"),
+            (
+                "Transcript text",
+                "one\ntwo",
+                "Embedded transcript (2 lines)",
+            ),
+            ("Transcript", "", "Embedded synced transcript"),
+            ("Transcript", "one", "Embedded synced transcript (1 line)"),
+            (
+                "Transcript",
+                "one\ntwo",
+                "Embedded synced transcript (2 lines)",
+            ),
+        ] {
+            let summary = display_metadata_value(field, raw);
+            assert_eq!(summary, expected);
+            assert_eq!(expanded_metadata_display_string(field, raw, &summary), raw);
+        }
+        for url in [
+            "https://example.test/text",
+            "http://example.test/text",
+            "/text",
+        ] {
+            assert_eq!(display_metadata_value("Transcript text", url), url);
+        }
+    }
+
+    #[test]
+    fn adr_0162_metadata_pending_edit_keeps_raw_value() {
+        let track = Track {
+            explicit: Some(true),
+            payment_routes: Some(vec![crate::api::PaymentRoute {
+                recipient_name: Some("Alice".into()),
+                address: Some("alice@example.test".into()),
+                route_type: Some("lnaddress".into()),
+                split: Some(100.0),
+                ..crate::api::PaymentRoute::default()
+            }]),
+            ..Track::default()
+        };
+        let context = TrackContext::new(track, None);
+        let rows = track_metadata_rows(&context, None, false);
+        let explicit = data_row(&rows, "Explicit").unwrap();
+        assert_eq!(
+            explicit.rss_value.as_deref(),
+            Some(super::EXPLICIT_METADATA_YES)
+        );
+        assert_eq!(
+            display_metadata_value("Explicit", super::EXPLICIT_METADATA_YES),
+            "Yes"
+        );
+
+        let row = data_row(&rows, super::MUSICINDEX_VALUE_ROUTES_FIELD).unwrap();
+        let raw = row.rss_value.as_deref().unwrap();
+        let shown = display_metadata_value(&row.field, raw);
+        assert_ne!(shown, raw);
+        let edits =
+            auto_populated_pending_id3_edits(&rows, &BTreeMap::new(), &BTreeSet::new(), None);
+        let edit = &edits[&row.row_id];
+        assert_eq!(edit.field, "Value Routes");
+        assert_eq!(edit.frame, super::PODCAST_VALUE_ROUTES_FRAME);
+        assert_eq!(edit.value, raw);
+    }
+
+    #[test]
     fn contributor_values_display_as_grouped_name_role_lines() {
         let value = "guitarist: Alice / musician: Alice / audio engineer: Bob";
         assert_eq!(
@@ -4258,18 +4162,6 @@ mod tests {
         assert_eq!(
             expanded_metadata_display_string("Contributors", "Alice and Bob", "Alice and Bob"),
             "Alice and Bob"
-        );
-    }
-
-    #[test]
-    fn expanded_transcript_uses_raw_text() {
-        assert_eq!(
-            expanded_metadata_display_value(
-                "Transcript text",
-                "line one\nline two",
-                "Embedded transcript (2 lines)"
-            ),
-            "line one\nline two"
         );
     }
 

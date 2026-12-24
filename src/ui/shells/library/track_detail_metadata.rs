@@ -17,8 +17,7 @@ use crate::feed_service::track_row_to_track_context;
 use crate::library::{InspectorFrame, LazyPanel, LibraryApp};
 use crate::media::image_from_bytes;
 use crate::metadata::{
-    auto_populated_pending_id3_edits, pending_id3_conflict_descriptions, PendingId3Edit,
-    TagCompareResult, TrackContext,
+    auto_populated_pending_id3_edits, PendingId3Edit, TagCompareResult, TrackContext,
 };
 use crate::ui::composites::{
     action_button, destructive_button_space, ActionButtonDisplay, ActionRow, ActionRowDisplay,
@@ -144,7 +143,8 @@ fn render_inspect_sources_controls(
     pending_id3_edits: &BTreeMap<String, PendingId3Edit>,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
-    let pending_conflicts = pending_id3_conflict_descriptions(pending_id3_edits);
+    let pending_conflicts =
+        TrackMetadataGridVm::pending_id3_conflict_descriptions(pending_id3_edits);
     let metadata_state = track_metadata_action_state(frame);
     let inspector_display = frame.inspector_display(None);
     let metadata_target = EntityActionTarget::Track(TrackRef::LocalTrackId(frame.entity_id));

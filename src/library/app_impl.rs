@@ -46,8 +46,7 @@ use crate::library_path::LibraryRelativePath;
 use crate::localization::{label, message};
 use crate::media::ImageCache;
 use crate::metadata::{
-    auto_populated_pending_id3_edits, pending_id3_conflict_descriptions,
-    pending_id3_edits_for_apply, MusicBrainzLookupResult,
+    auto_populated_pending_id3_edits, pending_id3_edits_for_apply, MusicBrainzLookupResult,
 };
 use crate::presentation::collection_art::{collection_art_image, CollectionArtLoads};
 use crate::presentation::delayed_presenter::present_after;
@@ -165,6 +164,7 @@ use crate::view_models::singles_group::{
     SinglesGroupKey, SinglesGroupPageEntryVm, SinglesGroupPageVm,
 };
 use crate::view_models::track_detail::TrackNameLinkTarget;
+use crate::view_models::track_metadata_grid::TrackMetadataGridVm;
 use crate::view_models::track_page::library_track_header_glow;
 use crate::view_models::window_groups::WindowGroupKey;
 use crate::view_models::workspace::{
@@ -3973,7 +3973,7 @@ impl LibraryApp {
         if pending_id3_edits.is_empty() {
             return;
         }
-        let conflicts = pending_id3_conflict_descriptions(&pending_id3_edits);
+        let conflicts = TrackMetadataGridVm::pending_id3_conflict_descriptions(&pending_id3_edits);
         if !conflicts.is_empty() {
             frame.id3_apply_error = Some(TrackMetadataActionState::duplicate_id3_target_message(
                 &conflicts,

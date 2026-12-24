@@ -10124,7 +10124,8 @@ fn local_track_pubdate_and_explicit_projection_path_is_guarded() {
         "\"Explicit\"",
         "if let Some(explicit) = track.explicit.and_then(explicit_metadata_value)",
         "track.explicit.and_then(explicit_metadata_value)",
-        "explicit.then(|| \"Yes\".to_string())",
+        "EXPLICIT_METADATA_YES: &str = \"Yes\"",
+        "explicit.then(|| EXPLICIT_METADATA_YES.to_string())",
         "track_metadata_rows_include_local_pubdate_and_explicit_true_only",
     ] {
         assert!(

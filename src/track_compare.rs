@@ -16,6 +16,7 @@ use crate::audio_format::AudioFormat;
 use crate::audio_tags::AudioTags;
 use crate::config::DownloadConfig;
 use crate::http_client::enclosure_client as download_client;
+use crate::localization::message;
 use musicindex_convert::ConversionOutcome;
 use musicindex_feed::{SourceAction, SourceFailure, SourceInput};
 
@@ -187,11 +188,21 @@ impl DownloadedTrack {
             }
             Err(error) => {
                 self.conversion = ConversionOutcome::WavRetained;
-                let conversion =
-                    format!("App retained usable WAV input after conversion failed: {error:#}");
+                let conversion = message(
+                    "tag-download-wav-retained",
+                    &[("error", format!("{error:#}").into())],
+                );
                 self.format_warning = Some(self.source_warning.as_ref().map_or_else(
                     || conversion.clone(),
-                    |source| format!("{source}; {conversion}"),
+                    |source| {
+                        message(
+                            "tag-download-warnings",
+                            &[
+                                ("source", source.as_str().into()),
+                                ("conversion", conversion.as_str().into()),
+                            ],
+                        )
+                    },
                 ));
             }
         }
@@ -522,14 +533,17 @@ fn download_track_with(
     };
     let declared_format = enclosure.format;
 
-    let mut warnings: Vec<String> = Vec::new();
-    if let Some(declared) = declared_format.filter(|declared| *declared != detected_format) {
-        warnings.push(format!(
-            "RSS declared {} but file is {}",
-            declared.display_label(),
-            detected_format.display_label()
-        ));
-    }
+    let format_warning = declared_format
+        .filter(|declared| *declared != detected_format)
+        .map(|declared| {
+            message(
+                "tag-download-format-mismatch",
+                &[
+                    ("declared", declared.display_label().into()),
+                    ("detected", detected_format.display_label().into()),
+                ],
+            )
+        });
 
     // Rename within the staging dir so the extension matches the detected
     // container before we hand the file to the tagging pipeline.
@@ -557,12 +571,6 @@ fn download_track_with(
     // Recompute the final path from the (possibly upgraded) format so the
     // caller can move the staged file into music_dir at finalize time.
     let final_path = local_track_path(cfg, track, detected_format.canonical_extension());
-
-    let format_warning = if warnings.is_empty() {
-        None
-    } else {
-        Some(warnings.join("; "))
-    };
 
     let input = retained::RetainedArtifact::capture(&cfg.music_dir, &current_path)
         .map_err(cleanup_on_err)?;
@@ -839,6 +847,30 @@ fn is_reserved_path_part(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn adr_0162_download_warnings_keep_complete_messages() {
+        let mismatch = super::message(
+            "tag-download-format-mismatch",
+            &[("declared", "MP3".into()), ("detected", "WAV".into())],
+        );
+        assert_eq!(mismatch, "RSS declared MP3 but file is WAV");
+        let conversion = super::message(
+            "tag-download-wav-retained",
+            &[("error", "converter unavailable".into())],
+        );
+        assert_eq!(
+            conversion,
+            "App retained usable WAV input after conversion failed: converter unavailable"
+        );
+        assert_eq!(
+            super::message(
+                "tag-download-warnings",
+                &[("source", mismatch.into()), ("conversion", conversion.into())],
+            ),
+            "RSS declared MP3 but file is WAV; App retained usable WAV input after conversion failed: converter unavailable"
+        );
+    }
 
     #[test]
     fn adr_0066_invalid_converter_preserves_downloads_and_retains_wav() {

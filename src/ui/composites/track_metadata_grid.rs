@@ -71,6 +71,7 @@ impl RenderOnce for TrackMetadataGrid {
 #[must_use]
 pub struct TrackMetadataGroupCell {
     label: SharedString,
+    a11y_label: SharedString,
     columns: u16,
     disclosure: Option<AnyElement>,
     appearance: Option<Appearance>,
@@ -80,6 +81,7 @@ pub struct TrackMetadataGroupCell {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackMetadataGroupDisplay {
     pub label: SharedString,
+    pub a11y_label: SharedString,
     pub columns: u16,
 }
 
@@ -87,6 +89,7 @@ impl TrackMetadataGroupCell {
     pub fn new(display: TrackMetadataGroupDisplay) -> Self {
         Self {
             label: display.label,
+            a11y_label: display.a11y_label,
             columns: display.columns,
             disclosure: None,
             appearance: None,
@@ -108,7 +111,7 @@ impl TrackMetadataGroupCell {
             DisclosureGroup::new(DisclosureGroupDisplay {
                 id: id.into(),
                 label: self.label.clone(),
-                a11y_label: format!("Toggle {} metadata group", self.label).into(),
+                a11y_label: self.a11y_label.clone(),
             })
             .collapsed(collapsed)
             .on_toggle(handler)
@@ -377,6 +380,7 @@ mod tests {
     fn group_cell_uses_display_contract() {
         let cell = TrackMetadataGroupCell::new(TrackMetadataGroupDisplay {
             label: SharedString::from("ID3 Frames"),
+            a11y_label: SharedString::from("Toggle ID3 Frames metadata group"),
             columns: 3,
         });
 
@@ -388,6 +392,7 @@ mod tests {
     fn group_cell_builds_disclosure_from_display_label() {
         let cell = TrackMetadataGroupCell::new(TrackMetadataGroupDisplay {
             label: SharedString::from("ID3 Frames"),
+            a11y_label: SharedString::from("Toggle ID3 Frames metadata group"),
             columns: 3,
         })
         .disclosure_group("id3-frames", true, |_, _, _| {});

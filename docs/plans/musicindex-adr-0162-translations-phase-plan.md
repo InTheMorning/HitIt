@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 009 are implemented. They use musicindex-lib `d4f48c3`. Packet 010 is next.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 010 are implemented. They use musicindex-lib `d4f48c3`. Packet 011 is next.
 
 ## Goal
 
@@ -55,8 +55,8 @@ The first packets contain the screens that a person uses in each session. The st
 | [007](../tasks/musicindex-adr-0162-task-007-the-show-labels.md) | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Implemented |
 | [008](../tasks/musicindex-adr-0162-task-008-the-studio-labels.md) | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Implemented |
 | 009 | [Settings, sound setup, DJ grants, cached files](../tasks/musicindex-adr-0162-task-009-the-settings-labels.md) | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Implemented |
-| 010 | [Tags and the metadata grid](../tasks/musicindex-adr-0162-task-010-the-tag-and-metadata-labels.md). See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Ready |
-| 011 | Startup, repair and Diagnostics | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
+| 010 | [Tags and the metadata grid](../tasks/musicindex-adr-0162-task-010-the-tag-and-metadata-labels.md). See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Implemented |
+| 011 | Startup, repair, Diagnostics and the texts of a download result | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
 | 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for the language argument in each lib text function. `BoostRoutes::new` has it |
 | 013 | The French files and the Quebec French differences | `src/assets/locales/fr/`, `src/assets/locales/fr-CA/` | None | Waits for the musicindex glossary |
 | 014 | Dates and times in the language of the labels. See "The Language Of A Date" | `src/view_models/format.rs`, `src/view_models/status_bar.rs`, `src/localization.rs` | None | Waits for the new text of R-LANG-5 |

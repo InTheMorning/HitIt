@@ -70,7 +70,7 @@ pub(crate) fn library_track_metadata_grid(
     for row in rows {
         match row {
             MetadataGridRow::Group(group) => {
-                cells.push(metadata_group_cell(group, vm.columns(), cx));
+                cells.push(metadata_group_cell(&group, vm.columns(), cx));
             }
             MetadataGridRow::Data(row) => {
                 let pending = pending_id3_edits.get(&row.row_id);
