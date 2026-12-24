@@ -23,6 +23,7 @@ use crate::broadcast::{
     live_value::{live_item_uri, live_value_uri},
 };
 use crate::config::ProducerKind;
+use crate::localization::{label as tr_label, message as tr_message};
 use crate::runtime::{broadcast_service_watch, BroadcastReadinessSnapshot};
 use crate::view_models::form_field::FormFieldLabel;
 use crate::view_models::format::fmt_duration;
@@ -301,9 +302,6 @@ pub(crate) struct ShowEmptyStateDisplay {
     pub(crate) subtitle: Option<&'static str>,
 }
 
-/// The text of the Show page when the cue is empty (ADR 0106 Decision 4).
-pub(crate) const SELECT_PLAYLIST_TEXT: &str = "Select a playlist for your show.";
-
 /// One playlist row of the empty Show page (ADR 0106 Decision 4). The rows
 /// come in the Curator Order of My playlists.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -414,22 +412,25 @@ impl ShowPlayerDisplay {
             None
         };
         let instance_text = match facts.selected {
-            _ if station => format!("Station instance: {}", facts.private_instance),
-            SelectedInstance::None => {
-                "No show instance is selected. Make or select a show instance.".to_owned()
+            _ if station => tr_message(
+                "show-instance-station-selection",
+                &[("instance", facts.private_instance.into())],
+            ),
+            SelectedInstance::None => tr_label("show-instance-none").to_owned(),
+            SelectedInstance::Private(name) => tr_message(
+                "show-instance-private-selection",
+                &[("instance", name.into())],
+            ),
+            SelectedInstance::Show(name) => {
+                tr_message("show-instance-show-selection", &[("instance", name.into())])
             }
-            SelectedInstance::Private(name) => {
-                format!("Selected: {name}. It is the private instance.")
-            }
-            SelectedInstance::Show(name) => format!("Selected show instance: {name}"),
         };
         Self {
             player: facts.player,
             options,
             instance_text,
-            mixxx_note: (facts.player == ShowPlayer::Mixxx).then_some(
-                "The show sends track data only from the next track that starts in Mixxx.",
-            ),
+            mixxx_note: (facts.player == ShowPlayer::Mixxx)
+                .then_some(tr_label("show-instance-mixxx-track-data")),
             refusal,
         }
     }
@@ -524,22 +525,22 @@ impl SourceReadinessActionDisplay {
 }
 
 impl SourceReachabilityState {
-    const fn display(self) -> SourceReachabilityDisplay {
+    fn display(self) -> SourceReachabilityDisplay {
         match self {
             Self::Reachable => SourceReachabilityDisplay {
                 state: self,
-                label: "Reachable",
-                detail: "Host accepts broadcast control.",
+                label: tr_label("show-source-reachable"),
+                detail: tr_label("show-source-reachable-detail"),
             },
             Self::NotReachable => SourceReachabilityDisplay {
                 state: self,
-                label: "Not reachable",
-                detail: "Host cannot be reached.",
+                label: tr_label("show-source-not-reachable"),
+                detail: tr_label("show-source-not-reachable-detail"),
             },
             Self::Unknown => SourceReachabilityDisplay {
                 state: self,
-                label: "Unknown",
-                detail: "Host reachability has not been checked.",
+                label: tr_label("show-source-unknown"),
+                detail: tr_label("show-source-unknown-detail"),
             },
         }
     }
@@ -620,13 +621,13 @@ impl ShowPlayerFacts<'_> {
     pub(crate) fn instance_cause(&self) -> Option<String> {
         match self.selected {
             // ADR 0112 Decision 3: a station host has no show instances.
-            _ if self.producer == ProducerKind::Liquidsoap => Some(
-                "A station host has no show instances. Select the host of the DJ computer"
-                    .to_owned(),
-            ),
-            SelectedInstance::None => Some("Make or select a show instance".to_owned()),
-            SelectedInstance::Private(name) => Some(format!(
-                "{name} is the private instance. Select a show instance"
+            _ if self.producer == ProducerKind::Liquidsoap => {
+                Some(tr_label("show-instance-station-host-refusal").to_owned())
+            }
+            SelectedInstance::None => Some(tr_label("show-instance-select").to_owned()),
+            SelectedInstance::Private(name) => Some(tr_message(
+                "show-instance-private-cause",
+                &[("instance", name.into())],
             )),
             SelectedInstance::Show(_) => {
                 if self.player == ShowPlayer::HitIt {
@@ -644,10 +645,7 @@ impl ShowPlayerFacts<'_> {
         match self.selected {
             // ADR 0112 Decision 4: on a station host these commands act on the station instance.
             _ if self.producer == ProducerKind::Liquidsoap => None,
-            SelectedInstance::None => Some(
-                "Start, Stop and Reset act on a show instance. Make or select a show instance."
-                    .to_owned(),
-            ),
+            SelectedInstance::None => Some(tr_label("show-instance-service-select").to_owned()),
             SelectedInstance::Private(name) => Some(format!(
                 "ADR 0111 Decision 4: Start, Stop and Reset are not available on the private \
                  instance {name}. Select a show instance."
@@ -1194,18 +1192,18 @@ impl PublisherServiceStateDisplay {
     }
 
     #[must_use]
-    pub(crate) const fn label(&self) -> &'static str {
+    pub(crate) fn label(&self) -> &'static str {
         match self {
-            Self::Active => "Active",
-            Self::Inactive => "Inactive",
-            Self::Starting => "Starting",
-            Self::Stopping => "Stopping",
-            Self::Failed { .. } => "Failed",
-            Self::NotInstalled => "Not installed",
-            Self::ProgramNotInstalled => "ssh not installed",
-            Self::NotReachable => "Not reachable",
-            Self::Unknown => "Unknown",
-            Self::Working => "Working",
+            Self::Active => tr_label("show-service-active"),
+            Self::Inactive => tr_label("show-service-inactive"),
+            Self::Starting => tr_label("show-service-starting"),
+            Self::Stopping => tr_label("show-service-stopping"),
+            Self::Failed { .. } => tr_label("show-service-failed"),
+            Self::NotInstalled => tr_label("show-service-not-installed"),
+            Self::ProgramNotInstalled => tr_label("show-service-program-not-installed"),
+            Self::NotReachable => tr_label("show-service-not-reachable"),
+            Self::Unknown => tr_label("show-service-unknown"),
+            Self::Working => tr_label("show-service-working"),
         }
     }
 
@@ -1213,21 +1211,19 @@ impl PublisherServiceStateDisplay {
     #[must_use]
     pub(crate) fn detail(&self) -> String {
         match self {
-            Self::Failed { reason } => format!("Reason: {reason}"),
-            Self::NotInstalled => "Unit file not found.".to_owned(),
-            Self::ProgramNotInstalled => {
-                "ssh is not installed on this computer. Install OpenSSH, then check again."
-                    .to_owned()
-            }
-            Self::NotReachable => "Host cannot be reached.".to_owned(),
-            Self::Unknown => {
-                "The service manager reported a state this app does not know.".to_owned()
-            }
-            Self::Active => "Unit is running.".to_owned(),
-            Self::Inactive => "Unit is stopped.".to_owned(),
-            Self::Starting => "Unit is starting.".to_owned(),
-            Self::Stopping => "Unit is stopping.".to_owned(),
-            Self::Working => "Waiting for the service manager.".to_owned(),
+            Self::Failed { reason } => tr_message(
+                "show-service-failure-detail",
+                &[("cause", reason.as_str().into())],
+            ),
+            Self::NotInstalled => tr_label("show-service-no-unit").to_owned(),
+            Self::ProgramNotInstalled => tr_label("show-service-install-ssh").to_owned(),
+            Self::NotReachable => tr_label("show-source-not-reachable-detail").to_owned(),
+            Self::Unknown => tr_label("show-service-unclassified").to_owned(),
+            Self::Active => tr_label("show-service-running-detail").to_owned(),
+            Self::Inactive => tr_label("show-service-stopped-detail").to_owned(),
+            Self::Starting => tr_label("show-service-starting-detail").to_owned(),
+            Self::Stopping => tr_label("show-service-stopping-detail").to_owned(),
+            Self::Working => tr_label("show-service-working-detail").to_owned(),
         }
     }
 }
@@ -1394,8 +1390,8 @@ impl ShowLogPaneDisplay {
             available_height: SHOW_LOG_MAX_HEIGHT,
             close: PublisherActionDisplay {
                 id: "show-log-pane-close".to_owned(),
-                label: "Close",
-                a11y_label: "Close logs".to_owned(),
+                label: tr_label("show-logs-close"),
+                a11y_label: tr_label("show-logs-close-accessible").to_owned(),
                 availability: PublisherActionAvailability::Unavailable,
             },
             role: None,
@@ -1430,9 +1426,9 @@ impl ShowLogPaneDisplay {
         self.event_source = None;
         self.open = true;
         self.unit_name = unit_name;
-        "Reading service logs…".clone_into(&mut self.text);
+        tr_label("show-logs-reading-service").clone_into(&mut self.text);
         self.line_count = 0;
-        "Reading logs".clone_into(&mut self.line_count_label);
+        tr_label("show-logs-reading").clone_into(&mut self.line_count_label);
         self.close.availability = PublisherActionAvailability::Available;
         request
     }
@@ -1453,10 +1449,12 @@ impl ShowLogPaneDisplay {
                 format!("ssh:{destination}")
             }
         };
-        self.source = crate::view_models::log_view::LogSource::Service {
-            host: format!("{transport}/{}", host.instance_name),
-            unit: self.unit_name.clone(),
-        };
+        if let crate::view_models::log_view::LogSource::Service {
+            host: source_host, ..
+        } = &mut self.source
+        {
+            *source_host = format!("{transport}/{}", host.instance_name);
+        }
     }
 
     /// Visible service snapshots refresh without replacing their reading state with loading text.
@@ -1489,16 +1487,19 @@ impl ShowLogPaneDisplay {
         match result {
             Ok(text) => {
                 self.line_count = text.lines().count();
-                self.line_count_label = format!("{} log lines", self.line_count);
+                self.line_count_label = tr_message(
+                    "show-logs-service-count",
+                    &[("count", self.line_count.into())],
+                );
                 self.text = if text.is_empty() {
-                    "No log lines returned.".to_owned()
+                    tr_label("show-logs-empty").to_owned()
                 } else {
                     text
                 };
             }
             Err(message) => {
                 self.line_count = 0;
-                "Log read failed".clone_into(&mut self.line_count_label);
+                tr_label("show-logs-failed").clone_into(&mut self.line_count_label);
                 self.text = message;
             }
         }
@@ -1574,9 +1575,10 @@ impl StopConfirmationDisplay {
     fn for_station(instance: &str) -> Self {
         Self {
             instance: instance.to_owned(),
-            title: format!("Stop station instance {instance}?"),
-            message: format!(
-                "Stop acts on the station instance {instance}. The listeners pay nobody until the next start."
+            title: tr_message("show-instance-stop-title", &[("instance", instance.into())]),
+            message: tr_message(
+                "show-instance-stop-message",
+                &[("instance", instance.into())],
             ),
         }
     }
@@ -1599,17 +1601,16 @@ impl ShowInstanceLine {
     /// One line of text: the name, the two states and the mark for the holder of Mixxx.
     #[must_use]
     pub(crate) fn text(&self) -> String {
-        let holder = if self.holds_mixxx {
-            ". Holds Mixxx"
+        let values = [
+            ("instance", self.name.as_str().into()),
+            ("relay", self.publisher.label().into()),
+            ("producer", self.producer.label().into()),
+        ];
+        if self.holds_mixxx {
+            tr_message("show-instance-services-with-mixxx", &values)
         } else {
-            ""
-        };
-        format!(
-            "{}: relay sender {}, producer {}{holder}",
-            self.name,
-            self.publisher.label(),
-            self.producer.label()
-        )
+            tr_message("show-instance-services", &values)
+        }
     }
 
     /// Build one line for each instance of the snapshot.
@@ -1663,6 +1664,8 @@ pub(crate) struct EventSectionDisplay {
     pub(crate) actions: EventActionsDisplay,
     /// Attach asks first when the target carries a different event (ADR 0110 Decision 7).
     pub(crate) attach_confirmation: Option<AttachConfirmationDisplay>,
+    attach_target_name: String,
+    replaced_event_id: Option<String>,
     /// Why Attach and Detach are not available on the private instance (ADR 0111 Decision 4).
     pub(crate) instance_notice: Option<String>,
 }
@@ -1706,10 +1709,10 @@ pub(crate) enum EventKind {
 
 impl EventKind {
     /// Operator-facing name of the kind.
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Created => "Created",
-            Self::Reserved => "Reserved",
+            Self::Created => tr_label("show-event-created"),
+            Self::Reserved => tr_label("show-event-reserved"),
         }
     }
 }
@@ -1727,28 +1730,44 @@ pub(crate) enum EventState {
     Dead,
 }
 
+struct EventReportStateDisplay {
+    label: &'static str,
+}
+
 impl EventState {
-    const fn display(self) -> EventStateDisplay {
+    // The app event list compares report text to identify duplicate events.
+    const fn display(self) -> EventReportStateDisplay {
+        EventReportStateDisplay {
+            label: match self {
+                Self::None => "No event",
+                Self::Unknown => "Unknown",
+                Self::Live => "Live",
+                Self::Dead => "Dead",
+            },
+        }
+    }
+
+    fn localized_display(self) -> EventStateDisplay {
         match self {
             Self::None => EventStateDisplay {
                 state: self,
-                label: "No event",
-                detail: "No broadcast event is selected.",
+                label: tr_label("show-event-none"),
+                detail: tr_label("show-event-none-detail"),
             },
             Self::Unknown => EventStateDisplay {
                 state: self,
-                label: "Unknown",
-                detail: "The app has not confirmed whether the relay still has this event.",
+                label: tr_label("show-event-unknown"),
+                detail: tr_label("show-event-unknown-detail"),
             },
             Self::Live => EventStateDisplay {
                 state: self,
-                label: "Live",
-                detail: "Relay accepts this event.",
+                label: tr_label("show-event-live"),
+                detail: tr_label("show-event-live-detail"),
             },
             Self::Dead => EventStateDisplay {
                 state: self,
-                label: "Dead",
-                detail: "Relay no longer has this event.",
+                label: tr_label("show-event-dead"),
+                detail: tr_label("show-event-dead-detail"),
             },
         }
     }
@@ -1885,18 +1904,26 @@ impl EventCommandFeedback {
     fn registration_message(&self) -> Option<String> {
         match &self.registration {
             EventCommandState::Idle => None,
-            EventCommandState::Working => Some("Registering event…".to_owned()),
-            EventCommandState::Succeeded => Some("Event registered. Token file saved.".to_owned()),
-            EventCommandState::Failed { detail } => Some(format!("Registration failed: {detail}")),
+            EventCommandState::Working => Some(tr_label("show-event-register-working").to_owned()),
+            EventCommandState::Succeeded => {
+                Some(tr_label("show-event-register-success").to_owned())
+            }
+            EventCommandState::Failed { detail } => Some(tr_message(
+                "show-event-register-failed",
+                &[("cause", detail.as_str().into())],
+            )),
         }
     }
 
     fn check_message(&self) -> Option<String> {
         match &self.check {
             EventCommandState::Idle => None,
-            EventCommandState::Working => Some("Checking event…".to_owned()),
-            EventCommandState::Succeeded => Some("Event check complete.".to_owned()),
-            EventCommandState::Failed { detail } => Some(format!("Event check failed: {detail}")),
+            EventCommandState::Working => Some(tr_label("show-event-check-working").to_owned()),
+            EventCommandState::Succeeded => Some(tr_label("show-event-check-success").to_owned()),
+            EventCommandState::Failed { detail } => Some(tr_message(
+                "show-event-check-failure",
+                &[("cause", detail.as_str().into())],
+            )),
         }
     }
 }
@@ -2041,48 +2068,48 @@ pub(crate) enum StreamConnectionState {
 }
 
 impl StreamConnectionState {
-    const fn display(self) -> StreamConnectionDisplay {
+    fn display(self) -> StreamConnectionDisplay {
         match self {
             Self::Connected => StreamConnectionDisplay {
                 state: self,
-                label: "Connected",
-                detail: "Encoder is feeding the stream.",
+                label: tr_label("show-stream-connected"),
+                detail: tr_label("show-stream-connected-detail"),
                 icon_role: StreamStateIconRole::Success,
             },
             Self::Connecting => StreamConnectionDisplay {
                 state: self,
-                label: "Connecting",
-                detail: "Encoder is connecting.",
+                label: tr_label("show-stream-connecting"),
+                detail: tr_label("show-stream-connecting-detail"),
                 icon_role: StreamStateIconRole::Warning,
             },
             Self::Disconnected => StreamConnectionDisplay {
                 state: self,
-                label: "Disconnected",
-                detail: "Encoder is not feeding the stream.",
+                label: tr_label("show-stream-disconnected"),
+                detail: tr_label("show-stream-disconnected-detail"),
                 icon_role: StreamStateIconRole::Info,
             },
             Self::Working => StreamConnectionDisplay {
                 state: self,
-                label: "Working",
-                detail: "Waiting for the encoder.",
+                label: tr_label("show-stream-working"),
+                detail: tr_label("show-stream-working-detail"),
                 icon_role: StreamStateIconRole::Info,
             },
             Self::NotInstalled => StreamConnectionDisplay {
                 state: self,
-                label: "Not installed",
-                detail: "Encoder control is not available.",
+                label: tr_label("show-stream-no-control-state"),
+                detail: tr_label("show-stream-no-control"),
                 icon_role: StreamStateIconRole::Warning,
             },
             Self::NotReachable => StreamConnectionDisplay {
                 state: self,
-                label: "Not reachable",
-                detail: "Encoder control did not answer.",
+                label: tr_label("show-stream-not-reachable"),
+                detail: tr_label("show-stream-not-reachable-detail"),
                 icon_role: StreamStateIconRole::Warning,
             },
             Self::Unknown => StreamConnectionDisplay {
                 state: self,
-                label: "Unknown",
-                detail: "Encoder status is not classified.",
+                label: tr_label("show-stream-unknown"),
+                detail: tr_label("show-stream-unclassified"),
                 icon_role: StreamStateIconRole::Info,
             },
         }
@@ -2114,24 +2141,24 @@ pub(crate) enum StreamSignalState {
 }
 
 impl StreamSignalState {
-    const fn display(self) -> StreamSignalDisplay {
+    fn display(self) -> StreamSignalDisplay {
         match self {
             Self::Present => StreamSignalDisplay {
                 state: self,
-                label: "Sound reaches the stream",
-                detail: "butt reports an audio signal at its input.",
+                label: tr_label("show-stream-sound-present"),
+                detail: tr_label("show-stream-sound-present-detail"),
                 icon_role: StreamStateIconRole::Success,
             },
             Self::Absent => StreamSignalDisplay {
                 state: self,
-                label: "The stream gets silence",
-                detail: "butt reports no audio signal at its input.",
+                label: tr_label("show-stream-silent"),
+                detail: tr_label("show-stream-silent-detail"),
                 icon_role: StreamStateIconRole::Warning,
             },
             Self::Unknown => StreamSignalDisplay {
                 state: self,
-                label: "Sound at the stream is not known",
-                detail: "butt did not report its input signal.",
+                label: tr_label("show-stream-sound-unknown"),
+                detail: tr_label("show-stream-sound-unknown-detail"),
                 icon_role: StreamStateIconRole::Info,
             },
         }
@@ -2269,11 +2296,11 @@ impl ShowCardKind {
 
     /// Returns the stable visible title for this card kind.
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Source => "Source",
-            Self::LiveMetadata => "Live Metadata",
-            Self::Stream => "Stream",
+            Self::Source => tr_label("show-card-source"),
+            Self::LiveMetadata => tr_label("show-card-live-metadata"),
+            Self::Stream => tr_label("show-card-stream"),
         }
     }
 }
@@ -2323,9 +2350,9 @@ pub(crate) enum ShowPanelMode {
 impl ShowPanelMode {
     /// Returns the visible title for the current panel mode.
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Cuelist => "Cuelist",
+            Self::Cuelist => tr_label("show-panel-cue-title"),
             Self::Detail(kind) => kind.title(),
         }
     }
@@ -2379,24 +2406,24 @@ pub(crate) struct ShowPanelChromeDisplay {
 }
 
 impl ShowPanelChromeDisplay {
-    const fn for_mode(mode: ShowPanelMode) -> Self {
+    fn for_mode(mode: ShowPanelMode) -> Self {
         Self {
             open_panel: ShowPanelActionDisplay {
                 id: "show-panel-open",
-                label: "Open",
-                a11y_label: "Open show side panel",
+                label: tr_label("show-panel-open"),
+                a11y_label: tr_label("show-panel-open-accessible"),
                 availability: ShowPanelActionAvailability::Available,
             },
             close_panel: ShowPanelActionDisplay {
                 id: "show-panel-close",
-                label: "Close",
-                a11y_label: "Close show side panel",
+                label: tr_label("show-panel-close"),
+                a11y_label: tr_label("show-panel-close-accessible"),
                 availability: ShowPanelActionAvailability::Available,
             },
             show_cuelist: ShowPanelActionDisplay {
                 id: "show-panel-cuelist",
-                label: "Cuelist",
-                a11y_label: "Return show side panel to cuelist",
+                label: tr_label("show-panel-cue-title"),
+                a11y_label: tr_label("show-panel-return-cue-accessible"),
                 availability: if matches!(mode, ShowPanelMode::Detail(_)) {
                     ShowPanelActionAvailability::Available
                 } else {
@@ -2541,8 +2568,8 @@ impl ShowPageVm {
                         &mut service.actions.reset,
                     ] {
                         action.availability = PublisherActionAvailability::Available;
-                        action.label = "Repair tool";
-                        action.a11y_label = "Repair the original relay sender operation".into();
+                        action.label = tr_label("show-service-repair");
+                        action.a11y_label = tr_label("show-service-repair-accessible").into();
                     }
                 }
             }
@@ -2559,23 +2586,7 @@ impl ShowPageVm {
                     event.actions.check.availability = EventActionAvailability::Unavailable;
                     event.picker.availability = EventActionAvailability::Unavailable;
                 }
-                for control in event.primary.iter_mut().chain(event.overflow.iter_mut()) {
-                    let dependency = match control.intent {
-                        EventControlIntent::Create | EventControlIntent::Replace => {
-                            Dependency::MusicIndex
-                        }
-                        EventControlIntent::ReadTargets
-                        | EventControlIntent::Attach
-                        | EventControlIntent::Detach => Dependency::Publisher,
-                        EventControlIntent::CopyFeedTag => continue,
-                        _ => Dependency::BackgroundRuntime,
-                    };
-                    if features.require(dependency).is_err() && !control.action.disabled() {
-                        control.action.label = "Repair action";
-                        control.action.a11y_label =
-                            format!("Repair before {}", control.action.a11y_label);
-                    }
-                }
+                event.apply_repair_labels(features);
             }
         }
         if features.require(Dependency::Encoder).is_err() {
@@ -2585,11 +2596,13 @@ impl ShowPageVm {
                 .and_then(|stream| stream.actions.as_mut())
             {
                 actions.connect.availability = StreamActionAvailability::Available;
-                actions.connect.label = "Repair encoder";
-                actions.connect.a11y_label = "Repair the original encoder connection".into();
+                actions.connect.label = tr_label("show-stream-repair");
+                actions.connect.a11y_label =
+                    tr_label("show-stream-repair-connect-accessible").into();
                 actions.disconnect.availability = StreamActionAvailability::Available;
-                actions.disconnect.label = "Repair encoder";
-                actions.disconnect.a11y_label = "Repair the original encoder disconnection".into();
+                actions.disconnect.label = tr_label("show-stream-repair");
+                actions.disconnect.a11y_label =
+                    tr_label("show-stream-repair-disconnect-accessible").into();
             }
         }
         for observation in observations
@@ -2612,7 +2625,7 @@ impl ShowPageVm {
                 card.secondary
                     .push_str(&super::startup::capabilities::observation_text(observation));
                 card.state = ShowCardStateKind::Attention;
-                "Setup needs attention".clone_into(&mut card.state_label);
+                tr_label("show-card-repair-needed").clone_into(&mut card.state_label);
                 card.a11y_label = show_card_a11y_label(
                     card.title,
                     &card.state_label,
@@ -2631,11 +2644,11 @@ impl ShowPageVm {
         availability: Result<(), crate::application::capability::ExecutionUnavailable>,
     ) -> Self {
         if let Err(reason) = availability {
-            self.state_label = "Not checked";
+            self.state_label = tr_label("show-page-unchecked");
             self.empty_state = Some(ShowEmptyStateDisplay {
                 id: "show-unavailable-state",
-                title: "Show status unavailable",
-                subtitle: Some("App needs its background runtime to read show status. Use Check again in Background tools."),
+                title: tr_label("show-page-unavailable"),
+                subtitle: Some(tr_label("show-page-unavailable-detail")),
             });
             self.active = false;
             self.cue_playlists.clear();
@@ -2714,13 +2727,13 @@ impl ShowPageVm {
         let stream = publisher_snapshot.map(StreamSectionDisplay::from_snapshot);
         let cards = show_cards(source.as_ref(), publisher.as_ref(), stream.as_ref());
         Self {
-            title: "Show",
+            title: tr_label("shell-sidebar-show"),
             state_label,
             now_playing,
             active,
             empty_state: queue.cue_is_empty().then_some(ShowEmptyStateDisplay {
                 id: "show-empty-state",
-                title: SELECT_PLAYLIST_TEXT,
+                title: tr_label("show-page-select-playlist"),
                 subtitle: None,
             }),
             cue_playlists: Vec::new(),
@@ -2805,20 +2818,20 @@ impl ShowPageVm {
             Some(cause)
         } else if mixxx {
             if !stream_ready {
-                Some("Stream is not ready".to_owned())
+                Some(tr_label("show-stream-not-ready").to_owned())
             } else if !event_selected {
-                Some("No event is selected".to_owned())
+                Some(tr_label("show-go-no-event").to_owned())
             } else if facts.studio_feed_guid.is_some() && !information_ready {
-                Some("Live Metadata is not ready".to_owned())
+                Some(tr_label("show-go-metadata-not-ready").to_owned())
             } else {
                 None
             }
         } else if !(sound_ready && cue_ready) {
-            Some("Source is not ready".to_owned())
+            Some(tr_label("show-source-not-ready").to_owned())
         } else if !stream_ready {
-            Some("Stream is not ready".to_owned())
+            Some(tr_label("show-stream-not-ready").to_owned())
         } else if !information_ready && facts.show_information.is_on() {
-            Some("Live Metadata is not ready".to_owned())
+            Some(tr_label("show-go-metadata-not-ready").to_owned())
         } else {
             None
         };
@@ -2839,7 +2852,7 @@ impl ShowPageVm {
             let end_failed = !card_errors.is_empty();
             if end_failed {
                 card.state = ShowCardStateKind::Failed;
-                "Failed".clone_into(&mut card.state_label);
+                tr_label("show-card-failed").clone_into(&mut card.state_label);
                 card.primary = card_errors.join(" ");
             }
             if let Some(failure) = failure {
@@ -2850,7 +2863,7 @@ impl ShowPageVm {
                 };
                 if card.kind == owner {
                     card.state = ShowCardStateKind::Failed;
-                    "Failed".clone_into(&mut card.state_label);
+                    tr_label("show-card-failed").clone_into(&mut card.state_label);
                     card.primary.clone_from(&failure.error);
                 }
             }
@@ -2858,35 +2871,36 @@ impl ShowPageVm {
                 _ if end_failed => {}
                 ShowCardKind::Source if !mixxx && (!sound_ready || !cue_ready) => {
                     card.state = ShowCardStateKind::Attention;
-                    "Attention".clone_into(&mut card.state_label);
+                    tr_label("show-card-attention").clone_into(&mut card.state_label);
                     if sound_ready {
-                        "The Show cue is not ready".clone_into(&mut card.primary);
+                        tr_label("show-source-repair-needed").clone_into(&mut card.primary);
                     } else {
-                        "Select mpv in Settings, Audio".clone_into(&mut card.primary);
+                        tr_label("show-source-select-mpv").clone_into(&mut card.primary);
                     }
                 }
                 ShowCardKind::LiveMetadata
                     if !mixxx && !information_ready && facts.show_information.is_on() =>
                 {
                     card.state = ShowCardStateKind::Attention;
-                    "Attention".clone_into(&mut card.state_label);
+                    tr_label("show-card-attention").clone_into(&mut card.state_label);
                     card.primary = if event_live {
                         studio::StudioShowAction::Prepare.label().into()
                     } else {
-                        "No live event is selected".into()
+                        tr_label("show-event-current-missing").into()
                     };
                 }
                 ShowCardKind::Stream => {
                     if !stream_ready {
                         card.state = ShowCardStateKind::Attention;
-                        "Attention".clone_into(&mut card.state_label);
-                        "The encoder is not configured".clone_into(&mut card.primary);
+                        tr_label("show-card-attention").clone_into(&mut card.state_label);
+                        tr_label("show-stream-unconfigured").clone_into(&mut card.primary);
                     } else if facts.end.stream_is_on {
                         if !facts.started.stream {
-                            "Connected outside HitIt".clone_into(&mut card.state_label);
+                            tr_label("show-stream-connected-elsewhere")
+                                .clone_into(&mut card.state_label);
                         }
                         card.primary = self.stream.as_ref().map_or_else(
-                            || "Signal state unknown".to_owned(),
+                            || tr_label("show-stream-unknown-signal").to_owned(),
                             |stream| stream.signal.label.to_owned(),
                         );
                         card.secondary = self
@@ -2899,7 +2913,7 @@ impl ShowPageVm {
                             .is_some_and(|stream| stream.signal.state == StreamSignalState::Absent)
                         {
                             card.state = ShowCardStateKind::Attention;
-                            "Attention".clone_into(&mut card.state_label);
+                            tr_label("show-card-attention").clone_into(&mut card.state_label);
                         }
                     }
                 }
@@ -2911,7 +2925,7 @@ impl ShowPageVm {
                     .and_then(|studio| studio.information_error.as_ref())
                 {
                     card.state = ShowCardStateKind::Failed;
-                    "Failed".clone_into(&mut card.state_label);
+                    tr_label("show-card-failed").clone_into(&mut card.state_label);
                     card.primary.clone_from(error);
                 }
             }
@@ -2968,8 +2982,8 @@ impl ShowPageVm {
             publisher.make_instance_available = !station;
             publisher.dj_grants = station.then(|| PublisherActionDisplay {
                 id: "show-dj-grants".into(),
-                label: "DJ grants…",
-                a11y_label: "Manage the station DJ grants".into(),
+                label: tr_label("show-instance-dj-grants"),
+                a11y_label: tr_label("show-instance-dj-grants-accessible").into(),
                 availability: PublisherActionAvailability::Available,
             });
             publisher.stop_confirmation = station
@@ -2989,10 +3003,7 @@ impl ShowPageVm {
                 }
             }
         }
-        let selected_title = self
-            .queue
-            .selected_cue_title()
-            .unwrap_or("the selected track");
+        let selected_title = self.queue.selected_cue_title();
         self.on_air = Some(OnAirBandDisplay {
             go_available: instance_cause.is_none()
                 && if mixxx {
@@ -3011,15 +3022,17 @@ impl ShowPageVm {
                     .sequence
                     .is_none_or(|sequence| sequence.next_step().is_none()),
             go_label: if failure.is_some() {
-                "Try again"
+                tr_label("show-go-retry")
             } else {
-                "Go on air"
+                tr_label("show-go-action")
             },
-            confirmation_title: "Go on air now?",
+            confirmation_title: tr_label("show-go-title"),
             confirmation_message: if mixxx {
                 mixxx_go_confirmation(&facts.show_player)
+            } else if let Some(title) = selected_title {
+                tr_message("show-go-listeners-track", &[("title", title.into())])
             } else {
-                format!("Listeners hear \"{selected_title}\" after the stream connects.")
+                tr_label("show-go-listeners-no-track").to_owned()
             },
             show_information_off: !facts.show_information.is_on(),
             end_show_available: (facts.end.music_is_on
@@ -3042,35 +3055,40 @@ impl ShowPageVm {
                 mixxx_end_confirmation(&facts.end)
             } else {
                 EndShowConfirmation {
-                parts: [
-                    facts.end.music_is_on.then_some("The music"),
-                    (facts.end.stream_is_on && facts.end.started.stream)
-                        .then_some("The stream. Listeners hear nothing after this."),
-                    facts.end.services_that_are_on.iter().any(|role| {
-                        facts.end.started.services.contains(role)
-                    })
-                        .then_some("The track names to the relay"),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-                notes: vec![
-                    "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.".into(),
-                    "The Show cue stays as it is.".into(),
-                ],
-            }
+                    parts: [
+                        facts
+                            .end
+                            .music_is_on
+                            .then_some(tr_label("show-end-part-music")),
+                        (facts.end.stream_is_on && facts.end.started.stream)
+                            .then_some(tr_label("show-end-part-stream")),
+                        facts
+                            .end
+                            .services_that_are_on
+                            .iter()
+                            .any(|role| facts.end.started.services.contains(role))
+                            .then_some(tr_label("show-end-part-relay")),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                    notes: vec![
+                        tr_label("show-end-relay-note").into(),
+                        tr_label("show-end-cue-note").into(),
+                    ],
+                }
             },
             end_band: facts.end.end_band.and_then(|band| {
                 band.seconds_left(facts.end.now)
                     .map(|seconds_left| EndBandDisplay {
-                        message: "The last track ended. The show ends in 60 seconds.",
+                        message: tr_label("show-end-countdown-notice"),
                         seconds_left,
                     })
             }),
             go_cause: go_cause.clone(),
             go_a11y_label: go_cause.map_or_else(
-                || "Go on air".to_owned(),
-                |cause| format!("Go on air. {cause}"),
+                || tr_label("show-go-action").to_owned(),
+                |cause| tr_message("show-go-unavailable-accessible", &[("cause", cause.into())]),
             ),
             failure_card: failure
                 .map(|failure| match failure.row {
@@ -3091,15 +3109,16 @@ impl ShowPageVm {
         });
         if let Some(item) = facts.studio.and_then(|studio| studio.current.as_ref()) {
             if let Some(band) = &mut self.on_air {
-                band.confirmation_message = format!(
-                    "{}\nStudio announces \"{}\" as live to podcast apps.",
-                    band.confirmation_message, item.title
+                let announcement = tr_message(
+                    "show-go-studio-announcement",
+                    &[("title", item.title.as_str().into())],
                 );
-                band.end_confirmation.notes[0] =
-                    "Podcast apps get the end of the show from the feed.".into();
-                band.end_confirmation.notes.push(format!(
-                    "\"{}\" ends in Studio. It cannot go live again.",
-                    item.title
+                band.confirmation_message =
+                    [band.confirmation_message.as_str(), &announcement].join("\n");
+                band.end_confirmation.notes[0] = tr_label("show-end-studio-feed-note").into();
+                band.end_confirmation.notes.push(tr_message(
+                    "show-end-studio-item",
+                    &[("title", item.title.as_str().into())],
                 ));
             }
         }
@@ -3124,14 +3143,13 @@ impl ShowPageVm {
         if service.logs.action.disabled() {
             return None;
         }
-        let request = self.log_pane.begin_read(role, service.unit_name.clone());
+        let request = self
+            .log_pane
+            .begin_read(role, service.logs.unit_name.clone());
+        self.log_pane.unit_name.clone_from(&service.unit_name);
         self.log_pane.header_status = Some(service.state.label());
-        self.log_pane.service_detail = Some(format!(
-            "{}: {}\n{}",
-            service.label,
-            service.state.label(),
-            service.state.detail()
-        ));
+        let heading = service_status(service.role, service.state.label());
+        self.log_pane.service_detail = Some([heading, service.state.detail()].join("\n"));
         self.refresh_log_actions();
         Some(request)
     }
@@ -3147,8 +3165,7 @@ impl ShowPageVm {
             for service in &mut publisher.services {
                 service.logs = service_logs(
                     service.role,
-                    service.label,
-                    &service.unit_name,
+                    &service.logs.unit_name,
                     &service.state,
                     &self.log_pane,
                 );
@@ -3223,7 +3240,7 @@ impl ShowPageVm {
                 if service.role == role {
                     service.state = PublisherServiceStateDisplay::Working;
                     service.badge = service_badge(&service.state);
-                    service.actions = service_actions(role, service.label, &service.state);
+                    service.actions = service_actions(role, &service.state);
                 }
             }
         }
@@ -3266,7 +3283,13 @@ impl ShowPageVm {
         if let Some(stream) = self.stream.as_mut() {
             stream.connection = StreamConnectionState::Working.display();
             stream.actions = stream_actions(true, StreamConnectionState::Working);
-            stream.summary = format!("{} - {}", stream.server_label, stream.connection.label);
+            stream.summary = tr_message(
+                "show-stream-server-summary",
+                &[
+                    ("server", stream.server_label.as_str().into()),
+                    ("state", stream.connection.label.into()),
+                ],
+            );
         }
         self.cards = show_cards(
             self.source.as_ref(),
@@ -3376,7 +3399,7 @@ impl ShowCardDisplay {
             ShowCardKind::Source,
             section.reachability.label,
             source_card_state(section.reachability.state),
-            non_empty_summary_line(&section.host_name, "Unknown host"),
+            non_empty_summary_line(&section.host_name, tr_label("show-source-unknown-host")),
             section
                 .readiness
                 .as_ref()
@@ -3387,9 +3410,9 @@ impl ShowCardDisplay {
     fn from_live_metadata(section: &PublisherSectionDisplay) -> Self {
         let (state, primary) = live_metadata_card_state(section);
         let state_label = if state == ShowCardStateKind::Ok {
-            "Ready"
+            tr_label("show-card-ready")
         } else {
-            "Not ready"
+            tr_label("show-card-not-ready")
         };
         Self::new(
             ShowCardKind::LiveMetadata,
@@ -3405,7 +3428,10 @@ impl ShowCardDisplay {
             ShowCardKind::Stream,
             section.connection.label,
             stream_card_state(section.connection.state),
-            non_empty_summary_line(section.connection.label, "Unknown connection"),
+            non_empty_summary_line(
+                section.connection.label,
+                tr_label("show-stream-unknown-connection"),
+            ),
             section.listeners.label.clone(),
         )
     }
@@ -3442,9 +3468,24 @@ fn non_empty_summary_line(value: &str, fallback: &str) -> String {
 
 fn show_card_a11y_label(title: &str, state_label: &str, primary: &str, secondary: &str) -> String {
     if secondary.trim().is_empty() {
-        format!("{title}, {state_label}, {primary}")
+        tr_message(
+            "show-card-accessible",
+            &[
+                ("title", title.into()),
+                ("state", state_label.into()),
+                ("primary", primary.into()),
+            ],
+        )
     } else {
-        format!("{title}, {state_label}, {primary}, {secondary}")
+        tr_message(
+            "show-card-with-detail-accessible",
+            &[
+                ("title", title.into()),
+                ("state", state_label.into()),
+                ("primary", primary.into()),
+                ("secondary", secondary.into()),
+            ],
+        )
     }
 }
 
@@ -3458,10 +3499,19 @@ const fn source_card_state(state: SourceReachabilityState) -> ShowCardStateKind 
 
 fn live_metadata_card_state(section: &PublisherSectionDisplay) -> (ShowCardStateKind, String) {
     let Some(event) = &section.event else {
-        return (ShowCardStateKind::Unknown, "Event: loading".to_owned());
+        return (
+            ShowCardStateKind::Unknown,
+            tr_label("show-metadata-event-loading").to_owned(),
+        );
     };
     if event.badge.kind != ShowCardStateKind::Ok {
-        return (event.badge.kind, format!("Event: {}", event.badge.label));
+        return (
+            event.badge.kind,
+            tr_message(
+                "show-metadata-event-summary",
+                &[("state", event.badge.label.into())],
+            ),
+        );
     }
     // The earliest unready row names the remedy; failures decide the section state.
     let first_unready = section
@@ -3478,11 +3528,11 @@ fn live_metadata_card_state(section: &PublisherSectionDisplay) -> (ShowCardState
         } else {
             ShowCardStateKind::Attention
         };
-        return (state, format!("{}: {}", service.label, service.badge.label));
+        return (state, service_status(service.role, service.badge.label));
     }
     (
         ShowCardStateKind::Ok,
-        "Event, Producer, Relay sender: ready".to_owned(),
+        tr_label("show-metadata-all-ready").to_owned(),
     )
 }
 
@@ -3517,9 +3567,15 @@ impl SourceSectionDisplay {
     ) -> Option<Self> {
         let host_name = snapshot.units.first()?.host_name.clone();
         let reachability = source_reachability(snapshot.units.as_slice()).display();
-        let summary = format!("{host_name} - {}", reachability.label);
+        let summary = tr_message(
+            "show-source-host-summary",
+            &[
+                ("host", host_name.as_str().into()),
+                ("state", reachability.label.into()),
+            ],
+        );
         Some(Self {
-            title: "Source",
+            title: tr_label("show-card-source"),
             summary,
             host_name,
             reachability,
@@ -3541,8 +3597,8 @@ impl SourceReadinessDisplay {
         if cue.is_some_and(<[i64]>::is_empty) {
             return Self {
                 id: Self::ID,
-                count_label: "No tracks in the cue".to_owned(),
-                detail: "Add tracks to the cue.".to_owned(),
+                count_label: tr_label("show-source-empty-cue").to_owned(),
+                detail: tr_label("show-source-add-cue").to_owned(),
                 state: SourceReadinessState::Empty,
                 action: Self::action(SourceReadinessActionAvailability::Unavailable),
             };
@@ -3550,7 +3606,7 @@ impl SourceReadinessDisplay {
         if let Some(error) = snapshot.error.as_ref() {
             return Self {
                 id: Self::ID,
-                count_label: "Readiness unavailable".to_owned(),
+                count_label: tr_label("show-source-unavailable").to_owned(),
                 detail: error.clone(),
                 state: SourceReadinessState::Failed,
                 action: Self::action(SourceReadinessActionAvailability::Unavailable),
@@ -3563,21 +3619,11 @@ impl SourceReadinessDisplay {
         let summary = cue.map_or(report.summary, |ids| report.summary_for_tracks(ids));
         let problem_count = summary.problem_count();
         let total = summary.ready + problem_count + summary.not_checked;
-        let count_label = |count| {
-            if cue.is_some() {
-                track_count_label(count)
-            } else {
-                format!(
-                    "{count} Library {}",
-                    if count == 1 { "track" } else { "tracks" }
-                )
-            }
-        };
         if total == 0 {
             return Self {
                 id: Self::ID,
-                count_label: "No local tracks".to_owned(),
-                detail: "Library has no downloaded tracks to check.".to_owned(),
+                count_label: tr_label("show-source-empty-library").to_owned(),
+                detail: tr_label("show-source-empty-library-detail").to_owned(),
                 state: SourceReadinessState::Empty,
                 action: Self::action(SourceReadinessActionAvailability::Unavailable),
             };
@@ -3586,11 +3632,18 @@ impl SourceReadinessDisplay {
         if problem_count == 0 && summary.not_checked == 0 {
             return Self {
                 id: Self::ID,
-                count_label: format!("{} ready", count_label(summary.ready)),
-                detail: if cue.is_some() {
-                    "Each track in the cue has payment routes."
+                count_label: if cue.is_some() {
+                    tr_message("show-source-cue-ready", &[("count", summary.ready.into())])
                 } else {
-                    "Every scanned Library track carries payment routes."
+                    tr_message(
+                        "show-source-library-ready",
+                        &[("count", summary.ready.into())],
+                    )
+                },
+                detail: if cue.is_some() {
+                    tr_label("show-source-ready-cue-detail")
+                } else {
+                    tr_label("show-source-ready-library-detail")
                 }
                 .to_owned(),
                 state: SourceReadinessState::Ready,
@@ -3601,9 +3654,29 @@ impl SourceReadinessDisplay {
         Self {
             id: Self::ID,
             count_label: if summary.not_checked > 0 {
-                format!("{} not checked", count_label(summary.not_checked))
+                if cue.is_some() {
+                    tr_message(
+                        "show-source-cue-not-checked",
+                        &[("count", summary.not_checked.into())],
+                    )
+                } else {
+                    tr_message(
+                        "show-source-library-not-checked",
+                        &[("count", summary.not_checked.into())],
+                    )
+                }
             } else {
-                format!("{} not ready", count_label(problem_count))
+                if cue.is_some() {
+                    tr_message(
+                        "show-source-cue-not-ready",
+                        &[("count", problem_count.into())],
+                    )
+                } else {
+                    tr_message(
+                        "show-source-library-not-ready",
+                        &[("count", problem_count.into())],
+                    )
+                }
             },
             detail: readiness_detail_label(&summary),
             state: SourceReadinessState::NeedsAttention,
@@ -3614,8 +3687,8 @@ impl SourceReadinessDisplay {
     fn checking() -> Self {
         Self {
             id: Self::ID,
-            count_label: "Checking readiness".to_owned(),
-            detail: "Reading local library payment-route tags.".to_owned(),
+            count_label: tr_label("show-source-checking").to_owned(),
+            detail: tr_label("show-source-checking-detail").to_owned(),
             state: SourceReadinessState::Checking,
             action: Self::action(SourceReadinessActionAvailability::Unavailable),
         }
@@ -3624,14 +3697,43 @@ impl SourceReadinessDisplay {
     fn action(availability: SourceReadinessActionAvailability) -> SourceReadinessActionDisplay {
         SourceReadinessActionDisplay {
             id: Self::ACTION_ID,
-            label: "Open",
-            a11y_label: "Open broadcast readiness issues in Music".to_owned(),
+            label: tr_label("show-source-issues-open"),
+            a11y_label: tr_label("show-source-issues-accessible").to_owned(),
             availability,
         }
     }
 }
 
 impl EventSectionDisplay {
+    fn apply_repair_labels(
+        &mut self,
+        features: crate::application::capability::FeatureAvailability,
+    ) {
+        use crate::application::capability::Dependency;
+        let primary = self.primary.iter_mut().map(|control| (control, false));
+        let overflow = self.overflow.iter_mut().map(|control| (control, true));
+        for (control, in_overflow) in primary.chain(overflow) {
+            let dependency = match control.intent {
+                EventControlIntent::Create | EventControlIntent::Replace => Dependency::MusicIndex,
+                EventControlIntent::ReadTargets
+                | EventControlIntent::Attach
+                | EventControlIntent::Detach => Dependency::Publisher,
+                EventControlIntent::CopyFeedTag => continue,
+                _ => Dependency::BackgroundRuntime,
+            };
+            if features.require(dependency).is_err() && !control.action.disabled() {
+                control.action.label = tr_label("show-event-repair");
+                control.action.a11y_label = repair_event_accessible(
+                    control.intent,
+                    in_overflow,
+                    &self.attach_target_name,
+                    self.replaced_event_id.as_deref(),
+                    self.target.target_name.as_deref(),
+                );
+            }
+        }
+    }
+
     fn from_input(input: &EventSectionInput, publisher_reachable: bool) -> Self {
         let event = EventSelectionDisplay::from_input(input.selected_event.as_ref());
         let target = EventTargetAttachmentDisplay::from_input(input);
@@ -3660,21 +3762,31 @@ impl EventSectionDisplay {
             actions.attach.availability = EventActionAvailability::Unavailable;
             actions.replace.availability = EventActionAvailability::Unavailable;
         }
-        if let EventTargetListInput::Loaded { targets } = &input.targets {
-            if let Some(target) = targets
+        let replaced_event_id = match &input.targets {
+            EventTargetListInput::Loaded { targets } => targets
                 .iter()
                 .find(|target| target.name == input.attach_target_name.trim())
-            {
-                if Some(target.event_id.as_str()) != event.event_id.as_deref() {
-                    actions.attach.a11y_label = format!(
-                        "Attach this event; replace {} on target {} and restart the relay sender",
-                        target.event_id, target.name
-                    );
-                }
-            }
+                .filter(|target| Some(target.event_id.as_str()) != event.event_id.as_deref())
+                .map(|target| target.event_id.clone()),
+            _ => None,
+        };
+        if let Some(event_id) = &replaced_event_id {
+            actions.attach.a11y_label = tr_message(
+                "show-event-attach-replace-accessible",
+                &[
+                    ("event", event_id.as_str().into()),
+                    ("target", input.attach_target_name.trim().into()),
+                ],
+            );
         }
         let summary = match &event.event_id {
-            Some(event_id) => format!("{event_id} - {}", target.label),
+            Some(event_id) => tr_message(
+                "show-event-target-summary",
+                &[
+                    ("event", event_id.as_str().into()),
+                    ("state", target.label.as_str().into()),
+                ],
+            ),
             None => event.state.label.to_owned(),
         };
 
@@ -3683,13 +3795,13 @@ impl EventSectionDisplay {
             badge: event_badge(input, &target),
             activity: (input.feedback.check == EventCommandState::Working
                 || input.feedback.target_read == EventCommandState::Working)
-                .then_some("Checking"),
+                .then_some(tr_label("show-event-checking")),
             picker: event_picker(input, &event),
             primary: event_primary(input, &actions),
             overflow: event_overflow(input, &actions),
-            logs: event_control("show-event-logs", "Logs", true),
+            logs: event_control("show-event-logs", tr_label("show-logs-action"), true),
             diagnostics: event_diagnostics(input),
-            title: "Event",
+            title: tr_label("show-event-title"),
             registration_message: input.feedback.registration_message(),
             check_message: input.feedback.check_message(),
             summary,
@@ -3699,6 +3811,8 @@ impl EventSectionDisplay {
             hint,
             actions,
             attach_confirmation: attach_confirmation(input),
+            attach_target_name: input.attach_target_name.trim().to_owned(),
+            replaced_event_id,
             instance_notice: None,
         }
     }
@@ -3708,11 +3822,11 @@ impl EventSelectionDisplay {
     fn from_input(input: Option<&EventSelectionInput>) -> Self {
         let Some(input) = input else {
             return Self {
-                label: "No event selected".to_owned(),
+                label: tr_label("show-event-selection-empty").to_owned(),
                 event_id: None,
                 endpoint: None,
                 token_path: None,
-                state: EventState::None.display(),
+                state: EventState::None.localized_display(),
                 kind: None,
             };
         };
@@ -3728,7 +3842,7 @@ impl EventSelectionDisplay {
             event_id: Some(input.event_id.clone()),
             endpoint: Some(input.endpoint.clone()),
             token_path: Some(input.token_path.clone()),
-            state: input.state.display(),
+            state: input.state.localized_display(),
             kind: Some(input.kind),
         }
     }
@@ -3737,7 +3851,7 @@ impl EventSelectionDisplay {
 impl EventTargetAttachmentDisplay {
     fn from_input(input: &EventSectionInput) -> Self {
         let Some(selected_event) = input.selected_event.as_ref() else {
-            return Self::not_attached("No broadcast event selected.");
+            return Self::not_attached(tr_label("show-event-target-no-event"));
         };
 
         match &input.targets {
@@ -3749,34 +3863,30 @@ impl EventTargetAttachmentDisplay {
                         && target.event_id == selected_event.event_id
                 })
                 .map_or_else(
-                    || {
-                        Self::not_attached(
-                            "The configured relay sender target does not carry this event.",
-                        )
-                    },
+                    || Self::not_attached(tr_label("show-event-target-different")),
                     |target| Self::attached(&target.name),
                 ),
             EventTargetListInput::Unknown => Self {
                 state: EventTargetAttachmentState::Unknown,
-                label: "Target unknown".to_owned(),
+                label: tr_label("show-event-target-unknown").to_owned(),
                 target_name: None,
-                detail: "Target list has not been read.".to_owned(),
+                detail: tr_label("show-event-target-unread").to_owned(),
             },
             EventTargetListInput::CommandsUnavailable => Self {
                 state: EventTargetAttachmentState::CommandsUnavailable,
-                label: "Target commands unavailable".to_owned(),
+                label: tr_label("show-event-target-commands-missing").to_owned(),
                 target_name: None,
-                detail: "Relay sender target commands are not installed.".to_owned(),
+                detail: tr_label("show-event-target-commands-detail").to_owned(),
             },
             EventTargetListInput::NotReachable => Self {
                 state: EventTargetAttachmentState::NotReachable,
-                label: "Relay sender not reachable".to_owned(),
+                label: tr_label("show-event-target-host-unreachable").to_owned(),
                 target_name: None,
-                detail: "Target list cannot be read from the host.".to_owned(),
+                detail: tr_label("show-event-target-host-unreachable-detail").to_owned(),
             },
             EventTargetListInput::Failed { detail } => Self {
                 state: EventTargetAttachmentState::Failed,
-                label: "Target list failed".to_owned(),
+                label: tr_label("show-event-target-list-failed").to_owned(),
                 target_name: None,
                 detail: detail.clone(),
             },
@@ -3786,20 +3896,20 @@ impl EventTargetAttachmentDisplay {
     fn attached(target_name: &str) -> Self {
         let target_name = target_name.trim();
         if target_name.is_empty() {
-            return Self::not_attached("Relay sender returned an empty target name.");
+            return Self::not_attached(tr_label("show-event-target-empty-name"));
         }
         Self {
             state: EventTargetAttachmentState::Attached,
             label: target_name.to_owned(),
             target_name: Some(target_name.to_owned()),
-            detail: "This target carries the selected event.".to_owned(),
+            detail: tr_label("show-event-target-attached-detail").to_owned(),
         }
     }
 
     fn not_attached(detail: &str) -> Self {
         Self {
             state: EventTargetAttachmentState::NotAttached,
-            label: "not attached".to_owned(),
+            label: tr_label("show-event-target-not-attached-summary").to_owned(),
             target_name: None,
             detail: detail.to_owned(),
         }
@@ -3837,14 +3947,14 @@ impl EventActionsDisplay {
         Self {
             create: registry_action_display(
                 "event-create",
-                "Create",
-                "Create broadcast event",
+                tr_label("show-event-create"),
+                tr_label("show-event-create-accessible"),
                 event.state.state == EventState::None && !feedback.working(),
             ),
             replace: registry_action_display(
                 "event-replace",
-                "Replace",
-                "Replace dead broadcast event",
+                tr_label("show-event-replace"),
+                tr_label("show-event-replace-accessible"),
                 // ADR 0110 Decision 5: a reserved row has no Replace.
                 event.state.state == EventState::Dead
                     && event.kind == Some(EventKind::Created)
@@ -3853,48 +3963,54 @@ impl EventActionsDisplay {
             check: registry_action_display(
                 "event-check",
                 if matches!(feedback.check, EventCommandState::Failed { .. }) {
-                    "Retry check"
+                    tr_label("show-event-retry-check")
                 } else {
-                    "Check"
+                    tr_label("show-event-check")
                 },
-                "Check whether the relay still has the selected event",
+                tr_label("show-event-check-accessible"),
                 event.state.state != EventState::None && !feedback.working(),
             ),
             copy_feed_tag: registry_action_display(
                 "event-copy-feed-tag",
-                "Copy feed tag",
+                tr_label("show-event-copy-tag"),
                 if has_event && !feed_tag_ready {
-                    COPY_FEED_TAG_NO_HOST_A11Y_LABEL
+                    tr_label("show-event-copy-tag-no-host-accessible")
                 } else {
-                    "Copy listener feed tag"
+                    tr_label("show-event-copy-tag-accessible")
                 },
                 feed_tag_ready,
             ),
             attach: EventActionDisplay {
                 id: "event-target-attach",
-                label: "Attach",
+                label: tr_label("show-event-attach"),
                 a11y_label: if attach_target_name.is_empty() {
-                    "Attach selected event to relay sender target".to_owned()
+                    tr_label("show-event-attach-accessible").to_owned()
                 } else {
-                    format!("Attach selected event to relay sender target {attach_target_name}")
+                    tr_message(
+                        "show-event-attach-target-accessible",
+                        &[("target", attach_target_name.into())],
+                    )
                 },
                 availability: event_action_availability(attach_available),
             },
             detach: EventActionDisplay {
                 id: "event-target-detach",
-                label: "Detach",
+                label: tr_label("show-event-detach"),
                 a11y_label: target.target_name.as_ref().map_or_else(
-                    || "Detach selected event from relay sender target".to_owned(),
+                    || tr_label("show-event-detach-accessible").to_owned(),
                     |target_name| {
-                        format!("Detach selected event from relay sender target {target_name}")
+                        tr_message(
+                            "show-event-detach-target-accessible",
+                            &[("target", target_name.as_str().into())],
+                        )
                     },
                 ),
                 availability: event_action_availability(detach_available),
             },
             add_reserved: registry_action_display(
                 "event-add-reserved",
-                "Add reserved event",
-                "Add a reserved relay event from its event ID and token file",
+                tr_label("show-event-add-reserved"),
+                tr_label("show-event-add-reserved-accessible"),
                 !feedback.working(),
             ),
         }
@@ -3918,12 +4034,8 @@ fn registry_action_display(
 fn event_hint(input: &EventSectionInput) -> Option<String> {
     let event = input.selected_event.as_ref()?;
     (input.remote_host && event.token_file_missing)
-        .then(|| "Token file is missing locally; copy it to the relay sender host.".to_owned())
+        .then(|| tr_label("show-event-token-missing").to_owned())
 }
-
-/// The accessibility label of "Copy feed tag" when the stored endpoint gives no URI (task 019).
-const COPY_FEED_TAG_NO_HOST_A11Y_LABEL: &str =
-    "Copy listener feed tag. The stored relay endpoint of this event has no host.";
 
 /// The two `podcast:liveValue` tags name the relay of the event (ADR 0113 §The Broadcast
 /// Sections Live In Show, changed by Studio ADR 0323 item 13).
@@ -3969,22 +4081,25 @@ fn mixxx_go_confirmation(facts: &ShowPlayerFacts<'_>) -> String {
     let SelectedInstance::Show(instance) = facts.selected else {
         return String::new();
     };
-    let dj_audio = if facts.selected_event_on_station {
-        DJ_AUDIO_TEXT
-    } else {
-        ""
-    };
-    format!(
-        "{dj_audio}HitIt stops the producer of {private} and starts the producer of {instance}. \
-         The show sends track data only from the next track that starts in Mixxx. \
-         A track that started before the switch gets no link.",
-        private = facts.private_instance
-    )
+    let mut sentences = Vec::new();
+    if facts.selected_event_on_station {
+        sentences.push(tr_label("show-go-station-connect-audio"));
+        sentences.push(tr_label("show-go-station-hear-dj"));
+    }
+    let switch = tr_message(
+        "show-go-mixxx-switch",
+        &[
+            ("private", facts.private_instance.into()),
+            ("instance", instance.into()),
+        ],
+    );
+    sentences.extend([
+        switch.as_str(),
+        tr_label("show-instance-mixxx-track-data"),
+        tr_label("show-go-mixxx-prior-track"),
+    ]);
+    sentences.join(" ")
 }
-
-/// First sentences of the "Go on air" confirmation for the station event (ADR 0112 Decision 6).
-const DJ_AUDIO_TEXT: &str = "Connect the DJ audio to the station first. \
-     The station event plays the DJ only after the audio is connected. ";
 
 /// Confirmation text of "End show" for a show that Mixxx plays (ADR 0111 Decision 7).
 fn mixxx_end_confirmation(facts: &EndShowFacts<'_>) -> EndShowConfirmation {
@@ -3993,26 +4108,26 @@ fn mixxx_end_confirmation(facts: &EndShowFacts<'_>) -> EndShowConfirmation {
             facts
                 .started
                 .recording
-                .then_some("The recording of the stream"),
+                .then_some(tr_label("show-end-part-recording")),
             (facts.stream_is_on && facts.started.stream)
-                .then_some("The stream. Listeners hear nothing after this."),
+                .then_some(tr_label("show-end-part-stream")),
             facts
                 .started
                 .show_instance
                 .is_some()
-                .then_some("The producer and the relay sender of the show instance"),
+                .then_some(tr_label("show-end-part-show-services")),
             facts
                 .started
                 .private_stopped
                 .is_some()
-                .then_some("The producer of the private instance starts again"),
+                .then_some(tr_label("show-end-part-private-producer")),
         ]
         .into_iter()
         .flatten()
         .collect(),
         notes: vec![
-            "The show information stays until the relay removes it. Podcast apps can show the show as live for some time.".into(),
-            "Mixxx keeps running. HitIt does not stop it.".into(),
+            tr_label("show-end-relay-note").into(),
+            tr_label("show-end-mixxx-note").into(),
         ],
     }
 }
@@ -4067,10 +4182,13 @@ impl PublisherSectionDisplay {
                     role,
                     id: format!("publisher-service-{}", service_id_seed(role)),
                     label,
-                    unit_name: "Status unavailable".to_owned(),
-                    badge: ShowItemBadge::new(ShowCardStateKind::Unknown, "Status unavailable"),
-                    actions: service_actions(role, label, &state),
-                    logs: service_logs(role, label, "Status unavailable", &state, log_pane),
+                    unit_name: tr_label("show-service-unavailable").to_owned(),
+                    badge: ShowItemBadge::new(
+                        ShowCardStateKind::Unknown,
+                        tr_label("show-service-unavailable"),
+                    ),
+                    actions: service_actions(role, &state),
+                    logs: service_logs(role, "Status unavailable", &state, log_pane),
                     state,
                 }
             }
@@ -4078,7 +4196,7 @@ impl PublisherSectionDisplay {
         .collect();
         let mut section = Self {
             studio: None,
-            title: "Live Metadata",
+            title: tr_label("show-card-live-metadata"),
             summary: String::new(),
             event,
             services,
@@ -4094,9 +4212,9 @@ impl PublisherSectionDisplay {
 
     fn update_summary(&mut self) {
         if live_metadata_card_state(self).0 == ShowCardStateKind::Ok {
-            "Live Metadata: ready"
+            tr_label("show-metadata-ready")
         } else {
-            "Live Metadata: not ready"
+            tr_label("show-metadata-not-ready")
         }
         .clone_into(&mut self.summary);
     }
@@ -4117,8 +4235,8 @@ impl PublisherServiceDisplay {
             id: format!("publisher-service-{id_seed}"),
             label,
             unit_name: unit_name.clone(),
-            actions: service_actions(snapshot.role, label, &state),
-            logs: service_logs(snapshot.role, label, &unit_name, &state, log_pane),
+            actions: service_actions(snapshot.role, &state),
+            logs: service_logs(snapshot.role, &unit_name, &state, log_pane),
             state,
         }
     }
@@ -4130,9 +4248,15 @@ impl StreamSectionDisplay {
         let connection = stream_connection_state(encoder.status.state).display();
         let signal = stream_signal_state(encoder.status.signal).display();
         let recording = stream_recording_display(&encoder.status.recording);
-        let summary = format!("{} - {}", encoder.server_name, connection.label);
+        let summary = tr_message(
+            "show-stream-server-summary",
+            &[
+                ("server", encoder.server_name.as_str().into()),
+                ("state", connection.label.into()),
+            ],
+        );
         Self {
-            title: "Stream",
+            title: tr_label("show-card-stream"),
             summary,
             server_label: encoder.server_name.clone(),
             connection,
@@ -4169,24 +4293,24 @@ fn stream_recording_display(recording: &RecordingState) -> StreamRecordingDispla
     match recording {
         RecordingState::Recording { seconds, path } => StreamRecordingDisplay {
             state: StreamRecordingState::Recording,
-            label: "Recording",
-            detail: "Encoder is writing an episode file.",
+            label: tr_label("show-stream-recording"),
+            detail: tr_label("show-stream-recording-detail"),
             elapsed_label: seconds.map(elapsed_label),
             path: path.clone(),
             icon_role: StreamStateIconRole::Success,
         },
         RecordingState::Stopped { seconds, path } => StreamRecordingDisplay {
             state: StreamRecordingState::Stopped,
-            label: "Stopped",
-            detail: "Encoder recording is stopped.",
+            label: tr_label("show-stream-recording-stopped"),
+            detail: tr_label("show-stream-recording-stopped-detail"),
             elapsed_label: seconds.map(elapsed_label),
             path: path.clone(),
             icon_role: StreamStateIconRole::Info,
         },
         RecordingState::Unknown => StreamRecordingDisplay {
             state: StreamRecordingState::Unknown,
-            label: "Recording unknown",
-            detail: "Encoder did not report recording state.",
+            label: tr_label("show-stream-recording-unknown"),
+            detail: tr_label("show-stream-recording-unknown-detail"),
             elapsed_label: None,
             path: None,
             icon_role: StreamStateIconRole::Info,
@@ -4197,17 +4321,19 @@ fn stream_recording_display(recording: &RecordingState) -> StreamRecordingDispla
 fn stream_listeners_display(listeners: ListenerCount) -> StreamListenersDisplay {
     match listeners {
         ListenerCount::Known(count) => StreamListenersDisplay {
-            label: if count == 1 {
-                "1 listener".to_owned()
-            } else {
-                format!("{count} listeners")
-            },
-            detail: "Reported by the stream server.",
+            label: tr_message(
+                "show-stream-listener-count",
+                &[(
+                    "count",
+                    (usize::try_from(count).unwrap_or(usize::MAX)).into(),
+                )],
+            ),
+            detail: tr_label("show-stream-listeners-detail"),
             known: true,
         },
         ListenerCount::Unknown => StreamListenersDisplay {
-            label: "Listeners unknown".to_owned(),
-            detail: "Encoder did not report a useful count.",
+            label: tr_label("show-stream-listeners-unknown").to_owned(),
+            detail: tr_label("show-stream-listeners-unknown-detail"),
             known: false,
         },
     }
@@ -4231,40 +4357,57 @@ fn readiness_detail_label(summary: &BroadcastReadinessSummary) -> String {
     } = *summary;
     let mut parts = Vec::new();
     if not_checked > 0 {
-        parts.push(format!("{not_checked} not checked"));
+        parts.push(tr_message(
+            "show-source-problem-not-checked",
+            &[("count", not_checked.into())],
+        ));
     }
     if removed_from_feed > 0 {
-        parts.push(format!("{removed_from_feed} removed from feed"));
+        parts.push(tr_message(
+            "show-source-problem-removed-from-feed",
+            &[("count", removed_from_feed.into())],
+        ));
     }
     if route_out_of_date > 0 {
-        parts.push(format!(
-            "{route_out_of_date} with an out-of-date payment route"
+        parts.push(tr_message(
+            "show-source-problem-route-out-of-date",
+            &[("count", route_out_of_date.into())],
         ));
     }
     if no_route_tag > 0 {
-        parts.push(format!("{no_route_tag} without payment routes"));
+        parts.push(tr_message(
+            "show-source-problem-no-route-tag",
+            &[("count", no_route_tag.into())],
+        ));
     }
     if no_routes_upstream > 0 {
-        parts.push(format!("{no_routes_upstream} need relay sender routes"));
+        parts.push(tr_message(
+            "show-source-problem-no-routes-upstream",
+            &[("count", no_routes_upstream.into())],
+        ));
     }
     if file_missing > 0 {
-        parts.push(format!("{file_missing} with a missing file"));
+        parts.push(tr_message(
+            "show-source-problem-file-missing",
+            &[("count", file_missing.into())],
+        ));
     }
     if not_downloaded > 0 {
-        parts.push(format!("{not_downloaded} not downloaded"));
+        parts.push(tr_message(
+            "show-source-problem-not-downloaded",
+            &[("count", not_downloaded.into())],
+        ));
     }
     if parts.is_empty() {
-        return "Every scanned track carries payment routes.".to_owned();
+        return tr_label("show-source-ready-detail").to_owned();
     }
-    format!("{}.", parts.join(", "))
-}
-
-fn track_count_label(count: usize) -> String {
-    if count == 1 {
-        "1 track".to_owned()
-    } else {
-        format!("{count} tracks")
-    }
+    tr_message(
+        "show-source-problem-summary",
+        &[(
+            "parts",
+            (parts.join(tr_label("show-source-problem-separator"))).into(),
+        )],
+    )
 }
 
 fn stream_actions(
@@ -4278,8 +4421,8 @@ fn stream_actions(
     Some(StreamActionsDisplay {
         connect: StreamActionDisplay {
             id: "stream-connect",
-            label: "Connect",
-            a11y_label: "Connect stream encoder".to_owned(),
+            label: tr_label("show-stream-connect"),
+            a11y_label: tr_label("show-stream-connect-accessible").to_owned(),
             availability: stream_action_availability(matches!(
                 connection,
                 StreamConnectionState::Disconnected
@@ -4287,8 +4430,8 @@ fn stream_actions(
         },
         disconnect: StreamActionDisplay {
             id: "stream-disconnect",
-            label: "Disconnect",
-            a11y_label: "Disconnect stream encoder".to_owned(),
+            label: tr_label("show-stream-disconnect"),
+            a11y_label: tr_label("show-stream-disconnect-accessible").to_owned(),
             availability: stream_action_availability(matches!(
                 connection,
                 StreamConnectionState::Connected
@@ -4309,29 +4452,54 @@ fn elapsed_label(seconds: u64) -> String {
     fmt_duration(i64::try_from(seconds).unwrap_or(i64::MAX))
 }
 
+fn service_role_key(role: PublisherServiceRole) -> &'static str {
+    match role {
+        PublisherServiceRole::Publisher => "relay-sender",
+        PublisherServiceRole::Producer => "producer",
+    }
+}
+
+fn service_status(role: PublisherServiceRole, state: &str) -> String {
+    tr_message(
+        "show-service-summary",
+        &[
+            ("role", service_role_key(role).into()),
+            ("state", state.into()),
+        ],
+    )
+}
+
 fn service_actions(
     role: PublisherServiceRole,
-    label: &'static str,
     state: &PublisherServiceStateDisplay,
 ) -> PublisherServiceActionsDisplay {
     let id_seed = service_id_seed(role);
     PublisherServiceActionsDisplay {
         start: PublisherActionDisplay {
             id: format!("publisher-{id_seed}-start"),
-            label: "Start",
-            a11y_label: format!("Start {label} service"),
+            label: tr_label("show-service-start"),
+            a11y_label: tr_message(
+                "show-service-start-accessible",
+                &[("role", service_role_key(role).into())],
+            ),
             availability: availability(matches!(state, PublisherServiceStateDisplay::Inactive)),
         },
         stop: PublisherActionDisplay {
             id: format!("publisher-{id_seed}-stop"),
-            label: "Stop",
-            a11y_label: format!("Stop {label} service"),
+            label: tr_label("show-service-stop"),
+            a11y_label: tr_message(
+                "show-service-stop-accessible",
+                &[("role", service_role_key(role).into())],
+            ),
             availability: availability(matches!(state, PublisherServiceStateDisplay::Active)),
         },
         reset: PublisherActionDisplay {
             id: format!("publisher-{id_seed}-reset"),
-            label: "Reset",
-            a11y_label: format!("Reset failed {label} service"),
+            label: tr_label("show-service-reset"),
+            a11y_label: tr_message(
+                "show-service-reset-accessible",
+                &[("role", service_role_key(role).into())],
+            ),
             availability: availability(matches!(
                 state,
                 PublisherServiceStateDisplay::Failed { .. }
@@ -4342,7 +4510,6 @@ fn service_actions(
 
 fn service_logs(
     role: PublisherServiceRole,
-    label: &'static str,
     unit_name: &str,
     state: &PublisherServiceStateDisplay,
     log_pane: &ShowLogPaneDisplay,
@@ -4354,8 +4521,11 @@ fn service_logs(
         open: log_pane.shows_role(role),
         action: PublisherActionDisplay {
             id: format!("publisher-{id_seed}-logs"),
-            label: "Logs",
-            a11y_label: format!("Open {label} service logs"),
+            label: tr_label("show-logs-action"),
+            a11y_label: tr_message(
+                "show-service-logs-accessible",
+                &[("role", service_role_key(role).into())],
+            ),
             availability: availability(
                 log_pane.shows_role(role)
                     || !matches!(state, PublisherServiceStateDisplay::NotReachable),
@@ -4396,10 +4566,10 @@ const fn availability(available: bool) -> PublisherActionAvailability {
     }
 }
 
-const fn service_label(role: PublisherServiceRole) -> &'static str {
+fn service_label(role: PublisherServiceRole) -> &'static str {
     match role {
-        PublisherServiceRole::Publisher => "Relay sender",
-        PublisherServiceRole::Producer => "Producer",
+        PublisherServiceRole::Publisher => tr_label("show-service-relay-sender"),
+        PublisherServiceRole::Producer => tr_label("show-service-producer"),
     }
 }
 
@@ -4410,18 +4580,331 @@ const fn service_id_seed(role: PublisherServiceRole) -> &'static str {
     }
 }
 
-const fn transport_state_label(state: TransportState) -> &'static str {
+fn transport_state_label(state: TransportState) -> &'static str {
     match state {
-        TransportState::Empty | TransportState::Stopped => "Idle",
-        TransportState::Starting => "Starting",
-        TransportState::Playing => "Playing",
-        TransportState::Paused => "Paused",
-        TransportState::Failed => "Failed",
+        TransportState::Empty | TransportState::Stopped => tr_label("show-transport-idle"),
+        TransportState::Starting => tr_label("playlist-player-starting"),
+        TransportState::Playing => tr_label("playlist-cue-playing"),
+        TransportState::Paused => tr_label("show-transport-paused"),
+        TransportState::Failed => tr_label("show-transport-failed"),
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_show_counts_apply_english_plurals_and_grouping() {
+        for (key, one, two) in [
+            ("show-source-cue-ready", "1 track ready", "2 tracks ready"),
+            (
+                "show-source-library-ready",
+                "1 Library track ready",
+                "2 Library tracks ready",
+            ),
+            (
+                "show-source-cue-not-checked",
+                "1 track not checked",
+                "2 tracks not checked",
+            ),
+            (
+                "show-source-library-not-checked",
+                "1 Library track not checked",
+                "2 Library tracks not checked",
+            ),
+            (
+                "show-source-cue-not-ready",
+                "1 track not ready",
+                "2 tracks not ready",
+            ),
+            (
+                "show-source-library-not-ready",
+                "1 Library track not ready",
+                "2 Library tracks not ready",
+            ),
+            (
+                "show-source-problem-not-checked",
+                "1 not checked",
+                "2 not checked",
+            ),
+            (
+                "show-source-problem-removed-from-feed",
+                "1 removed from feed",
+                "2 removed from feed",
+            ),
+            (
+                "show-source-problem-route-out-of-date",
+                "1 with an out-of-date payment route",
+                "2 with an out-of-date payment route",
+            ),
+            (
+                "show-source-problem-no-route-tag",
+                "1 without payment routes",
+                "2 without payment routes",
+            ),
+            (
+                "show-source-problem-no-routes-upstream",
+                "1 needs relay sender routes",
+                "2 need relay sender routes",
+            ),
+            (
+                "show-source-problem-file-missing",
+                "1 with a missing file",
+                "2 with a missing file",
+            ),
+            (
+                "show-source-problem-not-downloaded",
+                "1 not downloaded",
+                "2 not downloaded",
+            ),
+        ] {
+            assert_eq!(tr_message(key, &[("count", 1usize.into())]), one);
+            assert_eq!(tr_message(key, &[("count", 2usize.into())]), two);
+        }
+
+        for (count, listeners, service, event) in [
+            (0usize, "0 listeners", "0 log lines", "0 lines"),
+            (1, "1 listener", "1 log line", "1 line"),
+            (2, "2 listeners", "2 log lines", "2 lines"),
+            (1_000, "1,000 listeners", "1,000 log lines", "1,000 lines"),
+        ] {
+            assert_eq!(
+                stream_listeners_display(ListenerCount::Known(count as u64)).label,
+                listeners
+            );
+            assert_eq!(
+                tr_message("show-logs-service-count", &[("count", count.into())]),
+                service
+            );
+            assert_eq!(
+                tr_message("show-logs-event-count", &[("count", count.into())]),
+                event
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_show_instance_line_marks_the_holder_of_mixxx() {
+        let mut line = ShowInstanceLine {
+            name: "show-1".into(),
+            publisher: PublisherServiceStateDisplay::Active,
+            producer: PublisherServiceStateDisplay::Inactive,
+            holds_mixxx: false,
+        };
+        assert_eq!(
+            line.text(),
+            "show-1: relay sender Active, producer Inactive"
+        );
+        line.holds_mixxx = true;
+        assert_eq!(
+            line.text(),
+            "show-1: relay sender Active, producer Inactive. Holds Mixxx"
+        );
+    }
+
+    #[test]
+    fn adr_0162_show_readiness_summary_joins_only_nonzero_counts() {
+        assert_eq!(
+            readiness_detail_label(&BroadcastReadinessSummary::default()),
+            "Every scanned track carries payment routes."
+        );
+        assert_eq!(
+            readiness_detail_label(&BroadcastReadinessSummary {
+                not_checked: 1,
+                removed_from_feed: 2,
+                route_out_of_date: 3,
+                no_route_tag: 4,
+                no_routes_upstream: 5,
+                file_missing: 6,
+                not_downloaded: 1_000,
+                ..BroadcastReadinessSummary::default()
+            }),
+            concat!(
+                "1 not checked, 2 removed from feed, 3 with an out-of-date payment route, ",
+                "4 without payment routes, 5 need relay sender routes, ",
+                "6 with a missing file, 1,000 not downloaded."
+            )
+        );
+    }
+
+    #[test]
+    fn adr_0162_show_repair_accessible_names_each_action() {
+        use EventControlIntent::{
+            AddReserved, Attach, Check, Create, Detach, ReadTargets, Refresh, Replace,
+        };
+
+        for (intent, overflow, attach, replaced, detach, expected) in [
+            (Create, false, "", None, None, "Repair before Create broadcast event"),
+            (Replace, false, "", None, None, "Repair before Replace dead broadcast event"),
+            (Check, false, "", None, None, "Repair before Check whether the relay still has the selected event"),
+            (Check, true, "", None, None, "Repair before Check whether the relay still has this event and read the publisher configuration again"),
+            (ReadTargets, false, "", None, None, "Repair before Retry config"),
+            (Refresh, false, "", None, None, "Repair before Retry events"),
+            (AddReserved, false, "", None, None, "Repair before Add a reserved relay event from its event ID and token file"),
+            (Attach, false, "", None, None, "Repair before Attach selected event to relay sender target"),
+            (Attach, false, "main", None, None, "Repair before Attach selected event to relay sender target main"),
+            (Attach, false, "main", Some("old"), None, "Repair before Attach this event; replace old on target main and restart the relay sender"),
+            (Detach, true, "", None, None, "Repair before Detach selected event from relay sender target"),
+            (Detach, true, "", None, Some("main"), "Repair before Detach selected event from relay sender target main"),
+        ] {
+            assert_eq!(repair_event_accessible(intent, overflow, attach, replaced, detach), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_show_service_actions_name_each_role() {
+        for (role, heading, start, stop, reset, logs) in [
+            (
+                PublisherServiceRole::Producer,
+                "Producer: Active",
+                "Start Producer service",
+                "Stop Producer service",
+                "Reset failed Producer service",
+                "Open Producer service logs",
+            ),
+            (
+                PublisherServiceRole::Publisher,
+                "Relay sender: Active",
+                "Start Relay sender service",
+                "Stop Relay sender service",
+                "Reset failed Relay sender service",
+                "Open Relay sender service logs",
+            ),
+        ] {
+            let state = PublisherServiceStateDisplay::Active;
+            let actions = service_actions(role, &state);
+            let pane = ShowLogPaneDisplay::closed();
+            assert_eq!(service_status(role, state.label()), heading);
+            assert_eq!(actions.start.a11y_label, start);
+            assert_eq!(actions.stop.a11y_label, stop);
+            assert_eq!(actions.reset.a11y_label, reset);
+            assert_eq!(
+                service_logs(role, "unit", &state, &pane).action.a11y_label,
+                logs
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_show_picker_marks_selected_and_configured_events() {
+        let mut input = ready_event_input();
+        let selected = input.selected_event.clone().unwrap();
+        let mut second = selected.clone();
+        second.event_id = "event-two".into();
+        input.registry.events = vec![selected, second];
+        for (selected, configured, first, second) in [
+            (
+                "event-one",
+                "event-one",
+                "event-one · Selected · Configured",
+                "event-two",
+            ),
+            (
+                "event-one",
+                "event-two",
+                "event-one · Selected",
+                "event-two · Configured",
+            ),
+        ] {
+            input.registry.selected_id = Some(selected.into());
+            input.targets = adr_0110_targets(configured);
+            let display = EventSelectionDisplay::from_input(input.selected_event.as_ref());
+            let picker = event_picker(&input, &display);
+            assert_eq!(picker.entries[0].label, first);
+            assert_eq!(picker.entries[1].label, second);
+        }
+    }
+
+    #[test]
+    fn adr_0162_go_on_air_confirmation_keeps_each_complete_sentence() {
+        let mut facts = on_air_facts(
+            crate::view_models::audio_setup::TestSoundOutcome::NotTested,
+            true,
+        );
+        let message = |page: ShowPageVm, facts| {
+            page.with_on_air_band(facts)
+                .on_air
+                .unwrap()
+                .confirmation_message
+        };
+        assert_eq!(
+            message(ShowPageVm::idle(), facts),
+            "Listeners hear \"the selected track\" after the stream connects."
+        );
+        let cue = QueueNowPlayingPageVm::builder()
+            .tracks([QueueTrackInput {
+                selected: true,
+                ..track(7, "Opening", false)
+            }])
+            .build();
+        assert_eq!(
+            message(ShowPageVm::from_queue(cue), facts),
+            "Listeners hear \"Opening\" after the stream connects."
+        );
+
+        facts.show_player.player = ShowPlayer::Mixxx;
+        let expected = concat!(
+            "HitIt stops the producer of mixxx and starts the producer of show-1. ",
+            "The show sends track data only from the next track that starts in Mixxx. ",
+            "A track that started before the switch gets no link."
+        );
+        assert_eq!(mixxx_go_confirmation(&facts.show_player), expected);
+        facts.show_player.selected_event_on_station = true;
+        assert_eq!(
+            mixxx_go_confirmation(&facts.show_player),
+            format!(
+                "Connect the DJ audio to the station first. The station event plays the DJ only after the audio is connected. {expected}"
+            )
+        );
+    }
+
+    #[test]
+    fn adr_0162_show_accessible_card_summary_includes_nonempty_details() {
+        assert_eq!(
+            show_card_a11y_label("Source", "Reachable", "studio", ""),
+            "Source, Reachable, studio"
+        );
+        assert_eq!(
+            show_card_a11y_label("Source", "Reachable", "studio", "1 track ready"),
+            "Source, Reachable, studio, 1 track ready"
+        );
+    }
+
+    #[test]
+    fn adr_0162_event_report_state_keeps_its_english_words() {
+        for (state, expected) in [
+            (EventState::None, "No event"),
+            (EventState::Unknown, "Unknown"),
+            (EventState::Live, "Live"),
+            (EventState::Dead, "Dead"),
+        ] {
+            assert_eq!(state.display().label, expected);
+            assert_eq!(state.localized_display().label, expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_show_reserved_event_result_includes_each_cause() {
+        for (check, select, expected, failure) in [
+            (None, None, "Added reserved event event-one. The relay has it.", false),
+            (None, Some("locked"), "Added reserved event event-one. The relay has it. HitIt could not select the event: locked", true),
+            (Some("timeout"), None, "Added reserved event event-one with the status Unknown. The relay check failed: timeout", true),
+            (Some("timeout"), Some("locked"), "Added reserved event event-one with the status Unknown. The relay check failed: timeout HitIt could not select the event: locked", true),
+        ] {
+            assert_eq!(
+                ReservedAddOutcome::Added {
+                    event_id: "event-one".into(),
+                    check_failure: check.map(str::to_owned),
+                    selection_error: select.map(str::to_owned),
+                }.message(),
+                Some((expected.into(), failure))
+            );
+        }
+        assert_eq!(
+            ReservedAddOutcome::Failed("invalid token file".into()).message(),
+            Some(("No row stored. invalid token file".into(), true))
+        );
+    }
+
     #[test]
     fn adr_0120_show_instance_selection_requires_a_choice_only_with_events() {
         assert_eq!(
@@ -6779,7 +7262,7 @@ mod tests {
         assert_eq!(readiness.count_label, "3 Library tracks not ready");
         assert_eq!(
             readiness.detail,
-            "1 without payment routes, 1 need relay sender routes, 1 with a missing file."
+            "1 without payment routes, 1 needs relay sender routes, 1 with a missing file."
         );
         assert_eq!(readiness.state, SourceReadinessState::NeedsAttention);
         assert!(!readiness.action.disabled());
@@ -7695,9 +8178,10 @@ mod tests {
         let primary = reserved.primary.expect("primary control");
         assert_eq!(primary.intent, EventControlIntent::Check);
         assert_ne!(primary.action.label, "Replace");
-        assert_eq!(reserved.hint.as_deref(), Some(DEAD_RESERVED_HINT));
-        assert!(DEAD_RESERVED_HINT.contains("relay command"));
-        assert!(DEAD_RESERVED_HINT.contains("add it"));
+        assert_eq!(
+            reserved.hint.as_deref(),
+            Some("The relay no longer has this reserved event. Reserve a new event with the relay command, then add it.")
+        );
         assert_eq!(reserved.event.kind, Some(EventKind::Reserved));
 
         let created = adr_0110_event_display(&event_input(
@@ -8969,25 +9453,27 @@ fn event_badge(input: &EventSectionInput, target: &EventTargetAttachmentDisplay)
         (
             Unknown,
             if feedback.active_action == Some(EventControlIntent::Replace) {
-                "Replacing"
+                tr_label("show-event-replacing")
             } else {
-                "Creating"
+                tr_label("show-event-creating")
             },
         )
     } else if feedback.target_mutation == EventCommandState::Working {
         (
             Unknown,
             if feedback.active_action == Some(EventControlIntent::Detach) {
-                "Detaching"
+                tr_label("show-event-detaching")
             } else {
-                "Attaching"
+                tr_label("show-event-attaching")
             },
         )
     } else {
         match &input.registry.status {
-            EventRegistryStatus::Loading => return ShowItemBadge::new(Unknown, "Loading"),
+            EventRegistryStatus::Loading => {
+                return ShowItemBadge::new(Unknown, tr_label("show-event-loading"))
+            }
             EventRegistryStatus::Failed(_) => {
-                return ShowItemBadge::new(Unknown, "Events unavailable")
+                return ShowItemBadge::new(Unknown, tr_label("show-event-unavailable"))
             }
             EventRegistryStatus::Loaded => {}
         }
@@ -8995,42 +9481,52 @@ fn event_badge(input: &EventSectionInput, target: &EventTargetAttachmentDisplay)
             return ShowItemBadge::new(
                 Attention,
                 if input.registry.selected_id.is_some() {
-                    "Event unavailable"
+                    tr_label("show-event-selection-unavailable")
                 } else {
-                    "No event"
+                    tr_label("show-event-none")
                 },
             );
         };
         if feedback.verification_failure.is_some()
             || matches!(feedback.check, EventCommandState::Failed { .. })
         {
-            (Unknown, "Check failed")
+            (Unknown, tr_label("show-event-check-failed"))
         } else if feedback.check == EventCommandState::Working && !input.liveness_confirmed {
-            (Unknown, "Checking")
+            (Unknown, tr_label("show-event-checking"))
         } else {
             match event.state {
-                EventState::None => (Attention, "No event"),
-                EventState::Dead => (Failed, "Dead"),
+                EventState::None => (Attention, tr_label("show-event-none")),
+                EventState::Dead => (Failed, tr_label("show-event-dead")),
                 EventState::Unknown => (
                     Unknown,
                     if feedback.check == EventCommandState::Working {
-                        "Checking"
+                        tr_label("show-event-checking")
                     } else {
-                        "Unknown"
+                        tr_label("show-event-unknown")
                     },
                 ),
                 EventState::Live if input.attach_target_name.trim().is_empty() => {
-                    (Attention, "Target not set")
+                    (Attention, tr_label("show-event-target-unset"))
                 }
                 EventState::Live => match target.state {
-                    EventTargetAttachmentState::Attached => (Ok, "Attached"),
-                    EventTargetAttachmentState::NotAttached => (Attention, "Not attached"),
-                    EventTargetAttachmentState::Unknown => (Unknown, "Target unknown"),
-                    EventTargetAttachmentState::CommandsUnavailable => {
-                        (Unknown, "Commands unavailable")
+                    EventTargetAttachmentState::Attached => {
+                        (Ok, tr_label("show-event-target-attached"))
                     }
-                    EventTargetAttachmentState::NotReachable => (Unknown, "Not reachable"),
-                    EventTargetAttachmentState::Failed => (Unknown, "Target read failed"),
+                    EventTargetAttachmentState::NotAttached => {
+                        (Attention, tr_label("show-event-target-not-attached"))
+                    }
+                    EventTargetAttachmentState::Unknown => {
+                        (Unknown, tr_label("show-event-target-unknown"))
+                    }
+                    EventTargetAttachmentState::CommandsUnavailable => {
+                        (Unknown, tr_label("show-event-commands-unavailable"))
+                    }
+                    EventTargetAttachmentState::NotReachable => {
+                        (Unknown, tr_label("show-event-target-not-reachable"))
+                    }
+                    EventTargetAttachmentState::Failed => {
+                        (Unknown, tr_label("show-event-target-read-failed"))
+                    }
                 },
             }
         }
@@ -9063,11 +9559,11 @@ fn event_primary(
     if input.feedback.working() {
         let intent = input.feedback.active_action.unwrap_or(Check);
         let label = match intent {
-            Create => "Creating",
-            Replace => "Replacing",
-            Attach => "Attaching",
-            Detach => "Detaching",
-            _ => "Checking",
+            Create => tr_label("show-event-creating"),
+            Replace => tr_label("show-event-replacing"),
+            Attach => tr_label("show-event-attaching"),
+            Detach => tr_label("show-event-detaching"),
+            _ => tr_label("show-event-checking"),
         };
         let mut action = match intent {
             Create => actions.create.clone(),
@@ -9081,16 +9577,25 @@ fn event_primary(
             EventControlIntent::AddReserved => actions.add_reserved.clone(),
         };
         action.label = label;
-        action.a11y_label =
-            format!("{label} event; controls unavailable until the request finishes");
+        match intent {
+            Create => tr_label("show-event-creating-accessible"),
+            Replace => tr_label("show-event-replacing-accessible"),
+            Attach => tr_label("show-event-attaching-accessible"),
+            Detach => tr_label("show-event-detaching-accessible"),
+            _ => tr_label("show-event-checking-accessible"),
+        }
+        .clone_into(&mut action.a11y_label);
         action.availability = EventActionAvailability::Unavailable;
         return Some(EventControlDisplay { intent, action });
     }
     let (intent, action) = match &input.registry.status {
-        EventRegistryStatus::Loading => (Refresh, event_control("event-refresh", "Loading", false)),
+        EventRegistryStatus::Loading => (
+            Refresh,
+            event_control("event-refresh", tr_label("show-event-loading"), false),
+        ),
         EventRegistryStatus::Failed(_) => (
             Refresh,
-            event_control("event-refresh", "Retry events", true),
+            event_control("event-refresh", tr_label("show-event-retry-registry"), true),
         ),
         EventRegistryStatus::Loaded => match &input.selected_event {
             None if input.registry.events.is_empty() && input.registry.selected_id.is_none() => {
@@ -9118,13 +9623,57 @@ fn event_primary(
                     EventTargetListInput::Loaded { .. } => (Attach, actions.attach.clone()),
                     _ => (
                         ReadTargets,
-                        event_control("event-read-targets", "Retry config", true),
+                        event_control(
+                            "event-read-targets",
+                            tr_label("show-event-retry-targets"),
+                            true,
+                        ),
                     ),
                 },
             },
         },
     };
     Some(EventControlDisplay { intent, action })
+}
+
+fn repair_event_accessible(
+    intent: EventControlIntent,
+    in_overflow: bool,
+    attach_target: &str,
+    replaced_event: Option<&str>,
+    detach_target: Option<&str>,
+) -> String {
+    use EventControlIntent::{
+        AddReserved, Attach, Check, CopyFeedTag, Create, Detach, ReadTargets, Refresh, Replace,
+    };
+    match intent {
+        Create => tr_label("show-event-repair-create").to_owned(),
+        Replace => tr_label("show-event-repair-replace").to_owned(),
+        Check if in_overflow => tr_label("show-event-repair-check-again").to_owned(),
+        Check => tr_label("show-event-repair-check").to_owned(),
+        ReadTargets => tr_label("show-event-repair-targets").to_owned(),
+        Refresh => tr_label("show-event-repair-registry").to_owned(),
+        AddReserved => tr_label("show-event-repair-add-reserved").to_owned(),
+        Attach => match replaced_event {
+            Some(event) => tr_message(
+                "show-event-repair-attach-replace",
+                &[("event", event.into()), ("target", attach_target.into())],
+            ),
+            None if attach_target.is_empty() => tr_label("show-event-repair-attach").to_owned(),
+            None => tr_message(
+                "show-event-repair-attach-target",
+                &[("target", attach_target.into())],
+            ),
+        },
+        Detach => match detach_target {
+            Some(target) => tr_message(
+                "show-event-repair-detach-target",
+                &[("target", target.into())],
+            ),
+            None => tr_label("show-event-repair-detach").to_owned(),
+        },
+        CopyFeedTag => unreachable!("The feed tag does not use a repair action"),
+    }
 }
 
 fn event_overflow(
@@ -9135,9 +9684,8 @@ fn event_overflow(
         return Vec::new();
     }
     let mut check = actions.check.clone();
-    check.label = "Check again";
-    "Check whether the relay still has this event and read the publisher configuration again"
-        .clone_into(&mut check.a11y_label);
+    check.label = tr_label("show-event-check-again");
+    tr_label("show-event-check-again-accessible").clone_into(&mut check.a11y_label);
     vec![
         EventControlDisplay {
             intent: EventControlIntent::CopyFeedTag,
@@ -9172,28 +9720,44 @@ fn event_picker(input: &EventSectionInput, event: &EventSelectionDisplay) -> Eve
             let selected = input.registry.selected_id.as_deref() == Some(&entry.event_id);
             let configured = configured_id == Some(&entry.event_id);
             let id = picker_event_id(&entry.event_id, &input.registry.events);
-            let label = format!(
-                "{}{}{}",
-                entry.label.as_deref().unwrap_or(&id),
-                if selected { " · Selected" } else { "" },
-                if configured { " · Configured" } else { "" }
-            );
-            let detail = format!(
-                "{} · {} · {} · {id}",
-                event_date(entry.created_at),
-                entry.state.display().label,
-                entry.kind.label()
+            let name = entry.label.as_deref().unwrap_or(&id);
+            let label = match (selected, configured) {
+                (true, true) => tr_message(
+                    "show-event-picker-selected-configured",
+                    &[("name", name.into())],
+                ),
+                (true, false) => tr_message("show-event-picker-selected", &[("name", name.into())]),
+                (false, true) => {
+                    tr_message("show-event-picker-configured", &[("name", name.into())])
+                }
+                (false, false) => name.to_owned(),
+            };
+            let detail = tr_message(
+                "show-event-picker-detail",
+                &[
+                    ("date", event_date(entry.created_at).into()),
+                    ("state", entry.state.localized_display().label.into()),
+                    ("kind", entry.kind.label().into()),
+                    ("id", id.as_str().into()),
+                ],
             );
             EventPickerEntry {
                 event_id: entry.event_id.clone(),
-                a11y_label: format!("Select event {label}, {detail}, full ID {}", entry.event_id),
+                a11y_label: tr_message(
+                    "show-event-picker-entry-accessible",
+                    &[
+                        ("name", label.as_str().into()),
+                        ("detail", detail.as_str().into()),
+                        ("id", entry.event_id.as_str().into()),
+                    ],
+                ),
                 label,
                 detail,
             }
         })
         .collect();
     let label = if input.selected_event.is_none() && input.registry.selected_id.is_some() {
-        "Choose an event".to_owned()
+        tr_label("show-event-picker-choose").to_owned()
     } else if let Some(selected) = &input.selected_event {
         selected
             .label
@@ -9203,9 +9767,16 @@ fn event_picker(input: &EventSectionInput, event: &EventSelectionDisplay) -> Eve
                 || {
                     let date = chrono::DateTime::from_timestamp(selected.created_at, 0)
                         .map_or_else(String::new, |date| date.format("%m-%d %H:%M").to_string());
-                    format!(
-                        "{date} · {}",
-                        picker_event_id(&selected.event_id, &input.registry.events)
+                    tr_message(
+                        "show-event-picker-date-and-id",
+                        &[
+                            ("date", date.into()),
+                            (
+                                "id",
+                                (picker_event_id(&selected.event_id, &input.registry.events))
+                                    .into(),
+                            ),
+                        ],
                     )
                 },
                 compact_event_label,
@@ -9214,7 +9785,10 @@ fn event_picker(input: &EventSectionInput, event: &EventSelectionDisplay) -> Eve
         event.label.clone()
     };
     EventPickerDisplay {
-        a11y_label: format!("Choose stored event, {}", event.label),
+        a11y_label: tr_message(
+            "show-event-picker-accessible",
+            &[("name", event.label.as_str().into())],
+        ),
         label,
         entries,
         availability: event_action_availability(
@@ -9265,37 +9839,47 @@ impl ShowLogPaneDisplay {
             input.registry.revision,
             input.registry.selected_id.as_deref().unwrap_or("none")
         ));
-        self.unit_name = format!(
-            "Event · {}",
-            input
-                .selected_event
-                .as_ref()
-                .map_or("No event", |event| event.event_id.as_str())
+        self.unit_name = tr_message(
+            "show-logs-event-title",
+            &[(
+                "event",
+                (input
+                    .selected_event
+                    .as_ref()
+                    .map_or(tr_label("show-event-none"), |event| event.event_id.as_str()))
+                .into(),
+            )],
         );
         self.text = event_diagnostics(input);
         self.feed_tag = input.selected_event.as_ref().and_then(feed_tag_for_event);
-        self.copy_feed_tag = self
-            .feed_tag
-            .as_ref()
-            .map(|_| event_control("event-log-copy-feed-tag", "Copy feed tag", true));
+        self.copy_feed_tag = self.feed_tag.as_ref().map(|_| {
+            event_control(
+                "event-log-copy-feed-tag",
+                tr_label("show-event-copy-tag"),
+                true,
+            )
+        });
         self.line_count = self.text.lines().count();
-        self.line_count_label = format!("{} lines", self.line_count);
+        self.line_count_label = tr_message(
+            "show-logs-event-count",
+            &[("count", self.line_count.into())],
+        );
     }
 }
 
 fn event_result_hint(input: &EventSectionInput) -> Option<String> {
     if matches!(input.feedback.selection, EventCommandState::Failed { .. }) {
-        Some("Could not save the event choice. Open Logs.".to_owned())
+        Some(tr_label("show-event-selection-failed").to_owned())
     } else if matches!(
         input.feedback.registration,
         EventCommandState::Failed { .. }
     ) {
-        Some("Could not create the event. Open Logs.".to_owned())
+        Some(tr_label("show-event-creation-failed").to_owned())
     } else if matches!(
         input.feedback.target_mutation,
         EventCommandState::Failed { .. }
     ) {
-        Some("Publisher configuration action failed. Open Logs.".to_owned())
+        Some(tr_label("show-event-configuration-failed").to_owned())
     } else if let EventTargetListInput::Loaded { targets } = &input.targets {
         targets
             .iter()
@@ -9307,9 +9891,12 @@ fn event_result_hint(input: &EventSectionInput) -> Option<String> {
                         .is_some_and(|event| target.event_id != event.event_id)
             })
             .map(|target| {
-                format!(
-                    "Publisher configured for {}. Attach replaces it.",
-                    picker_event_id(&target.event_id, &input.registry.events)
+                tr_message(
+                    "show-event-target-replace-hint",
+                    &[(
+                        "event",
+                        (picker_event_id(&target.event_id, &input.registry.events)).into(),
+                    )],
                 )
             })
     } else {
@@ -9317,14 +9904,10 @@ fn event_result_hint(input: &EventSectionInput) -> Option<String> {
     }
 }
 
-/// The text of a Dead reserved row (ADR 0110 Decision 5).
-const DEAD_RESERVED_HINT: &str =
-    "The relay no longer has this reserved event. Reserve a new event with the relay command, then add it.";
-
 fn dead_reserved_hint(input: &EventSectionInput) -> Option<String> {
     let event = input.selected_event.as_ref()?;
     (event.kind == EventKind::Reserved && event.state == EventState::Dead)
-        .then(|| DEAD_RESERVED_HINT.to_owned())
+        .then(|| tr_label("show-event-dead-reserved-hint").to_owned())
 }
 
 /// The question of Attach when the target carries a different event (ADR 0110 Decision 7).
@@ -9363,10 +9946,16 @@ pub(crate) fn attach_confirmation(input: &EventSectionInput) -> Option<AttachCon
 #[must_use]
 pub(crate) fn reserved_event_fields() -> [FormFieldLabel; 4] {
     [
-        FormFieldLabel::optional("Show name"),
-        FormFieldLabel::required("Event ID", "Add the event ID."),
-        FormFieldLabel::required("Token file path", "Add the token file path."),
-        FormFieldLabel::optional("Label (optional)"),
+        FormFieldLabel::optional(tr_label("show-event-form-show-name")),
+        FormFieldLabel::required(
+            tr_label("show-event-form-id"),
+            tr_label("show-event-form-id-required"),
+        ),
+        FormFieldLabel::required(
+            tr_label("show-event-form-token-path"),
+            tr_label("show-event-form-token-path-required"),
+        ),
+        FormFieldLabel::optional(tr_label("show-event-form-label")),
     ]
 }
 
@@ -9375,8 +9964,14 @@ pub(crate) fn reserved_event_fields() -> [FormFieldLabel; 4] {
 #[must_use]
 pub(crate) fn show_instance_fields() -> [FormFieldLabel; 2] {
     [
-        FormFieldLabel::required("Instance name", "Add an instance name."),
-        FormFieldLabel::required("Target name", "Add a target name."),
+        FormFieldLabel::required(
+            tr_label("show-instance-form-name"),
+            tr_label("show-instance-form-name-required"),
+        ),
+        FormFieldLabel::required(
+            tr_label("show-instance-form-target"),
+            tr_label("show-instance-form-target-required"),
+        ),
     ]
 }
 
@@ -9386,7 +9981,8 @@ pub(crate) fn show_instance_selection_error(
     selected: bool,
     empty_registry: bool,
 ) -> Option<&'static str> {
-    (touched && !selected && !empty_registry).then_some("Select a reserved event.")
+    (touched && !selected && !empty_registry)
+        .then_some(tr_label("show-instance-form-event-required"))
 }
 
 /// The relay command that reserves an event (ADR 0110 Decision 3).
@@ -9463,25 +10059,38 @@ impl ReservedAddOutcome {
     pub(crate) fn message(&self) -> Option<(String, bool)> {
         match self {
             Self::Idle => None,
-            Self::Working => Some(("Checking the event and the token file…".to_owned(), false)),
+            Self::Working => Some((tr_label("show-event-form-add-working").to_owned(), false)),
             Self::Added {
                 event_id,
                 check_failure,
                 selection_error,
             } => {
                 let mut text = match check_failure {
-                    None => format!("Added reserved event {event_id}. The relay has it."),
-                    Some(failure) => format!(
-                        "Added reserved event {event_id} with the status Unknown. The relay check failed: {failure}"
+                    None => tr_message(
+                        "show-event-add-success",
+                        &[("event", event_id.as_str().into())],
+                    ),
+                    Some(failure) => tr_message(
+                        "show-event-add-unknown",
+                        &[
+                            ("event", event_id.as_str().into()),
+                            ("cause", failure.as_str().into()),
+                        ],
                     ),
                 };
                 if let Some(error) = selection_error {
-                    text.push_str(" HitIt could not select the event: ");
-                    text.push_str(error);
+                    text.push(' ');
+                    text.push_str(&tr_message(
+                        "show-event-add-selection-error",
+                        &[("cause", error.as_str().into())],
+                    ));
                 }
                 Some((text, check_failure.is_some() || selection_error.is_some()))
             }
-            Self::Failed(text) => Some((format!("No row stored. {text}"), true)),
+            Self::Failed(text) => Some((
+                tr_message("show-event-add-failed", &[("cause", text.as_str().into())]),
+                true,
+            )),
         }
     }
 }

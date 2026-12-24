@@ -16331,7 +16331,8 @@ fn adr_0063_compact_items_share_badges_and_event_log_disclosure() {
         "self.request = None",
         "self.role = None",
         "self.event_source = Some",
-        "self.unit_name = format!",
+        "self.unit_name = tr_message(",
+        "\"show-logs-event-title\"",
         "self.text = event_diagnostics(input)",
     ] {
         assert!(

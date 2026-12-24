@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 007: The Show Labels
 
-Status: Ready - 2026-12-24.
+Status: In progress - 2026-12-24. Run 1 is implemented. Runs 2 and 3 are open.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 007.
@@ -33,6 +33,7 @@ Run 2, the Show commands, dialogs and panel:
 
 - `src/app/show.rs`, `src/app/show_mixxx.rs`, `src/app/show_instance.rs`.
 - `src/ui/composites/show_detail_panel.rs`, `src/ui/shells/show.rs`.
+- `src/runtime/broadcast_service_watch.rs`: only the shown names "Configuration unavailable" and "Not configured". The panel of the Stream card shows them as the server name.
 
 Run 3, the Event report and the audition player:
 
@@ -69,6 +70,8 @@ Do not change `docs/`, `AGENTS.md`, `Cargo.toml`, `Cargo.lock` or `src/assets/to
 
 ## Acceptance Criteria
 
+A message holds its complete text, also when it has two sentences. Do not divide it into Fluent terms, because the guard for absent translations does not examine a term.
+
 Mechanical. Name each new test `adr_0162_*`:
 
 - M1: each existing test of the scope passes with the same English text, except for the reported changes.
@@ -101,3 +104,23 @@ The main session walks each run on Xvfb. The texts are the same as before. An ag
 - V1, run 1: the Show page with an empty cue and with a cue, and each card with its open panel.
 - V2, run 2: the dialogs "Clear the Show cue?", "Make show instance" and "Add reserved event", each closed with its cancel button.
 - V3, run 3: the Event report in the panel of the Live Metadata card.
+
+## Result Of Run 1
+
+Run 1 is implemented.
+
+Changed English texts:
+
+- "1 need relay sender routes" is "1 needs relay sender routes".
+- "1 log lines" is "1 log line", and "1 lines" is "1 line".
+- A count of 1,000 or more has a separator.
+
+Texts that stay in English, with their cause:
+
+- "No event", "Unknown", "Live" and "Dead" in the Event report. The app compares the report text to find equal events, and the person can copy the report. The page and the event list show the labels.
+- The two refusals that start with "ADR 0111 Decision 4:" or "ADR 0112 Decision 3:".
+- "Status unavailable" as the unit name of a log request. The request compares it. The panel shows the label.
+- The names HitIt and Mixxx, the relay command and the feed tag.
+- The causes from the services and the configuration.
+
+The checks are Green: 3,885 library tests and 437 guards. The main session walked V1 on 2026-12-24: the Show page with an empty cue and with a cue, and the open panel of the cards Source, Live Metadata and Stream. No service and no encoder was connected. The tests cover those states.
