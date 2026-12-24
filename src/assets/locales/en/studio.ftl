@@ -18,6 +18,19 @@ studio-signature-invalid = Studio did not accept the HitIt key. Studio removed t
 # The command is a shell command. Keep its text as supplied.
 studio-unsafe-key-correction = The Studio key file is not safe. HitIt does not use it. { $path }. { $command }
 
+studio-worker-unavailable = The Studio worker is not available. Open HitIt again.
+studio-worker-stopped = The Studio worker stopped. Open HitIt again.
+studio-configuration-open-failed = HitIt could not open the Studio configuration folder.
+
+studio-key-check-failed = HitIt could not check the Studio key file.
+studio-key-delete-failed = HitIt could not delete the Studio key file.
+studio-connection-save-failed = HitIt could not save the connection to Studio.
+studio-connection-read-failed = HitIt could not read the connection to Studio.
+
+studio-relay-base-read-failed = HitIt could not read the relay base.
+studio-relay-base-invalid = The relay base is invalid.
+studio-relay-base-https-required = Studio requires an HTTPS relay base.
+
 ## Studio settings and pairing
 studio-settings-connect = Connect to Studio…
 studio-settings-reconnect = Connect Again…
@@ -77,6 +90,13 @@ studio-items-read-at = Studio live item list read at { $time }.
 studio-item-delete-warning = Delete the live item "{ $title }" from { $feed }? Studio deletes it from the feed. You cannot undo this.
 
 ## Studio reports
+# These titles identify the operation in the report when there is no item title.
+studio-items-report-title = Live item list
+studio-replace-report-title = Live items of the replaced event
+# The command gives the error.
+studio-show-feed-store-failed = HitIt could not store the show feed: { $error }
+studio-event-registry-open-failed = HitIt could not open the event registry.
+studio-event-registry-event-missing = The event is no longer in the registry.
 # Keep $time first. The Inbox checks for the recorded time there.
 # The outcome is a complete sentence or a Studio refusal.
 studio-report = { $time }: { $feed } — { $title }. { $action ->
@@ -156,3 +176,25 @@ studio-form-end-with-duration = { $end } ({ $hours } h { $minutes } min)
 studio-form-live-value-line = { $protocol }: { $uri }
 # The share text gives the recipient payment share. The address can be empty.
 studio-form-recipient-summary = { $share } · { $address }
+
+## Studio song part and publisher reports
+# The command or service gives each error value.
+# The feed value is its GUID. The instance value is the name of the show instance.
+studio-song-part-read-failed = HitIt could not read the song part: { $error }
+studio-song-part-database-read-failed = HitIt could not read the song part database.
+studio-song-part-store-failed = HitIt could not store the song part for { $feed }: { $error }
+studio-song-part-store-database-failed = HitIt could not store the song part for { $feed }: HitIt could not open the song part database.
+studio-song-part-no-show-instance = No show instance plays this event. The show recipients get no part of a boost.
+
+studio-publisher-host-selection-failed = HitIt could not select the publisher host: { $error }
+studio-publisher-targets-read-failed = HitIt could not read the targets of { $instance }: { $error }
+
+studio-publisher-host-unreachable = The publisher host of { $instance } cannot be reached.
+studio-publisher-show-payments-unavailable = The publisher of { $instance } cannot pay show recipients. Update the publisher.
+studio-publisher-command-failed = The publisher command for { $instance } could not run: { $error }
+studio-publisher-show-payments-invalid = The show payments for { $instance } are not valid: { $error }
+
+studio-publisher-show-payments-change-failed = The publisher of { $instance } could not change the show payments: { $error }
+studio-publisher-show-payments-refused = The publisher of { $instance } refused the show payments: { $error }
+studio-publisher-configuration-missing = { $instance } has no publisher configuration. Make the show instance again.
+studio-publisher-show-payments-write-failed = The publisher of { $instance } could not write the show payments file: { $error }

@@ -13,17 +13,15 @@ use crate::application::{
 };
 use crate::broadcast::control::{CommandRunner, ProcessCommandRunner};
 use crate::broadcast::publisher_show_value::{
-    PublisherShowValueControl, RemotePercentage, ShowValueRoute,
+    PublisherShowValueCommandError, PublisherShowValueControl, RemotePercentage, ShowValueRoute,
 };
 use crate::broadcast::publisher_targets::PublisherTargetControl;
 use crate::broadcast::studio::{LiveValue, StudioReply};
 use crate::config::{BroadcastHostConfig, ProducerKind};
+use crate::localization::{label, message};
 use crate::runtime::studio_live_items::StudioResult;
 
 use super::TopApp;
-
-const NO_INSTANCE: &str =
-    "No show instance plays this event. The show recipients get no part of a boost.";
 
 type Reports = Vec<(String, SystemTime)>;
 
@@ -96,7 +94,7 @@ impl ApplicationCommand for ReadSongPart {
             return Err(CommandError::Cancelled);
         }
         let conn = self.conn.lock().map_err(|_| {
-            CommandError::Query("HitIt could not read the song part database.".into())
+            CommandError::Query(label("studio-song-part-database-read-failed").into())
         })?;
         let part = crate::db::show_value_split::read(&conn, &self.feed_guid)
             .map_err(|error| CommandError::Query(error.to_string()))?;
@@ -120,22 +118,26 @@ impl SaveShowValue {
         }
         let mut reports = Vec::new();
         if let Some((part, _)) = &self.save.payments {
+            let feed = self.save.feed_guid.as_str();
             let stored = self
                 .conn
                 .lock()
-                .map_err(|_| "HitIt could not open the song part database.".to_owned())
+                .map_err(|_| {
+                    message(
+                        "studio-song-part-store-database-failed",
+                        &[("feed", feed.into())],
+                    )
+                })
                 .and_then(|conn| {
-                    crate::db::show_value_split::write(&conn, &self.save.feed_guid, part.value())
-                        .map_err(|error| error.to_string())
+                    crate::db::show_value_split::write(&conn, feed, part.value()).map_err(|error| {
+                        message(
+                            "studio-song-part-store-failed",
+                            &[("feed", feed.into()), ("error", error.to_string().into())],
+                        )
+                    })
                 });
-            if let Err(error) = stored {
-                reports.push((
-                    format!(
-                        "HitIt could not store the song part for {}: {error}",
-                        self.save.feed_guid
-                    ),
-                    SystemTime::now(),
-                ));
+            if let Err(report) = stored {
+                reports.push((report, SystemTime::now()));
             }
         }
         // The report names a missed part only for show payments, and only
@@ -143,7 +145,7 @@ impl SaveShowValue {
         let wants_part = self.save.payments.is_some();
         if self.save.host.producer == ProducerKind::Liquidsoap {
             if wants_part {
-                reports.push((NO_INSTANCE.into(), SystemTime::now()));
+                reports.push((no_show_instance().into(), SystemTime::now()));
             }
             return Ok(CommandOutcome::without_events(reports));
         }
@@ -163,9 +165,12 @@ impl SaveShowValue {
                 Err(error) => {
                     all_listed = false;
                     reports.push((
-                        format!(
-                            "HitIt could not read the targets of {}: {error}",
-                            instance.name
+                        message(
+                            "studio-publisher-targets-read-failed",
+                            &[
+                                ("instance", instance.name.as_str().into()),
+                                ("error", error.to_string().into()),
+                            ],
                         ),
                         SystemTime::now(),
                     ));
@@ -187,15 +192,76 @@ impl SaveShowValue {
             };
             if let Err(error) = result {
                 reports.push((
-                    error.for_instance(&instance.name).to_string(),
+                    publisher_show_value_report(&error, &instance.name),
                     SystemTime::now(),
                 ));
             }
         }
         if wants_part && all_listed && !kept {
-            reports.push((NO_INSTANCE.into(), SystemTime::now()));
+            reports.push((no_show_instance().into(), SystemTime::now()));
         }
         Ok(CommandOutcome::without_events(reports))
+    }
+}
+
+fn no_show_instance() -> &'static str {
+    label("studio-song-part-no-show-instance")
+}
+
+fn publisher_show_value_report(error: &PublisherShowValueCommandError, instance: &str) -> String {
+    use PublisherShowValueCommandError::{
+        CommandIo, CommandsUnavailable, ConfigNotFound, InputRefused, InvalidInput, NotReachable,
+        Other, WriteFailed,
+    };
+
+    match error {
+        NotReachable => message(
+            "studio-publisher-host-unreachable",
+            &[("instance", instance.into())],
+        ),
+        CommandsUnavailable => message(
+            "studio-publisher-show-payments-unavailable",
+            &[("instance", instance.into())],
+        ),
+        CommandIo { detail } => message(
+            "studio-publisher-command-failed",
+            &[
+                ("instance", instance.into()),
+                ("error", detail.as_str().into()),
+            ],
+        ),
+        InvalidInput { detail } => message(
+            "studio-publisher-show-payments-invalid",
+            &[
+                ("instance", instance.into()),
+                ("error", detail.as_str().into()),
+            ],
+        ),
+        Other { error, .. } => message(
+            "studio-publisher-show-payments-change-failed",
+            &[
+                ("instance", instance.into()),
+                ("error", error.as_str().into()),
+            ],
+        ),
+        InputRefused { error } => message(
+            "studio-publisher-show-payments-refused",
+            &[
+                ("instance", instance.into()),
+                ("error", error.as_str().into()),
+            ],
+        ),
+        ConfigNotFound { .. } => message(
+            "studio-publisher-configuration-missing",
+            &[("instance", instance.into())],
+        ),
+        WriteFailed { error } => message(
+            "studio-publisher-show-payments-write-failed",
+            &[
+                ("instance", instance.into()),
+                ("error", error.as_str().into()),
+            ],
+        ),
     }
 }
 
@@ -287,6 +353,9 @@ mod tests {
         StudioFailure, StudioOperation, StudioReportAction, WriteResult,
     };
     use crate::config::ShowInstanceConfig;
+
+    const NO_INSTANCE: &str =
+        "No show instance plays this event. The show recipients get no part of a boost.";
 
     #[derive(Clone, Default)]
     struct Stub {
@@ -473,6 +542,88 @@ mod tests {
         feed.live_values.clear();
         feed.payments = None;
         assert!(run(feed, Stub::default()).0.is_empty());
+    }
+
+    #[test]
+    fn adr_0162_studio_publisher_reports_keep_each_complete_sentence() {
+        use PublisherShowValueCommandError::{
+            CommandIo, CommandsUnavailable, ConfigNotFound, InputRefused, InvalidInput,
+            NotReachable, Other, WriteFailed,
+        };
+
+        for (error, expected) in [
+            (
+                NotReachable,
+                "The publisher host of show-one cannot be reached.",
+            ),
+            (
+                CommandsUnavailable,
+                "The publisher of show-one cannot pay show recipients. Update the publisher.",
+            ),
+            (
+                CommandIo {
+                    detail: "connection closed".into(),
+                },
+                "The publisher command for show-one could not run: connection closed",
+            ),
+            (
+                InvalidInput {
+                    detail: "invalid route".into(),
+                },
+                "The show payments for show-one are not valid: invalid route",
+            ),
+            (
+                Other {
+                    code: None,
+                    error: "request stopped".into(),
+                },
+                "The publisher of show-one could not change the show payments: request stopped",
+            ),
+            (
+                InputRefused {
+                    error: "invalid route".into(),
+                },
+                "The publisher of show-one refused the show payments: invalid route",
+            ),
+            (
+                ConfigNotFound {
+                    error: "file absent".into(),
+                },
+                "show-one has no publisher configuration. Make the show instance again.",
+            ),
+            (
+                WriteFailed {
+                    error: "write refused".into(),
+                },
+                "The publisher of show-one could not write the show payments file: write refused",
+            ),
+        ] {
+            assert_eq!(publisher_show_value_report(&error, "show-one"), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_studio_song_part_store_reports_keep_each_cause() {
+        for (poisoned, expected) in [
+            (false, "HitIt could not store the song part for feed: store the song part of the show feed"),
+            (true, "HitIt could not store the song part for feed: HitIt could not open the song part database."),
+        ] {
+            let conn = Arc::new(Mutex::new(Connection::open_in_memory().unwrap()));
+            if poisoned {
+                let conn = Arc::clone(&conn);
+                let worker = std::thread::spawn(move || {
+                    let _lock = conn.lock().unwrap();
+                    panic!("poison the database lock");
+                });
+                assert!(worker.join().is_err());
+            }
+            let result = SaveShowValue { conn, save: save() }
+                .execute_with_control(&CommandContext::next(), Stub::default())
+                .unwrap();
+            let reports = result.value();
+            assert_eq!(reports.len(), 1);
+            assert_eq!(reports[0].0, expected);
+        }
     }
 
     #[test]

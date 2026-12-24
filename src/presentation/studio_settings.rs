@@ -3,8 +3,7 @@
 use gpui::{Context, Window};
 use tokio::sync::oneshot;
 
-use crate::broadcast::studio::StudioFailure;
-use crate::runtime::studio_live_items::{StudioCompletion, StudioResult};
+use crate::runtime::studio_live_items::{worker_stopped, StudioCompletion, StudioResult};
 
 pub(crate) fn present<T: 'static>(
     receiver: oneshot::Receiver<StudioCompletion>,
@@ -16,9 +15,7 @@ pub(crate) fn present<T: 'static>(
     let window = window.window_handle();
     cx.spawn(async move |entity, cx| {
         let completion = receiver.await.unwrap_or_else(|_| StudioCompletion {
-            result: Err(StudioFailure::LocalFailure {
-                message: "The Studio worker stopped. Open HitIt again.".into(),
-            }),
+            result: Err(worker_stopped()),
             at: std::time::SystemTime::now(),
         });
         let _ = window.update(cx, |_, window, cx| {

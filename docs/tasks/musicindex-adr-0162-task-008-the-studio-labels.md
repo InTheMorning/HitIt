@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 008: The Studio Labels
 
-Status: Ready - 2026-12-24. Run 1 is implemented. Run 2 is next.
+Status: Implemented - 2026-12-24. V1 is Green in the agent walk.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 008.
@@ -98,4 +98,13 @@ Run 1 is implemented. No English text changed.
 
 - `StudioReportAction` in `src/broadcast/studio.rs` holds the action of a report. A start or an end from the dialog keeps the ellipsis of its button text, as before.
 - The recorded time stays first in the message `studio-report`, because the Inbox compares the start of the report with its time.
-- The remaining English texts of the app code and the service belong to run 2.
+
+## Result Of Run 2
+
+Run 2 is implemented. No shown English text changed.
+
+- HitIt keeps the sentences of `StudioFailure::LocalFailure` only in memory: the worker snapshot, the session event list and the Inbox. No file and no CLI output holds them.
+- `src/app/studio_show_value.rs` makes the reports of the publisher show payments from messages. The function `for_instance` in `src/broadcast/publisher_show_value.rs` had no other user and is deleted. A test in `src/app/studio_show_value.rs` gives the full text of the eight reports.
+- These texts stay in the code: the causes of commands and services, the refusal codes, "The Studio worker must run this command.", "The configuration path has no folder.", the technical text of `PublisherShowValueCommandError`, the `chmod` command and the name of the actor.
+
+Agent walk on Xvfb: V1 is Green. The Studio tab showed "Not connected to Studio.". The sheet "Connect to Studio" showed the error "Add the pairing text." for an empty field, and "Cancel" closed it. The walk made no key file.

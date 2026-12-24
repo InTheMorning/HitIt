@@ -5,6 +5,7 @@ use gpui_component::input::{InputEvent, InputState};
 
 use super::{studio_show::StudioShowRequest, TopApp};
 use crate::broadcast::studio::StudioReportAction;
+use crate::localization::message;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog_from, ConfirmationDialogCheck, ConfirmationDialogDisplay,
     ConfirmationDialogField, ConfirmationDialogForm, ConfirmationDialogFormAction,
@@ -78,7 +79,10 @@ impl TopApp {
             },
             |this, error, cx| {
                 this.record_studio_show_report(
-                    format!("HitIt could not read the song part: {error}"),
+                    message(
+                        "studio-song-part-read-failed",
+                        &[("error", error.to_string().into())],
+                    ),
                     std::time::SystemTime::now(),
                     cx,
                 );
@@ -427,7 +431,10 @@ impl TopApp {
             Ok(host) => host.clone(),
             Err(error) => {
                 self.record_studio_show_report(
-                    format!("HitIt could not select the publisher host: {error}"),
+                    message(
+                        "studio-publisher-host-selection-failed",
+                        &[("error", error.to_string().into())],
+                    ),
                     std::time::SystemTime::now(),
                     cx,
                 );
@@ -539,9 +546,7 @@ fn edit_display(editor: &StudioEditDialog) -> ConfirmationDialogDisplay {
             rows.push(ConfirmationDialogFormRow::ReadOnly(
                 ConfirmationDialogReadOnly {
                     // The date and time fields above carry the required mark.
-                    label: crate::view_models::form_field::FormFieldLabel::optional(
-                        if index == 3 { "Start" } else { "End" },
-                    ),
+                    label: crate::view_models::form_field::FormFieldLabel::optional(label.text),
                     text: vm.time_text(index).into(),
                 },
             ));

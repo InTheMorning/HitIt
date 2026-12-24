@@ -6,6 +6,7 @@ use gpui::{AppContext, Context, Window};
 use gpui_component::WindowExt;
 
 use crate::broadcast::studio::{ShowStatus, StudioCommand, StudioReply, StudioReportAction};
+use crate::localization::{label, message};
 use crate::runtime::studio_live_items::StudioResult;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog, ConfirmationDialogHandlers,
@@ -98,8 +99,9 @@ impl TopApp {
             .find(|feed| feed.feed_guid.as_ref() == Some(feed_guid))
         else {
             self.record_studio_show_report(
-                format!("Studio does not let HitIt manage {feed_guid} now. In Studio, open the feed, select Live Shows and allow HitIt again."),
-                std::time::SystemTime::now(), cx,
+                message("studio-no-grant", &[("feed", feed_guid.as_str().into())]),
+                std::time::SystemTime::now(),
+                cx,
             );
             return;
         };
@@ -115,7 +117,7 @@ impl TopApp {
         let request = StudioShowRequest {
             grant_id: grant.grant_id,
             feed: feed_name(grant),
-            title: "Live items of the replaced event".into(),
+            title: label("studio-replace-report-title").into(),
             action: StudioReportAction::Replace,
             write: true,
             editor: None,
@@ -195,7 +197,10 @@ impl TopApp {
             },
             |this, error, cx| {
                 this.record_studio_show_report(
-                    format!("HitIt could not store the show feed: {error}"),
+                    message(
+                        "studio-show-feed-store-failed",
+                        &[("error", error.to_string().into())],
+                    ),
                     std::time::SystemTime::now(),
                     cx,
                 );
@@ -245,7 +250,7 @@ impl TopApp {
             );
             let message = show_report(
                 &guid,
-                "Live item list",
+                live_item_list_title(),
                 StudioReportAction::Refresh,
                 &Err(failure),
                 at,
@@ -256,7 +261,7 @@ impl TopApp {
         let request = StudioShowRequest {
             grant_id: grant.grant_id,
             feed: feed_name(grant),
-            title: "Live item list".into(),
+            title: live_item_list_title().into(),
             action: StudioReportAction::Refresh,
             write: false,
             editor: None,
@@ -345,7 +350,7 @@ impl TopApp {
         if request.write {
             // Read the same feed after each write, even if the selected event changed.
             let read = StudioShowRequest {
-                title: "Live item list".into(),
+                title: live_item_list_title().into(),
                 action: StudioReportAction::Refresh,
                 write: false,
                 editor: None,
@@ -626,6 +631,10 @@ impl TopApp {
     }
 }
 
+fn live_item_list_title() -> &'static str {
+    label("studio-items-report-title")
+}
+
 struct StoreShowFeed {
     conn: std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
     event_id: String,
@@ -643,7 +652,7 @@ impl crate::application::ApplicationCommand for StoreShowFeed {
         }
         let conn = self.conn.lock().map_err(|_| {
             crate::application::CommandError::Query(
-                "HitIt could not open the event registry.".into(),
+                label("studio-event-registry-open-failed").into(),
             )
         })?;
         let stored =
@@ -651,7 +660,7 @@ impl crate::application::ApplicationCommand for StoreShowFeed {
                 .map_err(|error| crate::application::CommandError::Query(error.to_string()))?;
         if !stored {
             return Err(crate::application::CommandError::Query(
-                "The event is no longer in the registry.".into(),
+                label("studio-event-registry-event-missing").into(),
             ));
         }
         Ok(crate::application::CommandOutcome::without_events(()))

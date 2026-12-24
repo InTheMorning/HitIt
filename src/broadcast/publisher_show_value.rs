@@ -91,68 +91,43 @@ pub enum PublisherShowValueCommandError {
     WriteFailed { error: String },
 }
 
-impl PublisherShowValueCommandError {
-    /// Give the operator report with the publisher instance name
-    #[must_use]
-    pub fn for_instance<'a>(&'a self, instance: &'a str) -> impl fmt::Display + 'a {
-        InstanceError {
-            error: self,
-            instance,
-        }
-    }
-
-    fn fmt_for_instance(&self, formatter: &mut fmt::Formatter<'_>, instance: &str) -> fmt::Result {
+/// The technical text. `src/app/studio_show_value.rs` makes the operator report.
+impl fmt::Display for PublisherShowValueCommandError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotReachable => write!(
                 formatter,
-                "The publisher host of {instance} cannot be reached."
+                "The publisher host of this instance cannot be reached."
             ),
             Self::CommandsUnavailable => write!(
                 formatter,
-                "The publisher of {instance} cannot pay show recipients. Update the publisher."
+                "The publisher of this instance cannot pay show recipients. Update the publisher."
             ),
             Self::CommandIo { detail } => write!(
                 formatter,
-                "The publisher command for {instance} could not run: {detail}"
+                "The publisher command for this instance could not run: {detail}"
             ),
             Self::InvalidInput { detail } => write!(
                 formatter,
-                "The show payments for {instance} are not valid: {detail}"
+                "The show payments for this instance are not valid: {detail}"
             ),
             Self::Other { error, .. } => write!(
                 formatter,
-                "The publisher of {instance} could not change the show payments: {error}"
+                "The publisher of this instance could not change the show payments: {error}"
             ),
             Self::InputRefused { error } => write!(
                 formatter,
-                "The publisher of {instance} refused the show payments: {error}"
+                "The publisher of this instance refused the show payments: {error}"
             ),
             Self::ConfigNotFound { .. } => write!(
                 formatter,
-                "{instance} has no publisher configuration. Make the show instance again."
+                "this instance has no publisher configuration. Make the show instance again."
             ),
             Self::WriteFailed { error } => write!(
                 formatter,
-                "The publisher of {instance} could not write the show payments file: {error}"
+                "The publisher of this instance could not write the show payments file: {error}"
             ),
         }
-    }
-}
-
-struct InstanceError<'a> {
-    error: &'a PublisherShowValueCommandError,
-    instance: &'a str,
-}
-
-impl fmt::Display for InstanceError<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.error.fmt_for_instance(formatter, self.instance)
-    }
-}
-
-impl fmt::Display for PublisherShowValueCommandError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.fmt_for_instance(formatter, "this instance")
     }
 }
 
@@ -558,23 +533,5 @@ mod tests {
         ));
         assert!(runner.calls.borrow().is_empty());
         Ok(())
-    }
-
-    #[test]
-    fn adr_0128_operator_words_name_the_instance() {
-        assert_eq!(
-            PublisherShowValueCommandError::CommandsUnavailable
-                .for_instance("show-1")
-                .to_string(),
-            "The publisher of show-1 cannot pay show recipients. Update the publisher."
-        );
-        assert_eq!(
-            PublisherShowValueCommandError::ConfigNotFound {
-                error: "missing".to_owned()
-            }
-            .for_instance("show-1")
-            .to_string(),
-            "show-1 has no publisher configuration. Make the show instance again."
-        );
     }
 }

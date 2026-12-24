@@ -8,6 +8,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::application::session_lifecycle::SessionLifecycle;
 use crate::broadcast::studio::{StudioCommand, StudioFailure, StudioPort, StudioReply};
+use crate::localization::label;
 
 pub type StudioResult = Result<StudioReply, StudioFailure>;
 
@@ -66,9 +67,9 @@ impl StudioLiveItemsHandle {
     }
 }
 
-fn worker_stopped() -> StudioFailure {
+pub(crate) fn worker_stopped() -> StudioFailure {
     StudioFailure::LocalFailure {
-        message: "The Studio worker stopped. Open HitIt again.".into(),
+        message: label("studio-worker-stopped").into(),
     }
 }
 

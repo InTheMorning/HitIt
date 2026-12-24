@@ -7,6 +7,7 @@ use gpui_component::{
 };
 
 use crate::broadcast::studio::{StudioCommand, StudioFailure, StudioReply, StudioService};
+use crate::localization::label;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog, open_confirmation_dialog_from, ConfirmationDialogDisplay,
     ConfirmationDialogField, ConfirmationDialogForm, ConfirmationDialogHandlers,
@@ -84,10 +85,10 @@ impl TopApp {
                     self.runtime_host
                         .as_ref()
                         .ok_or_else(|| StudioFailure::LocalFailure {
-                            message: "The Studio worker is not available. Open HitIt again.".into(),
+                            message: label("studio-worker-unavailable").into(),
                         })?;
                 let service = StudioService::new().map_err(|_| StudioFailure::LocalFailure {
-                    message: "HitIt could not open the Studio configuration folder.".into(),
+                    message: label("studio-configuration-open-failed").into(),
                 })?;
                 let _enter = host.handle().enter();
                 self.studio_worker = Some(crate::runtime::studio_live_items::spawn(

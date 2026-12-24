@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use studio_app_client::{Client, FileSigner};
 
 use crate::config::{self, StudioConfig};
+use crate::localization::label;
 
 /// The data types of the client crate. This app makes no copy of them (ADR 0123 Decision 12).
 pub use studio_app_client::{
@@ -232,7 +233,7 @@ impl StudioService {
 
     fn check_key(&self) -> Result<(), StudioFailure> {
         if let Some((path, mode)) = private_file_mode_problem(&self.key_path)
-            .map_err(|_| local_failure("HitIt could not check the Studio key file."))?
+            .map_err(|_| local_failure(label("studio-key-check-failed")))?
         {
             let quoted = path.to_string_lossy().replace(char::from(39), "'\"'\"'");
             return Err(StudioFailure::KeyFileNotSafe(UnsafeKeyFile {
@@ -262,13 +263,13 @@ impl StudioService {
         match fs::remove_file(&self.key_path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(local_failure("HitIt could not delete the Studio key file.")),
+            Err(_) => Err(local_failure(label("studio-key-delete-failed"))),
         }
     }
 
     fn save_connection(&self, connection: &StudioConfig) -> Result<(), StudioFailure> {
         config::save_studio_config(&self.config_path, connection)
-            .map_err(|_| local_failure("HitIt could not save the connection to Studio."))
+            .map_err(|_| local_failure(label("studio-connection-save-failed")))
     }
 
     fn identify(&self, client: &Client) -> Result<Paired, StudioFailure> {
@@ -313,7 +314,7 @@ impl StudioPort for StudioService {
             return Ok(StudioReply::Paired(paired));
         }
         let connection = config::load_studio_config(&self.config_path)
-            .map_err(|_| local_failure("HitIt could not read the connection to Studio."))?;
+            .map_err(|_| local_failure(label("studio-connection-read-failed")))?;
         let address = connection.address.ok_or(StudioFailure::NotConnected)?;
         if connection.app_id.is_none() || !self.key_path.exists() {
             return Err(StudioFailure::NotConnected);
@@ -387,14 +388,15 @@ fn pairing_live_value_origin(
 ) -> Result<String, StudioFailure> {
     let relay_base = relay_base
         .as_deref()
-        .map_err(|_| local_failure("HitIt could not read the relay base."))?;
+        .map_err(|_| local_failure(label("studio-relay-base-read-failed")))?;
     let uri = live_value_uri(relay_base, "studio-origin")
-        .map_err(|_| local_failure("The relay base is invalid."))?;
-    let url = reqwest::Url::parse(&uri).map_err(|_| local_failure("The relay base is invalid."))?;
+        .map_err(|_| local_failure(label("studio-relay-base-invalid")))?;
+    let url =
+        reqwest::Url::parse(&uri).map_err(|_| local_failure(label("studio-relay-base-invalid")))?;
     if url.scheme() != "https" {
         return Err(StudioFailure::Refused(StudioRefusal {
             code: "live_value_origin_invalid".into(),
-            message: "Studio requires an HTTPS relay base.".into(),
+            message: label("studio-relay-base-https-required").into(),
             field: None,
         }));
     }
@@ -606,6 +608,31 @@ mod tests {
             matches!(result, Err(StudioFailure::Refused(StudioRefusal { code, .. })) if code == "live_value_origin_invalid")
         );
         assert!(!service.key_path.exists());
+    }
+
+    #[test]
+    fn adr_0162_studio_pairing_keeps_the_local_relay_refusals() {
+        for (relay, expected) in [
+            (
+                Err(config::ConfigFieldIssue {
+                    field: "relay_base",
+                    kind: config::ConfigIssueKind::InvalidValue,
+                    explanation: "invalid setting",
+                }),
+                "HitIt could not read the relay base.",
+            ),
+            (Ok("https://".into()), "The relay base is invalid."),
+            (
+                Ok("http://relay.example".into()),
+                "Studio requires an HTTPS relay base.",
+            ),
+        ] {
+            let failure = pairing_live_value_origin(&relay).unwrap_err();
+            assert_eq!(
+                crate::view_models::show::studio::failure_words(&failure, "", ""),
+                expected
+            );
+        }
     }
 
     #[test]
