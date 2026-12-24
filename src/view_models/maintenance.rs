@@ -3,6 +3,7 @@
 #![warn(clippy::pedantic)]
 
 use super::startup::StartupAvailability;
+use crate::localization::{label, message};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MaintenanceView {
@@ -14,11 +15,15 @@ pub(crate) enum MaintenanceView {
 impl MaintenanceView {
     pub(crate) fn toggle(self) -> PageChoice<Self> {
         let (value, label) = match self {
-            Self::Instructions => (Self::Report, "Show report"),
-            Self::Report => (Self::Instructions, "Show instructions"),
+            Self::Instructions => (Self::Report, label("startup-maintenance-show-report")),
+            Self::Report => (
+                Self::Instructions,
+                label("startup-maintenance-show-instructions"),
+            ),
         };
         PageChoice {
             value,
+            id: "maintenance-view-toggle",
             label,
             a11y_label: label.into(),
             selected: false,
@@ -30,6 +35,7 @@ impl MaintenanceView {
 #[derive(Clone)]
 pub(crate) struct PageChoice<T> {
     pub(crate) value: T,
+    pub(crate) id: &'static str,
     pub(crate) label: &'static str,
     pub(crate) a11y_label: String,
     pub(crate) selected: bool,
@@ -37,11 +43,18 @@ pub(crate) struct PageChoice<T> {
 }
 
 impl<T> PageChoice<T> {
-    pub(crate) fn new(value: T, label: &'static str, selected: bool) -> Self {
+    pub(crate) fn new(value: T, id: &'static str, label: &'static str, selected: bool) -> Self {
+        let values = [("page", label.into())];
+        let a11y_label = if selected {
+            message("startup-maintenance-open-selected-accessible", &values)
+        } else {
+            message("startup-maintenance-open-accessible", &values)
+        };
         Self {
             value,
+            id,
             label,
-            a11y_label: format!("Open {label}{}", if selected { ", selected" } else { "" }),
+            a11y_label,
             selected,
             availability: StartupAvailability::Available,
         }
@@ -97,16 +110,49 @@ pub(crate) enum RecoveryPage {
 }
 
 impl RecoveryPage {
-    pub(crate) const MENU_LABEL: &'static str = "Choose recovery page";
+    pub(crate) fn menu_label() -> &'static str {
+        label("startup-recovery-menu")
+    }
 
     pub(crate) fn choices(self) -> Vec<PageChoice<Self>> {
+        use super::settings::DiagnosticPage;
         [
-            (Self::Startup, "Startup"),
-            (Self::Configuration, "Configuration"),
-            (Self::Database, "Database"),
+            (Self::Startup, "startup", label("startup-recovery-page")),
+            (
+                Self::Configuration,
+                "configuration",
+                DiagnosticPage::Configuration.label(),
+            ),
+            (Self::Database, "database", DiagnosticPage::Database.label()),
         ]
         .into_iter()
-        .map(|(page, label)| PageChoice::new(page, label, self == page))
+        .map(|(page, id, label)| PageChoice::new(page, id, label, self == page))
         .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adr_0162_recovery_choices_keep_stable_ids_and_full_accessible_names() {
+        let choices = RecoveryPage::Configuration.choices();
+        let display = choices
+            .iter()
+            .map(|choice| (choice.id, choice.label, choice.a11y_label.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            display,
+            [
+                ("startup", "Startup", "Open Startup"),
+                (
+                    "configuration",
+                    "Configuration",
+                    "Open Configuration, selected"
+                ),
+                ("database", "Database", "Open Database"),
+            ]
+        );
     }
 }

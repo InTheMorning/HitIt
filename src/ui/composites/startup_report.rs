@@ -251,7 +251,7 @@ pub(crate) fn startup_report(
         })
         .child(PageMenu::new(
             "recovery-page-menu",
-            RecoveryPage::MENU_LABEL,
+            RecoveryPage::menu_label(),
             navigation.page.choices(),
             navigation.select,
         ));
@@ -271,7 +271,7 @@ pub(crate) fn startup_report(
     let content = match navigation.page {
         RecoveryPage::Startup => Some(
             MaintenancePage::new(
-                StartupReportVm::PAGE_TITLE,
+                StartupReportVm::page_title(),
                 navigation.startup,
                 actions,
                 instructions(cx).child(vm.summary()).into_any_element(),

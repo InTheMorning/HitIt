@@ -623,8 +623,15 @@ impl SettingsVm {
         DiagnosticPage::ALL
             .into_iter()
             .map(|page| {
+                let id = match page {
+                    DiagnosticPage::Database => "database",
+                    DiagnosticPage::Configuration => "configuration",
+                    DiagnosticPage::Background => "background",
+                    DiagnosticPage::Session => "session",
+                };
                 PageChoice::new(
                     SettingsAction::SelectDiagnostic(page),
+                    id,
                     page.label(),
                     page == self.diagnostic,
                 )

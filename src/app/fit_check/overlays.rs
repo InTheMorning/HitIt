@@ -586,7 +586,7 @@ impl Host {
                     .into_any_element(),
                     Page::Recovery => PageMenu::new(
                         "fit-page",
-                        RecoveryPage::MENU_LABEL,
+                        RecoveryPage::menu_label(),
                         RecoveryPage::Startup.choices(),
                         Rc::new(|_, _, _| {}),
                     )

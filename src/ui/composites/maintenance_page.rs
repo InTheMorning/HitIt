@@ -116,7 +116,7 @@ impl<T: Copy + 'static> RenderOnce for PageMenu<T> {
                         });
                         let click = activate.clone();
                         let button = Button::styled(
-                            SharedString::from(format!("{}-{}", self.id, choice.label)),
+                            SharedString::from(format!("{}-{}", self.id, choice.id)),
                             if choice.selected {
                                 ControlStyle::SelectedTab
                             } else {
@@ -180,7 +180,7 @@ fn view_toggle(view: MaintenanceView, select: PageCallback<MaintenanceView>) -> 
     div()
         .flex_shrink_0()
         .child(
-            Button::styled("maintenance-view-toggle", ControlStyle::RowAction)
+            Button::styled(toggle.id, ControlStyle::RowAction)
                 .label(toggle.label)
                 .a11y_label(toggle.a11y_label)
                 .disabled(toggle.availability != StartupAvailability::Available)
@@ -443,7 +443,7 @@ mod tests {
             let entity = cx.weak_entity();
             div().flex().items_start().child(PageMenu::new(
                 "test-view-menu",
-                RecoveryPage::MENU_LABEL,
+                RecoveryPage::menu_label(),
                 self.selected.choices(),
                 Rc::new(move |view, _, cx| {
                     let _ = entity.update(cx, |this, cx| {

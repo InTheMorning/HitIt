@@ -91,7 +91,16 @@ impl DatabaseTask {
     pub(crate) fn choices(self) -> Vec<PageChoice<Self>> {
         Self::ALL
             .into_iter()
-            .map(|task| PageChoice::new(task, task.label(), self == task))
+            .map(|task| {
+                let id = match task {
+                    Self::Check => "check",
+                    Self::Backup => "backup",
+                    Self::Preserve => "preserve",
+                    Self::Restore => "restore",
+                    Self::Repair => "repair",
+                };
+                PageChoice::new(task, id, task.label(), self == task)
+            })
             .collect()
     }
 

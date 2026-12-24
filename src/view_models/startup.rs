@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::time::SystemTime;
 
 use crate::db::startup::DbStage;
+use crate::localization::{label, message};
 use crate::startup::{CoreCheckOutcome, IssueSeverity, StartupIssue, StartupStage};
 
 pub(crate) mod capabilities;
@@ -67,6 +68,12 @@ enum StartupPhase {
     Closed,
 }
 
+enum StartupCompletion {
+    CheckFailed,
+    CheckFinished,
+    RecoveryKeptOpen,
+}
+
 pub struct StartupReportVm {
     pub generation: u64,
     phase: StartupPhase,
@@ -78,7 +85,10 @@ pub struct StartupReportVm {
     pub(crate) session_report: String,
 }
 impl StartupReportVm {
-    pub(crate) const PAGE_TITLE: &'static str = "Startup checks";
+    pub(crate) fn page_title() -> &'static str {
+        label("startup-page-title")
+    }
+
     #[must_use]
     pub fn new(worker_available: bool) -> Self {
         Self {
@@ -191,20 +201,23 @@ impl StartupReportVm {
     #[must_use]
     pub fn title(&self) -> &'static str {
         if matches!(self.phase, StartupPhase::Running(_)) {
-            "Checking startup requirements"
+            label("startup-checking-title")
         } else if self.outcome.can_open() {
-            "Ready to open the app"
+            label("startup-ready-title")
         } else {
-            "App needs attention before it can open"
+            label("startup-needs-attention-title")
         }
     }
     #[must_use]
     pub fn summary(&self) -> String {
         if matches!(self.phase, StartupPhase::Running(_)) {
-            return "App is checking configuration, music storage and SQLite. You can close this window; the current storage operation will finish before the process exits.".into();
+            return label("startup-summary-checking").into();
         }
-        self.outcome.issues.iter().find(|i| i.severity == IssueSeverity::Blocked)
-            .map_or_else(|| "Core checks passed. Open app will revalidate these settings and prepare any new resources.".into(), |i| format!("{}: {} {}", subject(i.stage), i.cause, i.next_action))
+        self.outcome
+            .issues
+            .iter()
+            .find(|issue| issue.severity == IssueSeverity::Blocked)
+            .map_or_else(|| label("startup-summary-passed").into(), issue_summary)
     }
     #[must_use]
     pub fn report(&self) -> String {
@@ -213,31 +226,13 @@ impl StartupReportVm {
         } else {
             format!("{}\n{}", self.session_report, format_report(&self.outcome))
         };
-        match self.feedback() {
+        match self.feedback_report() {
             Some(feedback) => format!("{feedback}\n\n{report}"),
             None => report,
         }
     }
-    /// Keep completion visible even when consecutive checks return the same error.
-    #[must_use]
-    pub fn feedback(&self) -> Option<String> {
-        let (work, completed_at) = match self.phase {
-            StartupPhase::Running(StartupWork::Check) => {
-                return Some(format!(
-                    "App is checking startup requirements (check {}).",
-                    self.generation
-                ));
-            }
-            StartupPhase::Running(StartupWork::Open) => {
-                return Some(format!(
-                    "App is preparing to open (request {}).",
-                    self.generation
-                ));
-            }
-            StartupPhase::Finished { work, completed_at } => (work, completed_at),
-            StartupPhase::Idle | StartupPhase::Mounted | StartupPhase::Closed => return None,
-        };
-        let subject = match work {
+    fn completion(&self, work: StartupWork) -> StartupCompletion {
+        match work {
             StartupWork::Check
                 if self
                     .outcome
@@ -245,41 +240,98 @@ impl StartupReportVm {
                     .iter()
                     .any(|issue| issue.stage == StartupStage::Worker) =>
             {
-                "App could not complete check"
+                StartupCompletion::CheckFailed
             }
-            StartupWork::Check => "App finished check",
-            StartupWork::Open => "App kept recovery open after open request",
-        };
-        let timestamp: chrono::DateTime<chrono::Utc> = completed_at.into();
-        Some(format!(
-            "{subject} {} at {}.",
-            self.generation,
-            timestamp.format("%Y-%m-%d %H:%M:%S UTC")
-        ))
+            StartupWork::Check => StartupCompletion::CheckFinished,
+            StartupWork::Open => StartupCompletion::RecoveryKeptOpen,
+        }
+    }
+
+    fn feedback_report(&self) -> Option<String> {
+        let generation = self.generation;
+        match self.phase {
+            StartupPhase::Running(StartupWork::Check) => Some(format!(
+                "App is checking startup requirements (check {generation})."
+            )),
+            StartupPhase::Running(StartupWork::Open) => {
+                Some(format!("App is preparing to open (request {generation})."))
+            }
+            StartupPhase::Finished { work, completed_at } => {
+                let subject = match self.completion(work) {
+                    StartupCompletion::CheckFailed => "App could not complete check",
+                    StartupCompletion::CheckFinished => "App finished check",
+                    StartupCompletion::RecoveryKeptOpen => {
+                        "App kept recovery open after open request"
+                    }
+                };
+                let timestamp = feedback_timestamp(completed_at);
+                Some(format!("{subject} {generation} at {timestamp}."))
+            }
+            StartupPhase::Idle | StartupPhase::Mounted | StartupPhase::Closed => None,
+        }
+    }
+
+    /// Show when the app does a startup check or tries to open.
+    #[must_use]
+    pub fn feedback(&self) -> Option<String> {
+        let request = self.generation.to_string();
+        match self.phase {
+            StartupPhase::Running(StartupWork::Check) => Some(message(
+                "startup-feedback-checking",
+                &[("request", request.into())],
+            )),
+            StartupPhase::Running(StartupWork::Open) => Some(message(
+                "startup-feedback-opening",
+                &[("request", request.into())],
+            )),
+            StartupPhase::Finished { work, completed_at } => {
+                let values = [
+                    ("request", request.into()),
+                    ("time", feedback_timestamp(completed_at).into()),
+                ];
+                Some(match self.completion(work) {
+                    StartupCompletion::CheckFailed => {
+                        message("startup-feedback-check-failed", &values)
+                    }
+                    StartupCompletion::CheckFinished => {
+                        message("startup-feedback-check-finished", &values)
+                    }
+                    StartupCompletion::RecoveryKeptOpen => {
+                        message("startup-feedback-recovery-kept-open", &values)
+                    }
+                })
+            }
+            StartupPhase::Idle | StartupPhase::Mounted | StartupPhase::Closed => None,
+        }
     }
     #[must_use]
     pub fn action(&self, action: StartupAction) -> StartupActionDisplay {
         let (label, a11y_label) = match action {
-            StartupAction::CopyReport => {
-                ("Copy startup report", "Copy the complete startup report")
-            }
+            StartupAction::CopyReport => (
+                label("startup-copy-report"),
+                label("startup-copy-report-accessible"),
+            ),
             StartupAction::CheckAgain
                 if self.phase == StartupPhase::Running(StartupWork::Check) =>
             {
-                ("Checking…", "App is checking startup requirements")
+                (
+                    label("startup-checking"),
+                    label("startup-checking-accessible"),
+                )
             }
             StartupAction::CheckAgain => (
-                "Check again",
-                "Check existing core resources without setup or migration",
+                label("startup-check-again"),
+                label("startup-check-again-accessible"),
             ),
-            StartupAction::OpenApp if self.phase == StartupPhase::Running(StartupWork::Open) => {
-                ("Opening…", "App is revalidating and preparing to open")
-            }
+            StartupAction::OpenApp if self.phase == StartupPhase::Running(StartupWork::Open) => (
+                label("startup-opening"),
+                label("startup-opening-accessible"),
+            ),
             StartupAction::OpenApp => (
-                "Open app",
-                "Revalidate and prepare core resources, then open the app",
+                label("startup-open-app"),
+                label("startup-open-app-accessible"),
             ),
-            StartupAction::Quit => ("Quit", "Close recovery and exit without opening the app"),
+            StartupAction::Quit => (label("startup-quit"), label("startup-quit-accessible")),
         };
         let availability = if matches!(self.phase, StartupPhase::Closed | StartupPhase::Mounted) {
             StartupAvailability::Unavailable
@@ -356,7 +408,7 @@ pub fn format_report(outcome: &CoreCheckOutcome) -> String {
             text,
             "\n[{}] {}\n{}\n{}\n{}\nNext: {}\n",
             timestamp.format("%Y-%m-%d %H:%M:%S UTC"),
-            subject(issue.stage),
+            subject_report(issue.stage),
             resource,
             issue.cause,
             consequence,
@@ -425,7 +477,7 @@ pub(crate) fn preparation_failure_report(error: &crate::db::startup::Preparation
     report
 }
 
-fn subject(stage: StartupStage) -> &'static str {
+fn subject_report(stage: StartupStage) -> &'static str {
     match stage {
         StartupStage::ConfigPath => "App could not locate its configuration",
         StartupStage::ConfigRead => "App tried to read the configuration document",
@@ -455,11 +507,192 @@ fn subject(stage: StartupStage) -> &'static str {
     }
 }
 
+fn feedback_timestamp(completed_at: SystemTime) -> String {
+    let timestamp: chrono::DateTime<chrono::Utc> = completed_at.into();
+    timestamp.format("%Y-%m-%d %H:%M:%S UTC").to_string()
+}
+
+fn issue_summary(issue: &StartupIssue) -> String {
+    let values = [
+        ("cause", issue.cause.as_str().into()),
+        ("next_action", issue.next_action.into()),
+    ];
+    match issue.stage {
+        StartupStage::ConfigPath => message("startup-summary-config-path", &values),
+        StartupStage::ConfigRead => message("startup-summary-config-read", &values),
+        StartupStage::ConfigField => message("startup-summary-config-field", &values),
+        StartupStage::MusicInspect => message("startup-summary-music-inspect", &values),
+        StartupStage::MusicList => message("startup-summary-music-list", &values),
+        StartupStage::MusicCreateProbe => message("startup-summary-music-create-probe", &values),
+        StartupStage::MusicWriteProbe => message("startup-summary-music-write-probe", &values),
+        StartupStage::MusicReadProbe => message("startup-summary-music-read-probe", &values),
+        StartupStage::MusicRemoveProbe => message("startup-summary-music-remove-probe", &values),
+        StartupStage::MusicSetup => message("startup-summary-music-setup", &values),
+        StartupStage::Artists => message("startup-summary-artists", &values),
+        StartupStage::Database(DbStage::Inspect) => {
+            message("startup-summary-database-inspect", &values)
+        }
+        StartupStage::Database(DbStage::Open) => message("startup-summary-database-open", &values),
+        StartupStage::Database(DbStage::Configure) => {
+            message("startup-summary-database-configure", &values)
+        }
+        StartupStage::Database(DbStage::Schema) => {
+            message("startup-summary-database-schema", &values)
+        }
+        StartupStage::Database(DbStage::Read) => message("startup-summary-database-read", &values),
+        StartupStage::Database(DbStage::WriteProbe) => {
+            message("startup-summary-database-write-probe", &values)
+        }
+        StartupStage::Database(DbStage::Rollback) => {
+            message("startup-summary-database-rollback", &values)
+        }
+        StartupStage::Database(DbStage::Initialize) => {
+            message("startup-summary-database-initialize", &values)
+        }
+        StartupStage::Database(DbStage::Migrate) => {
+            message("startup-summary-database-migrate", &values)
+        }
+        StartupStage::Worker => message("startup-summary-worker", &values),
+        StartupStage::Window => message("startup-summary-window", &values),
+        StartupStage::Activation => message("startup-summary-activation", &values),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::startup::StartupIssue;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn adr_0162_startup_feedback_has_complete_english_text() {
+        let finished = |work| StartupPhase::Finished {
+            work,
+            completed_at: UNIX_EPOCH,
+        };
+        let mut vm = StartupReportVm::new(true);
+        for (phase, worker_failed, expected) in [
+            (
+                StartupPhase::Running(StartupWork::Check),
+                false,
+                "App is checking startup requirements (check {request}).",
+            ),
+            (
+                StartupPhase::Running(StartupWork::Open),
+                false,
+                "App is preparing to open (request {request}).",
+            ),
+            (
+                finished(StartupWork::Check),
+                true,
+                "App could not complete check {request} at 1970-01-01 00:00:00 UTC.",
+            ),
+            (
+                finished(StartupWork::Check),
+                false,
+                "App finished check {request} at 1970-01-01 00:00:00 UTC.",
+            ),
+            (
+                finished(StartupWork::Open),
+                false,
+                "App kept recovery open after open request {request} at 1970-01-01 00:00:00 UTC.",
+            ),
+        ] {
+            vm.phase = phase;
+            vm.outcome = if worker_failed {
+                CoreCheckOutcome::blocked(StartupIssue::new(
+                    StartupStage::Worker,
+                    None,
+                    "The worker stopped.",
+                    "Copy the report.",
+                ))
+            } else {
+                CoreCheckOutcome::pending()
+            };
+            for request in [1, 2, 1_234] {
+                vm.generation = request;
+                let expected = expected.replace("{request}", &request.to_string());
+                assert_eq!(vm.feedback().as_deref(), Some(expected.as_str()));
+                assert_eq!(vm.feedback_report().as_deref(), Some(expected.as_str()));
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_recovery_summary_keeps_the_stage_cause_and_next_action() {
+        let mut vm = StartupReportVm::new(true);
+        for stage in [
+            StartupStage::ConfigPath,
+            StartupStage::ConfigRead,
+            StartupStage::ConfigField,
+            StartupStage::MusicInspect,
+            StartupStage::MusicList,
+            StartupStage::MusicCreateProbe,
+            StartupStage::MusicWriteProbe,
+            StartupStage::MusicReadProbe,
+            StartupStage::MusicRemoveProbe,
+            StartupStage::MusicSetup,
+            StartupStage::Artists,
+            StartupStage::Database(DbStage::Inspect),
+            StartupStage::Database(DbStage::Open),
+            StartupStage::Database(DbStage::Configure),
+            StartupStage::Database(DbStage::Schema),
+            StartupStage::Database(DbStage::Read),
+            StartupStage::Database(DbStage::WriteProbe),
+            StartupStage::Database(DbStage::Rollback),
+            StartupStage::Database(DbStage::Initialize),
+            StartupStage::Database(DbStage::Migrate),
+            StartupStage::Worker,
+            StartupStage::Window,
+            StartupStage::Activation,
+        ] {
+            vm.outcome = CoreCheckOutcome::blocked(StartupIssue::new(
+                stage,
+                None,
+                "The check failed.",
+                "Check the path.",
+            ));
+            assert_eq!(
+                vm.summary(),
+                format!(
+                    "{}: The check failed. Check the path.",
+                    subject_report(stage)
+                ),
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_startup_report_keeps_its_english_bytes() {
+        let mut vm = StartupReportVm::new(true);
+        let mut issue = StartupIssue::io(
+            StartupStage::MusicInspect,
+            std::path::Path::new("/fixture/music"),
+            &std::io::ErrorKind::NotFound.into(),
+        );
+        issue.observed_at = UNIX_EPOCH;
+        let generation = vm.begin(StartupAction::CheckAgain).unwrap();
+        assert!(vm.complete_at(generation, CoreCheckOutcome::blocked(issue), UNIX_EPOCH));
+        assert_eq!(
+            vm.summary(),
+            concat!(
+                "App inspected the music directory: The configured location does not exist. ",
+                "Check the path, mounted storage and permissions, then choose Check again.",
+            )
+        );
+        assert_eq!(
+            vm.report(),
+            concat!(
+                "App finished check 1 at 1970-01-01 00:00:00 UTC.\n\n",
+                "[1970-01-01 00:00:00 UTC] App recorded this startup report.\n",
+                "\n[1970-01-01 00:00:00 UTC] App inspected the music directory\n",
+                "Location: /fixture/music\n",
+                "The configured location does not exist.\n",
+                "App has not opened normal library or show operations.\n",
+                "Next: Check the path, mounted storage and permissions, then choose Check again.\n",
+            )
+        );
+    }
 
     #[test]
     fn adr_0075_migration_receipts_keep_actual_times_and_survive_later_checks() {

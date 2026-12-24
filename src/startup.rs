@@ -351,17 +351,28 @@ pub(crate) fn prepare_audition(
     crate::audition_owner::AuditionOwner<crate::playback_driver::ConfiguredPlaybackDriver>,
     String,
 > {
+    use crate::localization::message;
     use crate::playback_driver::ConfiguredPlaybackDriver;
     snapshot
         .audition()
-        .map_err(|error| format!("Audition configuration is invalid: {error}"))
+        .map_err(|error| {
+            message(
+                "startup-audition-config-invalid",
+                &[("cause", error.to_string().into())],
+            )
+        })
         .and_then(|config| {
             ConfiguredPlaybackDriver::from_audition_config(&config)
                 .map(|driver| {
                     let simulation = !driver.is_live_driver();
                     crate::audition_owner::AuditionOwner::new(driver, simulation)
                 })
-                .map_err(|error| format!("Audition player is unavailable: {error:#}"))
+                .map_err(|error| {
+                    message(
+                        "startup-audition-player-unavailable",
+                        &[("cause", format!("{error:#}").into())],
+                    )
+                })
         })
 }
 
@@ -498,6 +509,27 @@ pub(crate) fn prepare_local_paths(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_audition_setup_messages_include_the_complete_cause() {
+        use super::{prepare_audition, ConfigSnapshot};
+
+        let directory = tempfile::tempdir_in("target").unwrap();
+        let path = directory.path().join("config.toml");
+        for (source, expected) in [
+            (
+                "[audition]\ndriver = 8\n",
+                "Audition configuration is invalid: App cannot use audition.driver: expected null or mpv",
+            ),
+            (
+                "[audition]\ndriver = 'null'\n",
+                "Audition player is unavailable: Audition needs an audio_device that names one output, such as pulse/SINK-NAME. The monitor player is unavailable.",
+            ),
+        ] {
+            std::fs::write(&path, source).unwrap();
+            let snapshot = ConfigSnapshot::read_existing(&path).unwrap();
+            assert_eq!(prepare_audition(&snapshot).err().unwrap(), expected);
+        }
+    }
 
     #[test]
     #[cfg(unix)]

@@ -2151,11 +2151,30 @@ fn adr_0066_recorded_report_context() {
     // Situational: ADR 0066 invariant 7. Formatting/redaction tests prove the
     // data contract; this guard keeps display and copy on that same owner.
     let vm = read_source(&manifest_path("src/view_models/startup.rs"));
-    let formatter = source_between(&vm, "pub fn format_report(", "fn subject(");
+    let formatter = source_between(&vm, "pub fn format_report(", "fn subject_report(");
     for required in ["observed_at", "chrono::Utc", "Location:", "Next:"] {
         assert!(formatter.contains(required));
     }
     assert!(!formatter.contains("SystemTime::now"));
+    for english_report in [
+        formatter,
+        source_between(&vm, "fn subject_report(", "fn issue_summary("),
+        source_between(&vm, "pub fn report(", "pub fn feedback("),
+    ] {
+        let report = compact_source(english_report);
+        for label_call in [
+            "label(",
+            "message(",
+            "localization",
+            ".feedback(",
+            "issue_summary(",
+        ] {
+            assert!(
+                !report.contains(label_call),
+                "ADR 0162: {label_call} in the startup report"
+            );
+        }
+    }
     let screen = read_source(&manifest_path("src/app/startup.rs"));
     assert!(screen.contains("ClipboardItem::new_string(self.vm.report())"));
     assert!(screen.contains("this.vm.report()"));
