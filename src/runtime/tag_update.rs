@@ -25,6 +25,7 @@ use crate::application::queries::tag_update::{
 };
 use crate::application::session_lifecycle::SessionLifecycle;
 use crate::db::tag_update_skips::TagUpdateSkip;
+use crate::localization::{label, message};
 use crate::runtime::vm_bus::{VmBus, VmEvent};
 
 const INBOX_CAPACITY: usize = 8;
@@ -144,9 +145,9 @@ async fn handle(
     conn: &Arc<Mutex<Connection>>,
     bus: &VmBus,
     snapshot_tx: &watch::Sender<TagUpdateSnapshot>,
-    message: TagUpdateMessage,
+    request: TagUpdateMessage,
 ) {
-    match message {
+    match request {
         TagUpdateMessage::Scan { music_dir } => scan(conn, snapshot_tx, music_dir).await,
         TagUpdateMessage::Confirm {
             music_dir,
@@ -162,7 +163,12 @@ async fn handle(
                 record_skips(&conn_for_skips, &skips).map_err(|error| format!("{error:#}"))
             })
             .await
-            .unwrap_or_else(|error| Err(format!("The tag skip record stopped: {error}")));
+            .unwrap_or_else(|error| {
+                Err(message(
+                    "tag-update-skip-record-stopped",
+                    &[("error", error.to_string().into())],
+                ))
+            });
             if let Err(error) = recorded {
                 snapshot_tx.send_modify(|snapshot| {
                     snapshot.writing = false;
@@ -182,7 +188,12 @@ async fn handle(
                 .map_err(|error| format!("{error:#}"))
             })
             .await
-            .unwrap_or_else(|error| Err(format!("The tag write stopped: {error}")));
+            .unwrap_or_else(|error| {
+                Err(message(
+                    "tag-update-write-stopped",
+                    &[("error", error.to_string().into())],
+                ))
+            });
             // The rescan starts in the same snapshot that ends the write. A
             // snapshot with neither flag set would show the count of the
             // earlier scan after the files changed.
@@ -213,7 +224,7 @@ async fn scan(
         let planned = {
             let conn = conn
                 .lock()
-                .map_err(|_| "The database lock is not available.".to_owned())?;
+                .map_err(|_| label("tag-update-database-lock-unavailable").to_owned())?;
             plan_tag_update_scan(&conn, &music_dir).map_err(|error| format!("{error:#}"))?
         };
         let compared = compare_planned_files(planned);
@@ -223,7 +234,12 @@ async fn scan(
         Ok::<_, String>((compared, delete_error))
     })
     .await
-    .unwrap_or_else(|error| Err(format!("The tag scan stopped: {error}")));
+    .unwrap_or_else(|error| {
+        Err(message(
+            "tag-update-scan-stopped",
+            &[("error", error.to_string().into())],
+        ))
+    });
     snapshot_tx.send_modify(|snapshot| {
         snapshot.scanning = false;
         match result {

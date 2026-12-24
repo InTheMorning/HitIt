@@ -8,7 +8,6 @@
 #![warn(clippy::pedantic)]
 
 use std::collections::BTreeSet;
-use std::fmt::Write as _;
 
 use crate::application::commands::tag_update::{TagUpdateWriteReport, TagUpdateWriteStatus};
 use crate::application::queries::tag_update::{
@@ -16,6 +15,7 @@ use crate::application::queries::tag_update::{
 };
 use crate::audio_tags::Id3v24Edit;
 use crate::db::tag_update_skips::TagUpdateSkip;
+use crate::localization::{label, message};
 use crate::metadata::PODCAST_VALUE_ROUTES_FRAME;
 use crate::runtime::TagUpdateSnapshot;
 
@@ -24,9 +24,14 @@ use crate::runtime::TagUpdateSnapshot;
 const VALUE_PREVIEW_CHARS: usize = 80;
 
 /// The mark of a file that the show plays or holds.
-pub(crate) const IN_USE_MARK: &str = "In use by the show";
+pub(crate) fn in_use_mark() -> &'static str {
+    label("tag-update-in-use-mark")
+}
+
 /// The mark of a file that the scan could not read.
-pub(crate) const UNREADABLE_MARK: &str = "Cannot read";
+fn unreadable_mark() -> &'static str {
+    label("tag-update-unreadable-mark")
+}
 
 /// Availability of the "Update n file(s)" button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,29 +88,26 @@ pub(crate) fn button(snapshot: Option<&TagUpdateSnapshot>) -> Option<TagUpdateBu
         }
         let a11y_label = match availability {
             TagUpdateAvailability::Available => {
-                "Show the skipped tag changes. Select a change to write it".to_owned()
+                label("tag-update-skips-button-accessible").to_owned()
             }
-            TagUpdateAvailability::Writing => {
-                "The app writes the tags. Wait for the result".to_owned()
-            }
+            TagUpdateAvailability::Writing => label("tag-update-writing-accessible").to_owned(),
         };
         return Some(TagUpdateButtonDisplay {
             button_id: "library-tag-update",
-            label: format!("Skipped tag changes ({skips})"),
+            label: message("tag-update-skips-button", &[("count", skips.into())]),
             a11y_label,
             availability,
             enabled: availability == TagUpdateAvailability::Available,
         });
     }
-    let files = files_text(count);
     let (label, a11y_label) = match availability {
         TagUpdateAvailability::Available => (
-            format!("Update {files}"),
-            format!("Show the {files} whose tags differ from the stored metadata"),
+            message("tag-update-button", &[("count", count.into())]),
+            message("tag-update-button-accessible", &[("count", count.into())]),
         ),
         TagUpdateAvailability::Writing => (
-            format!("Updating {files}"),
-            "The app writes the tags. Wait for the result".to_owned(),
+            message("tag-update-writing", &[("count", count.into())]),
+            label("tag-update-writing-accessible").to_owned(),
         ),
     };
     Some(TagUpdateButtonDisplay {
@@ -478,41 +480,37 @@ pub(crate) fn popup(selection: &TagUpdateSelection) -> Option<TagUpdatePopupDisp
         .count();
     let held = visible.len() - writable;
     let skips_only = scan.count() == 0;
-    let (title, mut message) = if skips_only {
+    let (title, mut description) = if skips_only {
         (
-            "Skipped tag changes".to_owned(),
-            "Each change below is skipped. Select a change to write its stored value to the tag."
-                .to_owned(),
+            label("tag-update-dialog-skips-title").to_owned(),
+            label("tag-update-dialog-skips-message").to_owned(),
         )
     } else {
         (
-            format!("Update {}?", files_text(scan.count())),
-            format!(
-                "The app writes the stored metadata to the tags of {}. Each file below shows the frames to write.",
-                files_text(writable)
-            ),
+            message("tag-update-dialog-title", &[("count", scan.count().into())]),
+            message("tag-update-dialog-write", &[("count", writable.into())]),
         )
     };
     if held > 0 {
-        let _ = write!(
-            message,
-            " The app does not write {}: each one is in use by the show or cannot be read.",
-            files_text(held)
-        );
+        description.push(' ');
+        description.push_str(&message(
+            "tag-update-dialog-held",
+            &[("count", held.into())],
+        ));
     }
     let planned = selection.confirm_plan().0.len();
     let skipped = (skip_total > 0).then(|| skipped_display(selection, skip_total));
     Some(TagUpdatePopupDisplay {
         title,
-        message,
+        message: description,
         cancel_button_id: "library-tag-update-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: "Close the list and write no file",
+        cancel_label: label("show-dialog-cancel"),
+        cancel_a11y_label: label("tag-update-dialog-cancel-accessible"),
         confirm_button_id: "library-tag-update-confirm",
-        confirm_label: "Write Tags",
-        confirm_a11y_label: format!(
-            "Write the stored metadata to the tags of {}",
-            files_text(planned)
+        confirm_label: label("tag-update-dialog-confirm"),
+        confirm_a11y_label: message(
+            "tag-update-dialog-confirm-accessible",
+            &[("count", planned.into())],
         ),
         confirm_enabled: selection.confirm_enabled(),
         files: visible
@@ -526,9 +524,14 @@ pub(crate) fn popup(selection: &TagUpdateSelection) -> Option<TagUpdatePopupDisp
 fn frame_names(members: &[&TagFrameChange]) -> String {
     members
         .iter()
-        .map(|frame| frame.frame_label.as_str())
-        .collect::<Vec<_>>()
-        .join(" and ")
+        .map(|frame| frame.frame_label.clone())
+        .reduce(|first, next| {
+            message(
+                "tag-update-frame-name-pair",
+                &[("first", first.into()), ("next", next.into())],
+            )
+        })
+        .unwrap_or_default()
 }
 
 fn check_display(
@@ -545,9 +548,9 @@ fn check_display(
 
 fn mark_of(file: &TagUpdateFile) -> Option<(&'static str, TagUpdateMarkRole)> {
     if file.in_use {
-        Some((IN_USE_MARK, TagUpdateMarkRole::InUse))
+        Some((in_use_mark(), TagUpdateMarkRole::InUse))
     } else if matches!(file.content, TagUpdateFileContent::Unreadable { .. }) {
-        Some((UNREADABLE_MARK, TagUpdateMarkRole::Unreadable))
+        Some((unreadable_mark(), TagUpdateMarkRole::Unreadable))
     } else {
         None
     }
@@ -573,13 +576,22 @@ fn file_display(selection: &TagUpdateSelection, file: &TagUpdateFile) -> TagUpda
                     check_display(
                         TagUpdateCheck::Group(track_id, group),
                         selection.group_state(track_id, group),
-                        format!("Write {} of {}", frame_names(&members), file.title),
+                        message(
+                            "tag-update-group-check-accessible",
+                            &[
+                                ("frames", frame_names(&members).into()),
+                                ("title", file.title.as_str().into()),
+                            ],
+                        ),
                     )
                 }),
             })
             .collect(),
         TagUpdateFileContent::Unreadable { error } => vec![TagUpdateLineDisplay {
-            text: format!("The app cannot read the tags of this file: {error}"),
+            text: message(
+                "tag-update-unreadable-file",
+                &[("error", error.as_str().into())],
+            ),
             check: None,
         }],
     };
@@ -592,7 +604,10 @@ fn file_display(selection: &TagUpdateSelection, file: &TagUpdateFile) -> TagUpda
             check_display(
                 TagUpdateCheck::File(track_id),
                 selection.file_state(track_id),
-                format!("Write all changes of {}", file.title),
+                message(
+                    "tag-update-file-check-accessible",
+                    &[("title", file.title.as_str().into())],
+                ),
             )
         }),
     }
@@ -625,10 +640,12 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
                         check_display(
                             TagUpdateCheck::Skip(file.track_id, group),
                             selection.skip_state(file.track_id, group),
-                            format!(
-                                "Write the skipped {} of {}",
-                                frame_names(&members),
-                                file.title
+                            message(
+                                "tag-update-skip-check-accessible",
+                                &[
+                                    ("frames", frame_names(&members).into()),
+                                    ("title", file.title.as_str().into()),
+                                ],
                             ),
                         )
                     }),
@@ -645,9 +662,10 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
         .collect();
     TagUpdateSkippedDisplay {
         id: "library-tag-update-skipped",
-        label: format!("Skipped ({count})"),
-        a11y_label: format!(
-            "Show or hide the {count} skipped tag changes. Select a change to write it"
+        label: message("tag-update-skips-section", &[("count", count.into())]),
+        a11y_label: message(
+            "tag-update-skips-section-accessible",
+            &[("count", count.into())],
         ),
         folded: selection.skipped_folded(),
         count,
@@ -663,29 +681,42 @@ fn skipped_display(selection: &TagUpdateSelection, count: usize) -> TagUpdateSki
 /// adds the expected value. The line then says "add" and "file keeps".
 fn frame_line(frame: &TagFrameChange, shared_key_edits: &[(usize, Id3v24Edit)]) -> String {
     let name = if frame.frame_label == PODCAST_VALUE_ROUTES_FRAME {
-        format!("Payment route ({})", frame.frame_label)
+        message(
+            "tag-update-payment-frame-name",
+            &[("frame", frame.frame_label.as_str().into())],
+        )
     } else {
         frame.frame_label.clone()
     };
-    let file_value = frame
-        .file_value
-        .as_deref()
-        .map_or_else(|| "no value".to_owned(), preview);
-    let file_keeps = frame.file_value.as_deref().is_some_and(|value| {
-        shared_key_edits
-            .iter()
-            .any(|(group, edit)| *group == frame.group && edit.value == value)
-    });
-    let Some(expected_value) = frame.expected_value.as_deref() else {
-        return format!("{name}: remove (file: {file_value})");
-    };
-    if file_keeps {
-        format!(
-            "{name}: add {} (file keeps {file_value})",
-            preview(expected_value)
-        )
-    } else {
-        format!("{name}: {} (file: {file_value})", preview(expected_value))
+    let name = name.as_str();
+    match (frame.expected_value.as_deref(), frame.file_value.as_deref()) {
+        (None, None) => message("tag-update-frame-remove-no-value", &[("name", name.into())]),
+        (None, Some(value)) => message(
+            "tag-update-frame-remove",
+            &[("name", name.into()), ("value", preview(value).into())],
+        ),
+        (Some(expected), None) => message(
+            "tag-update-frame-add-no-value",
+            &[
+                ("name", name.into()),
+                ("expected", preview(expected).into()),
+            ],
+        ),
+        (Some(expected), Some(value)) => {
+            let values = [
+                ("name", name.into()),
+                ("expected", preview(expected).into()),
+                ("value", preview(value).into()),
+            ];
+            if shared_key_edits
+                .iter()
+                .any(|(group, edit)| *group == frame.group && edit.value == value)
+            {
+                message("tag-update-frame-add", &values)
+            } else {
+                message("tag-update-frame-change", &values)
+            }
+        }
     }
 }
 
@@ -732,54 +763,54 @@ pub(crate) fn report(
 ) -> Option<TagUpdateReportDisplay> {
     if request_failed {
         return Some(TagUpdateReportDisplay {
-            summary:
-                "The tag update wrote no file. The background runtime did not accept the request."
-                    .to_owned(),
+            summary: request_failure_words(),
             lines: Vec::new(),
         });
     }
     let snapshot = snapshot?;
     if let Some(error) = &snapshot.write_error {
         return Some(TagUpdateReportDisplay {
-            summary: format!("The tag update wrote no file. {error}"),
+            summary: write_error_words(error),
             lines: Vec::new(),
         });
     }
     if let Some(write) = &snapshot.last_write {
         return Some(write_report(write));
     }
-    snapshot
-        .scan_error
-        .as_ref()
-        .map(|error| TagUpdateReportDisplay {
-            summary: format!(
-                "The app could not compare the file tags with the stored metadata. {error}"
-            ),
-            lines: Vec::new(),
-        })
+    scan_error_words(snapshot).map(|summary| TagUpdateReportDisplay {
+        summary,
+        lines: Vec::new(),
+    })
 }
 
-/// The status bar words of the tag write that ended last, with no file line
-/// (ADR 0119 Decision 2). A write error comes first, because the runtime
-/// keeps the earlier `last_write` when a write fails.
+fn write_error_words(error: &str) -> String {
+    message("tag-update-write-error", &[("error", error.into())])
+}
+
+fn not_written_words(count: usize) -> String {
+    message("tag-update-not-written", &[("count", count.into())])
+}
+
+/// Gives the status bar text for the latest tag write (ADR 0119 Decision 2).
+/// A write error has priority over an earlier write result.
 #[must_use]
 pub(crate) fn event_words(snapshot: &TagUpdateSnapshot) -> Option<String> {
-    if let Some(error) = &snapshot.write_error {
-        return Some(format!(
-            "The tag update wrote no file. {error} The Inbox has the report."
-        ));
-    }
-    if let Some(write) = &snapshot.last_write {
+    let mut words = if let Some(error) = &snapshot.write_error {
+        write_error_words(error)
+    } else {
+        let write = snapshot.last_write.as_ref()?;
         let written = write.written_count();
         let not_written = write.results.len() - written;
-        let mut words = format!("The app wrote tags to {}.", files_text(written));
+        let mut words = message("tag-update-event-written", &[("count", written.into())]);
         if not_written > 0 {
-            let _ = write!(words, " It did not write {}.", files_text(not_written));
+            words.push(' ');
+            words.push_str(&not_written_words(not_written));
         }
-        let _ = write!(words, " The Inbox has the report.");
-        return Some(words);
-    }
-    None
+        words
+    };
+    words.push(' ');
+    words.push_str(label("tag-update-inbox-has-report"));
+    Some(words)
 }
 
 /// The recorded finish time of the write that ended last, or `None` for a
@@ -797,60 +828,66 @@ pub(crate) fn event_time(snapshot: &TagUpdateSnapshot) -> Option<chrono::DateTim
 /// Inbox holds no report of a scan, so the words do not name the Inbox.
 #[must_use]
 pub(crate) fn scan_error_words(snapshot: &TagUpdateSnapshot) -> Option<String> {
-    snapshot.scan_error.as_ref().map(|error| {
-        format!("The app could not compare the file tags with the stored metadata. {error}")
-    })
+    snapshot
+        .scan_error
+        .as_ref()
+        .map(|error| message("tag-update-scan-error", &[("error", error.as_str().into())]))
 }
 
 /// The words of a confirm that the runtime did not accept.
 #[must_use]
 pub(crate) fn request_failure_words() -> String {
-    report(None, true).map_or_else(String::new, |report| report.summary)
+    label("tag-update-request-failed").to_owned()
 }
 
 fn write_report(write: &TagUpdateWriteReport) -> TagUpdateReportDisplay {
-    let at = chrono::DateTime::from_timestamp_micros(write.finished_at_us).map_or_else(
-        || "an unknown time".to_owned(),
-        |at| at.format("%Y-%m-%d %H:%M:%S UTC").to_string(),
-    );
     let written = write.written_count();
     let not_written = write.results.len() - written;
-    let mut summary = format!("Tag update at {at}: the app wrote {}.", files_text(written));
+    let mut summary = match chrono::DateTime::from_timestamp_micros(write.finished_at_us) {
+        Some(at) => message(
+            "tag-update-report-written",
+            &[
+                ("at", at.format("%Y-%m-%d %H:%M:%S UTC").to_string().into()),
+                ("count", written.into()),
+            ],
+        ),
+        None => message(
+            "tag-update-report-written-time-unknown",
+            &[("count", written.into())],
+        ),
+    };
     if not_written > 0 {
-        let _ = write!(
-            summary,
-            " It did not write {}. The button keeps their count.",
-            files_text(not_written)
-        );
+        summary.push(' ');
+        summary.push_str(&not_written_words(not_written));
+        summary.push(' ');
+        summary.push_str(label("tag-update-report-button-count"));
     }
     let lines = write
         .results
         .iter()
         .map(|result| {
-            let title = &result.title;
+            let title = result.title.as_str();
             match &result.status {
                 TagUpdateWriteStatus::Written { frames, skipped } => TagUpdateReportLine {
-                    text: if skipped.is_empty() {
-                        format!("Wrote {} to {title}.", frames_text(*frames))
-                    } else {
-                        format!(
-                            "Wrote {} to {title}. Skipped: {}.",
-                            frames_text(*frames),
-                            skipped.join("; ")
-                        )
-                    },
+                    text: written_file_words(title, *frames, skipped),
                     role: TagUpdateReportRole::Written,
                 },
                 TagUpdateWriteStatus::InUse => TagUpdateReportLine {
-                    text: format!("Did not write {title}. The file is in use by the show."),
+                    text: message("tag-update-report-file-in-use", &[("title", title.into())]),
                     role: TagUpdateReportRole::NotWritten,
                 },
                 TagUpdateWriteStatus::Unreadable => TagUpdateReportLine {
-                    text: format!("Did not write {title}. The app cannot read its tags."),
+                    text: message(
+                        "tag-update-report-file-unreadable",
+                        &[("title", title.into())],
+                    ),
                     role: TagUpdateReportRole::NotWritten,
                 },
                 TagUpdateWriteStatus::Failed { error } => TagUpdateReportLine {
-                    text: format!("Could not write {title}. {error}"),
+                    text: message(
+                        "tag-update-report-file-failed",
+                        &[("title", title.into()), ("error", error.as_str().into())],
+                    ),
                     role: TagUpdateReportRole::Failed,
                 },
             }
@@ -859,20 +896,19 @@ fn write_report(write: &TagUpdateWriteReport) -> TagUpdateReportDisplay {
     TagUpdateReportDisplay { summary, lines }
 }
 
-pub(crate) fn files_text(count: usize) -> String {
-    if count == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{count} files")
+fn written_file_words(title: &str, frames: usize, skipped: &[String]) -> String {
+    let mut words = message(
+        "tag-update-report-file-written",
+        &[("title", title.into()), ("count", frames.into())],
+    );
+    if !skipped.is_empty() {
+        words.push(' ');
+        words.push_str(&message(
+            "tag-update-report-file-skipped",
+            &[("reasons", skipped.join("; ").into())],
+        ));
     }
-}
-
-fn frames_text(count: usize) -> String {
-    if count == 1 {
-        "1 frame".to_owned()
-    } else {
-        format!("{count} frames")
-    }
+    words
 }
 
 #[cfg(test)]
@@ -960,6 +996,269 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn adr_0162_tag_update_button_and_confirmation_use_complete_counts() {
+        for (count, ready, accessible, busy, title, description, confirm) in [
+            (
+                1,
+                "Update 1 file",
+                "Show the 1 file whose tags differ from the stored metadata",
+                "Updating 1 file",
+                "Update 1 file?",
+                "The app writes the stored metadata to the tags of 1 file. Each file below shows the frames to write.",
+                "Write the stored metadata to the tags of 1 file",
+            ),
+            (
+                2,
+                "Update 2 files",
+                "Show the 2 files whose tags differ from the stored metadata",
+                "Updating 2 files",
+                "Update 2 files?",
+                "The app writes the stored metadata to the tags of 2 files. Each file below shows the frames to write.",
+                "Write the stored metadata to the tags of 2 files",
+            ),
+        ] {
+            let mut state = snapshot((1..=count).map(|id| differs(id, false)).collect());
+            let available = button(Some(&state)).unwrap();
+            assert_eq!(available.label, ready);
+            assert_eq!(available.a11y_label, accessible);
+            state.writing = true;
+            let writing = button(Some(&state)).unwrap();
+            assert_eq!(writing.label, busy);
+            assert_eq!(writing.a11y_label, "The app writes the tags. Wait for the result");
+
+            let selection = TagUpdateSelection::new(state.scan.as_ref().unwrap());
+            let dialog = popup(&selection).unwrap();
+            assert_eq!(dialog.title, title);
+            assert_eq!(dialog.message, description);
+            assert_eq!(dialog.confirm_a11y_label, confirm);
+            assert_eq!(dialog.cancel_a11y_label, "Close the list and write no file");
+        }
+    }
+
+    #[test]
+    fn adr_0162_tag_update_confirmation_counts_held_files_and_zero_writes() {
+        for (files, expected) in [
+            (
+                vec![differs(1, true)],
+                "The app writes the stored metadata to the tags of 0 files. Each file below shows the frames to write. The app does not write 1 file: each one is in use by the show or cannot be read.",
+            ),
+            (
+                vec![differs(1, true), differs(2, true)],
+                "The app writes the stored metadata to the tags of 0 files. Each file below shows the frames to write. The app does not write 2 files: each one is in use by the show or cannot be read.",
+            ),
+        ] {
+            let dialog = popup(&selection_of(files)).unwrap();
+            assert_eq!(dialog.message, expected);
+            assert_eq!(
+                dialog.confirm_a11y_label,
+                "Write the stored metadata to the tags of 0 files"
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_tag_update_skips_show_the_count_and_accessible_names() {
+        for (groups, button_label, section_label, accessible) in [
+            (
+                &[(0, "TIT2", true)][..],
+                "Skipped tag changes (1)",
+                "Skipped (1)",
+                "Show or hide the 1 skipped tag change. Select a change to write it",
+            ),
+            (
+                &[(0, "TIT2", true), (1, "TCOP", true)][..],
+                "Skipped tag changes (2)",
+                "Skipped (2)",
+                "Show or hide the 2 skipped tag changes. Select a change to write it",
+            ),
+        ] {
+            let state = snapshot(vec![grouped(1, groups)]);
+            let button = button(Some(&state)).unwrap();
+            assert_eq!(button.label, button_label);
+            assert_eq!(
+                button.a11y_label,
+                "Show the skipped tag changes. Select a change to write it"
+            );
+
+            let dialog = popup(&TagUpdateSelection::new(state.scan.as_ref().unwrap())).unwrap();
+            assert_eq!(
+                dialog.message,
+                "Each change below is skipped. Select a change to write its stored value to the tag."
+            );
+            let skipped = dialog.skipped.unwrap();
+            assert_eq!(skipped.label, section_label);
+            assert_eq!(skipped.a11y_label, accessible);
+        }
+    }
+
+    #[test]
+    fn adr_0162_tag_update_frame_lines_keep_each_value_form() {
+        let mut change = frame(0, "TYER", false);
+        let shared = [(
+            0,
+            Id3v24Edit {
+                frame_label: "TDRC".into(),
+                value: "Old".into(),
+            },
+        )];
+        assert_eq!(frame_line(&change, &[]), "TYER: New TYER (file: Old)");
+        assert_eq!(
+            frame_line(&change, &shared),
+            "TYER: add New TYER (file keeps Old)"
+        );
+        change.file_value = None;
+        assert_eq!(
+            frame_line(&change, &shared),
+            "TYER: New TYER (file: no value)"
+        );
+
+        let mut removal = frame(0, PODCAST_VALUE_ROUTES_FRAME, false);
+        removal.expected_value = None;
+        assert_eq!(
+            frame_line(&removal, &[]),
+            "Payment route (TXXX:Podcast Value Routes): remove (file: Old)"
+        );
+        removal.file_value = None;
+        assert_eq!(
+            frame_line(&removal, &[]),
+            "Payment route (TXXX:Podcast Value Routes): remove (file: no value)"
+        );
+    }
+
+    #[test]
+    fn adr_0162_tag_update_checks_name_one_two_or_three_frames() {
+        let selection = selection_of(vec![grouped(
+            1,
+            &[
+                (0, "TIT2", false),
+                (1, "TCOP", false),
+                (1, "WCOP", false),
+                (2, "TYER", true),
+                (2, "TDOR", true),
+                (2, "TDRC", true),
+            ],
+        )]);
+        let dialog = popup(&selection).unwrap();
+        let file = &dialog.files[0];
+        assert_eq!(
+            file.check.as_ref().unwrap().a11y_label,
+            "Write all changes of Song 1"
+        );
+        assert_eq!(
+            file.lines[0].check.as_ref().unwrap().a11y_label,
+            "Write TIT2 of Song 1"
+        );
+        assert_eq!(
+            file.lines[1].check.as_ref().unwrap().a11y_label,
+            "Write TCOP and WCOP of Song 1"
+        );
+        let skipped = dialog.skipped.unwrap();
+        assert_eq!(
+            skipped.files[0].lines[0].check.as_ref().unwrap().a11y_label,
+            "Write the skipped TYER and TDOR and TDRC of Song 1"
+        );
+    }
+
+    #[test]
+    fn adr_0162_tag_update_reports_name_each_count_and_time_form() {
+        for (count, dated, undated, event, unwritten, frame_line) in [
+            (
+                0,
+                "Tag update at 1970-01-01 00:00:00 UTC: the app wrote 0 files.",
+                "Tag update at an unknown time: the app wrote 0 files.",
+                "The app wrote tags to 0 files. The Inbox has the report.",
+                "",
+                "Wrote 0 frames to Song. Skipped: First reason; Second reason.",
+            ),
+            (
+                1,
+                "Tag update at 1970-01-01 00:00:00 UTC: the app wrote 1 file.",
+                "Tag update at an unknown time: the app wrote 1 file.",
+                "The app wrote tags to 1 file. The Inbox has the report.",
+                "It did not write 1 file.",
+                "Wrote 1 frame to Song. Skipped: First reason; Second reason.",
+            ),
+            (
+                2,
+                "Tag update at 1970-01-01 00:00:00 UTC: the app wrote 2 files.",
+                "Tag update at an unknown time: the app wrote 2 files.",
+                "The app wrote tags to 2 files. The Inbox has the report.",
+                "It did not write 2 files.",
+                "Wrote 2 frames to Song. Skipped: First reason; Second reason.",
+            ),
+        ] {
+            let write = TagUpdateWriteReport {
+                results: (0..count)
+                    .map(|track_id| TagUpdateWriteResult {
+                        track_id,
+                        title: "Song".into(),
+                        status: TagUpdateWriteStatus::Written {
+                            frames: usize::try_from(count).unwrap(),
+                            skipped: vec!["First reason".into(), "Second reason".into()],
+                        },
+                    })
+                    .collect(),
+                finished_at_us: 0,
+            };
+            let mut state = TagUpdateSnapshot {
+                last_write: Some(write),
+                ..TagUpdateSnapshot::default()
+            };
+            let dated_report = report(Some(&state), false).unwrap();
+            assert_eq!(dated_report.summary, dated);
+            assert_eq!(event_words(&state).as_deref(), Some(event));
+            assert_eq!(
+                written_file_words(
+                    "Song",
+                    usize::try_from(count).unwrap(),
+                    &["First reason".into(), "Second reason".into()]
+                ),
+                frame_line
+            );
+
+            let write = state.last_write.as_mut().unwrap();
+            write.finished_at_us = i64::MAX;
+            assert_eq!(report(Some(&state), false).unwrap().summary, undated);
+
+            if count > 0 {
+                assert_eq!(
+                    not_written_words(usize::try_from(count).unwrap()),
+                    unwritten
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_tag_update_reports_keep_read_errors_and_request_failure() {
+        let mut file = differs(1, false);
+        file.content = TagUpdateFileContent::Unreadable {
+            error: "probe failed".into(),
+        };
+        let dialog = popup(&selection_of(vec![file])).unwrap();
+        assert_eq!(
+            dialog.files[0].lines[0].text,
+            "The app cannot read the tags of this file: probe failed"
+        );
+        let write = TagUpdateWriteReport {
+            results: vec![TagUpdateWriteResult {
+                track_id: 1,
+                title: "Song 1".into(),
+                status: TagUpdateWriteStatus::Unreadable,
+            }],
+            finished_at_us: 0,
+        };
+        assert_eq!(
+            write_report(&write).lines[0].text,
+            "Did not write Song 1. The app cannot read its tags."
+        );
+        assert_eq!(
+            report(None, true).unwrap().summary,
+            "The tag update wrote no file. The background runtime did not accept the request."
+        );
+    }
+
     /// R4-05: the button exists only when the count is above 0. Its label
     /// carries the count, and it has an accessibility label.
     #[test]
@@ -1024,11 +1323,11 @@ mod tests {
         assert_eq!(popup.files[0].mark, None);
         assert_eq!(
             popup.files[1].mark,
-            Some((IN_USE_MARK, TagUpdateMarkRole::InUse))
+            Some(("In use by the show", TagUpdateMarkRole::InUse))
         );
         assert_eq!(
             popup.files[2].mark,
-            Some((UNREADABLE_MARK, TagUpdateMarkRole::Unreadable))
+            Some(("Cannot read", TagUpdateMarkRole::Unreadable))
         );
         assert!(popup.files[2].lines[0].text.contains("probe failed"));
     }

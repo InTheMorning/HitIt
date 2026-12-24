@@ -198,7 +198,7 @@ fn confirmation_display(display: TagUpdatePopupDisplay) -> ConfirmationDialogDis
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view_models::tag_update::{TagUpdateLineDisplay, IN_USE_MARK};
+    use crate::view_models::tag_update::{in_use_mark, TagUpdateLineDisplay};
 
     #[test]
     fn adr_0076_tag_update_presenter_maps_files_to_dialog_items() {
@@ -219,7 +219,7 @@ mod tests {
                     text: "TIT2: Song 1 (file: Old title)".into(),
                     check: None,
                 }],
-                mark: Some((IN_USE_MARK, TagUpdateMarkRole::InUse)),
+                mark: Some((in_use_mark(), TagUpdateMarkRole::InUse)),
                 check: None,
             }],
             skipped: None,
@@ -234,7 +234,10 @@ mod tests {
         assert_eq!(item.subtitle, Some(SharedString::from("Album One")));
         assert_eq!(
             item.mark,
-            Some((SharedString::from(IN_USE_MARK), SemanticColor::WarningLabel))
+            Some((
+                SharedString::from(in_use_mark()),
+                SemanticColor::WarningLabel
+            ))
         );
     }
 }
