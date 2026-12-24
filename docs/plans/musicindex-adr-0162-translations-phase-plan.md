@@ -1,0 +1,107 @@
+# Musicindex ADR 0162 Translations Phase Plan
+
+## Status
+
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `e06ebd4`) owns the rules R-LANG-1 to R-LANG-8. Packet 001 can start. Its last step, the number format and the type `Language`, waits for the hash of `../musicindex-lib` that contains the crate `musicindex-language`.
+
+## Goal
+
+HitIt keeps its own labels in Fluent files, with English as the source and the fallback. Fluent is a file format for translated text with named values and plural forms. After the last packet, a French file can ship with no change in a view.
+
+## Non-Goals
+
+- No French text. The French words wait for the glossary of musicindex (R-LANG-6).
+- No language picker (R-LANG-3 item 4).
+- No change of an English word, unless one message replaces joined parts or a plural made by hand.
+- No translation of the texts of R-LANG-7. They include feed content, log lines, diagnostics text, query fields and the text of a boost record.
+- No translation of the CLI.
+- No second language type. The crate `musicindex-language` gives the type `Language`.
+
+## Sources
+
+- The rules: musicindex ADR 0162 at `e06ebd4`.
+- The orchestrator session accepted three more suite rules on 2026-12-24. The website session adds them to ADR 0162:
+  1. HitIt translates the sentence. A cause from a program, a server or the service layer stays in English as a named value. A cause that HitIt selects gets its own message.
+  2. A Diagnostics screen has translated labels, buttons and instructions. Its report text stays in English.
+  3. The CLI stays in English.
+- The crates: the orchestrator session sent the choice on 2026-12-24. The choice is `fluent-bundle` 0.16, `unic-langid` 0.9 and `musicindex-language`.
+- The counts: a script found the text literals at HitIt `7c2990b`. The script is heuristic, so each count is approximate. It found 2,562 interface literals, and 2,080 of them are different. About 98 locations make a plural by hand.
+
+## Structure
+
+These are session choices of 2026-12-24.
+
+- The files are `src/assets/locales/en/<area>.ftl`, with one file for each area of the sequence table. The binary contains the files, so the packages get no new file.
+- A key starts with its area, for example `show-end-button`. The same words with a different function get a different key, because French can need two texts.
+- One module, `src/localization.rs`, reads the files, selects the language and gives a text for a key and its values. It has no renderer type, so a view model can call it.
+- The app selects the language one time, at startup, from the ordered list of `sys_locale::get_locales()`. It takes the first language that has HitIt files. If there is none, it uses English.
+- HitIt gives this same language to each musicindex-lib function. Thus the labels and the shared sentences agree.
+- A unit test uses English, whatever the language of the computer is.
+- `fluent-bundle` adds no group sign and no decimal sign. The module sets the number function of `musicindex-language` with `set_formatter`. HitIt writes no number function of its own. `minimum_fraction_digits` stays `None`, because `Some(0)` gives `2.` in version 0.16.0.
+- The module stops the invisible direction marks that `fluent-bundle` puts around a value, because a copied text must not contain them.
+
+## Sequence
+
+The first packets contain the screens that a person uses in each session. The startup, repair and Diagnostics files are last. "Literals" is the approximate count of the area.
+
+| Packet | Area | Files | Literals | State |
+|---|---|---|---|---|
+| 001 | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Can start. The number format waits for the lib hash |
+| 002 | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Waits for 001 |
+| 003 | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Waits for 001 |
+| 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Waits for 001 |
+| 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for 001 |
+| 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for 001 |
+| 007 | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Waits for 001 |
+| 008 | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Waits for 001 |
+| 009 | Settings, sound setup, DJ grants, cached files | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Waits for 001 |
+| 010 | Tags and the metadata grid. See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Waits for 001 |
+| 011 | Startup, repair and Diagnostics | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
+| 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for 001 and the lib API |
+| 013 | The French files | `src/assets/locales/fr/` | None | Waits for the musicindex glossary |
+
+Packet 007 is large. Its task file can divide it into two runs. Packets 002 to 010 use different files, so two runs can go on at the same time. Packet 012 can start when the lib API exists. It needs the selected language of packet 001, but it does not wait for the area packets.
+
+## The Two Uses Of A Metadata Name
+
+In `src/metadata.rs`, a field name such as "Title" is a key and a shown label at the same time. At least eight functions compare the English name. `src/metadata_service.rs` and `src/view_models/track_metadata_grid.rs` compare it also. If a packet translates the name at its source, these comparisons fail.
+
+Thus the English name stays the key. Packet 010 translates it only where a view model shows it. `TrackMetadataGridVm::field_label` already does this for one name: the key "Value Routes" shows "Payments".
+
+Shown, and thus translated in the view model:
+
+- About 47 field names, for example "Title", "Release date" and "Contributors".
+- The 8 group headings of the constant `ID3V24_FRAME_GROUPS` and its neighbors, and "Other metadata".
+- The summaries, for example the count of contributors, the count of tracks, "Untitled", "Embedded transcript" and "Yes". Each summary becomes one message with values. If a function also compares or writes a summary, the packet stops and reports it.
+
+Internal, and never translated:
+
+- The names of tag frames, for example `TXXX:…`, `COMM:…`, `USLT:…` and `SYLT:…`.
+- The role and instrument names that the code compares, for example "lead artist" and "bass guitar".
+- The relation names of MusicBrainz, for example "official homepage".
+- Each value that HitIt writes to a tag file or to the database.
+
+## Checks
+
+Mechanical, in packet 001:
+
+1. A guard compares each language file with the English file (R-LANG-8). Its message names the rule, the language, the key and the correction. A test with two small sample files proves that it finds an absent key, because no French file exists now.
+2. A test proves that each key in the code is in the English files.
+3. A test proves that a missing key in a different language gives the English text (R-LANG-2).
+4. A test proves the language selection for `fr-CA`, for a list whose first language has no file, for `C` and for an empty list (R-LANG-3).
+5. A test proves the forms for the counts 0, 1, 2 and 1,000, and that a text has no direction mark.
+
+Mechanical, in each area packet:
+
+1. The existing view model tests pass with the same English text. A changed English text is in the task file with its reason.
+2. The count script finds no interface literal in the files of the packet, other than the exceptions that the task file names.
+
+Manual, by the main session: the diff has no sentence of joined parts and no plural by hand (R-LANG-4).
+
+Visual, by an agent on Xvfb and then by the operator: the screens of the packet show the same text as before. For packet 013, a person who reads French examines the text and its fit.
+
+## Open Points
+
+1. The service layer has about 2,010 literals. Some screens can show one of them as a full sentence, not as a cause. Each area packet lists these texts, and the main session decides each one.
+2. Fluent files and `src/assets/tokens.json` are in the same folder. `tokens.json` stays a copy of musicindex-assets, and no packet changes it.
+3. The dates and the name order use the language of the system (`system_locale()` in `src/view_models/name_order.rs`). The labels can use English when HitIt has no file for that language. Then an English sentence can contain a German date. ADR 0162 R-LANG-5 item 2 leaves the dates with ADR 0085 R-DATE-1, so this plan does not change them.
