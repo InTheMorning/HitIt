@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 007: The Show Labels
 
-Status: In progress - 2026-12-24. Runs 1 and 2 are implemented. Run 3 is open.
+Status: Implemented - 2026-12-24. V1 to V3 are Green in the agent walk.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 007.
@@ -117,7 +117,6 @@ Changed English texts:
 
 Texts that stay in English, with their cause:
 
-- "No event", "Unknown", "Live" and "Dead" in the Event report. The app compares the report text to find equal events, and the person can copy the report. The page and the event list show the labels.
 - The two refusals that start with "ADR 0111 Decision 4:" or "ADR 0112 Decision 3:".
 - "Status unavailable" as the unit name of a log request. The request compares it. The panel shows the label.
 - The names HitIt and Mixxx, the relay command and the feed tag.
@@ -142,3 +141,21 @@ Texts that stay in English, with their cause:
 - The texts of the DJ grants panel. Packet 009 owns them.
 
 The checks are Green: 3,891 library tests, 437 guards, format and Clippy. The main session walked V2 on 2026-12-24. The Cancel button closed "Clear the Show cue?", and the cue stayed. The Close button closed "Add reserved event". The Escape key closed "Make show instance", because the walk did not use its Close button. No service and no encoder was connected. The tests cover the service and encoder messages.
+
+## Result Of Run 3
+
+Run 3 is implemented. The Event report also translates the state words "No event", "Unknown", "Live" and "Dead".
+
+Changed English texts, only for a report with no event:
+
+- "App created event the selected event at relay the configured relay." is "App created an event at the configured relay."
+- "App saved event the selected event as your selected event." is "App saved your event selection." The working form and the failed form change in the same way.
+- "relay the configured relay" is "the configured relay", and "event the selected event" is "the selected event".
+
+Texts that stay in English, with their cause:
+
+- The technical detail of a failed action.
+- The file errors and the lock errors of the audition commands. They are causes in a command result.
+- "Audition player polling" is the name of a background task. The report of a maintenance timeout also shows it. `src/application/session_lifecycle.rs` owns that report. Packet 011 examines it.
+
+The checks are Green: 3,896 library tests, 437 guards, format and Clippy. The main session walked V3 on 2026-12-24: the Event report with no event. The tests cover the reports with an event. The audition player has no page control, so only the tests cover its labels.

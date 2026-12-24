@@ -602,3 +602,182 @@ show-logs-service-command-failed =
         [relay-sender] read relay sender logs: { $cause }
        *[producer] read producer logs: { $cause }
     }
+
+## Event report
+
+# The $event value is the relay identifier.
+# The $subject value selects the sentence.
+show-report-saved-details = Saved event details
+show-report-time-unavailable = Time unavailable
+show-report-selected = App selected event { $event }.
+show-report-event-name = Event name: { $name }
+show-report-stored = App stored event { $event }.
+show-report-check-endpoint = App checks this event at relay { $relay }.
+show-report-token-location = App stores this event's token at { $path }.
+show-report-last-saved =
+    { $state ->
+        [none] App last saved event { $event } as No event.
+        [unknown] App last saved event { $event } as Unknown.
+        [live] App last saved event { $event } as Live.
+       *[dead] App last saved event { $event } as Dead.
+    }
+show-report-no-saved-answer = App has no saved answer about whether relay { $relay } still has event { $event }.
+show-report-feed-tag = Feed tag for event { $event }:
+show-report-feed-tag-unavailable = App cannot make the feed tag for event { $event }, because its relay endpoint { $relay } has no usable host.
+show-report-no-selection = App has no available event selected.
+show-report-relay-configuration = Relay sender configuration: { $publisher }
+show-report-relay-target = Relay sender target: { $target }
+show-report-registry-failed = App could not read the saved event list.
+show-report-technical-detail = Technical detail: { $detail }
+show-report-no-actions = App has no recorded event actions in this session.
+show-report-latest-results = Latest result for each action in this app session
+show-report-target-not-configured = App has no relay sender target name configured.
+show-report-target-event = Relay sender target { $target } uses event { $event }.
+show-report-target-missing = Relay sender has no target named { $target }.
+show-report-target-duplicate = Relay sender listed multiple targets named { $target }. App cannot confirm which event that target uses.
+show-report-target-unknown = App has not read relay sender target { $target } yet.
+show-report-target-commands-unavailable = Relay sender does not provide the commands needed to read target { $target }.
+show-report-target-unreachable = App could not reach the relay sender to read target { $target }.
+show-report-target-failed = App could not read relay sender target { $target }. App cannot confirm which event it uses.
+show-report-registration-working = App started creating a new event. App is waiting for the result.
+show-report-registration-succeeded =
+    { $subject ->
+        [event] App created event { $event } at relay { $relay }.
+       *[none] App created an event at the configured relay.
+    }
+show-report-registration-token-saved = App saved the token for event { $event } at { $path }.
+show-report-registration-failed = App could not finish creating and saving a new event. Inspect the technical detail before retrying.
+show-report-selection-working =
+    { $subject ->
+        [event] App is saving event { $event } as your selected event.
+       *[none] App is saving your event selection.
+    }
+show-report-selection-succeeded =
+    { $subject ->
+        [event] App saved event { $event } as your selected event.
+       *[none] App saved your event selection.
+    }
+show-report-selection-failed =
+    { $subject ->
+        [event] App could not save event { $event } as your selected event.
+       *[none] App could not save your event selection.
+    }
+show-report-check-working =
+    { $subject ->
+        [event] App started checking whether relay { $relay } still has event { $event }. App is waiting for the result.
+       *[none] App started checking whether the configured relay still has the selected event. App is waiting for the result.
+    }
+show-report-target-read-working = App is reading the target list from relay sender { $publisher }.
+show-report-target-read-succeeded = App read the target list from relay sender { $publisher }.
+show-report-target-read-failed = App could not read target { $target } from relay sender { $publisher }. App cannot confirm which event that target uses.
+show-report-check-live = Relay { $relay } returned metadata for event { $event }.
+show-report-check-dead = Relay { $relay } reported event { $event } missing (HTTP 404).
+show-report-check-unconfirmed = App has no confirmed relay answer for event { $event }.
+show-report-check-saved =
+    { $state ->
+        [none] App saved event { $event } as No event.
+        [unknown] App saved event { $event } as Unknown.
+        [live] App saved event { $event } as Live.
+       *[dead] App saved event { $event } as Dead.
+    }
+show-report-check-no-response =
+    { $subject ->
+        [event] App received no HTTP response from relay { $relay } for event { $event }.
+       *[none] App received no HTTP response from the configured relay for the selected event.
+    }
+# The status value is an HTTP status code written as text.
+show-report-check-unreadable =
+    { $subject ->
+        [event] Relay { $relay } answered HTTP { $status } for event { $event }, but the app could not read its metadata.
+       *[none] The configured relay answered HTTP { $status } for the selected event, but the app could not read its metadata.
+    }
+show-report-check-http-failed =
+    { $subject ->
+        [event] Relay { $relay } answered HTTP { $status } for event { $event }. App could not confirm whether the relay still has this event.
+       *[none] The configured relay answered HTTP { $status } for the selected event. App could not confirm whether the relay still has this event.
+    }
+show-report-check-save-live-failed =
+    { $subject ->
+        [event] Relay { $relay } returned metadata for event { $event }. App could not finish saving that answer.
+       *[none] The configured relay returned metadata for the selected event. App could not finish saving that answer.
+    }
+show-report-check-save-dead-failed =
+    { $subject ->
+        [event] Relay { $relay } reported event { $event } missing (HTTP 404). App could not finish saving that answer.
+       *[none] The configured relay reported the selected event missing (HTTP 404). App could not finish saving that answer.
+    }
+show-report-check-save-unconfirmed-failed =
+    { $subject ->
+        [event] App could not save the relay answer for event { $event }.
+       *[none] App could not save the relay answer for the selected event.
+    }
+show-report-check-incomplete =
+    { $subject ->
+        [event] App could not complete the check for event { $event } at relay { $relay }.
+       *[none] App could not complete the check for the selected event at the configured relay.
+    }
+show-report-check-kept =
+    { $state ->
+        [none] App kept the saved status of event { $event } as No event.
+        [unknown] App kept the saved status of event { $event } as Unknown.
+        [live] App kept the saved status of event { $event } as Live.
+       *[dead] App kept the saved status of event { $event } as Dead.
+    }
+show-report-attach-working =
+    { $subject ->
+        [event] App asked to attach event { $event } to target { $target } on relay sender { $publisher } and restart the relay sender. App is waiting for the result.
+       *[none] App asked to attach the selected event to target { $target } on relay sender { $publisher } and restart the relay sender. App is waiting for the result.
+    }
+show-report-attach-succeeded =
+    { $subject ->
+        [event] Relay sender accepted the request to attach event { $event } to target { $target } on relay sender { $publisher } and restart. Its current service badge reports whether it is running.
+       *[none] Relay sender accepted the request to attach the selected event to target { $target } on relay sender { $publisher } and restart. Its current service badge reports whether it is running.
+    }
+show-report-attach-failed =
+    { $subject ->
+        [event] App could not finish the request to attach event { $event } to target { $target } on relay sender { $publisher } and restart the relay sender. The target may already have changed.
+       *[none] App could not finish the request to attach the selected event to target { $target } on relay sender { $publisher } and restart the relay sender. The target may already have changed.
+    }
+show-report-detach-working =
+    { $subject ->
+        [event] App asked to remove event { $event } from target { $target } on relay sender { $publisher } and restart the relay sender. App is waiting for the result.
+       *[none] App asked to remove the selected event from target { $target } on relay sender { $publisher } and restart the relay sender. App is waiting for the result.
+    }
+show-report-detach-succeeded =
+    { $subject ->
+        [event] Relay sender accepted the request to remove event { $event } from target { $target } on relay sender { $publisher } and restart. Its current service badge reports whether it is running.
+       *[none] Relay sender accepted the request to remove the selected event from target { $target } on relay sender { $publisher } and restart. Its current service badge reports whether it is running.
+    }
+show-report-detach-failed =
+    { $subject ->
+        [event] App could not finish the request to remove event { $event } from target { $target } on relay sender { $publisher } and restart the relay sender. The target may already have changed.
+       *[none] App could not finish the request to remove the selected event from target { $target } on relay sender { $publisher } and restart the relay sender. The target may already have changed.
+    }
+
+## Audition player
+
+show-audition-simulation = Audition simulation (no audio)
+show-audition-stopped = Audition stopped
+show-audition-starting = Audition starting
+show-audition-playing = Audition playing
+show-audition-simulation-playing = Audition simulation playing
+show-audition-paused = Audition paused
+show-audition-simulation-paused = Audition simulation paused
+show-audition-start = Audition
+show-audition-start-accessible = Start audition on the monitor output
+show-audition-pause-accessible = Pause audition
+show-audition-resume-accessible = Resume audition
+show-audition-seek = Seek
+show-audition-seek-accessible = Seek within the audition track
+show-audition-stop-accessible = Stop audition
+show-audition-poll-lock-failed = Audition player lock failed.
+show-audition-needs-tracks = Audition needs at least one track.
+show-audition-needs-one-album = Audition needs tracks from one album.
+show-audition-not-playing = Audition is not playing.
+show-audition-not-paused = Audition is not paused.
+show-audition-no-active-track = Audition has no active track.
+show-audition-missing-file = Audition audio file is missing.
+show-audition-mpv-end-error = mpv could not play the audio file. The audition stops
+# The $cause and $stop_cause values contain the player errors.
+show-audition-failed = Audition player failed: { $cause }
+show-audition-failed-and-stop = Audition player failed: { $cause }. Audition could not stop its player: { $stop_cause }

@@ -7,6 +7,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::application::session_lifecycle::SessionLifecycle;
 use crate::audition_owner::{AuditionOwner, AuditionSnapshot};
+use crate::localization::label;
 use crate::playback_driver::PlaybackDriver;
 
 pub struct AuditionPollingHandle {
@@ -68,7 +69,9 @@ pub fn spawn<D: PlaybackDriver + 'static>(
 
 fn failed_lock() -> AuditionSnapshot {
     AuditionSnapshot {
-        state: crate::audition_owner::AuditionState::Failed("Audition player lock failed.".into()),
+        state: crate::audition_owner::AuditionState::Failed(
+            label("show-audition-poll-lock-failed").into(),
+        ),
         ..AuditionSnapshot::default()
     }
 }

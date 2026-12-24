@@ -6,6 +6,7 @@ use anyhow::{ensure, Context, Result};
 use rusqlite::Connection;
 
 use crate::library_path::LibraryRelativePath;
+use crate::localization::{label, message};
 use crate::playback_driver::{ConfiguredPlaybackDriver, PlaybackDriver};
 
 /// A local track resolved through the library read service.
@@ -142,7 +143,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
         self.snapshot.generation += 1;
         let result = self.apply(command);
         if let Err(error) = &result {
-            self.fail(format!("Audition player failed: {error:#}"));
+            self.fail(error);
         }
         result
     }
@@ -150,12 +151,12 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
     fn apply(&mut self, command: AuditionCommand) -> Result<()> {
         match command {
             AuditionCommand::Start(tracks) => {
-                ensure!(!tracks.is_empty(), "Audition needs at least one track.");
+                ensure!(!tracks.is_empty(), label("show-audition-needs-tracks"));
                 ensure!(
                     tracks
                         .iter()
                         .all(|track| track.album_id == tracks[0].album_id),
-                    "Audition needs tracks from one album."
+                    label("show-audition-needs-one-album")
                 );
                 self.request += 1;
                 self.driver.stop()?;
@@ -171,7 +172,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
             AuditionCommand::Pause => {
                 ensure!(
                     self.snapshot.state == AuditionState::Playing,
-                    "Audition is not playing."
+                    label("show-audition-not-playing")
                 );
                 self.driver.pause(true)?;
                 self.snapshot.state = AuditionState::Paused;
@@ -179,7 +180,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
             AuditionCommand::Resume => {
                 ensure!(
                     self.snapshot.state == AuditionState::Paused,
-                    "Audition is not paused."
+                    label("show-audition-not-paused")
                 );
                 self.driver.pause(false)?;
                 self.snapshot.state = AuditionState::Playing;
@@ -190,7 +191,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
                         self.snapshot.state,
                         AuditionState::Playing | AuditionState::Paused
                     ),
-                    "Audition has no active track."
+                    label("show-audition-no-active-track")
                 );
                 self.driver.seek(position)?;
                 self.snapshot.position_ms = position;
@@ -201,7 +202,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
 
     fn load_current(&mut self) -> Result<()> {
         let track = &self.tracks[self.index];
-        ensure!(track.path.is_file(), "Audition audio file is missing.");
+        ensure!(track.path.is_file(), label("show-audition-missing-file"));
         self.snapshot.state = AuditionState::Starting;
         self.snapshot.track_id = Some(track.track_id);
         self.snapshot.title = Some(track.title.clone());
@@ -219,7 +220,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
         }
         let result = self.poll_active();
         if let Err(error) = result {
-            self.fail(format!("Audition player failed: {error:#}"));
+            self.fail(&error);
         }
         self.snapshot()
     }
@@ -230,7 +231,7 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
             anyhow::bail!("{error}");
         }
         if status.eof && status.end_error {
-            anyhow::bail!("mpv could not play the audio file. The audition stops");
+            anyhow::bail!(label("show-audition-mpv-end-error"));
         }
         if status.eof {
             self.snapshot.generation += 1;
@@ -261,13 +262,20 @@ impl<D: PlaybackDriver> AuditionOwner<D> {
         self.snapshot.position_ms = 0;
     }
 
-    fn fail(&mut self, message: String) {
+    fn fail(&mut self, error: &anyhow::Error) {
         let stop = self.driver.shutdown();
         self.clear();
         self.snapshot.generation += 1;
+        let cause = format!("{error:#}");
         self.snapshot.state = AuditionState::Failed(match stop {
-            Ok(()) => message,
-            Err(error) => format!("{message}. Audition could not stop its player: {error:#}"),
+            Ok(()) => message("show-audition-failed", &[("cause", cause.into())]),
+            Err(error) => message(
+                "show-audition-failed-and-stop",
+                &[
+                    ("cause", cause.into()),
+                    ("stop_cause", format!("{error:#}").into()),
+                ],
+            ),
         });
     }
 }
@@ -293,6 +301,7 @@ mod tests {
     struct RecordingDriver {
         calls: Mutex<Vec<String>>,
         status: Mutex<DriverStatus>,
+        fail_stop: Mutex<bool>,
     }
 
     impl PlaybackDriver for RecordingDriver {
@@ -316,6 +325,7 @@ mod tests {
         }
         fn stop(&self) -> Result<()> {
             self.calls.lock().unwrap().push("stop".into());
+            ensure!(!*self.fail_stop.lock().unwrap(), "driver stop failed");
             Ok(())
         }
         fn poll(&self) -> Result<DriverStatus> {
@@ -431,6 +441,28 @@ mod tests {
             .iter()
             .any(|call| call == "seek 1200"));
         Ok(())
+    }
+
+    #[test]
+    fn adr_0162_audition_failure_reports_include_the_player_causes() {
+        let mut owner = AuditionOwner::new(RecordingDriver::default(), false);
+        let cause = anyhow::anyhow!("output unavailable").context("could not load the file");
+        owner.fail(&cause);
+        assert_eq!(
+            owner.snapshot().state,
+            AuditionState::Failed(
+                "Audition player failed: could not load the file: output unavailable".into(),
+            ),
+        );
+
+        *owner.driver.fail_stop.lock().unwrap() = true;
+        owner.fail(&cause);
+        assert_eq!(
+            owner.snapshot().state,
+            AuditionState::Failed(
+                "Audition player failed: could not load the file: output unavailable. Audition could not stop its player: driver stop failed".into(),
+            ),
+        );
     }
 
     #[test]

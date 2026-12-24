@@ -502,10 +502,7 @@ mod tests {
         list.record_show_reports(&section);
         let latest = list.latest().expect("an event");
         assert_eq!(latest.at, at(5));
-        assert_eq!(
-            latest.words,
-            "App saved event the selected event as your selected event."
-        );
+        assert_eq!(latest.words, "App saved your event selection.");
     }
 
     /// ADR 0119 Decision 2: a tag write event keeps its finish time.

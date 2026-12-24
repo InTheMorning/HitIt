@@ -1,6 +1,7 @@
 //! Monitor state, command availability and header roles (ADR 0068, ADR 0124 Decision 5).
 
 use crate::audition_owner::{AuditionSnapshot, AuditionState};
+use crate::localization::label;
 use crate::view_models::startup::StartupAvailability;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +63,7 @@ impl AuditionVm {
     pub fn simulation_label(&self) -> Option<&'static str> {
         self.snapshot
             .simulation
-            .then_some("Audition simulation (no audio)")
+            .then_some(label("show-audition-simulation"))
     }
 
     #[must_use]
@@ -71,20 +72,20 @@ impl AuditionVm {
             return reason;
         }
         match &self.snapshot.state {
-            AuditionState::Idle => "Audition stopped",
-            AuditionState::Starting => "Audition starting",
+            AuditionState::Idle => label("show-audition-stopped"),
+            AuditionState::Starting => label("show-audition-starting"),
             AuditionState::Playing => {
                 if self.snapshot.simulation {
-                    "Audition simulation playing"
+                    label("show-audition-simulation-playing")
                 } else {
-                    "Audition playing"
+                    label("show-audition-playing")
                 }
             }
             AuditionState::Paused => {
                 if self.snapshot.simulation {
-                    "Audition simulation paused"
+                    label("show-audition-simulation-paused")
                 } else {
-                    "Audition paused"
+                    label("show-audition-paused")
                 }
             }
             AuditionState::Failed(reason) => reason,
@@ -98,26 +99,34 @@ impl AuditionVm {
             AuditionState::Starting | AuditionState::Playing | AuditionState::Paused
         );
         let (label, a11y_label, available) = match action {
-            AuditionAction::Start => ("Audition", "Start audition on the monitor output", true),
+            AuditionAction::Start => (
+                label("show-audition-start"),
+                label("show-audition-start-accessible"),
+                true,
+            ),
             AuditionAction::Pause => (
-                "Pause",
-                "Pause audition",
+                label("playlist-player-pause"),
+                label("show-audition-pause-accessible"),
                 self.snapshot.state == AuditionState::Playing,
             ),
             AuditionAction::Resume => (
-                "Resume",
-                "Resume audition",
+                label("playlist-player-resume"),
+                label("show-audition-resume-accessible"),
                 self.snapshot.state == AuditionState::Paused,
             ),
             AuditionAction::Seek => (
-                "Seek",
-                "Seek within the audition track",
+                label("show-audition-seek"),
+                label("show-audition-seek-accessible"),
                 matches!(
                     self.snapshot.state,
                     AuditionState::Playing | AuditionState::Paused
                 ),
             ),
-            AuditionAction::Stop => ("Stop", "Stop audition", active),
+            AuditionAction::Stop => (
+                label("playlist-player-stop"),
+                label("show-audition-stop-accessible"),
+                active,
+            ),
         };
         AuditionActionDisplay {
             action,

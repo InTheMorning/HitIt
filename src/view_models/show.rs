@@ -1730,23 +1730,7 @@ pub(crate) enum EventState {
     Dead,
 }
 
-struct EventReportStateDisplay {
-    label: &'static str,
-}
-
 impl EventState {
-    // The app event list compares report text to identify duplicate events.
-    const fn display(self) -> EventReportStateDisplay {
-        EventReportStateDisplay {
-            label: match self {
-                Self::None => "No event",
-                Self::Unknown => "Unknown",
-                Self::Live => "Live",
-                Self::Dead => "Dead",
-            },
-        }
-    }
-
     fn localized_display(self) -> EventStateDisplay {
         match self {
             Self::None => EventStateDisplay {
@@ -4870,14 +4854,13 @@ mod tests {
     }
 
     #[test]
-    fn adr_0162_event_report_state_keeps_its_english_words() {
+    fn adr_0162_event_state_badge_keeps_its_english_words() {
         for (state, expected) in [
             (EventState::None, "No event"),
             (EventState::Unknown, "Unknown"),
             (EventState::Live, "Live"),
             (EventState::Dead, "Dead"),
         ] {
-            assert_eq!(state.display().label, expected);
             assert_eq!(state.localized_display().label, expected);
         }
     }
