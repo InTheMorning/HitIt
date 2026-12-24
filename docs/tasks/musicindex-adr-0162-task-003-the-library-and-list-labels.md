@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 003: The Library And List Labels
 
-Status: Run 1 is Implemented - 2026-12-24. Run 2 is Ready.
+Status: Implemented - 2026-12-24. M1 to M5 are Green. V1 is Green in the agent walk.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 003.
@@ -81,3 +81,17 @@ Give each changed English text, each text that stays in the code with its reason
 ## Visual
 
 - V1: the main session walks Releases, Artists, My playlists, a singles group, the selection bar and a removal dialog on Xvfb. The texts are the same as before.
+
+## Result - 2026-12-24
+
+- No English word changed. A count of 1,000 or more now has a separator.
+- The key of the artist with no name stays "Unknown Artist" (`artist_group_name`). The row shows the label.
+- These texts stay in English in `src/view_models/library.rs`:
+  - "Unknown Album" is the key of an album group.
+  - "Untitled" in `display_title()` is a sort value of Search. Packet 005 divides the two uses.
+  - "Download error: …" and "Remove error: …" give the color of the message. `ActionStatusMessageDisplay::subscription` searches for the word "error". Packet 004 gives the message a type, and then translates it.
+  - `set_status` reads the prefix "Error:" of a text from a different module. The Library errors of this packet have a type and do not use the prefix.
+
+## Agent Walk - 2026-12-24
+
+The main session walked Releases, Artists, My playlists, a singles group, the sort menu, the selection bar and a removal dialog on Xvfb after run 1. After run 2 it walked Releases, Artists, My playlists, the selection bar and the Library status in the sidebar. The texts are the same as before. The scratch Library had no playlist, so the tests prove the texts of a playlist row and of a playlist page.

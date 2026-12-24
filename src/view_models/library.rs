@@ -21,7 +21,6 @@ use crate::view_models::detail_selection::DetailRowKey;
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::fmt::Write as _;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -35,6 +34,7 @@ use crate::application::queries::broadcast::{
 use crate::application::queries::stored_values::FeedStoredValues;
 use crate::db::{self, TrackRow};
 use crate::feed_service;
+use crate::localization::{label, message};
 use crate::metadata::MusicBrainzLookupResult;
 use crate::runtime::TagUpdateSnapshot;
 use crate::view_models::album_page::AlbumNameLinkVm;
@@ -43,8 +43,8 @@ use crate::view_models::artist_groups::{
     ArtistSectionsInput,
 };
 use crate::view_models::artist_identity::{
-    name_feed_matches, name_label, ArtistIdentity, ArtistNameKey, NameFeedEntry, NameFeedMatch,
-    NameFeedMatches, ARTIST_NAME_ROW_MARK, ARTIST_ROW_SEPARATOR, UNKNOWN_ARTIST_TEXT,
+    name_feed_matches, name_label, unknown_artist_label, ArtistIdentity, ArtistNameKey,
+    NameFeedEntry, NameFeedMatch, NameFeedMatches, UNKNOWN_ARTIST_TEXT,
 };
 use crate::view_models::artists_everything::{ArtistOrderKey, LibraryArtistRow};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
@@ -54,7 +54,7 @@ use crate::view_models::entity_detail::{
     EntityActionTarget, EntityActionVm, ReleaseMembershipState, TrackActionState,
     TrackMembershipState,
 };
-use crate::view_models::format::{fmt_date, fmt_duration, fmt_total_time, plural};
+use crate::view_models::format::{fmt_date, fmt_duration, fmt_total_time};
 use crate::view_models::inbox::{
     order_problem_tracks, update_items, InboxPageVm, InboxSetupItem, InboxTagWriteReport,
 };
@@ -128,28 +128,9 @@ use crate::view_models::workspace::{
 use crate::view_models::ActionStatusMessageDisplay;
 use crate::views::{FeedMetadataFacts, LocalIdentityFacts, TrackRef};
 
-const UPDATE_AVAILABLE_LABEL: &str = "Update available";
-/// The state word of a release that the Library does not hold (ADR 0084
-/// Decision 8).
-pub(crate) const NEW_RELEASE_LABEL: &str = "New";
-/// The state word of a Library item (ADR 0084 Decision 8).
-pub(crate) const IN_LIBRARY_STATE_LABEL: &str = "In library";
-const BROADCAST_ROUTE_REPAIR_AVAILABLE_LABEL: &str = "Fix routes";
-const BROADCAST_ROUTE_REPAIR_WORKING_LABEL: &str = "Repairing\u{2026}";
-const BROADCAST_ROUTE_REPAIRING_STATE_LABEL: &str = "Repairing routes";
-const BROADCAST_ROUTE_PUBLISHER_DETAIL: &str = "The feed owner must add payment routes.";
-/// ADR 0085 Decision 1: the fixed phrase of
-/// `broadcast_route_repair_completion_message`'s `NoRoutesUpstream` text.
-const BROADCAST_ROUTE_NO_ROUTES_UPSTREAM_PREFIX: &str =
-    "The feed owner must add payment routes for";
-/// ADR 0085 Decision 1: the trailing phrase of the route-repair summary
-/// message, in place of "publisher routes".
-const BROADCAST_ROUTE_NEEDS_PAYMENT_ROUTES_LABEL: &str = "payment routes from the feed owner";
-/// ADR 0076 Decision 9: packet 004 owns the write of an out-of-date route.
-/// The row has no repair action, and it names that fix.
-const BROADCAST_ROUTE_OUT_OF_DATE_DETAIL: &str =
-    "Payment route in file is out of date. The \"Update n file(s)\" button writes the stored route.";
-const BROADCAST_REMOVED_CONFIRM_LABEL: &str = "Confirm";
+fn new_release_label() -> &'static str {
+    label("library-window-status-new")
+}
 
 /// Rendered-line threshold before descriptions start collapsed.
 pub(crate) const DESCRIPTION_AUTO_COLLAPSE_LINES: usize = 5;
@@ -161,7 +142,9 @@ pub(crate) const DESCRIPTION_AUTO_COLLAPSE_LINES: usize = 5;
 pub(crate) const DESCRIPTION_CHARS_PER_LINE: usize = 90;
 
 /// Tooltip shown when a track must be downloaded before metadata actions.
-pub(crate) const DOWNLOAD_REQUIRED_METADATA_TOOLTIP: &str = "Download track to enable";
+fn download_required_metadata_tooltip() -> &'static str {
+    label("library-metadata-download-required")
+}
 
 /// Explicit disclosure state for long feed and track descriptions.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -252,9 +235,6 @@ pub(crate) struct DescriptionShowMoreDisplay {
     pub(crate) a11y_label: &'static str,
 }
 
-const DESCRIPTION_SHOW_MORE_LABEL: &str = "Show more";
-const DESCRIPTION_SHOW_MORE_A11Y_LABEL: &str = "Show the full description";
-
 /// What a description panel shows (ADR 0047 item 8, amended 2026-10-16).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct DescriptionDisclosureDisplay {
@@ -289,8 +269,8 @@ impl DescriptionDisclosureDisplay {
                 collapsed: true,
                 body: Some(description_preview(text)),
                 show_more: Some(DescriptionShowMoreDisplay {
-                    label: DESCRIPTION_SHOW_MORE_LABEL,
-                    a11y_label: DESCRIPTION_SHOW_MORE_A11Y_LABEL,
+                    label: label("library-description-show-more"),
+                    a11y_label: label("library-description-show-more-accessible"),
                 }),
             };
         }
@@ -338,7 +318,10 @@ fn description_preview(text: &str) -> String {
         kept_lines.push(candidate[..cut_at].trim_end());
         break;
     }
-    format!("{}…", kept_lines.join("\n").trim_end())
+    message(
+        "library-description-preview",
+        &[("text", kept_lines.join("\n").trim_end().into())],
+    )
 }
 
 /// Read the disclosure state of a keyed description, by its stored
@@ -523,21 +506,21 @@ impl LibraryTrackInspectorDisplay {
 
     /// Tooltip for disabled Compare ID3 controls.
     #[must_use]
-    pub(crate) const fn compare_id3_tooltip_text(&self) -> Option<&'static str> {
+    pub(crate) fn compare_id3_tooltip_text(&self) -> Option<&'static str> {
         if self.compare_id3_enabled {
             None
         } else {
-            Some(DOWNLOAD_REQUIRED_METADATA_TOOLTIP)
+            Some(download_required_metadata_tooltip())
         }
     }
 
     /// Tooltip for disabled `MusicBrainz` controls.
     #[must_use]
-    pub(crate) const fn musicbrainz_tooltip_text(&self) -> Option<&'static str> {
+    pub(crate) fn musicbrainz_tooltip_text(&self) -> Option<&'static str> {
         if self.musicbrainz_enabled {
             None
         } else {
-            Some(DOWNLOAD_REQUIRED_METADATA_TOOLTIP)
+            Some(download_required_metadata_tooltip())
         }
     }
 }
@@ -727,22 +710,31 @@ pub(crate) fn playlist_row_menu_with_moves(
         };
     TrackRowMenuVm {
         id: format!("playlist-row-{playlist_id}-menu"),
-        trigger_tooltip: "More actions",
-        trigger_a11y_label: format!("More actions for {name}"),
+        trigger_tooltip: label("library-release-menu-more"),
+        trigger_a11y_label: message(
+            "library-release-menu-more-accessible",
+            &[("title", name.into())],
+        ),
         items: [
             Some(item(
                 TrackRowMenuAction::RenamePlaylist,
                 "rename",
-                "Rename",
-                format!("Rename the playlist \"{name}\""),
+                label("library-playlist-rename"),
+                message(
+                    "library-playlist-row-rename-accessible",
+                    &[("name", name.into())],
+                ),
                 false,
             )),
             can_move_up.then(|| {
                 item(
                     TrackRowMenuAction::MoveUp,
                     "move-up",
-                    "Move Up",
-                    format!("Move the playlist \"{name}\" up in the list"),
+                    label("library-playlist-move-up"),
+                    message(
+                        "library-playlist-row-move-up-accessible",
+                        &[("name", name.into())],
+                    ),
                     false,
                 )
             }),
@@ -750,16 +742,22 @@ pub(crate) fn playlist_row_menu_with_moves(
                 item(
                     TrackRowMenuAction::MoveDown,
                     "move-down",
-                    "Move Down",
-                    format!("Move the playlist \"{name}\" down in the list"),
+                    label("library-playlist-move-down"),
+                    message(
+                        "library-playlist-row-move-down-accessible",
+                        &[("name", name.into())],
+                    ),
                     false,
                 )
             }),
             Some(item(
                 TrackRowMenuAction::DeletePlaylist,
                 "delete",
-                "Delete…",
-                format!("Delete the playlist \"{name}\""),
+                label("library-playlist-delete-open"),
+                message(
+                    "library-playlist-row-delete-accessible",
+                    &[("name", name.into())],
+                ),
                 true,
             )),
         ]
@@ -791,15 +789,21 @@ pub(crate) fn playlist_row_menu_with_cue(
         action: TrackRowMenuAction::LoadShowCue,
         id: format!("playlist-row-{playlist_id}-show-cue"),
         label: if cue_state == ShowCueMenuState::Empty {
-            "Load into Show Cue"
+            label("library-playlist-load-show-cue")
         } else {
-            "Replace Show Cue"
+            label("library-playlist-replace-show-cue")
         }
         .to_owned(),
         a11y_label: if cue_state == ShowCueMenuState::Empty {
-            format!("Load the playlist \"{name}\" into the Show cue")
+            message(
+                "library-playlist-load-show-cue-accessible",
+                &[("name", name.into())],
+            )
         } else {
-            format!("Replace the Show cue with the playlist \"{name}\"")
+            message(
+                "library-playlist-replace-show-cue-accessible",
+                &[("name", name.into())],
+            )
         },
         destructive: false,
         disabled: cue_state == ShowCueMenuState::ReplaceUnavailable,
@@ -844,7 +848,7 @@ impl TrackDragVm {
         let count = checked_track_ids.len();
         Some(Self {
             track_ids: checked_track_ids.to_vec(),
-            label: format!("{count} track{}", plural(count)),
+            label: message("library-playlist-track-count", &[("count", count.into())]),
         })
     }
 }
@@ -959,19 +963,21 @@ pub(crate) struct LibraryChromeDisplay {
 }
 
 impl LibraryChromeDisplay {
-    const VALUE: Self = Self {
-        search_button_id: "lib-search-btn",
-        playlist_detail_scroll_id: "playlist-detail-scroll",
-        track_detail_scroll_id: "track-detail-scroll",
-        search_placeholder: "Search your library...",
-        new_playlist_placeholder: "New playlist name\u{2026}",
-        search_heading: "Search Library",
-        search_button_label: "Search",
-    };
+    fn new() -> Self {
+        Self {
+            search_button_id: "lib-search-btn",
+            playlist_detail_scroll_id: "playlist-detail-scroll",
+            track_detail_scroll_id: "track-detail-scroll",
+            search_placeholder: label("library-search-placeholder"),
+            new_playlist_placeholder: label("library-playlist-create-placeholder"),
+            search_heading: label("library-search-heading"),
+            search_button_label: crate::localization::label("shell-toolbar-search-submit"),
+        }
+    }
 }
 
 /// Status text plus severity for the Library shell.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct LibraryStatusSnapshot {
     pub(crate) text: String,
     pub(crate) is_error: bool,
@@ -979,10 +985,10 @@ pub(crate) struct LibraryStatusSnapshot {
 
 impl LibraryStatusSnapshot {
     #[must_use]
-    fn from_text(text: &str) -> Self {
+    fn new(text: impl Into<String>, is_error: bool) -> Self {
         Self {
-            text: text.to_string(),
-            is_error: text.starts_with("Error:"),
+            text: text.into(),
+            is_error,
         }
     }
 }
@@ -1189,10 +1195,10 @@ impl ContentListRowSource {
     }
 }
 
-const fn row_state_label_for_source(source: ContentListRowSource) -> Option<&'static str> {
+fn row_state_label_for_source(source: ContentListRowSource) -> Option<&'static str> {
     match source {
         ContentListRowSource::Library => None,
-        ContentListRowSource::Index => Some(NEW_RELEASE_LABEL),
+        ContentListRowSource::Index => Some(new_release_label()),
     }
 }
 
@@ -1206,17 +1212,10 @@ pub(crate) enum ContentListEntityKind {
 }
 
 impl ContentListEntityKind {
-    const fn label(self) -> &'static str {
+    fn a11y_label(self) -> &'static str {
         match self {
-            Self::Release => "Release",
-            Self::Track => "Track",
-        }
-    }
-
-    const fn a11y_label(self) -> &'static str {
-        match self {
-            Self::Release => "Entity type: Release",
-            Self::Track => "Entity type: Track",
+            Self::Release => label("library-row-kind-release-accessible"),
+            Self::Track => label("library-row-kind-track-accessible"),
         }
     }
 }
@@ -1268,17 +1267,17 @@ impl ContentListLibraryBadgeState {
     /// Library item only, so an Index item shows no word. The operator
     /// confirmed this on 2026-10-16: no word makes a Library item easy to
     /// see.
-    const fn label(self) -> Option<&'static str> {
+    fn label(self) -> Option<&'static str> {
         match self {
-            Self::InLibrary => Some(IN_LIBRARY_STATE_LABEL),
+            Self::InLibrary => Some(label("library-window-status-in-library")),
             Self::NotInLibrary => None,
         }
     }
 
-    const fn a11y_label(self) -> &'static str {
+    fn a11y_label(self) -> &'static str {
         match self {
-            Self::InLibrary => "Library status: In library",
-            Self::NotInLibrary => "Library status: Not in library",
+            Self::InLibrary => label("library-row-in-library-accessible"),
+            Self::NotInLibrary => label("library-row-not-in-library-accessible"),
         }
     }
 }
@@ -1295,7 +1294,7 @@ pub(crate) struct ContentListLibraryBadgeDisplay {
 }
 
 impl ContentListLibraryBadgeDisplay {
-    const fn for_source(source: ContentListRowSource) -> Self {
+    fn for_source(source: ContentListRowSource) -> Self {
         let state = ContentListLibraryBadgeState::from_source(source);
         Self {
             state,
@@ -1379,15 +1378,21 @@ impl ContentListRowActionDisplay {
             kind: ContentListRowActionKind::RepairBroadcastRoutes { track_id },
             id: format!("broadcast-readiness-fix-routes-{track_id}"),
             label: if working {
-                BROADCAST_ROUTE_REPAIR_WORKING_LABEL
+                label("library-readiness-repair-working")
             } else {
-                BROADCAST_ROUTE_REPAIR_AVAILABLE_LABEL
+                label("library-readiness-fix-routes")
             }
             .to_owned(),
             a11y_label: if working {
-                format!("Repairing payment routes for {title}")
+                message(
+                    "library-readiness-repair-working-accessible",
+                    &[("title", title.into())],
+                )
             } else {
-                format!("Fix payment routes for {title}")
+                message(
+                    "library-readiness-fix-routes-accessible",
+                    &[("title", title.into())],
+                )
             },
             availability,
         }
@@ -1397,9 +1402,10 @@ impl ContentListRowActionDisplay {
         Self {
             kind: ContentListRowActionKind::ConfirmRemovedFromFeed { track_id },
             id: format!("broadcast-readiness-confirm-removed-{track_id}"),
-            label: BROADCAST_REMOVED_CONFIRM_LABEL.to_owned(),
-            a11y_label: format!(
-                "Confirm that the show plays {title}, which was removed from its feed"
+            label: label("library-readiness-confirm-removed").to_owned(),
+            a11y_label: message(
+                "library-readiness-confirm-removed-accessible",
+                &[("title", title.into())],
             ),
             availability: ContentListRowActionAvailability::Available,
         }
@@ -1486,7 +1492,7 @@ impl ContentListRowKind {
     fn badge_label(&self) -> &'static str {
         match self {
             Self::Release(display) => release_kind_of_feed_result(display).label(),
-            Self::Track(_) => ContentListEntityKind::Track.label(),
+            Self::Track(_) => label("library-row-kind-track"),
         }
     }
 }
@@ -1609,7 +1615,7 @@ impl ContentListRowDisplay {
                 .track_title
                 .clone()
                 .or_else(|| track.feed_title.clone())
-                .unwrap_or_else(|| "Untitled".to_string()),
+                .unwrap_or_else(|| label("library-track-untitled").to_owned()),
             source.as_search_result_origin(),
         )
         .with_secondary_text(
@@ -1618,7 +1624,7 @@ impl ContentListRowDisplay {
                 .clone()
                 .or_else(|| track.artist_name.clone())
                 .or_else(|| track.album_title.clone())
-                .unwrap_or_else(|| "Unknown Artist".to_string()),
+                .unwrap_or_else(|| unknown_artist_label().to_owned()),
         );
         if let Some(thumbnail_href) = thumbnail_href {
             display = display.with_thumbnail_href(thumbnail_href);
@@ -1636,15 +1642,24 @@ impl ContentListRowDisplay {
             .artist
             .as_deref()
             .filter(|value| !value.trim().is_empty())
-            .unwrap_or("Unknown Artist");
+            .unwrap_or_else(|| unknown_artist_label());
         let reason = broadcast_readiness_row_reason(track, repairing);
         let mut display = TrackResultDisplay::new(
             track.track_id.to_string(),
             track.title.clone(),
             SearchResultOrigin::Library,
         )
-        .with_secondary_text(format!("{artist} - {reason}"));
-        display.a11y_label = format!("Track: {}. {reason}", track.title);
+        .with_secondary_text(message(
+            "library-readiness-row-detail",
+            &[("artist", artist.into()), ("reason", reason.into())],
+        ));
+        display.a11y_label = message(
+            "library-readiness-row-accessible",
+            &[
+                ("title", track.title.as_str().into()),
+                ("reason", reason.into()),
+            ],
+        );
 
         let mut row = Self::from_track_result(display);
         row.state_label = Some(broadcast_readiness_row_state_label(track.state, repairing));
@@ -1751,7 +1766,7 @@ impl ContentListRowDisplay {
             track_id, &title, repairing,
         ));
         self.state_label = Some(if repairing {
-            BROADCAST_ROUTE_REPAIRING_STATE_LABEL
+            label("library-readiness-repair-state")
         } else {
             BroadcastReadinessState::NoRouteTag.label()
         });
@@ -1760,22 +1775,22 @@ impl ContentListRowDisplay {
 
 fn broadcast_readiness_row_reason(track: &BroadcastReadinessTrack, repairing: bool) -> &str {
     if repairing {
-        "Repairing payment-route tag."
+        label("library-readiness-repair-reason")
     } else if track.state == BroadcastReadinessState::NoRoutesUpstream {
-        BROADCAST_ROUTE_PUBLISHER_DETAIL
+        label("library-readiness-publisher-detail")
     } else if track.state == BroadcastReadinessState::RouteOutOfDate {
-        BROADCAST_ROUTE_OUT_OF_DATE_DETAIL
+        label("library-readiness-out-of-date")
     } else {
         &track.reason
     }
 }
 
-const fn broadcast_readiness_row_state_label(
+fn broadcast_readiness_row_state_label(
     state: BroadcastReadinessState,
     repairing: bool,
 ) -> &'static str {
     if repairing {
-        BROADCAST_ROUTE_REPAIRING_STATE_LABEL
+        label("library-readiness-repair-state")
     } else {
         state.label()
     }
@@ -1870,17 +1885,17 @@ impl ContentListEmptyStateDisplay {
     /// content-list frame has no filter left to report an empty state
     /// for. This is the generic "no rows" fallback.
     #[must_use]
-    const fn for_no_rows() -> Self {
+    fn for_no_rows() -> Self {
         Self {
-            title: "No content",
-            secondary: "No rows are available for this frame.",
+            title: label("library-content-empty-title"),
+            secondary: label("library-content-empty-detail"),
         }
     }
 
-    const fn for_broadcast_readiness() -> Self {
+    fn for_broadcast_readiness() -> Self {
         Self {
-            title: "Nothing needs a decision",
-            secondary: "Tracks, updates and setup that a show needs appear here.",
+            title: label("library-readiness-empty-title"),
+            secondary: label("library-readiness-empty-detail"),
         }
     }
 }
@@ -2023,7 +2038,9 @@ pub(crate) enum RowTypeKind {
 }
 
 /// The inferred artist type word (ADR 0126 Decision 11.8).
-pub(crate) const ARTIST_FROM_RELEASE_WORD: &str = "Artist \u{b7} role from the release";
+pub(crate) fn artist_from_release_word() -> &'static str {
+    label("library-artist-row-inferred")
+}
 
 /// The type dot and word of a list row (ADR 0126 Decision 11.8).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -2042,7 +2059,7 @@ pub(crate) fn singles_type_tag() -> RowTypeTag {
     RowTypeTag {
         hollow: false,
         kind: RowTypeKind::Release,
-        word: "Singles".to_owned(),
+        word: label("library-row-kind-singles").to_owned(),
     }
 }
 
@@ -2087,9 +2104,9 @@ impl DestinationListRowVm {
                 hollow: self.role_from_release,
                 kind: RowTypeKind::Artist,
                 word: if self.role_from_release {
-                    ARTIST_FROM_RELEASE_WORD.to_owned()
+                    artist_from_release_word().to_owned()
                 } else if self.feed_roles.is_empty() {
-                    "Artist".to_owned()
+                    label("library-row-kind-artist").to_owned()
                 } else {
                     type_label(&self.feed_roles)
                 },
@@ -2097,7 +2114,7 @@ impl DestinationListRowVm {
             DestinationListRowTarget::PublicPlaylist(_) => Some(RowTypeTag {
                 hollow: false,
                 kind: RowTypeKind::Playlist,
-                word: "Playlist".to_owned(),
+                word: label("library-row-kind-playlist").to_owned(),
             }),
         }
     }
@@ -2481,28 +2498,35 @@ pub(crate) fn list_column_header_action(
     mode: SelectionMode,
     list_has_rows: bool,
 ) -> Option<FrameHeaderActionDisplay> {
-    let (element_id, noun) = match destination {
-        MusicDestination::Releases => ("music-list-column-select-releases", "releases"),
-        MusicDestination::Inbox => ("music-list-column-select-inbox", "tracks"),
+    if !list_has_rows {
+        return None;
+    }
+    let (element_id, accessible) = match destination {
+        MusicDestination::Releases => (
+            "music-list-column-select-releases",
+            match mode {
+                SelectionMode::Normal => label("library-list-select-releases-accessible"),
+                SelectionMode::Selecting => label("library-list-done-releases-accessible"),
+            },
+        ),
+        MusicDestination::Inbox => (
+            "music-list-column-select-inbox",
+            match mode {
+                SelectionMode::Normal => label("library-list-select-tracks-accessible"),
+                SelectionMode::Selecting => label("library-list-done-tracks-accessible"),
+            },
+        ),
         MusicDestination::Search
         | MusicDestination::Artists
         | MusicDestination::Playlists
         | MusicDestination::PublicPlaylists
-        | MusicDestination::Live => {
-            return None;
-        }
+        | MusicDestination::Live => return None,
     };
-    if !list_has_rows {
-        return None;
-    }
-    Some(match mode {
-        SelectionMode::Normal => {
-            FrameHeaderActionDisplay::new(element_id, "Select", format!("Select {noun}"))
-        }
-        SelectionMode::Selecting => {
-            FrameHeaderActionDisplay::new(element_id, "Done", format!("Done selecting {noun}"))
-        }
-    })
+    let title = match mode {
+        SelectionMode::Normal => label("library-list-select"),
+        SelectionMode::Selecting => label("library-list-done"),
+    };
+    Some(FrameHeaderActionDisplay::new(element_id, title, accessible))
 }
 
 /// The release row of one Library album in the Releases list (ADR 0084
@@ -2520,7 +2544,10 @@ pub(crate) fn destination_release_row(
         // ADR 0089 Decision 6: the row names the artist, and its type badge
         // names the kind (ADR 0084 Decision 5).
         secondary_text: artist.name.clone(),
-        a11y_label: format!("Release: {}", album.name),
+        a11y_label: message(
+            "library-release-row-accessible",
+            &[("title", album.name.as_str().into())],
+        ),
         thumbnail_href: album.image_href.clone(),
         art: None,
         open: DestinationListRowTarget::Release(key),
@@ -2621,8 +2648,11 @@ fn newest_album_images<'a>(albums: &[&'a AlbumNode]) -> Vec<&'a str> {
 /// release(s)".
 fn artist_row_count_text(count: usize, scope: ListScope) -> String {
     match scope {
-        ListScope::InLibrary => format!("{count} release{}", plural(count)),
-        ListScope::All => format!("{count} in Library"),
+        ListScope::InLibrary => message("library-release-count-total", &[("count", count.into())]),
+        ListScope::All => message(
+            "library-artist-row-in-library-count",
+            &[("count", count.into())],
+        ),
     }
 }
 
@@ -2636,9 +2666,13 @@ fn artist_name_row(
     members: &[NameLevelLibraryRelease],
     scope: ListScope,
 ) -> LibraryArtistRow {
-    let label = name_label(members.iter().map(|member| member.artist_text.as_str()))
+    let name = name_label(members.iter().map(|member| member.artist_text.as_str()))
         .unwrap_or_else(|| key.to_owned());
-    let secondary_text = artist_row_count_text(members.len(), scope);
+    let display_name = if name == UNKNOWN_ARTIST_TEXT {
+        unknown_artist_label()
+    } else {
+        name.as_str()
+    };
     LibraryArtistRow {
         group: ArtistGroup::Names,
         order: ArtistOrderKey::name(key.to_owned()),
@@ -2646,12 +2680,24 @@ fn artist_name_row(
         row: DestinationListRowVm {
             marked: false,
             element_id: format!("music-artist-row-name:{}", release_row_slug_text(key)),
-            label: label.clone(),
-            secondary_text: format!("{secondary_text}{ARTIST_ROW_SEPARATOR}{ARTIST_NAME_ROW_MARK}"),
-            a11y_label: format!("Artist: {label}, {ARTIST_NAME_ROW_MARK}"),
+            label: display_name.to_owned(),
+            secondary_text: match scope {
+                ListScope::InLibrary => message(
+                    "library-artist-row-library-by-name",
+                    &[("count", members.len().into())],
+                ),
+                ListScope::All => message(
+                    "library-artist-row-all-by-name",
+                    &[("count", members.len().into())],
+                ),
+            },
+            a11y_label: message(
+                "library-artist-row-by-name-accessible",
+                &[("name", display_name.into())],
+            ),
             thumbnail_href: None,
             art: Some(name_level_art(members)),
-            open: DestinationListRowTarget::ArtistName(ArtistNameKey::new(key, label)),
+            open: DestinationListRowTarget::ArtistName(ArtistNameKey::new(key, name)),
             // ADR 0084 Decision 10 Exclusions: the Artists list has no
             // selection model, so its row never shows a checkbox.
             selection: RowSelectionVm::none(),
@@ -2819,9 +2865,15 @@ fn artist_feed_row(
             label: title.clone(),
             secondary_text: artist_row_count_text(members.len() + matched_count, scope),
             a11y_label: if group == ArtistGroup::Inferred {
-                format!("{ARTIST_FROM_RELEASE_WORD}: {title}")
+                message(
+                    "library-artist-row-inferred-accessible",
+                    &[("name", title.as_str().into())],
+                )
             } else {
-                format!("Artist: {title}")
+                message(
+                    "library-artist-row-accessible",
+                    &[("name", title.as_str().into())],
+                )
             },
             thumbnail_href: None,
             art,
@@ -2853,9 +2905,6 @@ impl ContentListPageVm {
     const PAGE_ID: &'static str = "music-content-list-page";
     const ROWS_ID: &'static str = "music-content-list-rows";
     const LOAD_MORE_BUTTON_ID: &'static str = "music-content-list-load-more";
-    const LOAD_MORE_LABEL: &'static str = "Load more";
-    const LOAD_MORE_A11Y_LABEL: &'static str = "Load more recent music";
-    const LOADING_LABEL: &'static str = "Loading recent music";
     pub(crate) const INDEX_FEED_PREFIX: &'static str = "index-feed:";
 
     /// Creates a content-list page VM with cached rows and the default filter.
@@ -3015,7 +3064,7 @@ impl ContentListPageVm {
     #[must_use]
     pub(crate) fn loading_display(&self) -> Option<ContentListLoadingStateDisplay> {
         self.is_loading().then(|| ContentListLoadingStateDisplay {
-            label: Self::LOADING_LABEL,
+            label: label("library-content-loading"),
             skeleton_count: pending_skeleton_count(self.is_loading(), !self.cached_rows.is_empty()),
         })
     }
@@ -3045,8 +3094,8 @@ impl ContentListPageVm {
         if self.has_more() {
             Some(ContentListLoadMoreDisplay {
                 button_id: Self::LOAD_MORE_BUTTON_ID,
-                label: Self::LOAD_MORE_LABEL,
-                a11y_label: Self::LOAD_MORE_A11Y_LABEL,
+                label: label("library-index-load-more"),
+                a11y_label: label("library-content-load-more-accessible"),
                 disabled: self.loading,
             })
         } else {
@@ -3178,11 +3227,11 @@ impl<'a> LibraryTrackActionVm<'a> {
     }
 
     #[must_use]
-    pub(crate) const fn subscription_busy_message(subscribe: bool) -> &'static str {
+    pub(crate) fn subscription_busy_message(subscribe: bool) -> &'static str {
         if subscribe {
-            "Downloading..."
+            label("library-track-downloading")
         } else {
-            "Removing..."
+            label("library-track-removing")
         }
     }
 
@@ -3196,13 +3245,13 @@ impl<'a> LibraryTrackActionVm<'a> {
     }
 
     #[must_use]
-    pub(crate) const fn track_subscribe_success_message() -> &'static str {
-        "Downloaded track"
+    pub(crate) fn track_subscribe_success_message() -> &'static str {
+        label("library-download-track-success")
     }
 
     #[must_use]
-    pub(crate) const fn add_to_playlist_label() -> &'static str {
-        "Add to playlist"
+    pub(crate) fn add_to_playlist_label() -> &'static str {
+        label("library-track-add-to-playlist")
     }
 
     #[must_use]
@@ -3320,7 +3369,7 @@ pub(crate) struct LibraryViewModel {
     window_length: WindowLength,
     in_flight_broadcast_route_repairs: BTreeSet<i64>,
     library_removal: LibraryRemovalConfirmationState,
-    status: String,
+    status: LibraryStatusSnapshot,
     observation_receipts: BTreeMap<i64, crate::provider_observation::ObservationReceipt>,
     observation_failures:
         BTreeMap<i64, std::sync::Arc<crate::provider_observation::ObservationWriteFailure>>,
@@ -3380,7 +3429,7 @@ impl LibraryViewModel {
             window_length: WindowLength::DEFAULT,
             in_flight_broadcast_route_repairs: BTreeSet::new(),
             library_removal: LibraryRemovalConfirmationState::new(),
-            status: String::new(),
+            status: LibraryStatusSnapshot::default(),
             observation_failures: BTreeMap::new(),
             observation_receipts: BTreeMap::new(),
             library_loading: false,
@@ -3786,7 +3835,10 @@ impl LibraryViewModel {
 
     pub(crate) fn finish_library_reload(&mut self, track_count: usize) {
         self.library_loading = false;
-        self.status = format!("{track_count} library track{}", plural(track_count));
+        self.status = LibraryStatusSnapshot::new(
+            message("library-track-count", &[("count", track_count.into())]),
+            false,
+        );
     }
 
     /// Mark the library tree as actively reloading.
@@ -3798,7 +3850,7 @@ impl LibraryViewModel {
     pub(crate) fn begin_library_reload(&mut self) {
         self.library_loading = true;
         self.library_removal.cancel();
-        self.status = "Loading library\u{2026}".to_string();
+        self.status = LibraryStatusSnapshot::new(label("library-loading"), false);
     }
 
     /// No screen reads this since the sidebar tree's loading skeleton went
@@ -4055,23 +4107,35 @@ impl LibraryViewModel {
     }
 
     pub(crate) fn fail_playlist_load(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error loading playlists: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-load-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     /// Reports a Load or a Replace of the Show cue that did not change it
     /// (ADR 0068 task 002).
     pub(crate) fn fail_show_cue_change(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("The Show cue did not change: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-show-cue-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     /// The status line of the Library.
     #[must_use]
     pub(crate) fn status_text(&self) -> &str {
-        &self.status
+        &self.status.text
     }
 
     pub(crate) fn report_empty_show_cue_load(&mut self) {
-        self.status = "The playlist has no tracks. The Show cue did not change.".to_string();
+        self.status = LibraryStatusSnapshot::new(label("library-playlist-show-cue-empty"), false);
     }
 
     #[must_use]
@@ -4096,9 +4160,9 @@ impl LibraryViewModel {
             add_button_id: "playlists-add",
             new_playlist_input_id: "playlist-new-input",
             new_playlist_add_button_id: "playlist-add-btn",
-            heading: "Playlists",
-            add_label: "New Playlist",
-            new_playlist_add_label: "Add",
+            heading: label("library-playlists-heading"),
+            add_label: label("library-playlist-create"),
+            new_playlist_add_label: label("library-playlist-create-confirm"),
             creating_playlist: self.creating_playlist,
             rows: ordered
                 .into_iter()
@@ -4107,14 +4171,17 @@ impl LibraryViewModel {
                     id: playlist.id,
                     element_id: format!("playlist-{}", playlist.id),
                     name: playlist.name.clone(),
-                    track_count_label: match playlist.track_count {
-                        1 => "1 track".to_owned(),
-                        count => format!("{count} tracks"),
-                    },
+                    track_count_label: message(
+                        "library-playlist-track-count",
+                        &[(
+                            "count",
+                            usize::try_from(playlist.track_count).unwrap_or(0).into(),
+                        )],
+                    ),
                     type_tag: RowTypeTag {
                         hollow: false,
                         kind: RowTypeKind::Playlist,
-                        word: "Playlist".to_owned(),
+                        word: label("library-row-kind-playlist").to_owned(),
                     },
                     selected: self.selected_playlist_id == Some(playlist.id),
                     marked: false,
@@ -5475,13 +5542,16 @@ impl LibraryViewModel {
     }
 
     #[must_use]
-    pub(crate) const fn chrome_display() -> LibraryChromeDisplay {
-        LibraryChromeDisplay::VALUE
+    pub(crate) fn chrome_display() -> LibraryChromeDisplay {
+        LibraryChromeDisplay::new()
     }
 
     #[must_use]
     pub(crate) fn deferred_panel_error_message(error: impl std::fmt::Display) -> String {
-        format!("Error: {error}")
+        message(
+            "library-operation-error",
+            &[("error", error.to_string().into())],
+        )
     }
 
     #[must_use]
@@ -5493,7 +5563,7 @@ impl LibraryViewModel {
 
     #[must_use]
     pub(crate) fn status_snapshot(&self) -> LibraryStatusSnapshot {
-        LibraryStatusSnapshot::from_text(&self.status)
+        self.status.clone()
     }
 
     #[must_use]
@@ -5505,7 +5575,10 @@ impl LibraryViewModel {
             FeedUpdateActionDisplay {
                 kind: FeedUpdateActionKind::ApplyUpdates,
                 button_id: "apply-feed-updates",
-                label: format!("Apply updates ({})", state.stale.len()),
+                label: message(
+                    "library-feed-update-apply",
+                    &[("count", state.stale.len().into())],
+                ),
                 disabled,
             }
         } else {
@@ -5513,15 +5586,15 @@ impl LibraryViewModel {
                 kind: FeedUpdateActionKind::CheckAllFeeds,
                 button_id: "check-all-feeds",
                 label: if state.phase == FeedUpdatePhase::Checking {
-                    "Checking...".into()
+                    label("library-feed-update-checking").into()
                 } else {
-                    "Check all feeds".into()
+                    label("library-feed-update-check-all").into()
                 },
                 disabled,
             }
         };
         FeedUpdateDisplay {
-            state_label: has_stale.then_some(UPDATE_AVAILABLE_LABEL),
+            state_label: has_stale.then(|| label("library-feed-update-available")),
             status_message: state.status_message.clone(),
             action,
         }
@@ -5532,33 +5605,75 @@ impl LibraryViewModel {
     }
 
     pub(crate) fn fail_playlist_create(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error creating playlist: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-create-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn fail_playlist_rename(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error renaming: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-rename-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn fail_playlist_delete(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error deleting: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-delete-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn fail_playlist_track_remove(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error removing track: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-track-remove-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     /// The move of a playlist in the curator order did not write.
     pub(crate) fn fail_playlist_move(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error moving the playlist: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-move-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn fail_playlist_track_reorder(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error reordering: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-track-reorder-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     /// ADR 0076 Decision 2: the RSS check command did not start a check.
     pub(crate) fn fail_playlist_rss_check(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error starting the RSS check: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-rss-check-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     #[must_use]
@@ -5586,11 +5701,17 @@ impl LibraryViewModel {
     }
 
     pub(crate) fn fail_album_tracks_load(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error loading album tracks: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-album-tracks-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn set_album_has_no_tracks(&mut self) {
-        self.status = "Album has no tracks".into();
+        self.status = LibraryStatusSnapshot::new(label("library-album-empty-status"), false);
     }
 
     #[must_use]
@@ -5606,10 +5727,12 @@ impl LibraryViewModel {
             .playlist_by_id(playlist_id)
             .map(|playlist| playlist.name)
             .unwrap_or_default();
-        self.status = format!(
-            "Downloading {} track{}...",
-            track_ids.len(),
-            plural(track_ids.len())
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-append-progress",
+                &[("count", track_ids.len().into())],
+            ),
+            false,
         );
         Some(PlaylistAppendIntent {
             playlist_id,
@@ -5623,25 +5746,29 @@ impl LibraryViewModel {
         intent: &PlaylistAppendIntent,
         outcome: PlaylistAppendOutcome,
     ) {
-        let mut message = format!(
-            "Added {} of {} to {}",
-            outcome.appended,
-            intent.total_tracks(),
-            intent.playlist_name()
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-append-result",
+                &[
+                    ("added", outcome.appended.into()),
+                    ("total", intent.total_tracks().into()),
+                    ("name", intent.playlist_name().into()),
+                    ("downloaded", outcome.downloaded.into()),
+                    ("failed", outcome.failed.into()),
+                ],
+            ),
+            false,
         );
-        if outcome.downloaded > 0 {
-            write!(&mut message, " (downloaded {})", outcome.downloaded)
-                .expect("writing to a String cannot fail");
-        }
-        if outcome.failed > 0 {
-            write!(&mut message, "; {} failed", outcome.failed)
-                .expect("writing to a String cannot fail");
-        }
-        self.status = message;
     }
 
     pub(crate) fn fail_playlist_append(&mut self, error: impl std::fmt::Display) {
-        self.status = format!("Error adding to playlist: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-playlist-append-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     /// Only this type's own tests read the selection back; the live screen
@@ -5686,7 +5813,7 @@ impl LibraryViewModel {
         self.busy.removing_feeds.insert(feed_id);
         self.releases_revision.bump();
         self.library_removal.cancel();
-        self.status = "Removing feed...".into();
+        self.status = LibraryStatusSnapshot::new(label("library-feed-removing"), false);
     }
 
     /// Clears the removal mark of the Library feed `feed_id`.
@@ -5697,16 +5824,28 @@ impl LibraryViewModel {
 
     /// Sets a report text in the status line.
     pub(crate) fn set_status(&mut self, text: impl Into<String>) {
-        self.status = text.into();
+        let text = text.into();
+        let is_error = text.starts_with("Error:");
+        self.status = LibraryStatusSnapshot::new(text, is_error);
     }
 
     pub(crate) fn finish_track_subscribe(&mut self, outcome: TrackSubscribeOutcome) {
-        let mut message = format!("Downloaded track: {}", outcome.path_label);
-        if let Some(warning) = outcome.format_warning {
-            message.push_str(" — ");
-            message.push_str(&warning);
-        }
-        self.status = message;
+        self.status = LibraryStatusSnapshot::new(
+            match outcome.format_warning {
+                Some(warning) => message(
+                    "library-download-track-path-warning",
+                    &[
+                        ("path", outcome.path_label.into()),
+                        ("warning", warning.into()),
+                    ],
+                ),
+                None => message(
+                    "library-download-track-path",
+                    &[("path", outcome.path_label.into())],
+                ),
+            },
+            false,
+        );
     }
 
     /// Only this type's own tests read status text back directly; the
@@ -5714,13 +5853,19 @@ impl LibraryViewModel {
     #[must_use]
     #[cfg(test)]
     pub(crate) fn status(&self) -> &str {
-        &self.status
+        &self.status.text
     }
 
     pub(crate) fn set_error_status(&mut self, error: impl std::fmt::Display) {
         self.library_loading = false;
         self.library_removal.cancel();
-        self.status = format!("Error: {error:#}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-operation-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            true,
+        );
     }
 
     #[cfg(test)]
@@ -5736,7 +5881,13 @@ impl LibraryViewModel {
         &mut self,
         error: &crate::application::errors::command::CommandError,
     ) {
-        self.status = format!("Error: {error}");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-operation-error",
+                &[("error", error.to_string().into())],
+            ),
+            true,
+        );
         self.retain_query_evidence(error);
     }
 
@@ -5835,13 +5986,16 @@ impl LibraryViewModel {
     ) -> bool {
         let track_ids: Vec<i64> = track_ids.into_iter().collect();
         if track_ids.is_empty() {
-            self.status = "No downloaded tracks to process".into();
+            self.status = LibraryStatusSnapshot::new(label("library-musicbrainz-empty"), false);
             return false;
         }
         self.mark_musicbrainz_pending(track_ids.iter().copied());
-        self.status = format!(
-            "MusicBrainz: album lookup for {} tracks...",
-            track_ids.len()
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-musicbrainz-lookup-progress",
+                &[("count", track_ids.len().into())],
+            ),
+            false,
         );
         true
     }
@@ -5850,11 +6004,17 @@ impl LibraryViewModel {
         &mut self,
         error: impl std::fmt::Display,
     ) {
-        self.status = format!("Album lookup failed ({error:#}), falling back to per-track...");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-musicbrainz-lookup-error",
+                &[("error", format!("{error:#}").into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn fallback_empty_musicbrainz_album_lookup(&mut self) {
-        self.status = "Album lookup: no results, falling back to per-track...".into();
+        self.status = LibraryStatusSnapshot::new(label("library-musicbrainz-lookup-empty"), false);
     }
 
     pub(crate) fn begin_musicbrainz_album_track_stage(
@@ -5864,7 +6024,13 @@ impl LibraryViewModel {
         total_count: usize,
     ) {
         self.set_mb_status(track_id, MbTrackStatus::Processing);
-        self.status = format!("MusicBrainz: staging track {progress}/{total_count} ...");
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-musicbrainz-stage-progress",
+                &[("progress", progress.into()), ("total", total_count.into())],
+            ),
+            false,
+        );
     }
 
     pub(crate) fn finish_musicbrainz_album_track_stage(
@@ -5876,9 +6042,12 @@ impl LibraryViewModel {
     }
 
     pub(crate) fn finish_musicbrainz_album_lookup(&mut self, total_edits: usize, processed: usize) {
-        self.status = format!(
-            "MusicBrainz: staged {total_edits} edit{} across {processed} tracks",
-            plural(total_edits)
+        self.status = LibraryStatusSnapshot::new(
+            message(
+                "library-musicbrainz-stage-result",
+                &[("edits", total_edits.into()), ("tracks", processed.into())],
+            ),
+            false,
         );
     }
 
@@ -5908,7 +6077,8 @@ impl LibraryViewModel {
         {
             return false;
         }
-        self.snapshot.feed_update_state.status_message = Some("Checking feed...".into());
+        self.snapshot.feed_update_state.status_message =
+            Some(label("library-feed-check-single").into());
         true
     }
 
@@ -5937,12 +6107,15 @@ impl LibraryViewModel {
                 if self.snapshot.feed_update_state.stale.is_empty()
                     && self.snapshot.in_flight_feed_checks.is_empty()
                 {
-                    self.snapshot.feed_update_state.status_message = Some("Feed up to date".into());
+                    self.snapshot.feed_update_state.status_message =
+                        Some(label("library-feed-check-current").into());
                 }
             }
             Err(err) => {
-                self.snapshot.feed_update_state.status_message =
-                    Some(format!("Feed check error: {err}"));
+                self.snapshot.feed_update_state.status_message = Some(message(
+                    "library-feed-check-error",
+                    &[("error", err.into())],
+                ));
             }
         }
     }
@@ -5955,17 +6128,21 @@ impl LibraryViewModel {
         self.finish_feed_view_check(feed_id, Err(format!("{error:#}")));
     }
 
-    pub(crate) fn set_feed_check_error(&mut self, message: impl std::fmt::Display) {
+    pub(crate) fn set_feed_check_error(&mut self, error: impl std::fmt::Display) {
         self.snapshot.feed_update_state.phase = FeedUpdatePhase::Idle;
-        self.snapshot.feed_update_state.status_message =
-            Some(format!("Feed check error: {message:#}"));
+        self.snapshot.feed_update_state.status_message = Some(message(
+            "library-feed-check-error",
+            &[("error", format!("{error:#}").into())],
+        ));
     }
 
     pub(crate) fn begin_all_feed_check(&mut self, feed_count: usize) {
         self.snapshot.feed_update_state.phase = FeedUpdatePhase::Checking;
         self.snapshot.feed_update_state.stale.clear();
-        self.snapshot.feed_update_state.status_message =
-            Some(format!("Checking {feed_count} feeds..."));
+        self.snapshot.feed_update_state.status_message = Some(message(
+            "library-feed-check-progress",
+            &[("count", feed_count.into())],
+        ));
     }
 
     pub(crate) fn finish_all_feed_check_with_route_repair(
@@ -5986,8 +6163,10 @@ impl LibraryViewModel {
         }
         let stale = self.snapshot.feed_update_state.stale.clone();
         self.snapshot.feed_update_state.phase = FeedUpdatePhase::Applying;
-        self.snapshot.feed_update_state.status_message =
-            Some(format!("Applying updates to {} feed(s)...", stale.len()));
+        self.snapshot.feed_update_state.status_message = Some(message(
+            "library-feed-update-progress",
+            &[("count", stale.len().into())],
+        ));
         Some(stale)
     }
 
@@ -5998,7 +6177,10 @@ impl LibraryViewModel {
     }
 
     pub(crate) fn finish_apply_feed_updates_error(&mut self, error: impl std::fmt::Display) {
-        self.finish_apply_feed_updates(format!("Feed update error: {error:#}"));
+        self.finish_apply_feed_updates(message(
+            "library-feed-update-error",
+            &[("error", format!("{error:#}").into())],
+        ));
     }
 
     #[must_use]
@@ -6013,7 +6195,8 @@ impl LibraryViewModel {
 
         self.content_list_page
             .set_broadcast_route_repairing(track_id, true);
-        self.status = broadcast_route_repair_started_message(track_id);
+        self.status =
+            LibraryStatusSnapshot::new(broadcast_route_repair_started_message(track_id), false);
         true
     }
 
@@ -6025,7 +6208,10 @@ impl LibraryViewModel {
             .remove(&completion.track_id);
         self.content_list_page
             .set_broadcast_route_repairing(completion.track_id, false);
-        self.status = broadcast_route_repair_completion_message(completion);
+        self.status = LibraryStatusSnapshot::new(
+            broadcast_route_repair_completion_message(completion),
+            false,
+        );
     }
 
     pub(crate) fn fail_broadcast_route_repair(
@@ -6093,65 +6279,37 @@ impl LibraryViewModel {
 }
 
 fn feed_change_count_label(count: usize) -> String {
-    format!("{count} feed{} changed", plural(count))
+    message("library-feed-change-count", &[("count", count.into())])
 }
 
 fn feed_check_route_repair_message(outcome: FeedCheckRouteRepairOutcome) -> String {
-    let mut message = format!(
-        "Checked {} feed{}",
-        outcome.feeds_checked,
-        plural(outcome.feeds_checked)
-    );
-    if outcome.feeds_changed == 0 {
-        message.push_str("; all feeds up to date");
-    } else {
-        write!(
-            &mut message,
-            "; {} feed{} changed",
-            outcome.feeds_changed,
-            plural(outcome.feeds_changed)
-        )
-        .expect("writing to a String cannot fail");
-    }
-    if outcome.feed_update_failures > 0 {
-        write!(
-            &mut message,
-            "; {} feed update issue{}",
-            outcome.feed_update_failures,
-            plural(outcome.feed_update_failures)
-        )
-        .expect("writing to a String cannot fail");
-    }
-
-    if outcome.route_tags_repaired == 0
+    let repair = if outcome.route_tags_repaired == 0
         && outcome.route_tags_no_routes_upstream == 0
         && outcome.route_tag_failures == 0
     {
-        message.push_str("; no route repairs needed");
-        return message;
-    }
-
-    write!(
-        &mut message,
-        "; repaired {} route tag{}; {} track{} {} {}; {} failed",
-        outcome.route_tags_repaired,
-        plural(outcome.route_tags_repaired),
-        outcome.route_tags_no_routes_upstream,
-        plural(outcome.route_tags_no_routes_upstream),
-        if outcome.route_tags_no_routes_upstream == 1 {
-            "needs"
-        } else {
-            "need"
-        },
-        BROADCAST_ROUTE_NEEDS_PAYMENT_ROUTES_LABEL,
-        outcome.route_tag_failures
+        "none"
+    } else {
+        "attempted"
+    };
+    message(
+        "library-feed-check-completion",
+        &[
+            ("checked", outcome.feeds_checked.into()),
+            ("changed", outcome.feeds_changed.into()),
+            ("issues", outcome.feed_update_failures.into()),
+            ("repair", repair.into()),
+            ("repaired", outcome.route_tags_repaired.into()),
+            ("needs_routes", outcome.route_tags_no_routes_upstream.into()),
+            ("failed", outcome.route_tag_failures.into()),
+        ],
     )
-    .expect("writing to a String cannot fail");
-    message
 }
 
 fn broadcast_route_repair_started_message(track_id: i64) -> String {
-    format!("Repairing payment routes for track {track_id}...")
+    message(
+        "library-readiness-repair-started",
+        &[("id", track_id.to_string().into())],
+    )
 }
 
 fn broadcast_route_repair_completion_message(
@@ -6161,20 +6319,32 @@ fn broadcast_route_repair_completion_message(
         .title
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .map_or_else(|| format!("track {}", completion.track_id), str::to_owned);
+        .map_or_else(
+            || {
+                message(
+                    "library-readiness-track-fallback",
+                    &[("id", completion.track_id.to_string().into())],
+                )
+            },
+            str::to_owned,
+        );
     match &completion.status {
-        BroadcastRouteRepairCompletionStatus::Repaired => {
-            format!("Repaired payment routes for {title}")
-        }
-        BroadcastRouteRepairCompletionStatus::NoRoutesUpstream => {
-            format!("{BROADCAST_ROUTE_NO_ROUTES_UPSTREAM_PREFIX} {title}")
-        }
-        BroadcastRouteRepairCompletionStatus::Skipped => {
-            format!("Payment routes already ready for {title}")
-        }
-        BroadcastRouteRepairCompletionStatus::Failed { reason } => {
-            format!("Route repair failed for {title}: {reason}")
-        }
+        BroadcastRouteRepairCompletionStatus::Repaired => message(
+            "library-readiness-repair-success",
+            &[("title", title.into())],
+        ),
+        BroadcastRouteRepairCompletionStatus::NoRoutesUpstream => message(
+            "library-readiness-repair-no-upstream",
+            &[("title", title.into())],
+        ),
+        BroadcastRouteRepairCompletionStatus::Skipped => message(
+            "library-readiness-repair-skipped",
+            &[("title", title.into())],
+        ),
+        BroadcastRouteRepairCompletionStatus::Failed { reason } => message(
+            "library-readiness-repair-failed",
+            &[("title", title.into()), ("reason", reason.as_str().into())],
+        ),
     }
 }
 
@@ -6307,7 +6477,7 @@ impl<'a> LibraryTrackRowVm<'a> {
             .track_title
             .clone()
             .or_else(|| self.track.feed_title.clone())
-            .unwrap_or_else(|| "Untitled".to_string())
+            .unwrap_or_else(|| "Untitled".to_owned())
     }
 
     /// Compact row title used by tree-style rows. Kept distinct from
@@ -6317,19 +6487,29 @@ impl<'a> LibraryTrackRowVm<'a> {
         self.track
             .track_title
             .as_deref()
-            .unwrap_or("[untitled]")
+            .unwrap_or(label("library-track-untitled-compact"))
             .to_string()
+    }
+
+    #[must_use]
+    pub(crate) fn display_artist(&self) -> String {
+        self.artist_name()
+            .unwrap_or_else(|| unknown_artist_label())
+            .to_owned()
+    }
+
+    fn artist_name(&self) -> Option<&str> {
+        self.track
+            .album_artist_name
+            .as_deref()
+            .or(self.track.artist_name.as_deref())
     }
 
     /// Artist grouping label:
     /// `album_artist_name -> artist_name -> "Unknown Artist"`.
     #[must_use]
-    pub(crate) fn display_artist(&self) -> String {
-        self.track
-            .album_artist_name
-            .clone()
-            .or_else(|| self.track.artist_name.clone())
-            .unwrap_or_else(|| UNKNOWN_ARTIST_TEXT.to_string())
+    pub(crate) fn artist_group_name(&self) -> String {
+        self.artist_name().unwrap_or(UNKNOWN_ARTIST_TEXT).to_owned()
     }
 
     /// Album grouping label: `album_title -> feed_title -> "Unknown Album"`.
@@ -6375,7 +6555,7 @@ impl<'a> LibraryTrackRowVm<'a> {
         LibraryTrackRowDisplay {
             row_id: format!("album-track-{track_id}"),
             toggle_button_id: format!("lib-toggle-{track_id}"),
-            state_label: (!self.track.is_in_library).then_some(NEW_RELEASE_LABEL),
+            state_label: (!self.track.is_in_library).then(new_release_label),
         }
     }
 
@@ -6664,14 +6844,13 @@ pub(crate) enum TrackRowWork {
 }
 
 impl TrackRowWork {
-    /// The queue word of a download job: "Queued" or "Downloading...", the
-    /// words of a release page track row (ADR 0084 task 030, decision D8).
+    /// The queue word of a release page track row (ADR 0084 task 030, decision D8).
     /// `None` when no download job waits or runs.
     #[must_use]
-    pub(crate) const fn queue_word(self) -> Option<&'static str> {
+    pub(crate) fn queue_word(self) -> Option<&'static str> {
         match self {
-            Self::Queued => Some("Queued"),
-            Self::Downloading => Some("Downloading..."),
+            Self::Queued => Some(label("library-download-queued")),
+            Self::Downloading => Some(label("library-track-downloading")),
             Self::Idle | Self::Failed | Self::Removing => None,
         }
     }
@@ -7223,7 +7402,9 @@ pub(crate) struct PlaylistDetailActionsDisplay {
 }
 
 impl PlaylistDetailActionsDisplay {
-    pub(crate) const RENAME_INPUT_PLACEHOLDER: &'static str = "Playlist name";
+    pub(crate) fn rename_input_placeholder() -> &'static str {
+        label("library-playlist-rename-placeholder")
+    }
 
     /// The buttons of the page bar from left to right. "Delete…" is the
     /// leftmost button, and a larger space follows it (musicindex ADR 0064
@@ -7293,16 +7474,21 @@ pub(crate) fn playlist_delete_confirmation(
     name: &str,
     entries: usize,
 ) -> PlaylistDeleteConfirmation {
-    let noun = if entries == 1 { "entry" } else { "entries" };
     PlaylistDeleteConfirmation {
-        title: format!("Delete the playlist \"{name}\"?"),
-        message: format!("It has {entries} {noun}. The tracks stay in the Library."),
+        title: message("library-playlist-delete-title", &[("name", name.into())]),
+        message: message(
+            "library-playlist-delete-detail",
+            &[("count", entries.into())],
+        ),
         cancel_button_id: "playlist-delete-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: "Keep the playlist",
+        cancel_label: label("library-removal-cancel"),
+        cancel_a11y_label: label("library-playlist-delete-cancel-accessible"),
         confirm_button_id: "playlist-delete-confirm",
-        confirm_label: "Delete",
-        confirm_a11y_label: format!("Delete the playlist \"{name}\""),
+        confirm_label: label("library-playlist-delete-confirm"),
+        confirm_a11y_label: message(
+            "library-playlist-row-delete-accessible",
+            &[("name", name.into())],
+        ),
     }
 }
 
@@ -7349,7 +7535,10 @@ impl<'a> PlaylistTrackRowVm<'a> {
     /// `"{n}."` where `n` is the 1-indexed position.
     #[must_use]
     pub(crate) fn position_label(&self) -> String {
-        format!("{}.", self.position + 1)
+        message(
+            "library-playlist-track-position",
+            &[("position", (self.position + 1).into())],
+        )
     }
 
     /// Title with the legacy `"[untitled]"` fallback.
@@ -7358,7 +7547,7 @@ impl<'a> PlaylistTrackRowVm<'a> {
         self.track
             .track_title
             .as_deref()
-            .unwrap_or("[untitled]")
+            .unwrap_or(label("library-track-untitled-compact"))
             .to_string()
     }
 
@@ -7368,7 +7557,7 @@ impl<'a> PlaylistTrackRowVm<'a> {
         self.track
             .artist_name
             .as_deref()
-            .unwrap_or("Unknown")
+            .unwrap_or(label("library-playlist-track-unknown"))
             .to_string()
     }
 
@@ -7398,7 +7587,7 @@ impl<'a> PlaylistTrackRowVm<'a> {
 
     #[must_use]
     pub(crate) fn availability_label(&self) -> Option<&'static str> {
-        (!self.is_available()).then_some("Unavailable")
+        (!self.is_available()).then_some(label("library-playlist-track-unavailable"))
     }
 
     #[must_use]
@@ -7419,7 +7608,7 @@ impl<'a> PlaylistTrackRowVm<'a> {
             row_id: format!("playlist-track-{track_id}-{position}"),
             row_body_id: format!("playlist-row-body-{playlist_id}-{position}"),
             drag_handle_id: format!("playlist-drag-handle-{playlist_id}-{position}"),
-            drag_handle_a11y_label: "Drag to reorder playlist track",
+            drag_handle_a11y_label: label("library-playlist-track-drag-accessible"),
             menu: self.menu(playlist_id),
             checkbox_id: format!("playlist-checkbox-{playlist_id}-{position}"),
             reorder_visible: true,
@@ -7577,23 +7766,35 @@ impl<'a> PlaylistDetailVm<'a> {
     /// Detail-grid rows in display order.
     #[must_use]
     pub(crate) fn detail_rows(&self) -> Vec<(String, String)> {
-        let mut rows = vec![("Tracks".to_string(), self.track_count().to_string())];
-        if let Some(label) = self.total_duration_label() {
-            rows.push(("Duration".to_string(), label));
+        let mut rows = vec![(
+            label("library-playlist-detail-tracks").to_owned(),
+            message(
+                "library-playlist-detail-track-count",
+                &[("count", self.track_count().into())],
+            ),
+        )];
+        if let Some(duration) = self.total_duration_label() {
+            rows.push((
+                label("library-playlist-detail-duration").to_owned(),
+                duration,
+            ));
         }
         if self.playlist.created_at > 0 {
-            if let Some(label) = fmt_date(self.playlist.created_at) {
-                rows.push(("Created".to_string(), label));
+            if let Some(date) = fmt_date(self.playlist.created_at) {
+                rows.push((label("library-playlist-detail-created").to_owned(), date));
             }
         }
         if self.playlist.updated_at > 0 {
-            if let Some(label) = fmt_date(self.playlist.updated_at) {
-                rows.push(("Modified".to_string(), label));
+            if let Some(date) = fmt_date(self.playlist.updated_at) {
+                rows.push((label("library-playlist-detail-modified").to_owned(), date));
             }
         }
         if let Some(description) = self.playlist.description.as_deref().map(str::trim) {
             if !description.is_empty() {
-                rows.push(("Description".to_string(), description.to_string()));
+                rows.push((
+                    label("library-playlist-detail-description").to_owned(),
+                    description.to_string(),
+                ));
             }
         }
         rows
@@ -7606,7 +7807,7 @@ impl<'a> PlaylistDetailVm<'a> {
     )]
     #[must_use]
     pub(crate) fn empty_message(&self) -> &'static str {
-        "Empty — add tracks from the library or search"
+        label("library-playlist-empty")
     }
 
     #[must_use]
@@ -7614,19 +7815,19 @@ impl<'a> PlaylistDetailVm<'a> {
         let playlist_id = self.playlist_id();
         PlaylistDetailActionsDisplay {
             rename_button_id: format!("playlist-rename-{playlist_id}"),
-            rename_label: "Rename",
-            rename_a11y_label: "Rename playlist",
+            rename_label: label("library-playlist-rename"),
+            rename_a11y_label: label("library-playlist-rename-accessible"),
             rename_input_id: format!("playlist-rename-input-{playlist_id}"),
-            rename_input_placeholder: PlaylistDetailActionsDisplay::RENAME_INPUT_PLACEHOLDER,
+            rename_input_placeholder: PlaylistDetailActionsDisplay::rename_input_placeholder(),
             rename_save_button_id: format!("playlist-rename-save-{playlist_id}"),
-            rename_save_label: "Save",
-            rename_save_a11y_label: "Save playlist name",
+            rename_save_label: label("library-playlist-rename-save"),
+            rename_save_a11y_label: label("library-playlist-rename-save-accessible"),
             rename_cancel_button_id: format!("playlist-rename-cancel-{playlist_id}"),
-            rename_cancel_label: "Cancel",
-            rename_cancel_a11y_label: "Cancel playlist rename",
+            rename_cancel_label: label("library-playlist-rename-cancel"),
+            rename_cancel_a11y_label: label("library-playlist-rename-cancel-accessible"),
             delete_button_id: format!("playlist-delete-{playlist_id}"),
-            delete_label: "Delete…",
-            delete_a11y_label: "Delete playlist",
+            delete_label: label("library-playlist-delete-open"),
+            delete_a11y_label: label("library-playlist-delete-accessible"),
             delete_confirmation: playlist_delete_confirmation(
                 &self.playlist.name,
                 usize::try_from(self.playlist.track_count)
@@ -7704,6 +7905,209 @@ mod tests {
     use crate::view_models::name_level_page::NameLevelIndexState;
     use crate::view_models::publisher_page::{MatchedByNameFacts, PublisherPageVm};
     use crate::view_models::release_download_state::ReleaseDownloadState;
+
+    #[test]
+    fn adr_0162_library_count_messages_give_full_english_text() {
+        let cases = [
+            (
+                "library-track-count",
+                ["0 library tracks", "1 library track", "2 library tracks"],
+            ),
+            (
+                "library-playlist-track-count",
+                ["0 tracks", "1 track", "2 tracks"],
+            ),
+            ("library-playlist-detail-track-count", ["0", "1", "2"]),
+            (
+                "library-artist-row-in-library-count",
+                ["0 in Library", "1 in Library", "2 in Library"],
+            ),
+            (
+                "library-artist-row-library-by-name",
+                [
+                    "0 releases · by name",
+                    "1 release · by name",
+                    "2 releases · by name",
+                ],
+            ),
+            (
+                "library-artist-row-all-by-name",
+                [
+                    "0 in Library · by name",
+                    "1 in Library · by name",
+                    "2 in Library · by name",
+                ],
+            ),
+            (
+                "library-feed-update-apply",
+                [
+                    "Apply updates (0)",
+                    "Apply updates (1)",
+                    "Apply updates (2)",
+                ],
+            ),
+            (
+                "library-feed-change-count",
+                ["0 feeds changed", "1 feed changed", "2 feeds changed"],
+            ),
+            (
+                "library-feed-check-progress",
+                [
+                    "Checking 0 feeds...",
+                    "Checking 1 feeds...",
+                    "Checking 2 feeds...",
+                ],
+            ),
+            (
+                "library-feed-update-progress",
+                [
+                    "Applying updates to 0 feed(s)...",
+                    "Applying updates to 1 feed(s)...",
+                    "Applying updates to 2 feed(s)...",
+                ],
+            ),
+            (
+                "library-musicbrainz-lookup-progress",
+                [
+                    "MusicBrainz: album lookup for 0 tracks...",
+                    "MusicBrainz: album lookup for 1 tracks...",
+                    "MusicBrainz: album lookup for 2 tracks...",
+                ],
+            ),
+            (
+                "library-playlist-append-progress",
+                [
+                    "Downloading 0 tracks...",
+                    "Downloading 1 track...",
+                    "Downloading 2 tracks...",
+                ],
+            ),
+            (
+                "library-playlist-delete-detail",
+                [
+                    "It has 0 entries. The tracks stay in the Library.",
+                    "It has 1 entry. The tracks stay in the Library.",
+                    "It has 2 entries. The tracks stay in the Library.",
+                ],
+            ),
+        ];
+        for (key, texts) in cases {
+            for (count, expected) in texts.into_iter().enumerate() {
+                assert_eq!(message(key, &[("count", count.into())]), expected, "{key}");
+            }
+        }
+        assert_eq!(feed_change_count_label(1_000), "1,000 feeds changed");
+        for (position, expected) in [(0, "1."), (1, "2.")] {
+            assert_eq!(
+                PlaylistTrackRowVm::new(&row(), position, 1).position_label(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_library_reports_give_each_english_form() {
+        let mut vm = LibraryViewModel::new();
+        let intent = PlaylistAppendIntent {
+            playlist_id: 1,
+            track_ids: vec![7, 8],
+            playlist_name: "Focus".to_owned(),
+        };
+        for (appended, downloaded, failed, expected) in [
+            (0, 0, 2, "Added 0 of 2 to Focus; 2 failed"),
+            (2, 0, 0, "Added 2 of 2 to Focus"),
+            (2, 2, 0, "Added 2 of 2 to Focus (downloaded 2)"),
+            (1, 1, 1, "Added 1 of 2 to Focus (downloaded 1); 1 failed"),
+        ] {
+            vm.finish_playlist_append(
+                &intent,
+                PlaylistAppendOutcome::new(appended, downloaded, failed),
+            );
+            assert_eq!(vm.status(), expected);
+        }
+        for (warning, expected) in [
+            (None, "Downloaded track: song.mp3"),
+            (
+                Some("conversion failed"),
+                "Downloaded track: song.mp3 — conversion failed",
+            ),
+        ] {
+            vm.finish_track_subscribe(TrackSubscribeOutcome::new(
+                "song.mp3",
+                warning.map(str::to_owned),
+            ));
+            assert_eq!(vm.status(), expected);
+        }
+        for (count, expected) in [
+            (0, "MusicBrainz: staged 0 edits across 0 tracks"),
+            (1, "MusicBrainz: staged 1 edit across 1 tracks"),
+            (2, "MusicBrainz: staged 2 edits across 2 tracks"),
+        ] {
+            vm.finish_musicbrainz_album_lookup(count, count);
+            assert_eq!(vm.status(), expected);
+            vm.begin_musicbrainz_album_track_stage(7, count, count);
+            assert_eq!(
+                vm.status(),
+                format!("MusicBrainz: staging track {count}/{count} ...")
+            );
+        }
+        for (outcome, expected) in [
+            (FeedCheckRouteRepairOutcome::new(0, 0, 0, 0, 0, 0),
+             "Checked 0 feeds; all feeds up to date; no route repairs needed"),
+            (FeedCheckRouteRepairOutcome::new(1, 1, 1, 1, 1, 1),
+             "Checked 1 feed; 1 feed changed; 1 feed update issue; repaired 1 route tag; 1 track needs payment routes from the feed owner; 1 failed"),
+            (FeedCheckRouteRepairOutcome::new(2, 2, 2, 2, 2, 2),
+             "Checked 2 feeds; 2 feeds changed; 2 feed update issues; repaired 2 route tags; 2 tracks need payment routes from the feed owner; 2 failed"),
+            (FeedCheckRouteRepairOutcome::new(2, 0, 0, 0, 0, 2),
+             "Checked 2 feeds; all feeds up to date; repaired 0 route tags; 0 tracks need payment routes from the feed owner; 2 failed"),
+        ] {
+            assert_eq!(feed_check_route_repair_message(outcome), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_route_repair_reports_name_the_track_and_cause() {
+        use BroadcastRouteRepairCompletionStatus::{Failed, NoRoutesUpstream, Repaired, Skipped};
+
+        for (status, expected) in [
+            (Repaired, "Repaired payment routes for track 7"),
+            (
+                NoRoutesUpstream,
+                "The feed owner must add payment routes for track 7",
+            ),
+            (Skipped, "Payment routes already ready for track 7"),
+            (
+                Failed {
+                    reason: "File is missing".to_owned(),
+                },
+                "Route repair failed for track 7: File is missing",
+            ),
+        ] {
+            let completion = BroadcastRouteRepairCompletion::new(7, None, status);
+            assert_eq!(
+                broadcast_route_repair_completion_message(&completion),
+                expected
+            );
+        }
+
+        let row = ContentListRowDisplay::from_broadcast_readiness_track(
+            &broadcast_readiness_track(
+                7,
+                "Night Drive",
+                BroadcastReadinessState::NoRoutesUpstream,
+                "No routes",
+            ),
+            false,
+        );
+        assert_eq!(
+            row.secondary_text(),
+            "Artist - The feed owner must add payment routes."
+        );
+        assert_eq!(
+            row.a11y_label(),
+            "Track: Night Drive. The feed owner must add payment routes."
+        );
+    }
 
     #[test]
     fn empty_show_cue_load_reports_that_the_cue_did_not_change() {
@@ -8349,11 +8753,11 @@ mod tests {
         assert!(!display.show_musicbrainz_panel());
         assert_eq!(
             display.compare_id3_tooltip_text(),
-            Some(DOWNLOAD_REQUIRED_METADATA_TOOLTIP)
+            Some("Download track to enable")
         );
         assert_eq!(
             display.musicbrainz_tooltip_text(),
-            Some(DOWNLOAD_REQUIRED_METADATA_TOOLTIP)
+            Some("Download track to enable")
         );
 
         let downloaded = state.display(true);
@@ -9490,7 +9894,7 @@ mod tests {
         assert_eq!(vm.selected_playlist_id, None);
         assert_eq!(vm.hovered_thumb_url, None);
         assert_eq!(vm.busy, BusyItems::default());
-        assert!(vm.status.is_empty());
+        assert!(vm.status().is_empty());
         assert!(!vm.creating_playlist);
     }
 
@@ -11592,13 +11996,15 @@ mod tests {
                 .expect("inferred artist type")
                 .hollow
         );
-        assert_eq!(type_word(unverified_row), ARTIST_FROM_RELEASE_WORD);
+        assert_eq!(type_word(unverified_row), "Artist · role from the release");
         assert!(unverified_row.a11y_label.contains("role from the release"));
         assert!(!artist_row.type_tag().expect("stated artist type").hollow);
         assert_eq!(type_word(artist_row), "Artist");
         assert!(!name_row.type_tag().expect("name type").hollow);
         let tile = crate::view_models::artists_tiles::ArtistsTileVm::of(unverified_row);
-        assert!(tile.second_line.starts_with(ARTIST_FROM_RELEASE_WORD));
+        assert!(tile
+            .second_line
+            .starts_with("Artist · role from the release"));
         assert_eq!(tile.a11y_label, unverified_row.a11y_label);
     }
 

@@ -497,7 +497,7 @@ library-release-count-playlists =
 library-release-count-more = { $count } more
 library-artist-row-not-in-library = Not in Library
 library-artist-row-by-name = by name
-library-artist-row-by-name-accessible = Artist: { $name }, by name
+library-artist-row-by-name-accessible = Artist: { $name }, { library-artist-row-by-name }
 library-artist-row-accessible = Artist: { $name }
 library-artist-row-inferred-accessible = Artist · role from the release: { $name }
 library-release-row-untitled = Untitled release
@@ -518,3 +518,209 @@ library-artist-group-show-more = Show more
 # The heading names the group with more rows.
 library-artist-group-show-more-accessible = Show more: { $heading }
 library-unknown-artist = Unknown Artist
+
+## Library view model
+library-feed-update-available = Update available
+library-readiness-fix-routes = Fix routes
+library-readiness-repair-working = Repairing…
+library-readiness-repair-state = Repairing routes
+library-readiness-publisher-detail = The feed owner must add payment routes.
+library-readiness-out-of-date = Payment route in file is out of date. The "Update n file(s)" button writes the stored route.
+library-readiness-confirm-removed = Confirm
+library-description-show-more = Show more
+library-description-show-more-accessible = Show the full description
+library-metadata-download-required = Download track to enable
+library-artist-row-inferred = Artist · role from the release
+library-playlist-rename = Rename
+library-playlist-move-up = Move Up
+library-playlist-move-down = Move Down
+library-playlist-delete-open = Delete…
+library-playlist-load-show-cue = Load into Show Cue
+library-playlist-replace-show-cue = Replace Show Cue
+library-row-kind-track = Track
+library-row-kind-release-accessible = Entity type: Release
+library-row-kind-track-accessible = Entity type: Track
+library-row-in-library-accessible = Library status: In library
+library-row-not-in-library-accessible = Library status: Not in library
+library-content-empty-title = No content
+library-content-empty-detail = No rows are available for this frame.
+library-readiness-empty-title = Nothing needs a decision
+library-readiness-empty-detail = Tracks, updates and setup that a show needs appear here.
+library-row-kind-singles = Singles
+library-row-kind-artist = Artist
+library-row-kind-playlist = Playlist
+library-search-placeholder = Search your library...
+library-search-heading = Search Library
+library-track-add-to-playlist = Add to playlist
+library-track-removing = Removing...
+library-playlists-heading = Playlists
+library-playlist-create = New Playlist
+library-playlist-create-confirm = Add
+library-feed-update-checking = Checking...
+library-feed-update-check-all = Check all feeds
+library-album-empty-status = Album has no tracks
+library-feed-removing = Removing feed...
+library-musicbrainz-empty = No downloaded tracks to process
+library-musicbrainz-lookup-empty = Album lookup: no results, falling back to per-track...
+library-feed-check-single = Checking feed...
+library-feed-check-current = Feed up to date
+library-playlist-track-unavailable = Unavailable
+library-playlist-track-drag-accessible = Drag to reorder playlist track
+library-playlist-delete-cancel-accessible = Keep the playlist
+library-playlist-delete-confirm = Delete
+library-playlist-track-unknown = Unknown
+library-track-untitled-compact = [untitled]
+library-playlist-empty = Empty — add tracks from the library or search
+library-playlist-rename-accessible = Rename playlist
+library-playlist-rename-save = Save
+library-playlist-rename-save-accessible = Save playlist name
+library-playlist-rename-cancel = Cancel
+library-playlist-rename-cancel-accessible = Cancel playlist rename
+library-playlist-delete-accessible = Delete playlist
+library-readiness-repair-reason = Repairing payment-route tag.
+library-playlist-create-placeholder = New playlist name…
+library-loading = Loading library…
+library-playlist-show-cue-empty = The playlist has no tracks. The Show cue did not change.
+library-track-downloading = Downloading...
+library-content-load-more-accessible = Load more recent music
+library-content-loading = Loading recent music
+library-playlist-rename-placeholder = Playlist name
+library-playlist-row-rename-accessible = Rename the playlist "{ $name }"
+library-playlist-row-move-up-accessible = Move the playlist "{ $name }" up in the list
+library-playlist-row-move-down-accessible = Move the playlist "{ $name }" down in the list
+library-playlist-row-delete-accessible = Delete the playlist "{ $name }"
+library-playlist-delete-title = Delete the playlist "{ $name }"?
+library-playlist-load-show-cue-accessible = Load the playlist "{ $name }" into the Show cue
+library-playlist-replace-show-cue-accessible = Replace the Show cue with the playlist "{ $name }"
+library-playlist-track-count =
+    { $count ->
+        [one] { $count } track
+       *[other] { $count } tracks
+    }
+library-readiness-repair-working-accessible = Repairing payment routes for { $title }
+library-readiness-fix-routes-accessible = Fix payment routes for { $title }
+library-readiness-confirm-removed-accessible = Confirm that the show plays { $title }, which was removed from its feed
+library-track-untitled = Untitled
+
+# The cause comes from the readiness report.
+library-readiness-row-detail = { $artist } - { $reason }
+
+# The title names the track. The cause comes from the readiness report.
+library-readiness-row-accessible = Track: { $title }. { $reason }
+library-artist-row-in-library-count = { $count } in Library
+library-artist-row-library-by-name =
+    { $count ->
+        [one] { $count } release · { library-artist-row-by-name }
+       *[other] { $count } releases · { library-artist-row-by-name }
+    }
+library-artist-row-all-by-name = { $count } in Library · { library-artist-row-by-name }
+library-list-select-releases-accessible = Select releases
+library-list-done-releases-accessible = Done selecting releases
+library-list-select-tracks-accessible = Select tracks
+library-list-done-tracks-accessible = Done selecting tracks
+library-list-select = Select
+library-list-done = Done
+library-playlist-load-error = Error loading playlists: { $error }
+library-playlist-show-cue-error = The Show cue did not change: { $error }
+library-playlist-create-error = Error creating playlist: { $error }
+library-playlist-rename-error = Error renaming: { $error }
+library-playlist-delete-error = Error deleting: { $error }
+library-playlist-track-remove-error = Error removing track: { $error }
+library-playlist-move-error = Error moving the playlist: { $error }
+library-playlist-track-reorder-error = Error reordering: { $error }
+library-playlist-rss-check-error = Error starting the RSS check: { $error }
+library-album-tracks-error = Error loading album tracks: { $error }
+library-playlist-append-error = Error adding to playlist: { $error }
+library-operation-error = Error: { $error }
+library-feed-update-error = Feed update error: { $error }
+library-feed-check-error = Feed check error: { $error }
+library-track-count =
+    { $count ->
+        [one] { $count } library track
+       *[other] { $count } library tracks
+    }
+library-feed-update-apply = Apply updates ({ $count })
+library-playlist-append-progress =
+    { $count ->
+        [one] Downloading { $count } track...
+       *[other] Downloading { $count } tracks...
+    }
+
+# The counts give the tracks for each result of the command.
+library-playlist-append-result = Added { $added } of { $total } to { $name }{ $downloaded ->
+        [0] { "" }
+       *[other] { " " }(downloaded { $downloaded })
+    }{ $failed ->
+        [0] { "" }
+       *[other] ; { $failed } failed
+    }
+
+# The path identifies the file. The warning comes from the download command.
+library-download-track-path-warning = Downloaded track: { $path } — { $warning }
+library-download-track-path = Downloaded track: { $path }
+library-musicbrainz-lookup-progress = MusicBrainz: album lookup for { $count } tracks...
+library-musicbrainz-lookup-error = Album lookup failed ({ $error }), falling back to per-track...
+library-musicbrainz-stage-progress = MusicBrainz: staging track { $progress }/{ $total } ...
+library-musicbrainz-stage-result =
+    { $edits ->
+        [one] MusicBrainz: staged { $edits } edit across { $tracks } tracks
+       *[other] MusicBrainz: staged { $edits } edits across { $tracks } tracks
+    }
+library-feed-check-progress = Checking { $count } feeds...
+library-feed-update-progress = Applying updates to { $count } feed(s)...
+library-feed-change-count =
+    { $count ->
+        [one] { $count } feed changed
+       *[other] { $count } feeds changed
+    }
+
+# The counts give the results of the feed check and the repairs.
+library-feed-check-completion = { $checked ->
+        [one] Checked { $checked } feed
+       *[other] Checked { $checked } feeds
+    }{ $changed ->
+        [0] ; all feeds up to date
+        [one] ; { $changed } feed changed
+       *[other] ; { $changed } feeds changed
+    }{ $issues ->
+        [0] { "" }
+        [one] ; { $issues } feed update issue
+       *[other] ; { $issues } feed update issues
+    }{ $repair ->
+        [none] ; no route repairs needed
+       *[attempted] ; { $repaired ->
+            [one] repaired { $repaired } route tag
+           *[other] repaired { $repaired } route tags
+        }; { $needs_routes ->
+            [one] { $needs_routes } track needs payment routes from the feed owner
+           *[other] { $needs_routes } tracks need payment routes from the feed owner
+        }; { $failed } failed
+    }
+
+# The ID identifies the track in the Library.
+library-readiness-repair-started = Repairing payment routes for track { $id }...
+
+# The ID identifies a track with no title.
+library-readiness-track-fallback = track { $id }
+library-readiness-repair-success = Repaired payment routes for { $title }
+library-readiness-repair-no-upstream = The feed owner must add payment routes for { $title }
+library-readiness-repair-skipped = Payment routes already ready for { $title }
+
+# The cause comes from the repair command.
+library-readiness-repair-failed = Route repair failed for { $title }: { $reason }
+library-playlist-delete-detail =
+    { $count ->
+        [one] It has { $count } entry. The tracks stay in the Library.
+       *[other] It has { $count } entries. The tracks stay in the Library.
+    }
+library-playlist-detail-tracks = Tracks
+library-playlist-detail-duration = Duration
+library-playlist-detail-created = Created
+library-playlist-detail-modified = Modified
+library-playlist-detail-description = Description
+library-playlist-detail-track-count = { $count }
+library-playlist-track-position = { $position }.
+library-download-track-success = Downloaded track
+
+# The text gives the start of the full description.
+library-description-preview = { $text }…

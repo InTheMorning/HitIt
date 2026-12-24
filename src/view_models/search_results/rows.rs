@@ -458,7 +458,7 @@ pub(super) fn artist_row_vm(
         None if inferred => format!(
             "{}, {}",
             row.a11y_label,
-            crate::view_models::library::ARTIST_FROM_RELEASE_WORD
+            crate::view_models::library::artist_from_release_word()
         ),
         None => row.a11y_label.clone(),
     };
@@ -472,7 +472,7 @@ pub(super) fn artist_row_vm(
             hollow: inferred,
             kind: RowTypeKind::Artist,
             word: if inferred {
-                crate::view_models::library::ARTIST_FROM_RELEASE_WORD
+                crate::view_models::library::artist_from_release_word()
             } else {
                 "Artist"
             }

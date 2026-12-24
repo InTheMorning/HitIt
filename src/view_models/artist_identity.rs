@@ -9,11 +9,6 @@ use std::hash::{Hash, Hasher};
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::named_feeds::{artist_pages, NamedFeed};
 
-/// The mark of a name row of the Artists list and of the page of
-/// a name level page (operator decision of 2026-10-18). It tells a name
-/// row from a feed row with the same label. It names the source of the
-/// group, not a confirmation level (ADR 0085 Decision 2).
-pub(crate) const ARTIST_NAME_ROW_MARK: &str = "by name";
 /// The separator between the parts of an Artists list row text.
 pub(crate) const ARTIST_ROW_SEPARATOR: &str = " \u{b7} ";
 /// The artist text of a Library track that states no artist. The key of

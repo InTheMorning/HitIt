@@ -1138,7 +1138,7 @@ impl LibraryApp {
         });
         let rename_playlist_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
-                .placeholder(PlaylistDetailActionsDisplay::RENAME_INPUT_PLACEHOLDER)
+                .placeholder(PlaylistDetailActionsDisplay::rename_input_placeholder())
         });
         let rename_playlist_sub =
             cx.subscribe(&rename_playlist_input, Self::on_rename_playlist_event);
@@ -2264,7 +2264,7 @@ impl LibraryApp {
                 self.begin_playlist_rename(
                     playlist_id,
                     name.to_owned(),
-                    PlaylistDetailActionsDisplay::RENAME_INPUT_PLACEHOLDER,
+                    PlaylistDetailActionsDisplay::rename_input_placeholder(),
                     window,
                     cx,
                 );

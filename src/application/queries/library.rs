@@ -386,7 +386,7 @@ pub(crate) fn build_tree(
     let mut artist_map: BTreeMap<String, BTreeMap<(String, i64), Vec<TrackRow>>> = BTreeMap::new();
     for track in tracks {
         let row_vm = LibraryTrackRowVm::new(track, None);
-        let artist = row_vm.display_artist();
+        let artist = row_vm.artist_group_name();
         let album = row_vm.display_album();
         artist_map
             .entry(artist)

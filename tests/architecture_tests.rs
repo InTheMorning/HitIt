@@ -1269,11 +1269,11 @@ fn adr_0047_phase_c_inspector_rewire_uses_vm_state_and_shared_disclosures() {
     }
 
     for required in [
-        "pub(crate) const DOWNLOAD_REQUIRED_METADATA_TOOLTIP",
+        "fn download_required_metadata_tooltip",
         "pub(crate) fn show_compare_id3_panel",
         "pub(crate) fn show_musicbrainz_panel",
-        "pub(crate) const fn compare_id3_tooltip_text",
-        "pub(crate) const fn musicbrainz_tooltip_text",
+        "pub(crate) fn compare_id3_tooltip_text",
+        "pub(crate) fn musicbrainz_tooltip_text",
         "pub(crate) fn display_description_text",
         "track_description_states: BTreeMap<i64, DescriptionState>",
         "pub(crate) fn track_description_state",
@@ -3660,12 +3660,12 @@ fn adr_0024_playlist_local_detail_metadata_is_vm_owned_without_index_detail() {
     for required in [
         "if self.playlist.created_at > 0",
         "fmt_date(self.playlist.created_at)",
-        "rows.push((\"Created\".to_string(), label));",
+        "rows.push((label(\"library-playlist-detail-created\").to_owned(), date));",
         "if self.playlist.updated_at > 0",
         "fmt_date(self.playlist.updated_at)",
-        "rows.push((\"Modified\".to_string(), label));",
+        "rows.push((label(\"library-playlist-detail-modified\").to_owned(), date));",
         "self.playlist.description.as_deref().map(str::trim)",
-        "rows.push((\"Description\".to_string(), description.to_string()));",
+        "label(\"library-playlist-detail-description\").to_owned(),\n                    description.to_string(),",
     ] {
         if !library_vm_source.contains(required) {
             violations.push(format!(
@@ -3852,9 +3852,9 @@ fn adr_0024_loading_shape_readiness_gate_is_locked() {
     }
 
     for required in [
-        "rows.push((\"Created\".to_string(), label));",
-        "rows.push((\"Modified\".to_string(), label));",
-        "rows.push((\"Description\".to_string(), description.to_string()));",
+        "rows.push((label(\"library-playlist-detail-created\").to_owned(), date));",
+        "rows.push((label(\"library-playlist-detail-modified\").to_owned(), date));",
+        "label(\"library-playlist-detail-description\").to_owned(),\n                    description.to_string(),",
     ] {
         if !library_vm_source.contains(required) {
             violations.push(format!(
@@ -9628,7 +9628,7 @@ fn playlist_reorder_display_contract_uses_drag_handle_and_menu_fallbacks() {
         "pub(crate) drag_handle_a11y_label: &'static str",
         "pub(crate) menu: Option<TrackRowMenuVm>",
         "drag_handle_id: format!(\"playlist-drag-handle-{playlist_id}-{position}\")",
-        "drag_handle_a11y_label: \"Drag to reorder playlist track\"",
+        "drag_handle_a11y_label: label(\"library-playlist-track-drag-accessible\")",
         "let row_id = format!(\"playlist-actions-{playlist_id}-{}\", self.position);",
         "move_up: self.can_move_up(),",
         "move_down: self.can_move_down(),",
@@ -12450,8 +12450,8 @@ fn adr_0065_readiness_rows_keep_state_labels_separate_from_actions() {
         "pub(crate) fix: Option<ContentListRowActionDisplay>",
         "pub(crate) activation: ContentListRowActivation",
         "ContentListRowActionKind::RepairBroadcastRoutes",
-        "BROADCAST_ROUTE_REPAIR_AVAILABLE_LABEL",
-        "BROADCAST_ROUTE_PUBLISHER_DETAIL",
+        "label(\"library-readiness-fix-routes\")",
+        "label(\"library-readiness-publisher-detail\")",
     ] {
         if !library_vm_source.contains(required) {
             violations.push(format!(
@@ -14269,12 +14269,12 @@ fn adr_0060_music_row_state_labels_are_vm_owned() {
     let mut violations = Vec::new();
 
     for required in [
-        "const UPDATE_AVAILABLE_LABEL: &str = \"Update available\"",
-        "const NEW_RELEASE_LABEL: &str = \"New\"",
+        "label(\"library-feed-update-available\")",
+        "label(\"library-window-status-new\")",
         "pub(crate) state_label: Option<&'static str>",
-        "state_label: has_stale.then_some(UPDATE_AVAILABLE_LABEL)",
+        "state_label: has_stale.then(|| label(\"library-feed-update-available\"))",
         "state_label: row_state_label_for_source(source)",
-        "state_label: (!self.track.is_in_library).then_some(NEW_RELEASE_LABEL)",
+        "state_label: (!self.track.is_in_library).then(new_release_label)",
     ] {
         if !library_vm_source.contains(required) {
             violations.push(format!(

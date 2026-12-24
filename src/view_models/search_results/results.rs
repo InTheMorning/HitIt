@@ -581,7 +581,7 @@ pub(super) fn local_library_result_rows(
     let mut track_rows = Vec::new();
 
     for track in releases {
-        let artist_name = LibraryTrackRowVm::new(track, None).display_artist();
+        let artist_name = LibraryTrackRowVm::new(track, None).artist_group_name();
         artist_rows
             .entry(name_sort_key(&artist_name))
             .or_default()

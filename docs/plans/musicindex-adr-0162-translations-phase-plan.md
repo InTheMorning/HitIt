@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 and 002 are implemented. They use musicindex-lib `d4f48c3`. Packet 003 is next.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 003 are implemented. They use musicindex-lib `d4f48c3`. Packet 004 is next.
 
 ## Goal
 
@@ -48,9 +48,9 @@ The first packets contain the screens that a person uses in each session. The st
 |---|---|---|---|---|
 | [001](../tasks/musicindex-adr-0162-task-001-the-label-module.md) | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Implemented |
 | [002](../tasks/musicindex-adr-0162-task-002-the-shell-labels.md) | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Implemented |
-| [003](../tasks/musicindex-adr-0162-task-003-the-library-and-list-labels.md) | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Ready. It has two runs |
-| 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Waits for the packet before it |
-| 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for the packet before it |
+| [003](../tasks/musicindex-adr-0162-task-003-the-library-and-list-labels.md) | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Implemented |
+| 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Next. It also gives a type to the message of `ActionStatusMessageDisplay::subscription`, which now searches for the word "error" |
+| 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for the packet before it. It also divides the two uses of "Untitled" in `LibraryTrackRowVm::display_title` |
 | 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for the packet before it |
 | 007 | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Waits for the packet before it |
 | 008 | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Waits for the packet before it |
