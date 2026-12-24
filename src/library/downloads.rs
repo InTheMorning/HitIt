@@ -31,6 +31,7 @@ use crate::application::errors::command::CommandError;
 use crate::application::queries::search::FetchIndexFeedDetail;
 use crate::application::CommandContext;
 use crate::db;
+use crate::localization::{label, message};
 use crate::metadata::TrackContext;
 use crate::presentation::delayed_presenter::present_after;
 use crate::presentation::present_command;
@@ -44,9 +45,6 @@ use crate::view_models::release_page::index_feed_guid;
 use crate::view_models::releases_everything::ReleasesDownloadPlan;
 use crate::view_models::workspace::{ReleaseKey, TrackKey};
 use crate::views::{FeedView, TrackView};
-
-const UNTITLED_RELEASE: &str = "Untitled release";
-const UNTITLED_TRACK: &str = "Untitled track";
 
 impl LibraryApp {
     /// Queues a download of each Library release of `feed_ids` (ADR 0084
@@ -321,8 +319,15 @@ impl LibraryApp {
         cx: &mut Context<Self>,
     ) {
         if let Some(notice) = result.notice() {
-            let title = title.unwrap_or(UNTITLED_RELEASE);
-            self.emit_app_event(AppEventOwner::Download, format!("{title}: {notice}"), cx);
+            let title = title.unwrap_or_else(|| label("library-release-row-untitled"));
+            self.emit_app_event(
+                AppEventOwner::Download,
+                message(
+                    "playlist-download-release-notice",
+                    &[("title", title.into()), ("notice", notice.into())],
+                ),
+                cx,
+            );
         }
     }
 
@@ -376,9 +381,10 @@ impl LibraryApp {
         let album = self.album_for_detail_by_feed_id(feed_id);
         let feed_guid = album.as_ref().and_then(|album| album.feed_guid.as_deref());
         let key = self.library_feed_key(feed_id, feed_guid);
-        let name = album
-            .as_ref()
-            .map_or(UNTITLED_RELEASE, |album| album.name.as_str());
+        let name = album.as_ref().map_or_else(
+            || label("library-release-row-untitled"),
+            |album| album.name.as_str(),
+        );
         self.download_queue.removal_refusal(&key, name)
     }
 
@@ -439,7 +445,10 @@ impl LibraryApp {
     fn library_feed_job(&self, feed_id: i64) -> QueuedJob {
         let album = self.album_for_detail_by_feed_id(feed_id);
         let feed_guid = album.as_ref().and_then(|album| album.feed_guid.clone());
-        let label = album.map_or_else(|| UNTITLED_RELEASE.to_owned(), |album| album.name);
+        let label = album.map_or_else(
+            || label("library-release-row-untitled").to_owned(),
+            |album| album.name,
+        );
         let key = self.library_feed_key(feed_id, feed_guid.as_deref());
         QueuedJob::library_feed(feed_id, key, label)
     }
@@ -453,16 +462,22 @@ impl LibraryApp {
             Ok(Some(track)) => track,
             Ok(None) => {
                 return Err(DownloadRefusal {
-                    label: format!("track {track_id}"),
-                    reason: "The track is no longer stored, so the app cannot download it."
-                        .to_owned(),
+                    label: message(
+                        "library-readiness-track-fallback",
+                        &[("id", track_id.to_string().into())],
+                    ),
+                    reason: label("playlist-download-track-missing").to_owned(),
                 })
             }
             Err(error) => {
                 return Err(DownloadRefusal {
-                    label: format!("track {track_id}"),
-                    reason: format!(
-                        "The app could not read the track from the database. {error:#}"
+                    label: message(
+                        "library-readiness-track-fallback",
+                        &[("id", track_id.to_string().into())],
+                    ),
+                    reason: message(
+                        "playlist-download-track-read-error",
+                        &[("cause", format!("{error:#}").into())],
                     ),
                 })
             }
@@ -773,8 +788,12 @@ impl LibraryApp {
                     .find(|track| index_track_guid(track).as_deref() == Some(track_guid.as_str()))
                 else {
                     let outcome = DownloadOutcome::Failed {
-                        error: format!(
-                            "Music Index gave the release {feed_guid} with no track {track_guid}."
+                        error: message(
+                            "playlist-download-index-track-missing",
+                            &[
+                                ("release", feed_guid.as_str().into()),
+                                ("track", track_guid.as_str().into()),
+                            ],
                         ),
                     };
                     this.finish_index_download(&identity, missing_job, outcome, cx);
@@ -832,12 +851,12 @@ pub(crate) fn index_release_job(feed: &FeedView) -> Result<QueuedJob, DownloadRe
         Some(api_feed_from_view(feed)),
         feed.title
             .clone()
-            .unwrap_or_else(|| UNTITLED_RELEASE.to_owned()),
+            .unwrap_or_else(|| label("library-release-row-untitled").to_owned()),
     )
 }
 
 /// The download job of an Index release that the app reads from
-/// `MusicIndex` when the job starts. `label` names the release until the
+/// `MusicIndex` when the job starts. `title` names the release until the
 /// read gives its title.
 ///
 /// # Errors
@@ -845,9 +864,9 @@ pub(crate) fn index_release_job(feed: &FeedView) -> Result<QueuedJob, DownloadRe
 /// Refuses an empty feed GUID.
 pub(crate) fn index_release_job_by_guid(
     feed_guid: String,
-    label: Option<String>,
+    title: Option<String>,
 ) -> Result<QueuedJob, DownloadRefusal> {
-    let label = label.unwrap_or_else(|| UNTITLED_RELEASE.to_owned());
+    let label = title.unwrap_or_else(|| label("library-release-row-untitled").to_owned());
     QueuedJob::index_release(Some(feed_guid), None, None, label)
 }
 
@@ -888,7 +907,7 @@ pub(crate) fn index_track_job(
         track
             .title
             .clone()
-            .unwrap_or_else(|| UNTITLED_TRACK.to_owned()),
+            .unwrap_or_else(|| label("playlist-download-track-untitled").to_owned()),
     )
 }
 

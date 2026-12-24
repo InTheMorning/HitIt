@@ -568,8 +568,7 @@ impl ApplicationCommand for CheckPlaylistRss {
             Ok(CommandOutcome::new((), Vec::new()))
         } else {
             Err(CommandError::Playlist(
-                "The RSS check actor stopped, or it has too many waiting requests. Try again."
-                    .to_owned(),
+                crate::localization::label("playlist-check-actor-refused").to_owned(),
             ))
         }
     }

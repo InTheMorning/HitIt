@@ -43,10 +43,6 @@ use crate::view_models::search_results::FeedResultDisplay;
 use crate::view_models::singles_group::SinglesGroupKey;
 use crate::view_models::workspace::ReleaseKey;
 
-/// The separator between the parts of a Releases row text.
-/// The label of a `MusicIndex` release with no title.
-const UNTITLED_RELEASE: &str = "Untitled release";
-
 /// The second part of a Releases order key. A release comes before a group
 /// with the same sort key. A release with a feed GUID comes before a
 /// Library feed with no feed GUID, which follows by its feed id (packet
@@ -236,9 +232,7 @@ pub(crate) fn recent_release_row(
 /// The title of a `MusicIndex` release row.
 #[must_use]
 pub(crate) fn index_release_title(feed: &Feed) -> String {
-    feed_release_title(feed)
-        .unwrap_or(UNTITLED_RELEASE)
-        .to_owned()
+    index_release_display_title(feed).to_owned()
 }
 
 pub(crate) fn index_release_display_title(feed: &Feed) -> &str {

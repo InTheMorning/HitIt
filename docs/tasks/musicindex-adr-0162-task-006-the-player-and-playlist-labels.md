@@ -93,3 +93,24 @@ Give each changed English text and each location where you stopped. Give each te
 
 - V1, run 1: the main session walks a playlist page with "Check RSS" and its report on Xvfb. The texts are the same as before.
 - V2, run 2: the main session walks the Show cue with the player, Public playlists with the copy form, and the Live page on Xvfb. The texts are the same as before.
+
+## Result Of Run 1
+
+Run 1 is implemented. Run 2 is open.
+
+Changed English texts:
+
+- A wait of one second is "1 second" in the report of a stopped host.
+- For one feed, the RSS check says "1 of 1 feed has a result". Before, it said "have".
+- A count of 1,000 or more has a separator.
+
+Texts that stay in English, with their cause:
+
+- The result sentences of `src/runtime/playlist_rss_check.rs` that the database stores. The report shows each one as a named value. Open point 3 of the plan owns their translation.
+- The causes after "Database:" and the causes that start in lower case in `src/library/downloads.rs`.
+- "Downloaded track", because the download queue does not show it.
+- The session key "Playlist RSS check". The maintenance report can show it. The maintenance texts are not in this packet.
+
+The status bar also showed the constant "Untitled release" as the name of a download. `index_release_title` in `src/view_models/releases_everything.rs` now gives the label, and the constant is deleted.
+
+The checks are Green: 3,866 library tests and 437 guards. The main session walked V1 on 2026-12-24: the playlist page, "Check RSS", the report of a failed feed and the status bar line. The walk had no received document and no changed value. The tests cover those forms.

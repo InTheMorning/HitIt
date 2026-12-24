@@ -47,6 +47,7 @@ use crate::application::session_lifecycle::SessionLifecycle;
 use crate::db::rss_check_runs::{self as store, PlaylistCheckFeed, StoredRun};
 pub use crate::db::rss_check_runs::{RssCheckTrigger, RssFeedOutcome};
 pub use crate::db::rss_field_holds::{DifferenceKind, RssField, StoredDifference};
+use crate::localization::message;
 use crate::provider_observation::{
     contracts, http, ObservationOutcome, ProviderObservation, ProviderObservationRecorder,
     RequestValidators,
@@ -765,8 +766,9 @@ async fn run_check(
             context.update_run(Some(playlist_id), |run| {
                 run.state = RssCheckRunState::Failed;
                 run.finished_at_us = Some(finished_at_us);
-                run.error = Some(format!(
-                    "The app could not start the RSS check, and it sent no request. Database: {error}"
+                run.error = Some(message(
+                    "playlist-check-start-error",
+                    &[("cause", error.into())],
                 ));
             });
             return;
@@ -796,8 +798,9 @@ async fn run_check(
         run.state = RssCheckRunState::Finished;
         run.finished_at_us = Some(finished_at_us.max(run.started_at_us));
         if let Err(error) = finished {
-            run.error = Some(format!(
-                "The app could not store the finish time of the RSS check. Database: {error}"
+            run.error = Some(message(
+                "playlist-check-finish-error",
+                &[("cause", error.into())],
             ));
         }
     });
@@ -1166,8 +1169,9 @@ async fn record(
             Ok(Some((differences, _))) => run.differences.extend(differences),
             Ok(None) => {}
             Err(error) => {
-                run.error = Some(format!(
-                    "The app could not store a feed result of the RSS check. Database: {error}"
+                run.error = Some(message(
+                    "playlist-check-result-error",
+                    &[("cause", error.into())],
                 ));
             }
         }
@@ -2299,6 +2303,26 @@ mod tests {
             .unwrap();
         assert_eq!(runs, 1);
         assert_eq!(observation_count(&conn), 1);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn adr_0162_rss_result_message_stays_in_english_in_the_database() {
+        let (conn, playlist_id, _) = database(&[("https://down.test/playlist.xml", 1)]);
+        let clock = FakeClock::new();
+        let fetcher =
+            FakeFetcher::new(Arc::clone(&clock), |url| response(url, 503, &[], Some(b"")));
+        let session = SessionLifecycle::new();
+        let handle = start(&conn, &fetcher, &clock, &session);
+        assert!(handle.start(playlist_id, RssCheckTrigger::Button));
+        finished(&handle, playlist_id).await;
+
+        let conn = conn.lock().unwrap();
+        let stored = store::latest_run(&conn, playlist_id).unwrap().unwrap();
+        assert_eq!(stored.results.len(), 1);
+        assert_eq!(
+            stored.results[0].message.as_deref(),
+            Some("down.test sent HTTP 503.")
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -31,6 +31,7 @@ use std::time::Duration;
 use chrono::{DateTime, Local};
 
 use crate::api;
+use crate::localization::message;
 use crate::metadata::TrackContext;
 use crate::view_models::download_progress::{
     DownloadActivity, DownloadBatch, DownloadBatchWait, DownloadFailure, FeedKey,
@@ -171,8 +172,9 @@ impl QueuedJob {
     ) -> Result<Self, DownloadRefusal> {
         let Some(feed_key) = FeedKey::new(feed_guid.as_deref(), feed_url, None) else {
             return Err(DownloadRefusal {
-                reason: format!(
-                    "The app did not download {label}: its feed has no feed GUID and no feed URL."
+                reason: message(
+                    "playlist-download-track-no-feed-key",
+                    &[("title", label.as_str().into())],
                 ),
                 label,
             });
@@ -214,8 +216,9 @@ impl QueuedJob {
         let track_present = !track_guid.is_empty();
         let (Some(feed_key), true) = (feed_key, track_present) else {
             return Err(DownloadRefusal {
-                reason: format!(
-                    "The app did not download {label}: the app needs a feed GUID and a track GUID to read the track from Music Index."
+                reason: message(
+                    "playlist-download-track-no-guids",
+                    &[("title", label.as_str().into())],
                 ),
                 label,
             });
@@ -251,16 +254,18 @@ impl QueuedJob {
     ) -> Result<Self, DownloadRefusal> {
         let Some(feed_key) = FeedKey::new(feed_guid.as_deref(), feed_url.as_deref(), None) else {
             return Err(DownloadRefusal {
-                reason: format!(
-                    "The app did not download {label}: the release has no feed GUID and no feed URL."
+                reason: message(
+                    "playlist-download-release-no-feed-key",
+                    &[("title", label.as_str().into())],
                 ),
                 label,
             });
         };
         if feed.is_none() && feed_guid.is_none() {
             return Err(DownloadRefusal {
-                reason: format!(
-                    "The app did not download {label}: the app needs a feed GUID to read the release from Music Index."
+                reason: message(
+                    "playlist-download-release-no-guid",
+                    &[("title", label.as_str().into())],
                 ),
                 label,
             });
@@ -537,8 +542,9 @@ impl DownloadQueue {
     #[must_use]
     pub(crate) fn removal_refusal(&self, key: &FeedKey, release_name: &str) -> Option<String> {
         self.is_active(key).then(|| {
-            format!(
-                "The app did not remove {release_name}: a download of this release is queued or running. Remove it after the download ends."
+            message(
+                "playlist-download-removal-blocked",
+                &[("title", release_name.into())],
             )
         })
     }
@@ -844,8 +850,16 @@ impl DownloadQueue {
         let too_long = retry_after.is_some_and(|wait| wait > HOST_MAX_RETRY_AFTER);
         let stop_reason = too_long.then(|| {
             let seconds = retry_after.map_or(0, |wait| wait.as_secs());
-            format!(
-                "{host} sent HTTP 429 (Too Many Requests) and asked for a wait of {seconds} seconds. The app stopped the downloads from {host} for this batch."
+            message(
+                "playlist-download-host-wait-limit",
+                &[
+                    ("host", host.into()),
+                    (
+                        "seconds",
+                        usize::try_from(seconds)
+                            .map_or_else(|_| seconds.to_string().into(), Into::into),
+                    ),
+                ],
             )
         });
         let state = self.hosts.entry(host.to_owned()).or_default();
@@ -867,8 +881,17 @@ impl DownloadQueue {
         if let Some(reason) = stop_reason {
             self.fail_running(running.label, reason, now);
         } else if running.tries >= MAX_TRIES {
-            let error = format!(
-                "{host} sent HTTP 429 (Too Many Requests) {MAX_TRIES} times. The app stopped the download of this release."
+            let error = message(
+                "playlist-download-tries-exhausted",
+                &[
+                    ("host", host.into()),
+                    (
+                        "tries",
+                        usize::try_from(MAX_TRIES)
+                            .expect("the maximum tries fit in usize")
+                            .into(),
+                    ),
+                ],
             );
             self.fail_running(running.label, error, now);
         } else {
@@ -1003,6 +1026,75 @@ mod tests {
         std::iter::from_fn(|| queue.start_next())
             .map(|job| job.identity)
             .collect()
+    }
+
+    #[test]
+    fn adr_0162_download_refusals_report_the_complete_reason() {
+        let context = TrackContext::new(api::Track::default(), None);
+        let failures = [
+            QueuedJob::index_track(None, None, "t1".into(), context, "Song".into()),
+            QueuedJob::index_track_by_guid("feed", "", "Song".into()),
+            QueuedJob::index_release(None, None, None, "Album".into()),
+            QueuedJob::index_release(
+                None,
+                Some("https://rss.test/feed".into()),
+                None,
+                "Album".into(),
+            ),
+        ];
+        for (result, expected) in failures.into_iter().zip([
+            "The app did not download Song: its feed has no feed GUID and no feed URL.",
+            "The app did not download Song: the app needs a feed GUID and a track GUID to read the track from Music Index.",
+            "The app did not download Album: the release has no feed GUID and no feed URL.",
+            "The app did not download Album: the app needs a feed GUID to read the release from Music Index.",
+        ]) {
+            assert_eq!(result.unwrap_err().reason, expected);
+        }
+        let mut queue = DownloadQueue::default();
+        let job = feed_job(1, "guid");
+        let key = job.feed_key.clone();
+        queue.enqueue(job);
+        assert_eq!(
+            queue.removal_refusal(&key, "Album").as_deref(),
+            Some("The app did not remove Album: a download of this release is queued or running. Remove it after the download ends.")
+        );
+    }
+
+    #[test]
+    fn adr_0162_download_throttle_reports_include_the_wait_and_retry_counts() {
+        let mut queue = DownloadQueue::default();
+        queue.enqueue(feed_job(1, "guid"));
+        let job = queue.start_next().unwrap();
+        queue.host_throttled(
+            &job.identity,
+            job.job,
+            "rss.test",
+            Some(Duration::from_secs(1_000)),
+            recorded_time(),
+        );
+        assert_eq!(
+            queue.batch().unwrap().failures[0].error,
+            "rss.test sent HTTP 429 (Too Many Requests) and asked for a wait of 1,000 seconds. The app stopped the downloads from rss.test for this batch."
+        );
+        for (count, expected) in [
+            (1_usize, "rss.test sent HTTP 429 (Too Many Requests) 1 time. The app stopped the download of this release."),
+            (2, "rss.test sent HTTP 429 (Too Many Requests) 2 times. The app stopped the download of this release."),
+        ] {
+            assert_eq!(
+                message("playlist-download-tries-exhausted", &[("host", "rss.test".into()), ("tries", count.into())]),
+                expected
+            );
+        }
+        let mut queue = DownloadQueue::default();
+        let mut job = feed_job(1, "guid");
+        job.tries = MAX_TRIES;
+        queue.enqueue(job);
+        let job = queue.start_next().unwrap();
+        queue.host_throttled(&job.identity, job.job, "rss.test", None, recorded_time());
+        assert_eq!(
+            queue.batch().unwrap().failures[0].error,
+            "rss.test sent HTTP 429 (Too Many Requests) 3 times. The app stopped the download of this release."
+        );
     }
 
     /// ADR 0124 Decision 6: the latest job of a release decides its failed
