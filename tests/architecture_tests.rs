@@ -25734,17 +25734,69 @@ fn adr_0162_each_language_file_has_the_english_keys() {
     let english = adr_0162_locale_keys(&root.join("en"));
     assert!(!english.is_empty(), "Add the English Fluent files.");
     let mut missing = Vec::new();
-    for entry in fs::read_dir(root).expect("read the locale folders") {
+    for entry in fs::read_dir(&root).expect("read the locale folders") {
         let entry = entry.expect("read a locale folder");
         let language = entry.file_name().to_string_lossy().into_owned();
         if language != "en" && entry.path().is_dir() {
             let translated = adr_0162_locale_keys(&entry.path());
-            for (area, keys) in &english {
-                missing.extend(adr_0162_missing_keys(&language, keys, translated.get(area)));
+            if language == "fr-CA" {
+                let folder = root.join("fr");
+                let french = if folder.is_dir() {
+                    adr_0162_locale_keys(&folder)
+                } else {
+                    BTreeMap::new()
+                };
+                missing.extend(adr_0162_missing_quebec_base_keys(&french, &translated));
+            } else {
+                for (area, keys) in &english {
+                    missing.extend(adr_0162_missing_keys(&language, keys, translated.get(area)));
+                }
             }
         }
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn adr_0162_quebec_keys_must_exist_in_french() {
+    let french = BTreeMap::from([(
+        "shell".to_owned(),
+        adr_0162_file_keys(
+            "fr/shell.ftl",
+            "shell-inbox-tracks-title = Pistes\nshell-inbox-updates-title = Mises à jour",
+        ),
+    )]);
+    let mut quebec = BTreeMap::from([(
+        "shell".to_owned(),
+        adr_0162_file_keys("fr-CA/shell.ftl", "shell-inbox-tracks-title = Chansons"),
+    )]);
+    assert!(adr_0162_missing_quebec_base_keys(&french, &quebec).is_empty());
+    quebec
+        .get_mut("shell")
+        .unwrap()
+        .insert("shell-inbox-setup-title".to_owned());
+    assert_eq!(
+        adr_0162_missing_quebec_base_keys(&french, &quebec),
+        ["musicindex ADR 0162 R-LANG-8: `fr-CA/shell.ftl` has `shell-inbox-setup-title` without a text in `fr/shell.ftl`. Add the key to the French file."]
+    );
+}
+
+fn adr_0162_missing_quebec_base_keys(
+    french: &BTreeMap<String, BTreeSet<String>>,
+    quebec: &BTreeMap<String, BTreeSet<String>>,
+) -> Vec<String> {
+    let mut missing = Vec::new();
+    for (area, keys) in quebec {
+        let base_keys = french.get(area);
+        for key in keys {
+            if !base_keys.is_some_and(|base| base.contains(key)) {
+                missing.push(format!(
+                    "musicindex ADR 0162 R-LANG-8: `fr-CA/{area}.ftl` has `{key}` without a text in `fr/{area}.ftl`. Add the key to the French file."
+                ));
+            }
+        }
+    }
+    missing
 }
 
 #[test]

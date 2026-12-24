@@ -19,6 +19,7 @@ use musicindex_api::boost::{BoostRoutes, BoostShare, RouteRow, RouteSegment};
 use musicindex_relay_client::live_value::{DestinationKind, LiveValueDestination};
 
 use crate::api::PaymentRoute;
+use crate::localization;
 
 /// The separator of the names line and of the detail line (R-ROUTES-2 item 2).
 pub(crate) const PART_SEPARATOR: &str = " · ";
@@ -263,7 +264,7 @@ fn shared_routes(routes: &[PaymentRoute], percents: &[Option<f64>]) -> BoostRout
             msat: 0,
         })
         .collect();
-    BoostRoutes::new(&shares)
+    BoostRoutes::new(&shares, localization::language())
 }
 
 /// One segment of the bar, with the hover text of R-ROUTES-1 item 7.

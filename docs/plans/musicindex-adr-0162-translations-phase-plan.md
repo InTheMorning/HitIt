@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Part 1 of packet 001 and packet 002 are implemented. Part 2 of packet 001, the number format and the type `Language`, is Ready. It uses musicindex-lib `d4f48c3`, which has `Language::number_formatter` and `Language::FrCa`.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 and 002 are implemented. They use musicindex-lib `d4f48c3`. Packet 003 is next.
 
 ## Goal
 
@@ -46,9 +46,9 @@ The first packets contain the screens that a person uses in each session. The st
 
 | Packet | Area | Files | Literals | State |
 |---|---|---|---|---|
-| [001](../tasks/musicindex-adr-0162-task-001-the-label-module.md) | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Part 1 is implemented. Part 2 is Ready |
+| [001](../tasks/musicindex-adr-0162-task-001-the-label-module.md) | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Implemented |
 | [002](../tasks/musicindex-adr-0162-task-002-the-shell-labels.md) | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Implemented |
-| 003 | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Waits for the packet before it |
+| [003](../tasks/musicindex-adr-0162-task-003-the-library-and-list-labels.md) | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Ready. It has two runs |
 | 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Waits for the packet before it |
 | 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for the packet before it |
 | 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for the packet before it |
@@ -57,9 +57,9 @@ The first packets contain the screens that a person uses in each session. The st
 | 009 | Settings, sound setup, DJ grants, cached files | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Waits for the packet before it |
 | 010 | Tags and the metadata grid. See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Waits for the packet before it |
 | 011 | Startup, repair and Diagnostics | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
-| 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for 001 and the lib API |
+| 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for the language argument in each lib text function. `BoostRoutes::new` has it |
 | 013 | The French files and the Quebec French differences | `src/assets/locales/fr/`, `src/assets/locales/fr-CA/` | None | Waits for the musicindex glossary |
-| 014 | Dates and times in the language of the labels. See "The Language Of A Date" | `src/view_models/format.rs`, `src/view_models/status_bar.rs`, `src/localization.rs` | None | Waits for part 2 of 001 and for the new text of R-LANG-5 |
+| 014 | Dates and times in the language of the labels. See "The Language Of A Date" | `src/view_models/format.rs`, `src/view_models/status_bar.rs`, `src/localization.rs` | None | Waits for the new text of R-LANG-5 |
 
 Packet 007 is large. Its task file can divide it into two runs. Packets 002 to 011 run one after the other. They use the same build and the same file list in `src/localization.rs`. Packet 012 can start when the lib API exists. It needs the selected language of packet 001, but it does not wait for the area packets.
 
@@ -73,7 +73,7 @@ Operator choice of 2026-12-24, relayed by the orchestrator session: the suite ge
 - The guard fails when a `fr-CA` message has no `fr` message. It does not ask for each English key in `fr-CA`.
 - The words are in the French column of the musicindex glossary, `docs/glossary.md`. The mark `[fr-CA: WORD]` gives a Quebec word.
 
-Part 2 of packet 001 changes the lookup and the guard, because the language selection removes the region now. Packet 013 makes the files of the two languages.
+Packet 001 implements the lookup and the guard. Packet 013 makes the files of the two languages.
 
 ## The Two Uses Of A Metadata Name
 

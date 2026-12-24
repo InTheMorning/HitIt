@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 001: The Label Module
 
-Status: Part 1 is implemented - 2026-12-24. M1 to M8 are Green. Part 2, the number format and Quebec French, is Ready.
+Status: Implemented - 2026-12-24. Parts 1 and 2 are complete. M1 to M8 are Green.
 
 - Owner: musicindex ADR 0162 R-LANG-1 to R-LANG-4 and R-LANG-8 (musicindex commit `e06ebd4`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 001.
@@ -75,13 +75,14 @@ cargo test --offline --locked --test architecture_tests
 
 Prose and comments use Simplified Technical English: `/home/citizen/.agents/skills/asd-ste100/SKILL.md`.
 
-## Part 2, After The Lib Hash
+## Part 2: The Number Form And Quebec French
 
-The lib commit is `d4f48c38f9ab300d83f691d20228982f1341a6d2`. Before the run, the main session moves the pin of each musicindex-lib crate to it and adds the crate `musicindex-language` to `Cargo.toml`. A part 2 run changes `src/localization.rs` and `tests/architecture_tests.rs` only.
+The lib commit is `d4f48c38f9ab300d83f691d20228982f1341a6d2`. Before the run, the main session moves the pin of each musicindex-lib crate to it and adds the crate `musicindex-language` to `Cargo.toml`. A part 2 run changes `src/localization.rs`, `src/view_models/value_routes.rs` and `tests/architecture_tests.rs` only. Part 1 is complete: do part 2 only. The sections "Files To Change" and "The Inbox" are for part 1. The checks are those of "Acceptance Criteria", and in place of the `inbox` run, run `cargo test --offline --locked --lib value_routes`.
 
 - `build_bundle` calls `bundle.set_formatter(Some(language.number_formatter()))`. Write no number function and no adapter. Remove the comment about part 2. Do not set `minimum_fraction_digits`.
 - `Language` of `musicindex-language` replaces the private `LanguageIdentifier` selection. Use `unic_langid` only where `fluent-bundle` needs it.
-- A function `language() -> Language` gives the language that the HitIt labels use. If it has no caller in this packet, do not add an `allow` for dead code: leave the function out and report it.
+- A function `pub(crate) fn language() -> Language` gives the language that the HitIt labels use. With English files only, it gives `Language::En`, whatever the system language is.
+- `BoostRoutes::new` of the lib now has a second argument, the language. In `src/view_models/value_routes.rs`, give it `localization::language()`. Without this change, the crate does not compile. The other lib text functions wait for packet 012.
 - A test gives the full text of a message with a count for 0, 1, 2 and 1,000. In English, 1,000 shows as "1,000". With a sample French text, it shows the French separator.
 
 Part 2 also adds the lookup of Quebec French (operator choice of 2026-12-24):
