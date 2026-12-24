@@ -2,6 +2,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use crate::view_models::release_page::DownloadSlotState;
 
 /// The download state of a release row (ADR 0101 Decision 6, amended
@@ -54,15 +55,15 @@ impl ReleaseDownloadState {
     /// the accessibility label of the icon, so color is never the only
     /// signal.
     #[must_use]
-    pub(crate) const fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
-            Self::NotDownloaded => "Not in the Library",
-            Self::InLibrary => "In the Library",
-            Self::Queued => "Queued",
-            Self::Downloading => "Downloading",
-            Self::Partial { .. } => "Partly downloaded",
-            Self::Downloaded => "Downloaded",
-            Self::Failed => "Download failed",
+            Self::NotDownloaded => label("library-download-not-in-library"),
+            Self::InLibrary => label("library-download-in-library"),
+            Self::Queued => label("library-download-queued"),
+            Self::Downloading => label("library-download-downloading"),
+            Self::Partial { .. } => label("library-download-partial"),
+            Self::Downloaded => label("library-download-downloaded"),
+            Self::Failed => label("library-download-failed"),
         }
     }
 
@@ -71,7 +72,10 @@ impl ReleaseDownloadState {
     #[must_use]
     pub(crate) fn count_text(self) -> Option<String> {
         match self {
-            Self::Partial { downloaded, total } => Some(format!("{downloaded} of {total}")),
+            Self::Partial { downloaded, total } => Some(message(
+                "library-download-count",
+                &[("downloaded", downloaded.into()), ("total", total.into())],
+            )),
             Self::NotDownloaded
             | Self::InLibrary
             | Self::Queued
@@ -167,7 +171,13 @@ impl ReleaseDownloadStateVm {
     /// Adds the item title to the accessibility label.
     #[must_use]
     pub(crate) fn with_title(mut self, title: &str) -> Self {
-        self.a11y_label = format!("{}, {title}", self.a11y_label);
+        self.a11y_label = message(
+            "library-download-titled-accessible",
+            &[
+                ("state", self.a11y_label.as_str().into()),
+                ("title", title.into()),
+            ],
+        );
         self
     }
 
@@ -252,9 +262,12 @@ impl ReleaseDownloadStateVm {
     pub(crate) fn of_state(state: ReleaseDownloadState) -> Self {
         let word = state.word();
         let count_text = state.count_text();
-        let a11y_label = match &count_text {
-            Some(count) => format!("{word}, {count}"),
-            None => word.to_owned(),
+        let a11y_label = match state {
+            ReleaseDownloadState::Partial { downloaded, total } => message(
+                "library-download-partial-accessible",
+                &[("downloaded", downloaded.into()), ("total", total.into())],
+            ),
+            _ => word.to_owned(),
         };
         let (icon, color, tap) = match state {
             ReleaseDownloadState::NotDownloaded => (

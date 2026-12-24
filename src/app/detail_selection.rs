@@ -26,6 +26,7 @@ use crate::view_models::detail_selection::{
 use crate::view_models::list_page::{in_shown_order, ListPageKey};
 use crate::view_models::list_selection::FocusStep;
 use crate::view_models::search_results::IndexDetailDisplay;
+use crate::view_models::selection_action_bar::SelectionItem;
 use crate::view_models::selection_action_bar::{
     ListBarCommand, SelectionActionBarVm, SelectionActionKind,
 };
@@ -834,7 +835,7 @@ pub(super) fn top_list_bar_handler(cx: &mut Context<TopApp>) -> ListBarHandler {
 pub(super) fn detail_removal_items(
     rows: &DetailPageRows,
     selection: &DetailSelection,
-) -> (Vec<(LibraryRemovalIntent, String)>, &'static str) {
+) -> (Vec<(LibraryRemovalIntent, String)>, SelectionItem) {
     match rows {
         DetailPageRows::Tracks(_) => (
             rows.selected_tracks(selection)
@@ -845,7 +846,7 @@ pub(super) fn detail_removal_items(
                         .map(|id| (LibraryRemovalIntent::TrackId(id), row.title.clone()))
                 })
                 .collect(),
-            "track",
+            SelectionItem::Track,
         ),
         DetailPageRows::Releases(_)
         | DetailPageRows::FeedPage { .. }
@@ -874,7 +875,7 @@ pub(super) fn detail_removal_items(
                         )
                     })
                     .collect(),
-                "track",
+                SelectionItem::Track,
             )
         }
     }

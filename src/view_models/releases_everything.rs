@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use musicindex_search::name_order::order_key;
 
 use crate::api::Feed;
+use crate::localization::{label, message};
 use crate::view_models::download_progress::DownloadPhase;
 use crate::view_models::index_feed_singles::IndexFeedSingles;
 use crate::view_models::index_name_list::{
@@ -141,7 +142,7 @@ pub(crate) fn index_release_row(
     let feed_guid = feed.feed_guid.as_deref().filter(|guid| !guid.is_empty())?;
     let key = ReleaseKey::FeedGuid(feed_guid.to_owned());
     let phase = download_phase(&key);
-    let title = index_release_title(feed);
+    let title = index_release_display_title(feed);
     let track_count = feed
         .episode_count
         .and_then(|count| usize::try_from(count).ok())
@@ -161,8 +162,8 @@ pub(crate) fn index_release_row(
         // The element id of a Library row of the same key, so the row
         // keeps its identity when a download adds it to the Library.
         element_id: format!("music-release-row-{}", release_row_slug(&key)),
-        a11y_label: format!("Release: {title}"),
-        label: title,
+        a11y_label: message("library-release-row-accessible", &[("title", title.into())]),
+        label: title.to_owned(),
         secondary_text,
         thumbnail_href: feed.image_url.clone().filter(|url| !url.is_empty()),
         art: None,
@@ -210,7 +211,10 @@ pub(crate) fn recent_release_row(
     DestinationListRowVm {
         marked: false,
         element_id: format!("music-release-row-{}", release_row_slug(key)),
-        a11y_label: format!("Release: {}", display.label),
+        a11y_label: message(
+            "library-release-row-accessible",
+            &[("title", display.label.as_str().into())],
+        ),
         label: display.label.clone(),
         secondary_text: display.secondary_text.clone(),
         thumbnail_href: display.thumbnail_href.clone(),
@@ -232,12 +236,20 @@ pub(crate) fn recent_release_row(
 /// The title of a `MusicIndex` release row.
 #[must_use]
 pub(crate) fn index_release_title(feed: &Feed) -> String {
+    feed_release_title(feed)
+        .unwrap_or(UNTITLED_RELEASE)
+        .to_owned()
+}
+
+pub(crate) fn index_release_display_title(feed: &Feed) -> &str {
+    feed_release_title(feed).unwrap_or_else(|| label("library-release-row-untitled"))
+}
+
+fn feed_release_title(feed: &Feed) -> Option<&str> {
     feed.title
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty())
-        .unwrap_or(UNTITLED_RELEASE)
-        .to_owned()
 }
 
 /// The title of the loaded `MusicIndex` release `feed_guid`, for the

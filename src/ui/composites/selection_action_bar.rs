@@ -17,6 +17,7 @@ use gpui::{
     Window,
 };
 
+use crate::localization::label;
 use crate::ui::composites::confirmation_dialog::destructive_button_space;
 use crate::ui::composites::list_page_head::{
     reverse_toggle, sort_menu, view_control, ListReverseHandler, ListSortHandler, ListViewHandler,
@@ -271,9 +272,11 @@ pub(crate) type ListBarHandler = Rc<dyn Fn(ListBarCommand, &mut Window, &mut App
 pub(crate) fn list_bar_playlists(playlists: Vec<PlaylistOption>) -> SelectionActionBarPlaylists {
     SelectionActionBarPlaylists {
         playlists,
-        new_playlist_a11y_label: SharedString::from("Create a new playlist"),
-        back_a11y_label: SharedString::from("Back to playlist choices"),
-        create_a11y_label: SharedString::from("Create playlist and add the selection"),
+        new_playlist_a11y_label: SharedString::from(label("library-playlist-create-accessible")),
+        back_a11y_label: SharedString::from(label("library-playlist-choices-back-accessible")),
+        create_a11y_label: SharedString::from(label(
+            "library-selection-create-playlist-accessible",
+        )),
     }
 }
 

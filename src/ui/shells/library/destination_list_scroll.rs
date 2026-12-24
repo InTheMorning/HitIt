@@ -13,20 +13,36 @@
 use gpui::{div, list, prelude::*, AnyElement, App, Context, Styled, Window};
 
 use crate::library::LibraryApp;
+use crate::localization::label;
 use crate::ui::composites::music_column_scroll::{music_column_list_scrollbar, MusicColumnList};
 use crate::ui::composites::page_scroll_content::page_scroll_content;
 use crate::ui::style::spacing;
 use crate::ui::tokens::SemanticColor;
 
+#[derive(Clone, Copy)]
+pub(crate) enum DestinationListKind {
+    Artists,
+    Releases,
+}
+
+impl DestinationListKind {
+    fn empty_label(self) -> &'static str {
+        match self {
+            Self::Artists => label("library-list-artists-empty"),
+            Self::Releases => label("library-list-releases-empty"),
+        }
+    }
+}
+
 /// The virtual list of a Releases or Artists destination list (ADR 0084
 /// task 037, Design step 9). `render_item` renders the item at one index,
 /// and `item_count` is the count of items in `list_state`. With no item,
-/// the list shows "No `empty_label` yet" and no `list` element (Design
+/// the list shows its empty state (Design
 /// step 13).
 pub(crate) fn render_destination_virtual_list(
     list_state: &MusicColumnList,
     item_count: usize,
-    empty_label: &'static str,
+    kind: DestinationListKind,
     render_item: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
@@ -45,7 +61,7 @@ pub(crate) fn render_destination_virtual_list(
                         SemanticColor::TertiaryLabel,
                         None,
                     ))
-                    .child(format!("No {empty_label} yet")),
+                    .child(kind.empty_label()),
             )
             .into_any_element();
     }

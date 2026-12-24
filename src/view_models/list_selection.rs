@@ -20,6 +20,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::localization::message;
+
 /// A keyboard focus step (ADR 0084 Decision 10): Up, Down, Page Up, Page
 /// Down, Home and End.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -418,7 +420,10 @@ impl RowSelectionVm {
             checkbox_visible: selecting,
             check_state: RowCheckState::from_checked(checked),
             focused,
-            checkbox_a11y_label: format!("Select {title}"),
+            checkbox_a11y_label: message(
+                "library-row-select-accessible",
+                &[("title", title.into())],
+            ),
         }
     }
 
@@ -436,8 +441,13 @@ impl RowSelectionVm {
         selecting: bool,
     ) -> Self {
         let checkbox_a11y_label = match check_state {
-            RowCheckState::Mixed => format!("{title}, some singles selected"),
-            RowCheckState::Checked | RowCheckState::Clear => format!("Select {title}"),
+            RowCheckState::Mixed => message(
+                "library-row-select-mixed-accessible",
+                &[("title", title.into())],
+            ),
+            RowCheckState::Checked | RowCheckState::Clear => {
+                message("library-row-select-accessible", &[("title", title.into())])
+            }
         };
         Self {
             checkbox_visible: selecting,

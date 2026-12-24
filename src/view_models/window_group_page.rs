@@ -15,9 +15,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::localization::{label, message};
 use crate::view_models::album_page::AlbumNameLinkVm;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
-use crate::view_models::format::plural;
 use crate::view_models::index_feed_singles::IndexFeedSingles;
 use crate::view_models::library::{
     AlbumNode, ArtistNode, BusyItems, ContentListRowDisplay, ContentListRowKind, LibraryTree,
@@ -36,11 +36,6 @@ use crate::view_models::window_groups::{
 };
 use crate::view_models::workspace::ReleaseKey;
 
-/// The empty state of a window group page whose window has no loaded row
-/// (packet 004 decision D9).
-pub(crate) const WINDOW_GROUP_EMPTY_MESSAGE: &str =
-    "The loaded Releases hold no single of this window.";
-
 /// The title of a window group page and its label, for example
 /// "jSmovie · 9 singles" (packet 004 decision D14). No member gives the
 /// artist name alone.
@@ -49,7 +44,10 @@ pub(crate) fn window_group_title(artist: &str, count: usize) -> String {
     if count == 0 {
         return artist.to_owned();
     }
-    format!("{artist} · {count} single{}", plural(count))
+    message(
+        "library-window-page-title",
+        &[("artist", artist.into()), ("count", count.into())],
+    )
 }
 
 /// The page of one window group (ADR 0086 Decision 4).
@@ -221,7 +219,7 @@ impl WindowGroupPageVm {
                 main_action: None,
                 all_singles_link,
                 art: None,
-                empty_message: Some(WINDOW_GROUP_EMPTY_MESSAGE),
+                empty_message: Some(label("library-window-page-empty")),
             };
         }
 

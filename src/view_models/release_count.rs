@@ -3,17 +3,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::localization::message;
 use crate::view_models::artist_identity::ARTIST_ROW_SEPARATOR;
 
-/// The words of each kind, singular and plural, in the fixed order of the
-/// text: albums, EPs, singles, playlists. The track counts of a map give an
-/// album or a single only.
-const KIND_WORDS: [(&str, &str); 4] = [
-    ("album", "albums"),
-    ("EP", "EPs"),
-    ("single", "singles"),
-    ("playlist", "playlists"),
-];
 const ALBUM: usize = 0;
 const SINGLE: usize = 2;
 
@@ -72,7 +64,16 @@ pub(crate) fn with_link_count(
 }
 
 fn total_text(total: i64) -> String {
-    format!("{total} release{}", if total == 1 { "" } else { "s" })
+    message(
+        "library-release-count-total",
+        &[(
+            "count",
+            usize::try_from(total).map_or_else(
+                |_| total.to_string().into(),
+                crate::localization::Value::from,
+            ),
+        )],
+    )
 }
 
 /// The release count of each kind, or `None` when the map is not valid.
@@ -102,13 +103,25 @@ fn kinds_text(kinds: [i64; 4]) -> String {
         .iter()
         .take(2)
         .map(|&(kind, count)| {
-            let (one, many) = KIND_WORDS[kind];
-            format!("{count} {}", if count == 1 { one } else { many })
+            let count = usize::try_from(count).expect("convert a positive release count");
+            match kind {
+                ALBUM => message("library-release-count-albums", &[("count", count.into())]),
+                1 => message("library-release-count-eps", &[("count", count.into())]),
+                SINGLE => message("library-release-count-singles", &[("count", count.into())]),
+                _ => message(
+                    "library-release-count-playlists",
+                    &[("count", count.into())],
+                ),
+            }
         })
         .collect();
     let more: i64 = present.iter().skip(2).map(|&(_, count)| count).sum();
     if more > 0 {
-        parts.push(format!("{more} more"));
+        let count = usize::try_from(more).expect("convert a positive release count");
+        parts.push(message(
+            "library-release-count-more",
+            &[("count", count.into())],
+        ));
     }
     parts.join(ARTIST_ROW_SEPARATOR)
 }

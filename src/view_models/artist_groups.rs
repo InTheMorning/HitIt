@@ -12,6 +12,7 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::ArtistNameRow;
+use crate::localization::{label, message};
 use crate::view_models::artist_identity::NameFeedMatches;
 use crate::view_models::artists_everything::{
     classify_index_artist, group_rows, sort_by_newest, IndexArtistClass, LibraryArtistRow,
@@ -51,26 +52,22 @@ impl ArtistGroup {
 
     /// The heading words of the group, as the site shows them.
     #[must_use]
-    pub(crate) const fn heading(self) -> &'static str {
+    pub(crate) fn heading(self) -> &'static str {
         match self {
-            Self::Stated => "Stated artists",
-            Self::Inferred => "Artists \u{b7} role from the release",
-            Self::Names => "Artist names with no feed",
+            Self::Stated => label("library-artist-group-stated"),
+            Self::Inferred => label("library-artist-group-inferred"),
+            Self::Names => label("library-artist-group-names"),
         }
     }
 
     /// The line under the heading. The names group says that no artist
     /// feed confirms its names (R-ARTIST-1 item 5).
     #[must_use]
-    pub(crate) const fn intro(self) -> &'static str {
+    pub(crate) fn intro(self) -> &'static str {
         match self {
-            Self::Stated => "These feeds state rel=\"artist\".",
-            Self::Inferred => {
-                "No feed states rel=\"artist\". The releases link back and credit this name."
-            }
-            Self::Names => {
-                "These names come only from release credits. No artist feed confirms them."
-            }
+            Self::Stated => label("library-artist-group-stated-intro"),
+            Self::Inferred => label("library-artist-group-inferred-intro"),
+            Self::Names => label("library-artist-group-names-intro"),
         }
     }
 
@@ -135,7 +132,10 @@ pub(crate) struct ArtistGroupHeadingVm {
 impl ArtistGroupHeadingVm {
     fn new(group: ArtistGroup, count: Option<usize>) -> Self {
         let title = match count {
-            Some(count) => format!("{} \u{b7} {}", group.heading(), with_thousands(count)),
+            Some(count) => message(
+                "library-artist-group-count",
+                &[("heading", group.heading().into()), ("count", count.into())],
+            ),
             None => group.heading().to_owned(),
         };
         Self {
@@ -145,19 +145,6 @@ impl ArtistGroupHeadingVm {
             intro: group.intro(),
         }
     }
-}
-
-/// `count` with a comma between each three digits.
-fn with_thousands(count: usize) -> String {
-    let digits = count.to_string();
-    let mut text = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
 }
 
 /// One group of the Artists list: its heading, its rows, and its own status
@@ -546,8 +533,11 @@ fn group_status(
 fn show_more(group: ArtistGroup, available: bool) -> IndexListStatusRowVm {
     IndexListStatusRowVm::LoadMore(IndexListActionDisplay {
         id: format!("{STATUS_ID_PREFIX}{}-show-more", group.slug()),
-        label: "Show more",
-        a11y_label: format!("Show more: {}", group.heading()),
+        label: label("library-artist-group-show-more"),
+        a11y_label: message(
+            "library-artist-group-show-more-accessible",
+            &[("heading", group.heading().into())],
+        ),
         available,
     })
 }
@@ -610,10 +600,22 @@ mod tests {
     /// each three digits.
     #[test]
     fn adr_0057_r_site_15_counts_have_thousands_separators() {
-        assert_eq!(with_thousands(7), "7");
-        assert_eq!(with_thousands(280), "280");
-        assert_eq!(with_thousands(1_773), "1,773");
-        assert_eq!(with_thousands(1_234_567), "1,234,567");
+        assert_eq!(
+            ArtistGroupHeadingVm::new(ArtistGroup::Stated, Some(7)).title,
+            "Stated artists · 7"
+        );
+        assert_eq!(
+            ArtistGroupHeadingVm::new(ArtistGroup::Stated, Some(280)).title,
+            "Stated artists · 280"
+        );
+        assert_eq!(
+            ArtistGroupHeadingVm::new(ArtistGroup::Stated, Some(1_773)).title,
+            "Stated artists · 1,773"
+        );
+        assert_eq!(
+            ArtistGroupHeadingVm::new(ArtistGroup::Stated, Some(1_234_567)).title,
+            "Stated artists · 1,234,567"
+        );
     }
 
     /// Musicindex ADR 0057 R-ARTIST-1 item 1: the order of the groups is the

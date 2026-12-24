@@ -5,7 +5,8 @@
 use crate::application::library_removal::{
     LibraryRemovalImpact, LibraryRemovalPlan, LibraryRemovalTarget,
 };
-use crate::view_models::format::plural;
+use crate::localization::{label, message};
+use crate::view_models::selection_action_bar::SelectionItem;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct LibraryRemovalConfirmationDisplay {
@@ -59,24 +60,24 @@ impl LibraryRemovalConfirmationState {
         let message = removal_impact_message(plan.impact());
         match plan.impact() {
             LibraryRemovalImpact::Track { .. } => Some(LibraryRemovalConfirmationDisplay {
-                title: "Remove Track from Library?",
+                title: label("library-removal-track-title"),
                 message,
                 cancel_button_id: "library-removal-cancel",
-                cancel_label: "Cancel",
-                cancel_a11y_label: "Cancel removing track from library",
+                cancel_label: label("library-removal-cancel"),
+                cancel_a11y_label: label("library-removal-track-cancel-accessible"),
                 remove_button_id: "library-removal-confirm",
-                remove_label: "Remove",
-                remove_a11y_label: "Remove track from library",
+                remove_label: label("library-removal-confirm"),
+                remove_a11y_label: label("library-removal-track-confirm-accessible"),
             }),
             LibraryRemovalImpact::Feed { .. } => Some(LibraryRemovalConfirmationDisplay {
-                title: "Remove Album from Library?",
+                title: label("library-removal-album-title"),
                 message,
                 cancel_button_id: "library-removal-cancel",
-                cancel_label: "Cancel",
-                cancel_a11y_label: "Cancel removing album from library",
+                cancel_label: label("library-removal-cancel"),
+                cancel_a11y_label: label("library-removal-album-cancel-accessible"),
                 remove_button_id: "library-removal-confirm",
-                remove_label: "Remove",
-                remove_a11y_label: "Remove album from library",
+                remove_label: label("library-removal-confirm"),
+                remove_a11y_label: label("library-removal-album-confirm-accessible"),
             }),
         }
     }
@@ -96,71 +97,43 @@ impl LibraryRemovalConfirmationState {
 /// removal confirmation" reuses this for each item of a selection).
 #[must_use]
 pub(crate) fn removal_impact_message(impact: LibraryRemovalImpact) -> String {
-    match impact {
+    let (is_track, playlists, cue) = match impact {
         LibraryRemovalImpact::Track {
             playlist_reference_count,
             show_cue_reference_count,
-        } => {
-            if playlist_reference_count == 0 && show_cue_reference_count == 0 {
-                "This track is in no playlist. Removing it takes it out of the library.".to_owned()
-            } else if show_cue_reference_count == 0 {
-                let playlist_label = if playlist_reference_count == 1 {
-                    "playlist"
-                } else {
-                    "playlists"
-                };
-                format!("This track is in {playlist_reference_count} {playlist_label}. Removing it from the library will make it unavailable for playlist playback.")
-            } else if playlist_reference_count == 0 {
-                let cue_entry_label = if show_cue_reference_count == 1 {
-                    "cue entry"
-                } else {
-                    "cue entries"
-                };
-                format!("The Show cue has {show_cue_reference_count} {cue_entry_label} for this track. Removing it from the library makes it unavailable for playback.")
-            } else {
-                let playlist_label = if playlist_reference_count == 1 {
-                    "playlist"
-                } else {
-                    "playlists"
-                };
-                let cue_entry_label = if show_cue_reference_count == 1 {
-                    "cue entry"
-                } else {
-                    "cue entries"
-                };
-                format!("This track is in {playlist_reference_count} {playlist_label}. The Show cue also has {show_cue_reference_count} {cue_entry_label} for this track. Removing it from the library will make it unavailable for playback.")
-            }
-        }
+        } => (true, playlist_reference_count, show_cue_reference_count),
         LibraryRemovalImpact::Feed {
             playlist_track_count,
             show_cue_track_count,
-        } => {
-            let tracks = |count: i64| {
-                if count == 1 {
-                    "1 track from this album is".to_owned()
-                } else {
-                    format!("{count} tracks from this album are")
-                }
-            };
-            match (playlist_track_count, show_cue_track_count) {
-                (0, 0) => "No track from this album is in a playlist. Removing the album takes its tracks out of the library."
-                    .to_owned(),
-                (0, cue_count) => format!(
-                    "{} in the Show cue. Removing the album makes them unavailable for playback.",
-                    tracks(cue_count)
-                ),
-                (1, 0) => "1 track from this album is in playlists. Removing it from the library will make it unavailable for playlist playback.".to_owned(),
-                (playlist_count, 0) => format!(
-                    "{playlist_count} tracks from this album are in playlists. Removing them from the library will make them unavailable for playlist playback."
-                ),
-                (playlist_count, cue_count) => format!(
-                    "{} in playlists. {} in the Show cue. Removing the album makes them unavailable for playback.",
-                    tracks(playlist_count),
-                    tracks(cue_count)
-                ),
-            }
-        }
+        } => (false, playlist_track_count, show_cue_track_count),
+    };
+    let (playlists_value, cue_value) = (reference_count(playlists), reference_count(cue));
+    match (is_track, playlists == 0, cue == 0) {
+        (true, true, true) => label("library-removal-track-no-references").to_owned(),
+        (true, false, true) => message(
+            "library-removal-track-playlists",
+            &[("playlists", playlists_value)],
+        ),
+        (true, true, false) => message("library-removal-track-cue", &[("cue", cue_value)]),
+        (true, false, false) => message(
+            "library-removal-track-playlists-and-cue",
+            &[("playlists", playlists_value), ("cue", cue_value)],
+        ),
+        (false, true, true) => label("library-removal-album-no-references").to_owned(),
+        (false, false, true) => message(
+            "library-removal-album-playlists",
+            &[("playlists", playlists_value)],
+        ),
+        (false, true, false) => message("library-removal-album-cue", &[("cue", cue_value)]),
+        (false, false, false) => message(
+            "library-removal-album-playlists-and-cue",
+            &[("playlists", playlists_value), ("cue", cue_value)],
+        ),
     }
+}
+
+fn reference_count(count: i64) -> crate::localization::Value<'static> {
+    usize::try_from(count).map_or_else(|_| count.to_string().into(), Into::into)
 }
 
 /// One item of a selection removal confirmation (ADR 0084 Decision 10).
@@ -223,7 +196,7 @@ pub(crate) struct SelectionRemovalConfirmationDisplay {
 pub(crate) struct SelectionRemovalConfirmationState {
     pending: Vec<SelectionRemovalPendingItem>,
     /// The singular noun of one item, for example "track" or "release".
-    item_noun: &'static str,
+    item_noun: SelectionItem,
 }
 
 impl SelectionRemovalConfirmationState {
@@ -231,7 +204,7 @@ impl SelectionRemovalConfirmationState {
     pub(crate) const fn new() -> Self {
         Self {
             pending: Vec::new(),
-            item_noun: "item",
+            item_noun: SelectionItem::Item,
         }
     }
 
@@ -240,7 +213,7 @@ impl SelectionRemovalConfirmationState {
     /// no removable item.
     pub(crate) fn open(
         &mut self,
-        item_noun: &'static str,
+        item_noun: SelectionItem,
         items: Vec<SelectionRemovalPendingItem>,
     ) {
         self.item_noun = item_noun;
@@ -253,20 +226,36 @@ impl SelectionRemovalConfirmationState {
             return None;
         }
         let count = self.pending.len();
-        let noun = format!("{}{}", self.item_noun, plural(count));
         Some(SelectionRemovalConfirmationDisplay {
-            title: format!("Remove {count} {noun} from the Library?"),
+            title: match self.item_noun {
+                SelectionItem::Item => message(
+                    "library-removal-selection-title-item",
+                    &[("count", count.into())],
+                ),
+                SelectionItem::Track => message(
+                    "library-removal-selection-title-track",
+                    &[("count", count.into())],
+                ),
+                SelectionItem::Release => message(
+                    "library-removal-selection-title-release",
+                    &[("count", count.into())],
+                ),
+                SelectionItem::Single => message(
+                    "library-removal-selection-title-single",
+                    &[("count", count.into())],
+                ),
+            },
             items: self
                 .pending
                 .iter()
                 .map(|item| item.display.clone())
                 .collect(),
             cancel_button_id: "library-selection-removal-cancel",
-            cancel_label: "Cancel",
-            cancel_a11y_label: "Cancel removing the selection from the library",
+            cancel_label: label("library-removal-cancel"),
+            cancel_a11y_label: label("library-removal-selection-cancel-accessible"),
             remove_button_id: "library-selection-removal-confirm",
-            remove_label: "Remove",
-            remove_a11y_label: "Remove the selection from the library",
+            remove_label: label("library-removal-confirm"),
+            remove_a11y_label: label("library-removal-selection-confirm-accessible"),
         })
     }
 
@@ -279,7 +268,7 @@ impl SelectionRemovalConfirmationState {
     /// follows each result.
     pub(crate) fn take_pending_items(
         &mut self,
-    ) -> (Vec<(LibraryRemovalTarget, String)>, &'static str) {
+    ) -> (Vec<(LibraryRemovalTarget, String)>, SelectionItem) {
         let items = self
             .pending
             .drain(..)
@@ -297,7 +286,7 @@ pub(crate) struct SelectionRemovalReport {
     waiting: Vec<(LibraryRemovalTarget, String)>,
     failures: Vec<(String, String)>,
     total: usize,
-    item_noun: &'static str,
+    item_noun: SelectionItem,
 }
 
 impl SelectionRemovalReport {
@@ -305,7 +294,7 @@ impl SelectionRemovalReport {
     #[must_use]
     pub(crate) fn start(
         items: Vec<(LibraryRemovalTarget, String)>,
-        item_noun: &'static str,
+        item_noun: SelectionItem,
     ) -> Self {
         Self {
             total: items.len(),
@@ -353,18 +342,54 @@ impl SelectionRemovalReport {
             return None;
         }
         let removed = self.total - self.failures.len();
-        let plural = if self.total == 1 { "" } else { "s" };
         let failed: Vec<String> = self
             .failures
             .iter()
-            .map(|(title, error)| format!("{title} ({error})"))
+            .map(|(title, error)| {
+                message(
+                    "library-removal-failed-item",
+                    &[
+                        ("title", title.as_str().into()),
+                        ("error", error.as_str().into()),
+                    ],
+                )
+            })
             .collect();
-        Some(format!(
-            "The app removed {removed} of {} {}{plural}. It could not remove: {}.",
-            self.total,
-            self.item_noun,
-            failed.join(", ")
-        ))
+        let failed = failed.join(", ");
+        Some(match self.item_noun {
+            SelectionItem::Item => message(
+                "library-removal-report-item",
+                &[
+                    ("removed", removed.into()),
+                    ("total", self.total.into()),
+                    ("failures", failed.as_str().into()),
+                ],
+            ),
+            SelectionItem::Track => message(
+                "library-removal-report-track",
+                &[
+                    ("removed", removed.into()),
+                    ("total", self.total.into()),
+                    ("failures", failed.as_str().into()),
+                ],
+            ),
+            SelectionItem::Release => message(
+                "library-removal-report-release",
+                &[
+                    ("removed", removed.into()),
+                    ("total", self.total.into()),
+                    ("failures", failed.as_str().into()),
+                ],
+            ),
+            SelectionItem::Single => message(
+                "library-removal-report-single",
+                &[
+                    ("removed", removed.into()),
+                    ("total", self.total.into()),
+                    ("failures", failed.as_str().into()),
+                ],
+            ),
+        })
     }
 }
 
@@ -414,7 +439,7 @@ mod tests {
                 (LibraryRemovalTarget::Track(2), "Whispers".to_owned()),
                 (LibraryRemovalTarget::Track(3), "Motive to Kill".to_owned()),
             ],
-            "track",
+            SelectionItem::Track,
         );
         report.record_failure(LibraryRemovalTarget::Track(1), "file is locked");
         assert_eq!(report.failure_text(), None, "items still wait");
@@ -431,7 +456,7 @@ mod tests {
                 LibraryRemovalTarget::Feed(9),
                 "Biological Weapon".to_owned(),
             )],
-            "release",
+            SelectionItem::Release,
         );
         assert!(clean.waits_for(LibraryRemovalTarget::Feed(9)));
         clean.record_done(LibraryRemovalTarget::Feed(9));
@@ -578,7 +603,7 @@ mod tests {
             ),
         ];
 
-        state.open("track", items);
+        state.open(SelectionItem::Track, items);
         let display = state
             .pending_display()
             .expect("a non-empty selection waits for the operator");
@@ -600,7 +625,7 @@ mod tests {
     #[test]
     fn adr_0084_selection_r9_07_no_confirmation_with_no_items() {
         let mut state = SelectionRemovalConfirmationState::new();
-        state.open("track", Vec::new());
+        state.open(SelectionItem::Track, Vec::new());
         assert!(state.pending_display().is_none());
     }
 
@@ -610,7 +635,7 @@ mod tests {
     fn selection_removal_confirmation_cancel_clears_pending_items() {
         let mut state = SelectionRemovalConfirmationState::new();
         state.open(
-            "release",
+            SelectionItem::Release,
             vec![SelectionRemovalPendingItem::new(
                 LibraryRemovalPlan::new(
                     LibraryRemovalTarget::Feed(9),
@@ -634,7 +659,7 @@ mod tests {
     fn selection_removal_confirmation_takes_each_pending_target() {
         let mut state = SelectionRemovalConfirmationState::new();
         state.open(
-            "track",
+            SelectionItem::Track,
             vec![
                 SelectionRemovalPendingItem::new(
                     LibraryRemovalPlan::new(
@@ -670,7 +695,7 @@ mod tests {
                 (LibraryRemovalTarget::Track(2), "B".to_owned())
             ]
         );
-        assert_eq!(item_noun, "track");
+        assert_eq!(item_noun, SelectionItem::Track);
         assert!(state.pending_display().is_none());
     }
 }

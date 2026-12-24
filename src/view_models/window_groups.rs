@@ -19,8 +19,9 @@ use std::rc::Rc;
 
 use chrono::Datelike;
 
+use crate::localization::{label, message};
 use crate::view_models::artist_identity::{
-    ArtistIdentity, NameFeedMatch, NameFeedMatches, UNKNOWN_ARTIST_TEXT,
+    unknown_artist_label, ArtistIdentity, NameFeedMatch, NameFeedMatches, UNKNOWN_ARTIST_TEXT,
 };
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::format::{fmt_date, fmt_month_day};
@@ -28,7 +29,6 @@ use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::library::{
     release_kind_of_feed_result, tree_name_feed_matches, AlbumNode, ArtistNode,
     ContentListLibraryBadgeState, ContentListRowDisplay, ContentListRowKind, LibraryTree,
-    IN_LIBRARY_STATE_LABEL, NEW_RELEASE_LABEL,
 };
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::named_feeds::group_title;
@@ -44,17 +44,16 @@ const SECONDS_PER_DAY: i64 = 86_400;
 /// row id of the anchor follows it.
 pub(crate) const WINDOW_GROUP_ELEMENT_PREFIX: &str = "music-window-group-";
 
-/// The text after the count of a group whose window is open (ADR 0086
-/// Decision 5), for example "13+ Singles".
-pub(crate) const OPEN_COUNT_SUFFIX: &str = "+";
-
 /// The kind badge of a group of `count` singles (ADR 0086 Decision 5). A
 /// closed window gives "13 Singles". An open window gives "13+ Singles",
 /// because an older page can add singles to the group.
 #[must_use]
 pub(crate) fn window_group_count_badge(count: usize, window_closed: bool) -> String {
-    let suffix = if window_closed { "" } else { OPEN_COUNT_SUFFIX };
-    format!("{count}{suffix} Singles")
+    if window_closed {
+        message("library-window-count-closed", &[("count", count.into())])
+    } else {
+        message("library-window-count-open", &[("count", count.into())])
+    }
 }
 
 /// The accessibility label of a group tile. An open window says "or more",
@@ -67,16 +66,34 @@ fn window_group_a11y_label(
     state: WindowGroupStateVm,
     window_closed: bool,
 ) -> String {
-    let count_words = if window_closed { "" } else { " or more" };
-    let mut label = format!(
-        "{title}: {count}{count_words} singles, {date_span}, {}",
-        state.word()
-    );
-    if let Some(count_text) = state.count_text() {
-        label.push_str(", ");
-        label.push_str(&count_text);
+    let (status, in_library) = match state {
+        WindowGroupStateVm::New { in_library: 0 } => ("new", 0),
+        WindowGroupStateVm::New { in_library } => ("partial", in_library),
+        WindowGroupStateVm::InLibrary => ("in-library", 0),
+    };
+    if window_closed {
+        message(
+            "library-window-closed-accessible",
+            &[
+                ("title", title.into()),
+                ("count", count.into()),
+                ("dates", date_span.into()),
+                ("status", status.into()),
+                ("inLibrary", in_library.into()),
+            ],
+        )
+    } else {
+        message(
+            "library-window-open-accessible",
+            &[
+                ("title", title.into()),
+                ("count", count.into()),
+                ("dates", date_span.into()),
+                ("status", status.into()),
+                ("inLibrary", in_library.into()),
+            ],
+        )
     }
-    label
 }
 
 /// The window length of the groups, in days (ADR 0086 Decision 7). The
@@ -342,7 +359,13 @@ pub(crate) fn window_span_text(oldest: i64, anchor: i64) -> String {
     } else {
         (fmt_date(oldest), fmt_date(anchor))
     };
-    format!("{} to {}", from.unwrap_or_default(), to.unwrap_or_default())
+    message(
+        "library-window-date-span",
+        &[
+            ("from", from.unwrap_or_default().into()),
+            ("to", to.unwrap_or_default().into()),
+        ],
+    )
 }
 
 /// The state of a group (ADR 0086 Decision 3, ADR 0084 Decision 8).
@@ -371,8 +394,8 @@ impl WindowGroupStateVm {
     #[must_use]
     pub(crate) fn word(&self) -> &'static str {
         match self {
-            Self::New { .. } => NEW_RELEASE_LABEL,
-            Self::InLibrary => IN_LIBRARY_STATE_LABEL,
+            Self::New { .. } => label("library-window-status-new"),
+            Self::InLibrary => label("library-window-status-in-library"),
         }
     }
 
@@ -381,7 +404,10 @@ impl WindowGroupStateVm {
     #[must_use]
     pub(crate) fn count_text(&self) -> Option<String> {
         match self {
-            Self::New { in_library } if *in_library > 0 => Some(format!("{in_library} in library")),
+            Self::New { in_library } if *in_library > 0 => Some(message(
+                "library-window-in-library-count",
+                &[("count", (*in_library).into())],
+            )),
             Self::New { .. } | Self::InLibrary => None,
         }
     }
@@ -781,7 +807,7 @@ fn row_window_facts(
     let (Some(display), Some(remote), Some(feed_guid)) = (display, remote, feed_guid) else {
         return RowWindowFacts {
             entry,
-            title: UNKNOWN_ARTIST_TEXT.to_owned(),
+            title: unknown_artist_label().to_owned(),
             title_from_feed: false,
             joined_by_name: false,
         };
@@ -813,7 +839,7 @@ fn row_window_facts(
         .as_deref()
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .unwrap_or(UNKNOWN_ARTIST_TEXT);
+        .unwrap_or_else(|| unknown_artist_label());
     let (feeds, fallback) = albums
         .get(feed_guid)
         .map_or((&remote.named_feeds, fallback), |(artist, album)| {
@@ -1210,7 +1236,6 @@ mod tests {
     fn adr_0086_pager_windows_r13_count_badge() {
         assert_eq!(window_group_count_badge(13, false), "13+ Singles");
         assert_eq!(window_group_count_badge(13, true), "13 Singles");
-        assert_eq!(OPEN_COUNT_SUFFIX, "+");
     }
 
     /// R86-2-21: the art is the anchor cover as a square, or the entity

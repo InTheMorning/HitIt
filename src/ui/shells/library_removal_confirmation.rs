@@ -4,6 +4,7 @@
 
 use gpui::{App, Context, SharedString, Window};
 
+use crate::localization::{label, message};
 use crate::ui::composites::{
     open_confirmation_dialog, ConfirmationDialogDisplay, ConfirmationDialogHandlers,
     ConfirmationDialogItem,
@@ -78,9 +79,7 @@ fn selection_confirmation_display(
         form: None,
         section: None,
         title: SharedString::from(display.title),
-        message: SharedString::from(
-            "Review each item below. \"Remove\" takes every one out of the Library.",
-        ),
+        message: SharedString::from(label("library-removal-selection-review")),
         cancel_button_id: SharedString::from(display.cancel_button_id),
         cancel_label: SharedString::from(display.cancel_label),
         cancel_a11y_label: SharedString::from(display.cancel_a11y_label),
@@ -104,7 +103,10 @@ fn selection_removal_item(item: SelectionRemovalItemDisplay) -> ConfirmationDial
         None
     } else {
         Some((
-            SharedString::from(format!("In: {}", item.referring_playlists.join(", "))),
+            SharedString::from(message(
+                "library-removal-selection-referring-playlists",
+                &[("playlists", item.referring_playlists.join(", ").into())],
+            )),
             SemanticColor::WarningLabel,
         ))
     };

@@ -15,6 +15,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use crate::view_models::album_page::AlbumPageAction;
 use crate::view_models::detail_selection::LibraryReleaseFacts;
 use crate::view_models::release_kind::ReleaseKind;
@@ -23,17 +24,15 @@ use crate::view_models::release_page::{
 };
 use crate::view_models::workspace::ReleaseKey;
 
-/// The tooltip of the "⋯" button of a release row.
-const RELEASE_MENU_TRIGGER_TOOLTIP: &str = "More actions";
-
-/// The labels of the "Add to playlist" level of a release row menu.
-const RELEASE_ROW_PLAYLIST_LEVEL: TrackRowPlaylistLevelVm = TrackRowPlaylistLevelVm {
-    back_text: "Back",
-    back_a11y_label: "Back to release actions",
-    new_playlist_a11y_label: "Create a new playlist",
-    back_to_choices_a11y_label: "Back to playlist choices",
-    create_a11y_label: "Create playlist and add release",
-};
+fn release_row_playlist_level() -> TrackRowPlaylistLevelVm {
+    TrackRowPlaylistLevelVm {
+        back_text: label("library-release-menu-back"),
+        back_a11y_label: label("library-release-menu-back-accessible"),
+        new_playlist_a11y_label: label("library-playlist-create-accessible"),
+        back_to_choices_a11y_label: label("library-playlist-choices-back-accessible"),
+        create_a11y_label: label("library-release-menu-create-playlist-accessible"),
+    }
+}
 
 /// The Library state of one release row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -215,12 +214,13 @@ pub(crate) struct ReleaseRowActionFacts<'a> {
 /// last.
 #[must_use]
 pub(crate) fn release_row_menu(facts: &ReleaseRowActionFacts<'_>) -> Option<ReleaseRowMenuVm> {
+    use ReleaseKind::{Album, Ep, Single};
+
     if facts.selecting {
         return None;
     }
     let available = ReleaseRowAvailability::of(facts.state);
     let id = format!("{}-menu", facts.row_id);
-    let noun = facts.kind.noun();
     let title = facts.title;
     let item = |action: TrackRowMenuAction, label: AlbumPageAction, a11y_label: String| {
         TrackRowMenuItemVm {
@@ -237,21 +237,60 @@ pub(crate) fn release_row_menu(facts: &ReleaseRowActionFacts<'_>) -> Option<Rele
         items.push(item(
             TrackRowMenuAction::Download,
             AlbumPageAction::DownloadAlbum,
-            format!("Download the {noun} {title}"),
+            match facts.kind {
+                Album => message(
+                    "library-release-menu-download-album-accessible",
+                    &[("title", title.into())],
+                ),
+                Ep => message(
+                    "library-release-menu-download-ep-accessible",
+                    &[("title", title.into())],
+                ),
+                Single => message(
+                    "library-release-menu-download-single-accessible",
+                    &[("title", title.into())],
+                ),
+            },
         ));
     }
     if available.add_to_playlist {
         items.push(item(
             TrackRowMenuAction::AddToPlaylist,
             AlbumPageAction::AddToPlaylist,
-            format!("Add the {noun} {title} to a playlist"),
+            match facts.kind {
+                Album => message(
+                    "library-release-menu-add-album-accessible",
+                    &[("title", title.into())],
+                ),
+                Ep => message(
+                    "library-release-menu-add-ep-accessible",
+                    &[("title", title.into())],
+                ),
+                Single => message(
+                    "library-release-menu-add-single-accessible",
+                    &[("title", title.into())],
+                ),
+            },
         ));
     }
     if available.remove {
         items.push(item(
             TrackRowMenuAction::Remove,
             AlbumPageAction::RemoveAlbum,
-            format!("Remove the {noun} {title} from the Library\u{2026}"),
+            match facts.kind {
+                Album => message(
+                    "library-release-menu-remove-album-accessible",
+                    &[("title", title.into())],
+                ),
+                Ep => message(
+                    "library-release-menu-remove-ep-accessible",
+                    &[("title", title.into())],
+                ),
+                Single => message(
+                    "library-release-menu-remove-single-accessible",
+                    &[("title", title.into())],
+                ),
+            },
         ));
     }
     if items.is_empty() {
@@ -259,10 +298,13 @@ pub(crate) fn release_row_menu(facts: &ReleaseRowActionFacts<'_>) -> Option<Rele
     }
     Some(ReleaseRowMenuVm {
         menu: TrackRowMenuVm {
-            trigger_tooltip: RELEASE_MENU_TRIGGER_TOOLTIP,
-            trigger_a11y_label: format!("More actions for {title}"),
+            trigger_tooltip: label("library-release-menu-more"),
+            trigger_a11y_label: message(
+                "library-release-menu-more-accessible",
+                &[("title", title.into())],
+            ),
             items,
-            playlist_level: RELEASE_ROW_PLAYLIST_LEVEL,
+            playlist_level: release_row_playlist_level(),
             id,
         },
         target: ReleaseRowTarget {

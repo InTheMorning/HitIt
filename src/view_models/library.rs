@@ -105,7 +105,7 @@ use crate::view_models::search_results::{
     TrackResultDisplay,
 };
 use crate::view_models::selection_action_bar::{
-    SelectionActionBarInput, SelectionActionBarVm, SelectionActionCounts,
+    SelectionActionBarInput, SelectionActionBarVm, SelectionActionCounts, SelectionItem,
 };
 use crate::view_models::sidebar::{SidebarCounts, SidebarDestination, SidebarVm};
 use crate::view_models::singles_group::{
@@ -4794,7 +4794,7 @@ impl LibraryViewModel {
                     .iter()
                     .map(|row| row.members.len())
                     .sum(),
-                item_noun: "release",
+                item_noun: SelectionItem::Release,
                 download_count: counts.download,
                 add_count: counts.add_to_playlist,
                 remove_count: counts.remove,
@@ -5112,7 +5112,7 @@ impl LibraryViewModel {
             SelectionActionBarInput {
                 selected_count: selection.selected_count(),
                 visible_count,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 not_in_library_count: 0,
                 in_library_count: self.content_list_removable_tracks(selection).len(),
             },

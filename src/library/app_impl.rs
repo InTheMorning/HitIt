@@ -158,6 +158,7 @@ use crate::view_models::search_page::SearchPageAction;
 use crate::view_models::search_page::{ExampleSearchesDisclosure, SearchPageVm};
 use crate::view_models::search_results::ArtistSearchFacts;
 use crate::view_models::search_results::{SearchPageActionDisplay, SearchPageActionStyle};
+use crate::view_models::selection_action_bar::SelectionItem;
 use crate::view_models::selection_action_bar::{SelectionActionBarVm, SelectionActionKind};
 use crate::view_models::singles_group::{
     SinglesGroupKey, SinglesGroupPageEntryVm, SinglesGroupPageVm,
@@ -5762,7 +5763,7 @@ impl LibraryApp {
             .into_iter()
             .map(|(feed_id, title)| (LibraryRemovalIntent::FeedId(feed_id), title))
             .collect();
-        self.request_selection_removal(items, "release", window, cx);
+        self.request_selection_removal(items, SelectionItem::Release, window, cx);
     }
 
     /// "Remove n tracks…" of the Tracks action bar (ADR 0084 Decision
@@ -5777,7 +5778,7 @@ impl LibraryApp {
             .into_iter()
             .map(|(track_id, title)| (LibraryRemovalIntent::TrackId(track_id), title))
             .collect();
-        self.request_selection_removal(items, "track", window, cx);
+        self.request_selection_removal(items, SelectionItem::Track, window, cx);
     }
 
     /// Opens one confirmation that lists each item of `items` (ADR 0084
@@ -5786,7 +5787,7 @@ impl LibraryApp {
     pub(crate) fn request_selection_removal(
         &mut self,
         items: Vec<(LibraryRemovalIntent, String)>,
-        item_noun: &'static str,
+        item_noun: SelectionItem,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

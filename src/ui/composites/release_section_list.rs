@@ -18,6 +18,7 @@ use gpui::{
     SharedString, Styled, Window,
 };
 
+use crate::localization::message;
 use crate::ui::composites::music_column_scroll::ScrollReveal;
 use crate::ui::composites::release_download_state::render_release_library_control;
 use crate::ui::composites::release_row_menu::{release_row_menu, ReleaseRowMenuContext};
@@ -180,7 +181,10 @@ pub(crate) fn render_podroll_section(
             let guid = guid.to_owned();
             list_row = list_row
                 .a11y_label(ListRowA11yLabel {
-                    label: SharedString::from(format!("Open release page of {}", row.title)),
+                    label: SharedString::from(message(
+                        "library-release-section-open-accessible",
+                        &[("title", row.title.as_str().into())],
+                    )),
                 })
                 .on_click(move |_event, window, cx| on_open(&guid, window, cx));
         }

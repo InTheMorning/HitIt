@@ -10,13 +10,9 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::view_models::format::plural;
+use crate::localization::{label, message};
 use crate::view_models::list_page::{ListSort, ListView};
 use crate::view_models::list_selection::SelectionMode;
-
-/// The ellipsis that marks an action that opens a further dialog (HIG
-/// convention, also used by the Library's single-item removal actions).
-const OPENS_DIALOG_MARK: char = '\u{2026}';
 
 /// One action of the selection action bar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,7 +96,7 @@ pub(crate) struct SelectionActionBarInput {
     pub(crate) visible_count: usize,
     /// The singular noun of one selected item, for example "track" or
     /// "release".
-    pub(crate) item_noun: &'static str,
+    pub(crate) item_noun: SelectionItem,
     /// The number of selected items that are not in the Library. Only
     /// these download.
     pub(crate) not_in_library_count: usize,
@@ -120,7 +116,7 @@ pub(crate) struct SelectionActionCounts {
     /// The number of items that the list holds.
     pub(crate) visible_count: usize,
     /// The singular noun of one selected item, for example "track".
-    pub(crate) item_noun: &'static str,
+    pub(crate) item_noun: SelectionItem,
     /// The number of selected items that "Download" acts on.
     pub(crate) download_count: usize,
     /// The number of selected items that "Add to playlist" acts on.
@@ -159,12 +155,89 @@ pub(crate) struct SelectionActionBarVm {
     pub(crate) actions: Vec<SelectionActionVm>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum SelectionItem {
+    #[default]
+    Item,
+    Track,
+    Release,
+    Single,
+}
+
+impl SelectionItem {
+    fn download_label(self, count: usize) -> String {
+        match self {
+            Self::Item => message(
+                "library-selection-download-item",
+                &[("count", count.into())],
+            ),
+            Self::Track => message(
+                "library-selection-download-track",
+                &[("count", count.into())],
+            ),
+            Self::Release => message(
+                "library-selection-download-release",
+                &[("count", count.into())],
+            ),
+            Self::Single => message(
+                "library-selection-download-single",
+                &[("count", count.into())],
+            ),
+        }
+    }
+
+    fn add_label(self, count: usize) -> String {
+        match self {
+            Self::Item => message("library-selection-add-item", &[("count", count.into())]),
+            Self::Track => message("library-selection-add-track", &[("count", count.into())]),
+            Self::Release => message("library-selection-add-release", &[("count", count.into())]),
+            Self::Single => message("library-selection-add-single", &[("count", count.into())]),
+        }
+    }
+
+    fn remove_label(self, count: usize) -> String {
+        match self {
+            Self::Item => message("library-selection-remove-item", &[("count", count.into())]),
+            Self::Track => message("library-selection-remove-track", &[("count", count.into())]),
+            Self::Release => message(
+                "library-selection-remove-release",
+                &[("count", count.into())],
+            ),
+            Self::Single => message(
+                "library-selection-remove-single",
+                &[("count", count.into())],
+            ),
+        }
+    }
+
+    fn selected_label(self, count: usize) -> String {
+        match self {
+            Self::Item => message(
+                "library-selection-selected-item",
+                &[("count", count.into())],
+            ),
+            Self::Track => message(
+                "library-selection-selected-track",
+                &[("count", count.into())],
+            ),
+            Self::Release => message(
+                "library-selection-selected-release",
+                &[("count", count.into())],
+            ),
+            Self::Single => message(
+                "library-selection-selected-single",
+                &[("count", count.into())],
+            ),
+        }
+    }
+}
+
 fn select_all_action() -> SelectionActionVm {
     SelectionActionVm {
         kind: SelectionActionKind::SelectAll,
         element_id: "music-selection-select-all",
-        a11y_label: "Select each item in this list".to_owned(),
-        label: "Select all".to_owned(),
+        a11y_label: label("library-selection-select-all-accessible").to_owned(),
+        label: label("library-selection-select-all").to_owned(),
     }
 }
 
@@ -198,21 +271,16 @@ impl SelectionActionBarVm {
         }
         if counts.selected_count == 0 {
             return Some(Self {
-                count_label: "Select items".to_owned(),
+                count_label: label("library-selection-empty").to_owned(),
                 actions: vec![select_all_action()],
             });
         }
-        let noun_for = |count: usize| format!("{}{}", counts.item_noun, plural(count));
         let mut actions = Vec::new();
         if counts.selected_count < counts.visible_count {
             actions.push(select_all_action());
         }
         if counts.download_count > 0 {
-            let label = format!(
-                "Download {} {}",
-                counts.download_count,
-                noun_for(counts.download_count)
-            );
+            let label = counts.item_noun.download_label(counts.download_count);
             actions.push(SelectionActionVm {
                 kind: SelectionActionKind::Download,
                 element_id: "music-selection-download",
@@ -221,11 +289,7 @@ impl SelectionActionBarVm {
             });
         }
         if counts.add_count > 0 {
-            let label = format!(
-                "Add {} {} to playlist",
-                counts.add_count,
-                noun_for(counts.add_count)
-            );
+            let label = counts.item_noun.add_label(counts.add_count);
             actions.push(SelectionActionVm {
                 kind: SelectionActionKind::AddToPlaylist,
                 element_id: "music-selection-add-to-playlist",
@@ -234,11 +298,7 @@ impl SelectionActionBarVm {
             });
         }
         if counts.remove_count > 0 {
-            let label = format!(
-                "Remove {} {}{OPENS_DIALOG_MARK}",
-                counts.remove_count,
-                noun_for(counts.remove_count)
-            );
+            let label = counts.item_noun.remove_label(counts.remove_count);
             actions.push(SelectionActionVm {
                 kind: SelectionActionKind::Remove,
                 element_id: "music-selection-remove",
@@ -249,15 +309,11 @@ impl SelectionActionBarVm {
         actions.push(SelectionActionVm {
             kind: SelectionActionKind::Clear,
             element_id: "music-selection-clear",
-            a11y_label: "Clear the selection".to_owned(),
-            label: "Clear".to_owned(),
+            a11y_label: label("library-selection-clear-accessible").to_owned(),
+            label: label("library-selection-clear").to_owned(),
         });
         Some(Self {
-            count_label: format!(
-                "{} {} selected",
-                counts.selected_count,
-                noun_for(counts.selected_count)
-            ),
+            count_label: counts.item_noun.selected_label(counts.selected_count),
             actions: destructive_first(actions),
         })
     }
@@ -279,11 +335,10 @@ impl SelectionActionBarVm {
         let selected = counts.selected_count;
         if selected == 0 {
             return Some(Self {
-                count_label: "Select items".to_owned(),
+                count_label: label("library-selection-empty").to_owned(),
                 actions: vec![select_all_action()],
             });
         }
-        let tracks = |count: usize| format!("{count} track{}", plural(count));
         let action = |kind, element_id, label: String, a11y_label: String| SelectionActionVm {
             kind,
             element_id,
@@ -297,11 +352,17 @@ impl SelectionActionBarVm {
         actions.push(action(
             SelectionActionKind::RemoveFromPlaylist,
             "music-selection-remove-from-playlist",
-            format!("Remove {selected} from playlist"),
-            format!("Remove {} from playlist", tracks(selected)),
+            message(
+                "library-selection-playlist-remove",
+                &[("count", selected.into())],
+            ),
+            message(
+                "library-selection-playlist-remove-accessible",
+                &[("count", selected.into())],
+            ),
         ));
         if counts.download_count > 0 {
-            let label = format!("Download {}", tracks(counts.download_count));
+            let label = SelectionItem::Track.download_label(counts.download_count);
             actions.push(action(
                 SelectionActionKind::Download,
                 "music-selection-download",
@@ -312,44 +373,53 @@ impl SelectionActionBarVm {
         actions.push(action(
             SelectionActionKind::AddToPlaylist,
             "music-selection-add-to-playlist",
-            format!("Add {selected} to playlist"),
-            format!("Add {} to playlist", tracks(selected)),
+            message(
+                "library-selection-playlist-add",
+                &[("count", selected.into())],
+            ),
+            SelectionItem::Track.add_label(selected),
         ));
         if !counts.at_top {
             actions.push(action(
                 SelectionActionKind::MoveToTop,
                 "music-selection-move-to-top",
-                "Move to top".to_owned(),
-                format!("Move {} to top", tracks(selected)),
+                label("library-selection-move-top").to_owned(),
+                message(
+                    "library-selection-playlist-move-top-accessible",
+                    &[("count", selected.into())],
+                ),
             ));
         }
         if !counts.at_bottom {
             actions.push(action(
                 SelectionActionKind::MoveToBottom,
                 "music-selection-move-to-bottom",
-                "Move to bottom".to_owned(),
-                format!("Move {} to bottom", tracks(selected)),
+                label("library-selection-move-bottom").to_owned(),
+                message(
+                    "library-selection-playlist-move-bottom-accessible",
+                    &[("count", selected.into())],
+                ),
             ));
         }
         if counts.remove_count > 0 {
             actions.push(action(
                 SelectionActionKind::Remove,
                 "music-selection-remove",
-                format!("Remove from Library{OPENS_DIALOG_MARK}"),
-                format!(
-                    "Remove {} from Library{OPENS_DIALOG_MARK}",
-                    tracks(counts.remove_count)
+                label("library-selection-playlist-remove-library").to_owned(),
+                message(
+                    "library-selection-playlist-remove-library-accessible",
+                    &[("count", counts.remove_count.into())],
                 ),
             ));
         }
         actions.push(action(
             SelectionActionKind::Clear,
             "music-selection-clear",
-            "Clear".to_owned(),
-            "Clear the selection".to_owned(),
+            label("library-selection-clear").to_owned(),
+            label("library-selection-clear-accessible").to_owned(),
         ));
         Some(Self {
-            count_label: format!("{} selected", tracks(selected)),
+            count_label: SelectionItem::Track.selected_label(selected),
             actions: destructive_first(actions),
         })
     }
@@ -377,7 +447,7 @@ mod tests {
             SelectionActionCounts {
                 selected_count: 2,
                 visible_count: 5,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 download_count: 1,
                 add_count: 2,
                 remove_count: 2,
@@ -423,7 +493,7 @@ mod tests {
             SelectionActionBarInput {
                 selected_count: 7,
                 visible_count: 10,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 not_in_library_count: 5,
                 in_library_count: 2,
             },
@@ -466,7 +536,7 @@ mod tests {
             SelectionActionBarInput {
                 selected_count: 1,
                 visible_count: 10,
-                item_noun: "release",
+                item_noun: SelectionItem::Release,
                 not_in_library_count: 0,
                 in_library_count: 1,
             },
@@ -487,7 +557,7 @@ mod tests {
             SelectionActionBarInput {
                 selected_count: 3,
                 visible_count: 10,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 not_in_library_count: 3,
                 in_library_count: 0,
             },
@@ -508,7 +578,7 @@ mod tests {
             SelectionActionBarInput {
                 selected_count: 0,
                 visible_count: 10,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 not_in_library_count: 0,
                 in_library_count: 0,
             },
@@ -525,7 +595,7 @@ mod tests {
             SelectionActionBarInput {
                 selected_count: 0,
                 visible_count: 10,
-                item_noun: "track",
+                item_noun: SelectionItem::Track,
                 not_in_library_count: 0,
                 in_library_count: 0,
             },
@@ -547,7 +617,7 @@ mod tests {
                 SelectionActionBarInput {
                     selected_count,
                     visible_count: 5,
-                    item_noun: "single",
+                    item_noun: SelectionItem::Single,
                     not_in_library_count: selected_count,
                     in_library_count: 0,
                 },

@@ -15,9 +15,11 @@
 
 use std::collections::BTreeMap;
 
+use crate::localization::{label, message};
 use crate::view_models::letter_bar::{LetterBarVm, LetterKey};
 use crate::view_models::release_download_state::ReleaseDownloadState;
 use crate::view_models::search_results::SearchPageActionDisplay;
+use crate::view_models::sidebar::{self, SidebarDestination};
 use crate::view_models::workspace::FrameHeaderActionDisplay;
 
 /// A list page. The Music list pages have three keys. The two search keys
@@ -67,7 +69,7 @@ pub(crate) enum ListPageKey {
 }
 
 impl ListPageKey {
-    /// The noun of the items, for example "releases" in "12 releases".
+    /// The English noun in the element ID.
     #[must_use]
     pub(crate) const fn noun(self) -> &'static str {
         match self {
@@ -84,18 +86,18 @@ impl ListPageKey {
 
     /// The title of the page, shown in the title row.
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Releases | Self::ReleaseSection => "Releases",
-            Self::Artists => "Artists",
-            Self::MyPlaylists => "My playlists",
-            Self::PublicPlaylists => "Public playlists",
-            Self::Live => "Live",
-            Self::Results => "Results",
-            Self::SavedSearch => "Saved search",
-            Self::SinglesGroup | Self::WindowGroup => "Singles",
-            Self::ReleaseTracks => "Tracks",
-            Self::PublicPlaylistItems => "Items",
+            Self::Releases | Self::ReleaseSection => sidebar::label(SidebarDestination::Releases),
+            Self::Artists => sidebar::label(SidebarDestination::Artists),
+            Self::MyPlaylists => sidebar::label(SidebarDestination::MyPlaylists),
+            Self::PublicPlaylists => sidebar::label(SidebarDestination::PublicPlaylists),
+            Self::Live => sidebar::label(SidebarDestination::Live),
+            Self::Results => label("library-list-title-results"),
+            Self::SavedSearch => label("library-list-title-saved-search"),
+            Self::SinglesGroup | Self::WindowGroup => label("shell-page-singles"),
+            Self::ReleaseTracks => label("library-list-title-tracks"),
+            Self::PublicPlaylistItems => label("library-list-title-items"),
         }
     }
 
@@ -266,19 +268,19 @@ impl ListSort {
     /// The visible name of the sort. A reversed order has its own name
     /// (musicindex ADR 0054 R-LIST-13 item 2).
     #[must_use]
-    pub(crate) const fn name(self, reversed: bool) -> &'static str {
+    pub(crate) fn name(self, reversed: bool) -> &'static str {
         match (self, reversed) {
-            (Self::Relevance, _) => "Relevance",
-            (Self::Newest, false) => "Newest",
-            (Self::Newest, true) => "Oldest",
-            (Self::AToZ, false) => "A to Z",
-            (Self::AToZ, true) => "Z to A",
-            (Self::TrackOrder, false) => "Track Order",
-            (Self::TrackOrder, true) => "Track Order, Reversed",
-            (Self::PlaylistOrder, false) => "Playlist Order",
-            (Self::PlaylistOrder, true) => "Playlist Order, Reversed",
+            (Self::Relevance, _) => label("library-sort-relevance"),
+            (Self::Newest, false) => label("library-sort-newest"),
+            (Self::Newest, true) => label("library-sort-oldest"),
+            (Self::AToZ, false) => label("library-sort-a-to-z"),
+            (Self::AToZ, true) => label("library-sort-z-to-a"),
+            (Self::TrackOrder, false) => label("library-sort-track-order"),
+            (Self::TrackOrder, true) => label("library-sort-track-order-reversed"),
+            (Self::PlaylistOrder, false) => label("library-sort-playlist-order"),
+            (Self::PlaylistOrder, true) => label("library-sort-playlist-order-reversed"),
             // Curator Order has no reverse (ADR 0116 Decision 5).
-            (Self::CuratorOrder, _) => "Curator Order",
+            (Self::CuratorOrder, _) => label("library-sort-curator-order"),
         }
     }
 
@@ -313,12 +315,21 @@ pub(crate) enum ListView {
 }
 
 impl ListView {
-    /// The visible label of the view, used by the accessibility label.
+    /// The view name in fit-check diagnostics.
+    #[cfg(test)]
     #[must_use]
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::Rows => "rows",
             Self::Tiles => "tiles",
+        }
+    }
+
+    /// The visible label of the view.
+    fn display_label(self) -> &'static str {
+        match self {
+            Self::Rows => label("library-list-view-rows"),
+            Self::Tiles => label("library-list-view-tiles"),
         }
     }
 
@@ -920,8 +931,11 @@ impl ReverseToggleVm {
     pub(crate) fn new(sort: ListSort, reversed: bool) -> Self {
         Self {
             id: "music-list-reverse",
-            label: "Reverse",
-            a11y_label: format!("Reverse, now {}", sort.name(reversed)),
+            label: label("library-sort-reverse"),
+            a11y_label: message(
+                "library-sort-reverse-accessible",
+                &[("sort", sort.name(reversed).into())],
+            ),
             pressed: reversed,
         }
     }
@@ -998,7 +1012,7 @@ impl SectionHeadingVm {
     pub(crate) fn new(key: ListPageKey, state: ListPageState, rows: usize) -> Option<Self> {
         let controls = ListBarControlsVm::for_rows(key, state, rows)?;
         Some(Self {
-            count_text: format!("{rows} {}", key.noun()),
+            count_text: list_count(key, rows),
             controls,
         })
     }
@@ -1125,15 +1139,15 @@ fn search_scope_control(selected: ListScope) -> ListScopeControlVm {
             ListScopeOptionVm {
                 id: "music-scope-search-all",
                 scope: ListScope::All,
-                label: "All",
-                a11y_label: "Show all results, Library and Music Index".to_owned(),
+                label: label("library-list-scope-all"),
+                a11y_label: label("library-list-scope-all-results-accessible").to_owned(),
                 count_text: None,
             },
             ListScopeOptionVm {
                 id: "music-scope-search-in-library",
                 scope: ListScope::InLibrary,
-                label: "In Library",
-                a11y_label: "Show results in Library only".to_owned(),
+                label: label("library-list-scope-library"),
+                a11y_label: label("library-list-scope-library-results-accessible").to_owned(),
                 count_text: None,
             },
         ],
@@ -1148,11 +1162,8 @@ fn view_control(key: ListPageKey, selected: ListView) -> ListViewControlVm {
             .map(|&view| ListViewOptionVm {
                 id: view.option_id(),
                 view,
-                label: match view {
-                    ListView::Rows => "Rows",
-                    ListView::Tiles => "Tiles",
-                },
-                a11y_label: format!("Show {} as {}", key.noun(), view.label()),
+                label: view.display_label(),
+                a11y_label: view_accessibility_label(key, view).to_owned(),
                 selected: view == selected,
             })
             .collect(),
@@ -1164,7 +1175,6 @@ fn scope_control(
     selected: ListScope,
     library_count: Option<usize>,
 ) -> ListScopeControlVm {
-    let noun = key.noun();
     let (control_id, all_id, library_id) = match key {
         ListPageKey::Releases => (
             "music-scope-releases",
@@ -1207,18 +1217,150 @@ fn scope_control(
             ListScopeOptionVm {
                 id: all_id,
                 scope: ListScope::All,
-                label: "All",
-                a11y_label: format!("Show all {noun}, Library and Music Index"),
+                label: label("library-list-scope-all"),
+                a11y_label: list_scope_accessibility_label(key, ListScope::All).to_owned(),
                 count_text: None,
             },
             ListScopeOptionVm {
                 id: library_id,
                 scope: ListScope::InLibrary,
-                label: "In Library",
-                a11y_label: format!("Show {noun} in Library only"),
-                count_text: library_count.map(|count| format!("{count} {noun}")),
+                label: label("library-list-scope-library"),
+                a11y_label: list_scope_accessibility_label(key, ListScope::InLibrary).to_owned(),
+                count_text: library_count.map(|count| list_count(key, count)),
             },
         ],
+    }
+}
+
+fn list_count(key: ListPageKey, count: usize) -> String {
+    match key {
+        ListPageKey::Releases | ListPageKey::ReleaseSection => {
+            message("library-list-count-releases", &[("count", count.into())])
+        }
+        ListPageKey::Artists => message("library-list-count-artists", &[("count", count.into())]),
+        ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+            message("library-list-count-playlists", &[("count", count.into())])
+        }
+        ListPageKey::Live => message("library-list-count-live-items", &[("count", count.into())]),
+        ListPageKey::Results | ListPageKey::SavedSearch => {
+            message("library-list-count-results", &[("count", count.into())])
+        }
+        ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+            message("library-list-count-singles", &[("count", count.into())])
+        }
+        ListPageKey::ReleaseTracks => {
+            message("library-list-count-tracks", &[("count", count.into())])
+        }
+        ListPageKey::PublicPlaylistItems => {
+            message("library-list-count-items", &[("count", count.into())])
+        }
+    }
+}
+
+fn list_scope_accessibility_label(key: ListPageKey, scope: ListScope) -> &'static str {
+    match scope {
+        ListScope::All => match key {
+            ListPageKey::Releases | ListPageKey::ReleaseSection => {
+                label("library-list-scope-all-releases-accessible")
+            }
+            ListPageKey::Artists => label("library-list-scope-all-artists-accessible"),
+            ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+                label("library-list-scope-all-playlists-accessible")
+            }
+            ListPageKey::Live => label("library-list-scope-all-live-items-accessible"),
+            ListPageKey::Results | ListPageKey::SavedSearch => {
+                label("library-list-scope-all-results-accessible")
+            }
+            ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+                label("library-list-scope-all-singles-accessible")
+            }
+            ListPageKey::ReleaseTracks => label("library-list-scope-all-tracks-accessible"),
+            ListPageKey::PublicPlaylistItems => label("library-list-scope-all-items-accessible"),
+        },
+        ListScope::InLibrary => match key {
+            ListPageKey::Releases | ListPageKey::ReleaseSection => {
+                label("library-list-scope-library-releases-accessible")
+            }
+            ListPageKey::Artists => label("library-list-scope-library-artists-accessible"),
+            ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+                label("library-list-scope-library-playlists-accessible")
+            }
+            ListPageKey::Live => label("library-list-scope-library-live-items-accessible"),
+            ListPageKey::Results | ListPageKey::SavedSearch => {
+                label("library-list-scope-library-results-accessible")
+            }
+            ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+                label("library-list-scope-library-singles-accessible")
+            }
+            ListPageKey::ReleaseTracks => label("library-list-scope-library-tracks-accessible"),
+            ListPageKey::PublicPlaylistItems => {
+                label("library-list-scope-library-items-accessible")
+            }
+        },
+    }
+}
+
+fn view_accessibility_label(key: ListPageKey, view: ListView) -> &'static str {
+    match view {
+        ListView::Rows => match key {
+            ListPageKey::Releases | ListPageKey::ReleaseSection => {
+                label("library-list-view-rows-releases-accessible")
+            }
+            ListPageKey::Artists => label("library-list-view-rows-artists-accessible"),
+            ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+                label("library-list-view-rows-playlists-accessible")
+            }
+            ListPageKey::Live => label("library-list-view-rows-live-items-accessible"),
+            ListPageKey::Results | ListPageKey::SavedSearch => {
+                label("library-list-view-rows-results-accessible")
+            }
+            ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+                label("library-list-view-rows-singles-accessible")
+            }
+            ListPageKey::ReleaseTracks => label("library-list-view-rows-tracks-accessible"),
+            ListPageKey::PublicPlaylistItems => label("library-list-view-rows-items-accessible"),
+        },
+        ListView::Tiles => match key {
+            ListPageKey::Releases | ListPageKey::ReleaseSection => {
+                label("library-list-view-tiles-releases-accessible")
+            }
+            ListPageKey::Artists => label("library-list-view-tiles-artists-accessible"),
+            ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+                label("library-list-view-tiles-playlists-accessible")
+            }
+            ListPageKey::Live => label("library-list-view-tiles-live-items-accessible"),
+            ListPageKey::Results | ListPageKey::SavedSearch => {
+                label("library-list-view-tiles-results-accessible")
+            }
+            ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+                label("library-list-view-tiles-singles-accessible")
+            }
+            ListPageKey::ReleaseTracks => label("library-list-view-tiles-tracks-accessible"),
+            ListPageKey::PublicPlaylistItems => label("library-list-view-tiles-items-accessible"),
+        },
+    }
+}
+
+fn sort_accessibility_label(key: ListPageKey, sort: &str, selected: bool) -> String {
+    let status = if selected { "current" } else { "available" };
+    let values = [("sort", sort.into()), ("status", status.into())];
+    match key {
+        ListPageKey::Releases | ListPageKey::ReleaseSection => {
+            message("library-list-sort-releases-accessible", &values)
+        }
+        ListPageKey::Artists => message("library-list-sort-artists-accessible", &values),
+        ListPageKey::MyPlaylists | ListPageKey::PublicPlaylists => {
+            message("library-list-sort-playlists-accessible", &values)
+        }
+        ListPageKey::Live => message("library-list-sort-live-items-accessible", &values),
+        ListPageKey::Results | ListPageKey::SavedSearch => {
+            message("library-list-sort-results-accessible", &values)
+        }
+        ListPageKey::SinglesGroup | ListPageKey::WindowGroup => {
+            message("library-list-sort-singles-accessible", &values)
+        }
+        ListPageKey::ReleaseTracks => message("library-list-sort-tracks-accessible", &values),
+        ListPageKey::PublicPlaylistItems => message("library-list-sort-items-accessible", &values),
     }
 }
 
@@ -1286,24 +1428,19 @@ fn sort_button(
     };
     let entry = |option: ListSort, entry_reversed: bool| {
         let selected = option == sort && entry_reversed == reversed;
-        let current = if selected { ", current sort" } else { "" };
         ListSortOptionVm {
             id: option.entry_id(entry_reversed),
             sort: option,
             reversed: entry_reversed,
             label: option.name(entry_reversed),
-            a11y_label: format!(
-                "Sort {} by {}{current}",
-                key.noun(),
-                option.name(entry_reversed)
-            ),
+            a11y_label: sort_accessibility_label(key, option.name(entry_reversed), selected),
             selected,
         }
     };
     ListSortButtonVm {
         id,
         label: sort.name(reversed),
-        a11y_label: format!("Sort {} by {}", key.noun(), sort.name(reversed)),
+        a11y_label: sort_accessibility_label(key, sort.name(reversed), false),
         options: offered
             .iter()
             .flat_map(|&option| {

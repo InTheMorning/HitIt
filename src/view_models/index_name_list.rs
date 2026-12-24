@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use crate::view_models::recent_feeds::{RecentFeedsPageState, RecentFeedsPageVm};
 use crate::view_models::releases_everything::Revision;
 
@@ -358,10 +359,10 @@ impl<Row> IndexNameListPage<Row> {
                 element_id: list.element_id("error"),
                 first_page: !*append,
                 message: list.failure_message(*append),
-                detail: format!("{}: {detail}", request.as_deref().unwrap_or(list.request())),
+                detail: index_request_error(request.as_deref().unwrap_or(list.request()), detail),
                 retry: IndexListActionDisplay {
                     id: list.element_id("retry"),
-                    label: "Try again",
+                    label: label("library-index-retry"),
                     a11y_label: list.retry_a11y_label(),
                     available: true,
                 },
@@ -399,15 +400,6 @@ impl IndexNameList {
         }
     }
 
-    const fn singular(self) -> &'static str {
-        match self {
-            Self::Releases | Self::RecentReleases => "release",
-            Self::Artists => "artist",
-            Self::PublicPlaylists => "playlist",
-            Self::Live => "live item",
-        }
-    }
-
     /// The request that the error report names.
     const fn request(self) -> &'static str {
         match self {
@@ -430,41 +422,74 @@ impl IndexNameList {
         }
     }
 
-    const fn loading_label(self) -> &'static str {
+    fn loading_label(self) -> &'static str {
         match self {
-            Self::Releases => "Loading MusicIndex releases",
-            Self::RecentReleases => "Loading recent MusicIndex releases",
-            Self::Artists => "Loading MusicIndex artists",
-            Self::PublicPlaylists => "Loading public playlists",
-            Self::Live => "Loading live items",
+            Self::Releases => label("library-index-loading-releases"),
+            Self::RecentReleases => label("library-index-loading-recent"),
+            Self::Artists => label("library-index-loading-artists"),
+            Self::PublicPlaylists => label("library-index-loading-playlists"),
+            Self::Live => label("library-index-loading-live"),
         }
     }
 
     fn failure_message(self, append: bool) -> String {
-        let (noun, singular) = (self.noun(), self.singular());
         if append {
-            format!(
-                "MusicIndex did not answer the request for more {noun}. The list keeps the loaded {noun}."
-            )
+            match self {
+                Self::Releases | Self::RecentReleases => {
+                    label("library-index-append-failed-releases")
+                }
+                Self::Artists => label("library-index-append-failed-artists"),
+                Self::PublicPlaylists => label("library-index-append-failed-playlists"),
+                Self::Live => label("library-index-append-failed-live-items"),
+            }
         } else {
-            format!(
-                "MusicIndex did not answer the {singular} list request. The list shows Library {noun} only."
-            )
+            match self {
+                Self::Releases | Self::RecentReleases => {
+                    label("library-index-first-page-failed-releases")
+                }
+                Self::Artists => label("library-index-first-page-failed-artists"),
+                Self::PublicPlaylists => label("library-index-first-page-failed-playlists"),
+                Self::Live => label("library-index-first-page-failed-live-items"),
+            }
         }
+        .to_owned()
     }
 
     fn retry_a11y_label(self) -> String {
-        format!("Send the MusicIndex {} list request again", self.singular())
+        match self {
+            Self::Releases | Self::RecentReleases => {
+                label("library-index-retry-accessible-releases")
+            }
+            Self::Artists => label("library-index-retry-accessible-artists"),
+            Self::PublicPlaylists => label("library-index-retry-accessible-playlists"),
+            Self::Live => label("library-index-retry-accessible-live-items"),
+        }
+        .to_owned()
     }
 
     fn load_more_row(self, available: bool) -> IndexListStatusRowVm {
         IndexListStatusRowVm::LoadMore(IndexListActionDisplay {
             id: self.element_id("load-more"),
-            label: "Load more",
-            a11y_label: format!("Load more MusicIndex {}", self.noun()),
+            label: label("library-index-load-more"),
+            a11y_label: match self {
+                Self::Releases | Self::RecentReleases => {
+                    label("library-index-load-more-accessible-releases")
+                }
+                Self::Artists => label("library-index-load-more-accessible-artists"),
+                Self::PublicPlaylists => label("library-index-load-more-accessible-playlists"),
+                Self::Live => label("library-index-load-more-accessible-live-items"),
+            }
+            .to_owned(),
             available,
         })
     }
+}
+
+pub(crate) fn index_request_error(request: &str, detail: &str) -> String {
+    message(
+        "library-index-request-error",
+        &[("request", request.into()), ("error", detail.into())],
+    )
 }
 
 /// The status row of the Releases list in the sort Newest (ADR 0089
@@ -478,14 +503,24 @@ pub(crate) fn recent_releases_status_row(page: &RecentFeedsPageVm) -> Option<Ind
             element_id: list.element_id("loading"),
             label: list.loading_label(),
         }),
-        RecentFeedsPageState::Error { message, detail } => Some(IndexListStatusRowVm::Failed {
+        RecentFeedsPageState::Error {
+            message: summary,
+            detail,
+        } => Some(IndexListStatusRowVm::Failed {
             element_id: list.element_id("error"),
             first_page: true,
             message: list.failure_message(false),
-            detail: format!("{message}. {}: {detail}", list.request()),
+            detail: message(
+                "library-index-recent-error-detail",
+                &[
+                    ("summary", summary.as_str().into()),
+                    ("request", list.request().into()),
+                    ("error", detail.as_str().into()),
+                ],
+            ),
             retry: IndexListActionDisplay {
                 id: list.element_id("retry"),
-                label: "Try again",
+                label: label("library-index-retry"),
                 a11y_label: list.retry_a11y_label(),
                 available: true,
             },
@@ -500,10 +535,10 @@ pub(crate) fn recent_releases_status_row(page: &RecentFeedsPageVm) -> Option<Ind
                     element_id: list.element_id("error"),
                     first_page: false,
                     message: list.failure_message(true),
-                    detail: format!("{}: {detail}", list.request()),
+                    detail: index_request_error(list.request(), detail),
                     retry: IndexListActionDisplay {
                         id: list.element_id("retry"),
-                        label: "Try again",
+                        label: label("library-index-retry"),
                         a11y_label: list.retry_a11y_label(),
                         available: true,
                     },

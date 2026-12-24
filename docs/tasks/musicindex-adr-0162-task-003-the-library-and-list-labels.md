@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 003: The Library And List Labels
 
-Status: Ready - 2026-12-24. Run 1 goes before run 2.
+Status: Run 1 is Implemented - 2026-12-24. Run 2 is Ready.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 003.

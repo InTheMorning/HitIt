@@ -21,6 +21,10 @@ pub(crate) const ARTIST_ROW_SEPARATOR: &str = " \u{b7} ";
 /// `MusicIndex` request for it.
 pub(crate) const UNKNOWN_ARTIST_TEXT: &str = "Unknown Artist";
 
+pub(crate) fn unknown_artist_label() -> &'static str {
+    crate::localization::label("library-unknown-artist")
+}
+
 /// One artist identity of a release (ADR 0126 Decision 10)
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub enum ArtistIdentity {

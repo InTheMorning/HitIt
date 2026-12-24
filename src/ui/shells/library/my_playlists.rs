@@ -17,6 +17,7 @@ use gpui::{
 };
 
 use crate::library::LibraryApp;
+use crate::localization::message;
 use crate::ui::composites::content_tile::tile_text_line;
 use crate::ui::composites::list_row::RowMenu;
 use crate::ui::composites::music_column_scroll::{music_column_tracked_scrollbar, ScrollReveal};
@@ -111,7 +112,11 @@ fn render_rows(
         let reorders = drag.is_some();
         let row = ListRow::new(SharedString::from(element_id))
             .a11y_label(ListRowA11yLabel {
-                label: format!("Playlist: {name}").into(),
+                label: message(
+                    "library-my-playlist-row-accessible",
+                    &[("name", name.as_str().into())],
+                )
+                .into(),
             })
             .selected(selected)
             .marked(marked)

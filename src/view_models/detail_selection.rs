@@ -30,7 +30,7 @@ use crate::view_models::search_results::{
     FeedResultDisplay, SearchLibraryLookup, TrackResultDisplay,
 };
 use crate::view_models::selection_action_bar::{
-    PlaylistSelectionCounts, SelectionActionBarVm, SelectionActionCounts,
+    PlaylistSelectionCounts, SelectionActionBarVm, SelectionActionCounts, SelectionItem,
 };
 use crate::view_models::singles_group::SinglesGroupPageEntryVm;
 use crate::view_models::workspace::{
@@ -111,11 +111,11 @@ impl DetailListKind {
         }
     }
 
-    pub(crate) const fn item_noun(self) -> &'static str {
+    pub(crate) const fn item_noun(self) -> SelectionItem {
         match self {
-            Self::Tracks | Self::PlaylistEntries => "track",
-            Self::Releases => "release",
-            Self::Singles => "single",
+            Self::Tracks | Self::PlaylistEntries => SelectionItem::Track,
+            Self::Releases => SelectionItem::Release,
+            Self::Singles => SelectionItem::Single,
         }
     }
 }

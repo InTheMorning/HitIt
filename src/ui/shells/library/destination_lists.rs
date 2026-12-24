@@ -36,7 +36,9 @@ use crate::ui::control_styles::ControlStyle;
 use crate::ui::primitives::primary_selection::PrimarySelectionExt as _;
 use crate::ui::primitives::{Button as UiButton, Checkbox, CheckboxState, Label};
 use crate::ui::shells::library::artist_groups::render_artist_group_heading;
-use crate::ui::shells::library::destination_list_scroll::render_destination_virtual_list;
+use crate::ui::shells::library::destination_list_scroll::{
+    render_destination_virtual_list, DestinationListKind,
+};
 use crate::ui::shells::library::destination_row_second_line::{
     destination_row_second_line, destination_row_second_line_with_badge,
 };
@@ -102,7 +104,13 @@ pub(crate) fn render_library_destination_rows(
     render_item: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
-    render_destination_virtual_list(list_state, item_count, "artists", render_item, cx)
+    render_destination_virtual_list(
+        list_state,
+        item_count,
+        DestinationListKind::Artists,
+        render_item,
+        cx,
+    )
 }
 
 /// The menu cell of a destination row (ADR 0101 Decision 6).
@@ -158,7 +166,13 @@ pub(crate) fn render_library_releases_list(
     render_item: impl Fn(usize, &mut Window, &mut App) -> AnyElement + 'static,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
-    render_destination_virtual_list(list_state, item_count, "releases", render_item, cx)
+    render_destination_virtual_list(
+        list_state,
+        item_count,
+        DestinationListKind::Releases,
+        render_item,
+        cx,
+    )
 }
 
 /// Renders one item of the Releases list: a release row, a singles group

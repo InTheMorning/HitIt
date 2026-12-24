@@ -17,16 +17,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::api::Feed;
 use crate::db::TrackRow;
+use crate::localization::{label, message};
 use crate::view_models::album_page::{AlbumNameLinkTarget, AlbumNameLinkVm};
-use crate::view_models::artist_identity::{ArtistIdentity, NameFeedMatch, UNKNOWN_ARTIST_TEXT};
+use crate::view_models::artist_identity::{unknown_artist_label, ArtistIdentity, NameFeedMatch};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::download_progress::DownloadPhase;
-use crate::view_models::format::{fmt_date, plural};
+use crate::view_models::format::fmt_date;
 use crate::view_models::index_feed_singles::{
     feed_singles_request, FeedSinglesState, IndexFeedSingles,
 };
 use crate::view_models::index_name_list::{
-    name_sort_key, IndexListActionDisplay, IndexListStatusRowVm,
+    index_request_error, name_sort_key, IndexListActionDisplay, IndexListStatusRowVm,
 };
 use crate::view_models::library::{
     singles_type_tag, tree_name_feed_matches, AlbumNode, ArtistNode, BusyItems,
@@ -40,47 +41,12 @@ use crate::view_models::publisher_page::PublisherPageVm;
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::releases_everything::{
-    index_release_row, index_release_title, ReleasesDownloadPlan,
+    index_release_display_title, index_release_row, index_release_title, ReleasesDownloadPlan,
 };
 use crate::view_models::search_results::FeedResultDisplay;
 use crate::view_models::track::fmt_dur;
 use crate::view_models::workspace::ReleaseKey;
 use crate::views::FeedView;
-
-/// The separator between the count and the identity level of a group.
-const SUMMARY_SEPARATOR: &str = " · ";
-/// The accessibility label of a closed group row chevron.
-const SHOW_SINGLES_LABEL: &str = "Show singles";
-/// The accessibility label of an open group row chevron.
-const HIDE_SINGLES_LABEL: &str = "Hide singles";
-/// The note of a group at the name level (ADR 0084 Decision 7).
-const NAME_LEVEL_NOTE: &str = "Grouped by the artist name. A name is not an identity.";
-/// The note of a group at the feed level (ADR 0084 Decision 7, ADR 0085
-/// Decision 1).
-const PUBLISHER_LEVEL_NOTE: &str = "Grouped by the artist feed of each single.";
-/// The identity level of a group at the name level, in its summary text.
-const NAME_LEVEL_LABEL: &str = "By name";
-/// The identity level of a group at the feed level, in its summary text
-/// (ADR 0085 Decision 1).
-const PUBLISHER_LEVEL_LABEL: &str = "Artist feed";
-/// The empty state of a group page with fewer than two singles. The page is
-/// not scoped (packet 026 decision D12).
-const EMPTY_GROUP_MESSAGE: &str = "This artist has fewer than two singles.";
-/// The row of a group page while the request for the `MusicIndex` singles
-/// of its feed runs (packet 026 Part B).
-const LOADING_INDEX_SINGLES_LABEL: &str = "Loading Music Index singles";
-/// The report of the error row of a group page.
-const INDEX_SINGLES_FAILED_MESSAGE: &str =
-    "The Music Index singles did not load. The Library singles show.";
-/// The accessibility label of "Try again" on the error row of a group page.
-const RETRY_INDEX_SINGLES_A11Y_LABEL: &str =
-    "Try again to load the Music Index singles of this artist feed";
-/// The note of a group page when more releases name the feed than the app
-/// read (packet 026 decision D11).
-const MORE_INDEX_SINGLES_NOTE: &str =
-    "Music Index has more releases of this artist. This page shows the singles of its 1,000 newest releases.";
-/// The title of a group page with no group.
-const EMPTY_GROUP_TITLE: &str = "Singles";
 
 /// The key of a singles group page (ADR 0084 Decision 6). It holds no
 /// label.
@@ -255,11 +221,15 @@ impl<'a> SinglesGroup<'a> {
     /// decision D9).
     #[must_use]
     pub(crate) fn summary_text(&self) -> String {
-        format!(
-            "{} singles{SUMMARY_SEPARATOR}{}",
-            self.count(),
-            self.level_label()
-        )
+        let count = self.count();
+        match self.identity {
+            ArtistIdentity::Name(_) => {
+                message("library-group-summary-name", &[("count", count.into())])
+            }
+            ArtistIdentity::Publisher(_) => {
+                message("library-group-summary-feed", &[("count", count.into())])
+            }
+        }
     }
 
     /// The download-state icon of the group row (ADR 0101 Decision 6,
@@ -270,15 +240,6 @@ impl<'a> SinglesGroup<'a> {
     #[must_use]
     pub(crate) fn download_state(&self) -> ReleaseDownloadStateVm {
         ReleaseDownloadStateVm::of_tracks(self.in_library_count(), self.count())
-    }
-
-    /// The identity level of the group: "By name" or "Artist feed".
-    #[must_use]
-    pub(crate) const fn level_label(&self) -> &'static str {
-        match self.identity {
-            ArtistIdentity::Name(_) => NAME_LEVEL_LABEL,
-            ArtistIdentity::Publisher(_) => PUBLISHER_LEVEL_LABEL,
-        }
     }
 
     /// The art of the group in the logo frame (ADR 0084 Decision 12): the
@@ -677,7 +638,7 @@ fn group_display_artist<'a>(
                     .as_deref()
                     .map(str::trim)
                     .filter(|name| !name.is_empty())
-                    .unwrap_or(UNKNOWN_ARTIST_TEXT),
+                    .unwrap_or_else(|| unknown_artist_label()),
             ),
         };
         fallback.get_or_insert(title);
@@ -805,12 +766,26 @@ impl SinglesGroupRowVm {
         // its members failed.
         let any_failed = group.member_keys().any(failed);
         let download_state = group.download_state().with_failure(any_failed);
-        let a11y_label = format!(
-            "{}, {count} singles, {}, {}",
-            group.display_artist,
-            download_state.a11y_label,
-            group.level_label()
-        );
+        let artist = group.display_artist;
+        let state = download_state.a11y_label.as_str();
+        let a11y_label = match group.identity {
+            ArtistIdentity::Name(_) => message(
+                "library-group-row-name-accessible",
+                &[
+                    ("artist", artist.into()),
+                    ("count", count.into()),
+                    ("state", state.into()),
+                ],
+            ),
+            ArtistIdentity::Publisher(_) => message(
+                "library-group-row-feed-accessible",
+                &[
+                    ("artist", artist.into()),
+                    ("count", count.into()),
+                    ("state", state.into()),
+                ],
+            ),
+        };
         Self {
             marked: false,
             type_tag: singles_type_tag(),
@@ -824,9 +799,9 @@ impl SinglesGroupRowVm {
             open: group.key(),
             expanded,
             disclosure_a11y_label: if expanded {
-                HIDE_SINGLES_LABEL
+                label("library-group-collapse")
             } else {
-                SHOW_SINGLES_LABEL
+                label("library-group-expand")
             },
             singles: if expanded {
                 let mut rows: Vec<DestinationListRowVm> = members
@@ -869,16 +844,13 @@ impl SinglesGroupRowVm {
 /// so the mark goes into the subtitle text the view model already
 /// gives, the same words as the group page's "Matched by name" heading.
 fn mark_matched_by_name(row: &mut DestinationListRowVm) {
-    row.secondary_text = format!(
-        "{}{SUMMARY_SEPARATOR}{}",
-        row.secondary_text,
-        PublisherPageVm::MATCHED_BY_NAME_HEADING
+    row.secondary_text = message(
+        "library-group-matched-row",
+        &[("text", row.secondary_text.as_str().into())],
     );
-    // Packet 032 review: a screen reader also hears the inferred relation.
-    row.a11y_label = format!(
-        "{}, {}",
-        row.a11y_label,
-        PublisherPageVm::MATCHED_BY_NAME_HEADING
+    row.a11y_label = message(
+        "library-group-matched-row-accessible",
+        &[("text", row.a11y_label.as_str().into())],
     );
 }
 
@@ -911,8 +883,14 @@ pub(crate) fn singles_group_name_link(
 pub(crate) fn singles_group_link(group: &SinglesGroup<'_>) -> AlbumNameLinkVm {
     let count = group.count();
     AlbumNameLinkVm {
-        label: format!("All {count} singles"),
-        a11y_label: format!("Open all {count} singles by {}", group.display_artist),
+        label: message("library-group-open-all", &[("count", count.into())]),
+        a11y_label: message(
+            "library-group-open-all-accessible",
+            &[
+                ("count", count.into()),
+                ("artist", group.display_artist.into()),
+            ],
+        ),
         note: None,
         target: AlbumNameLinkTarget::SinglesGroup(group.key()),
     }
@@ -1123,7 +1101,7 @@ impl SinglesGroupIndexRowVm {
     }
 
     fn new(single: &IndexGroupSingle<'_>, work: TrackRowWork) -> Self {
-        let title = index_release_title(single.feed);
+        let title = index_release_display_title(single.feed).to_owned();
         let date_text = single.date.and_then(fmt_date);
         let element_id = index_row_element_id(&single.key);
         let duration = single
@@ -1302,7 +1280,7 @@ impl SinglesGroupPageVm {
         };
         let index_status = state.and_then(|(feed_guid, state)| index_status_row(feed_guid, state));
         let more_note = matches!(state, Some((_, FeedSinglesState::Loaded { more: true })))
-            .then_some(MORE_INDEX_SINGLES_NOTE);
+            .then_some(label("library-group-index-limit"));
         let groups = everything_groups(tree, fills, 1);
         match find_group(&groups, key) {
             Some(group) if group.count() >= 2 => {
@@ -1322,11 +1300,11 @@ impl SinglesGroupPageVm {
                 rows.extend(matched);
                 Self {
                     title: group.map_or_else(
-                        || EMPTY_GROUP_TITLE.to_owned(),
+                        || label("shell-page-singles").to_owned(),
                         |group| singles_group_title(group.display_artist),
                     ),
                     subtitle: None,
-                    identity_note: Some(PUBLISHER_LEVEL_NOTE),
+                    identity_note: Some(label("library-group-note-feed")),
                     rows,
                     index_status,
                     more_note: None,
@@ -1337,14 +1315,14 @@ impl SinglesGroupPageVm {
                 }
             }
             _ => Self {
-                title: EMPTY_GROUP_TITLE.to_owned(),
+                title: label("shell-page-singles").to_owned(),
                 subtitle: None,
                 identity_note: None,
                 rows: Vec::new(),
                 index_status: None,
                 more_note: None,
                 main_action: None,
-                empty_message: Some(EMPTY_GROUP_MESSAGE),
+                empty_message: Some(label("library-group-empty")),
                 art: None,
                 matched_by_name: None,
             },
@@ -1372,8 +1350,8 @@ impl SinglesGroupPageVm {
             title: singles_group_title(group.display_artist),
             subtitle: Some(group.summary_text()),
             identity_note: match group.identity {
-                ArtistIdentity::Name(_) => Some(NAME_LEVEL_NOTE),
-                ArtistIdentity::Publisher(_) => Some(PUBLISHER_LEVEL_NOTE),
+                ArtistIdentity::Name(_) => Some(label("library-group-note-name")),
+                ArtistIdentity::Publisher(_) => Some(label("library-group-note-feed")),
             },
             rows,
             index_status: None,
@@ -1455,18 +1433,18 @@ fn index_status_row(feed_guid: &str, state: FeedSinglesState<'_>) -> Option<Inde
         FeedSinglesState::NotRead | FeedSinglesState::Running => {
             Some(IndexListStatusRowVm::Loading {
                 element_id: "singles-group-index-loading".to_owned(),
-                label: LOADING_INDEX_SINGLES_LABEL,
+                label: label("library-group-loading"),
             })
         }
         FeedSinglesState::Failed(detail) => Some(IndexListStatusRowVm::Failed {
             element_id: "singles-group-index-error".to_owned(),
             first_page: true,
-            message: INDEX_SINGLES_FAILED_MESSAGE.to_owned(),
-            detail: format!("{}: {detail}", feed_singles_request(feed_guid)),
+            message: label("library-group-load-failed").to_owned(),
+            detail: index_request_error(&feed_singles_request(feed_guid), detail),
             retry: IndexListActionDisplay {
                 id: "singles-group-index-retry".to_owned(),
-                label: "Try again",
-                a11y_label: RETRY_INDEX_SINGLES_A11Y_LABEL.to_owned(),
+                label: label("library-index-retry"),
+                a11y_label: label("library-group-retry-accessible").to_owned(),
                 available: true,
             },
         }),
@@ -1477,7 +1455,7 @@ fn index_status_row(feed_guid: &str, state: FeedSinglesState<'_>) -> Option<Inde
 /// "Singles by Haleen".
 #[must_use]
 pub(crate) fn singles_group_title(display_artist: &str) -> String {
-    format!("Singles by {display_artist}")
+    message("library-group-title", &[("artist", display_artist.into())])
 }
 
 /// The main action of a group page: "Download n singles" when one or more
@@ -1536,34 +1514,34 @@ pub(crate) fn singles_main_action(
     count: usize,
     busy: bool,
 ) -> SinglesGroupActionVm {
-    let (action, label, a11y_label) = if missing_count > 0 {
-        let title_noun = format!("Single{}", plural(missing_count));
-        let a11y_label = if missing_count == 1 {
-            "Download the 1 single that is not in the Library".to_owned()
-        } else {
-            format!("Download the {missing_count} singles that are not in the Library")
-        };
+    let (action, action_label, a11y_label) = if missing_count > 0 {
         (
             SinglesGroupAction::DownloadSingles(missing),
-            format!("Download {missing_count} {title_noun}"),
-            a11y_label,
+            message("library-group-download", &[("count", missing_count.into())]),
+            message(
+                "library-group-download-accessible",
+                &[("count", missing_count.into())],
+            ),
         )
     } else {
         (
             SinglesGroupAction::AddToPlaylist(library_feed_ids),
-            "Add to Playlist".to_owned(),
-            format!("Add the {count} singles to a playlist"),
+            label("library-group-add-to-playlist").to_owned(),
+            message(
+                "library-group-add-to-playlist-accessible",
+                &[("count", count.into())],
+            ),
         )
     };
     SinglesGroupActionVm {
         action,
-        label,
+        label: action_label,
         a11y_label,
         available: !busy,
-        new_playlist_a11y_label: "Create a new playlist",
-        back_a11y_label: "Back to playlist choices",
-        create_a11y_label: "Create playlist and add singles",
-        row_a11y_label: "Singles group actions",
+        new_playlist_a11y_label: label("library-playlist-create-accessible"),
+        back_a11y_label: label("library-playlist-choices-back-accessible"),
+        create_a11y_label: label("library-group-create-playlist-accessible"),
+        row_a11y_label: label("library-group-actions-accessible"),
     }
 }
 
@@ -2116,7 +2094,10 @@ mod tests {
             &name_key,
             &BusyItems::default(),
         );
-        assert_eq!(page.identity_note, Some(NAME_LEVEL_NOTE));
+        assert_eq!(
+            page.identity_note,
+            Some("Grouped by the artist name. A name is not an identity.")
+        );
         assert!(!library_row(&page.rows[0]).track.is_in_library);
         assert!(library_row(&page.rows[1]).track.is_in_library);
 
@@ -2136,7 +2117,10 @@ mod tests {
             &publisher_key,
             &BusyItems::default(),
         );
-        assert_eq!(page.identity_note, Some(PUBLISHER_LEVEL_NOTE));
+        assert_eq!(
+            page.identity_note,
+            Some("Grouped by the artist feed of each single.")
+        );
         assert_eq!(page.subtitle.as_deref(), Some("2 singles · Artist feed"));
         assert_eq!(page.rows.len(), 2);
 
@@ -2146,7 +2130,10 @@ mod tests {
             &name_key,
             &BusyItems::default(),
         );
-        assert_eq!(page.empty_message, Some(EMPTY_GROUP_MESSAGE));
+        assert_eq!(
+            page.empty_message,
+            Some("This artist has fewer than two singles.")
+        );
         assert!(page.main_action.is_none());
         assert!(page.rows.is_empty());
     }
@@ -3540,11 +3527,11 @@ mod tests {
             &haleen_key(),
             &BusyItems::default(),
         );
-        assert_eq!(page.more_note, Some(MORE_INDEX_SINGLES_NOTE));
+        assert_eq!(page.more_note, Some("Music Index has more releases of this artist. This page shows the singles of its 1,000 newest releases."));
         assert_eq!(page.index_status, None);
     }
 
-    /// Packet 026 review: `MORE_INDEX_SINGLES_NOTE` must name the release
+    /// Packet 026 review: the limit note must name the release
     /// count that `FEED_SINGLES_MAX_PAGES` and `FEED_SINGLES_PAGE_LIMIT`
     /// give together. A later change of either constant must update this
     /// text in the same change, or this test fails.
@@ -3557,10 +3544,10 @@ mod tests {
             usize::try_from(FEED_SINGLES_PAGE_LIMIT).expect("a positive feed singles page limit");
         let total = FEED_SINGLES_MAX_PAGES * page_limit;
         let expected = format!("its {} newest releases.", format_with_commas(total));
+        let note = label("library-group-index-limit");
         assert!(
-            MORE_INDEX_SINGLES_NOTE.ends_with(&expected),
-            "MORE_INDEX_SINGLES_NOTE must name {total} newest releases, the product of \
-             FEED_SINGLES_MAX_PAGES and FEED_SINGLES_PAGE_LIMIT; got {MORE_INDEX_SINGLES_NOTE:?}"
+            note.ends_with(&expected),
+            "The limit note must name {total} newest releases. Got {note:?}."
         );
     }
 
@@ -3739,7 +3726,7 @@ mod tests {
     }
 
     /// Formats `n` with a comma every three digits from the right, the
-    /// same grouping that `MORE_INDEX_SINGLES_NOTE` uses for its number.
+    /// same grouping as the limit note.
     fn format_with_commas(n: usize) -> String {
         let digits = n.to_string();
         let mut grouped = String::new();

@@ -15,10 +15,9 @@ use musicindex_publisher::row_text::RowDot;
 use musicindex_search::name_order::{order_key, sort_key};
 
 use crate::api::{ArtistNameKind, ArtistNameRow};
+use crate::localization::{label, message};
 use crate::view_models::artist_groups::ArtistGroup;
-use crate::view_models::artist_identity::{
-    ArtistNameKey, NameFeedMatch, NameFeedMatches, ARTIST_NAME_ROW_MARK,
-};
+use crate::view_models::artist_identity::{ArtistNameKey, NameFeedMatch, NameFeedMatches};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::index_name_list::{watermark_shows, IndexNameListPage};
 use crate::view_models::library::{
@@ -26,9 +25,6 @@ use crate::view_models::library::{
 };
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::release_count::{with_link_count, with_release_count};
-
-/// The secondary text of a `MusicIndex` row (packet 016 decision D12).
-const NOT_IN_LIBRARY: &str = "Not in Library";
 
 /// The kind of an Artists row, in the order of Stophammer: a name row
 /// comes before a feed row with the same sort key.
@@ -257,11 +253,17 @@ pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
             ),
             label: row.name.clone(),
             secondary_text: with_release_count(
-                &[NOT_IN_LIBRARY, ARTIST_NAME_ROW_MARK],
+                &[
+                    label("library-artist-row-not-in-library"),
+                    label("library-artist-row-by-name"),
+                ],
                 row.release_track_counts.as_ref(),
                 row.release_count,
             ),
-            a11y_label: format!("Artist: {}, {ARTIST_NAME_ROW_MARK}", row.name),
+            a11y_label: message(
+                "library-artist-row-by-name-accessible",
+                &[("name", row.name.as_str().into())],
+            ),
             thumbnail_href: None,
             art: Some(CollectionArtVm::resolve(
                 None,
@@ -287,19 +289,21 @@ pub(crate) fn index_artist_row(row: &ArtistNameRow) -> DestinationListRowVm {
                 element_id: format!("music-artist-row-index-publisher:{feed_guid}"),
                 label: row.name.clone(),
                 secondary_text: with_link_count(
-                    &[NOT_IN_LIBRARY],
+                    &[label("library-artist-row-not-in-library")],
                     row.release_track_counts.as_ref(),
                     row.two_way_link_count,
                     row.two_way_playlist_link_count,
                 ),
                 a11y_label: if classify_index_artist(row) == IndexArtistClass::UnverifiedArtist {
-                    format!(
-                        "{}: {}",
-                        crate::view_models::library::ARTIST_FROM_RELEASE_WORD,
-                        row.name
+                    message(
+                        "library-artist-row-inferred-accessible",
+                        &[("name", row.name.as_str().into())],
                     )
                 } else {
-                    format!("Artist: {}", row.name)
+                    message(
+                        "library-artist-row-accessible",
+                        &[("name", row.name.as_str().into())],
+                    )
                 },
                 thumbnail_href: None,
                 art: Some(CollectionArtVm::resolve(

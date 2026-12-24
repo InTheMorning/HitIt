@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::api::Feed;
+use crate::localization::message;
 use crate::view_models::index_name_list::{IndexNameListBatch, IndexNameListPage};
 use crate::view_models::releases_everything::Revision;
 use crate::view_models::singles_group::index_singles_of_feed;
@@ -291,10 +292,17 @@ pub(crate) fn finish_release_page(
     let Some((first_guid, first_detail)) = failed.first() else {
         return page.finish_load(load.batch, page_generation);
     };
-    let detail = match failed.len() - 1 {
-        0 => first_detail.clone(),
-        1 => format!("{first_detail}. The request for 1 more feed also failed"),
-        more => format!("{first_detail}. The requests for {more} more feeds also failed"),
+    let more = failed.len() - 1;
+    let detail = if more == 0 {
+        first_detail.clone()
+    } else {
+        message(
+            "library-index-singles-more-errors",
+            &[
+                ("error", first_detail.as_str().into()),
+                ("count", more.into()),
+            ],
+        )
     };
     page.fail_pending(
         load.batch,

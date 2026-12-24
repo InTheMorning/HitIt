@@ -7,7 +7,10 @@ use fluent_bundle::{concurrent::FluentBundle, FluentArgs, FluentResource, Fluent
 use icu_locale_core::{subtags::region, Locale};
 use musicindex_language::Language;
 
-const ENGLISH_FILES: &[&str] = &[include_str!("assets/locales/en/shell.ftl")];
+const ENGLISH_FILES: &[&str] = &[
+    include_str!("assets/locales/en/shell.ftl"),
+    include_str!("assets/locales/en/library.ftl"),
+];
 const LANGUAGE_FILES: &[(&str, &[&str])] = &[("en", ENGLISH_FILES)];
 const UNAVAILABLE: &str = "Text not available";
 
@@ -321,5 +324,555 @@ shell-inbox-feed-updates-accessible =
         let mut embedded = ENGLISH_FILES.to_vec();
         embedded.sort_unstable();
         assert!(actual == embedded, "Update the embedded English file list.");
+    }
+
+    #[test]
+    fn adr_0162_library_count_messages_have_complete_english_text() {
+        for (key, expected) in [
+            (
+                "library-list-count-releases",
+                ["0 releases", "1 releases", "2 releases"],
+            ),
+            (
+                "library-list-count-artists",
+                ["0 artists", "1 artists", "2 artists"],
+            ),
+            (
+                "library-list-count-playlists",
+                ["0 playlists", "1 playlists", "2 playlists"],
+            ),
+            (
+                "library-list-count-live-items",
+                ["0 live items", "1 live items", "2 live items"],
+            ),
+            (
+                "library-list-count-results",
+                ["0 results", "1 results", "2 results"],
+            ),
+            (
+                "library-list-count-singles",
+                ["0 singles", "1 singles", "2 singles"],
+            ),
+            (
+                "library-list-count-tracks",
+                ["0 tracks", "1 tracks", "2 tracks"],
+            ),
+            (
+                "library-list-count-items",
+                ["0 items", "1 items", "2 items"],
+            ),
+            (
+                "library-selection-playlist-remove",
+                [
+                    "Remove 0 from playlist",
+                    "Remove 1 from playlist",
+                    "Remove 2 from playlist",
+                ],
+            ),
+            (
+                "library-selection-playlist-remove-accessible",
+                [
+                    "Remove 0 tracks from playlist",
+                    "Remove 1 track from playlist",
+                    "Remove 2 tracks from playlist",
+                ],
+            ),
+            (
+                "library-selection-playlist-add",
+                [
+                    "Add 0 to playlist",
+                    "Add 1 to playlist",
+                    "Add 2 to playlist",
+                ],
+            ),
+            (
+                "library-selection-playlist-move-top-accessible",
+                [
+                    "Move 0 tracks to top",
+                    "Move 1 track to top",
+                    "Move 2 tracks to top",
+                ],
+            ),
+            (
+                "library-selection-playlist-move-bottom-accessible",
+                [
+                    "Move 0 tracks to bottom",
+                    "Move 1 track to bottom",
+                    "Move 2 tracks to bottom",
+                ],
+            ),
+            (
+                "library-selection-playlist-remove-library-accessible",
+                [
+                    "Remove 0 tracks from Library…",
+                    "Remove 1 track from Library…",
+                    "Remove 2 tracks from Library…",
+                ],
+            ),
+            (
+                "library-selection-download-item",
+                ["Download 0 items", "Download 1 item", "Download 2 items"],
+            ),
+            (
+                "library-selection-download-track",
+                ["Download 0 tracks", "Download 1 track", "Download 2 tracks"],
+            ),
+            (
+                "library-selection-download-release",
+                [
+                    "Download 0 releases",
+                    "Download 1 release",
+                    "Download 2 releases",
+                ],
+            ),
+            (
+                "library-selection-download-single",
+                [
+                    "Download 0 singles",
+                    "Download 1 single",
+                    "Download 2 singles",
+                ],
+            ),
+            (
+                "library-selection-add-item",
+                [
+                    "Add 0 items to playlist",
+                    "Add 1 item to playlist",
+                    "Add 2 items to playlist",
+                ],
+            ),
+            (
+                "library-selection-add-track",
+                [
+                    "Add 0 tracks to playlist",
+                    "Add 1 track to playlist",
+                    "Add 2 tracks to playlist",
+                ],
+            ),
+            (
+                "library-selection-add-release",
+                [
+                    "Add 0 releases to playlist",
+                    "Add 1 release to playlist",
+                    "Add 2 releases to playlist",
+                ],
+            ),
+            (
+                "library-selection-add-single",
+                [
+                    "Add 0 singles to playlist",
+                    "Add 1 single to playlist",
+                    "Add 2 singles to playlist",
+                ],
+            ),
+            (
+                "library-selection-remove-item",
+                ["Remove 0 items…", "Remove 1 item…", "Remove 2 items…"],
+            ),
+            (
+                "library-selection-remove-track",
+                ["Remove 0 tracks…", "Remove 1 track…", "Remove 2 tracks…"],
+            ),
+            (
+                "library-selection-remove-release",
+                [
+                    "Remove 0 releases…",
+                    "Remove 1 release…",
+                    "Remove 2 releases…",
+                ],
+            ),
+            (
+                "library-selection-remove-single",
+                ["Remove 0 singles…", "Remove 1 single…", "Remove 2 singles…"],
+            ),
+            (
+                "library-selection-selected-item",
+                ["0 items selected", "1 item selected", "2 items selected"],
+            ),
+            (
+                "library-selection-selected-track",
+                ["0 tracks selected", "1 track selected", "2 tracks selected"],
+            ),
+            (
+                "library-selection-selected-release",
+                [
+                    "0 releases selected",
+                    "1 release selected",
+                    "2 releases selected",
+                ],
+            ),
+            (
+                "library-selection-selected-single",
+                [
+                    "0 singles selected",
+                    "1 single selected",
+                    "2 singles selected",
+                ],
+            ),
+            (
+                "library-removal-selection-title-item",
+                [
+                    "Remove 0 items from the Library?",
+                    "Remove 1 item from the Library?",
+                    "Remove 2 items from the Library?",
+                ],
+            ),
+            (
+                "library-removal-selection-title-track",
+                [
+                    "Remove 0 tracks from the Library?",
+                    "Remove 1 track from the Library?",
+                    "Remove 2 tracks from the Library?",
+                ],
+            ),
+            (
+                "library-removal-selection-title-release",
+                [
+                    "Remove 0 releases from the Library?",
+                    "Remove 1 release from the Library?",
+                    "Remove 2 releases from the Library?",
+                ],
+            ),
+            (
+                "library-removal-selection-title-single",
+                [
+                    "Remove 0 singles from the Library?",
+                    "Remove 1 single from the Library?",
+                    "Remove 2 singles from the Library?",
+                ],
+            ),
+            (
+                "library-group-summary-name",
+                [
+                    "0 singles · By name",
+                    "1 singles · By name",
+                    "2 singles · By name",
+                ],
+            ),
+            (
+                "library-group-summary-feed",
+                [
+                    "0 singles · Artist feed",
+                    "1 singles · Artist feed",
+                    "2 singles · Artist feed",
+                ],
+            ),
+            (
+                "library-group-open-all",
+                ["All 0 singles", "All 1 singles", "All 2 singles"],
+            ),
+            (
+                "library-group-download",
+                [
+                    "Download 0 Singles",
+                    "Download 1 Single",
+                    "Download 2 Singles",
+                ],
+            ),
+            (
+                "library-group-download-accessible",
+                [
+                    "Download the 0 singles that are not in the Library",
+                    "Download the 1 single that is not in the Library",
+                    "Download the 2 singles that are not in the Library",
+                ],
+            ),
+            (
+                "library-group-add-to-playlist-accessible",
+                [
+                    "Add the 0 singles to a playlist",
+                    "Add the 1 singles to a playlist",
+                    "Add the 2 singles to a playlist",
+                ],
+            ),
+            (
+                "library-window-count-closed",
+                ["0 Singles", "1 Singles", "2 Singles"],
+            ),
+            (
+                "library-window-count-open",
+                ["0+ Singles", "1+ Singles", "2+ Singles"],
+            ),
+            (
+                "library-window-in-library-count",
+                ["0 in library", "1 in library", "2 in library"],
+            ),
+            (
+                "library-release-count-total",
+                ["0 releases", "1 release", "2 releases"],
+            ),
+            (
+                "library-release-count-albums",
+                ["0 albums", "1 album", "2 albums"],
+            ),
+            ("library-release-count-eps", ["0 EPs", "1 EP", "2 EPs"]),
+            (
+                "library-release-count-singles",
+                ["0 singles", "1 single", "2 singles"],
+            ),
+            (
+                "library-release-count-playlists",
+                ["0 playlists", "1 playlist", "2 playlists"],
+            ),
+            ("library-release-count-more", ["0 more", "1 more", "2 more"]),
+        ] {
+            for (count, expected) in expected.into_iter().enumerate() {
+                assert_eq!(message(key, &[("count", count.into())]), expected, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_library_messages_with_counts_and_context_have_complete_english_text() {
+        for (key, context, counts, expected) in [
+            ("library-removal-track-playlists", &[][..], &["playlists"][..], ["This track is in 0 playlists. Removing it from the library will make it unavailable for playlist playback.", "This track is in 1 playlist. Removing it from the library will make it unavailable for playlist playback.", "This track is in 2 playlists. Removing it from the library will make it unavailable for playlist playback."]),
+            ("library-removal-track-cue", &[][..], &["cue"][..], ["The Show cue has 0 cue entries for this track. Removing it from the library makes it unavailable for playback.", "The Show cue has 1 cue entry for this track. Removing it from the library makes it unavailable for playback.", "The Show cue has 2 cue entries for this track. Removing it from the library makes it unavailable for playback."]),
+            ("library-removal-track-playlists-and-cue", &[][..], &["cue", "playlists"][..], ["This track is in 0 playlists. The Show cue also has 0 cue entries for this track. Removing it from the library will make it unavailable for playback.", "This track is in 1 playlist. The Show cue also has 1 cue entry for this track. Removing it from the library will make it unavailable for playback.", "This track is in 2 playlists. The Show cue also has 2 cue entries for this track. Removing it from the library will make it unavailable for playback."]),
+            ("library-removal-album-cue", &[][..], &["cue"][..], ["0 tracks from this album are in the Show cue. Removing the album makes them unavailable for playback.", "1 track from this album is in the Show cue. Removing the album makes them unavailable for playback.", "2 tracks from this album are in the Show cue. Removing the album makes them unavailable for playback."]),
+            ("library-removal-album-playlists", &[][..], &["playlists"][..], ["0 tracks from this album are in playlists. Removing them from the library will make them unavailable for playlist playback.", "1 track from this album is in playlists. Removing it from the library will make it unavailable for playlist playback.", "2 tracks from this album are in playlists. Removing them from the library will make them unavailable for playlist playback."]),
+            ("library-removal-album-playlists-and-cue", &[][..], &["cue", "playlists"][..], ["0 tracks from this album are in playlists. 0 tracks from this album are in the Show cue. Removing the album makes them unavailable for playback.", "1 track from this album is in playlists. 1 track from this album is in the Show cue. Removing the album makes them unavailable for playback.", "2 tracks from this album are in playlists. 2 tracks from this album are in the Show cue. Removing the album makes them unavailable for playback."]),
+            ("library-removal-report-item", &[("failures", "Side B (busy)")][..], &["removed", "total"][..], ["The app removed 0 of 0 items. It could not remove: Side B (busy).", "The app removed 1 of 1 item. It could not remove: Side B (busy).", "The app removed 2 of 2 items. It could not remove: Side B (busy)."]),
+            ("library-removal-report-track", &[("failures", "Side B (busy)")][..], &["removed", "total"][..], ["The app removed 0 of 0 tracks. It could not remove: Side B (busy).", "The app removed 1 of 1 track. It could not remove: Side B (busy).", "The app removed 2 of 2 tracks. It could not remove: Side B (busy)."]),
+            ("library-removal-report-release", &[("failures", "Side B (busy)")][..], &["removed", "total"][..], ["The app removed 0 of 0 releases. It could not remove: Side B (busy).", "The app removed 1 of 1 release. It could not remove: Side B (busy).", "The app removed 2 of 2 releases. It could not remove: Side B (busy)."]),
+            ("library-removal-report-single", &[("failures", "Side B (busy)")][..], &["removed", "total"][..], ["The app removed 0 of 0 singles. It could not remove: Side B (busy).", "The app removed 1 of 1 single. It could not remove: Side B (busy).", "The app removed 2 of 2 singles. It could not remove: Side B (busy)."]),
+            ("library-index-singles-more-errors", &[("error", "connection refused")][..], &["count"][..], ["connection refused. The requests for 0 more feeds also failed", "connection refused. The request for 1 more feed also failed", "connection refused. The requests for 2 more feeds also failed"]),
+            ("library-group-row-name-accessible", &[("artist", "Night Act"), ("state", "Downloaded")][..], &["count"][..], ["Night Act, 0 singles, Downloaded, By name", "Night Act, 1 singles, Downloaded, By name", "Night Act, 2 singles, Downloaded, By name"]),
+            ("library-group-row-feed-accessible", &[("artist", "Night Act"), ("state", "Downloaded")][..], &["count"][..], ["Night Act, 0 singles, Downloaded, Artist feed", "Night Act, 1 singles, Downloaded, Artist feed", "Night Act, 2 singles, Downloaded, Artist feed"]),
+            ("library-group-open-all-accessible", &[("artist", "Night Act")][..], &["count"][..], ["Open all 0 singles by Night Act", "Open all 1 singles by Night Act", "Open all 2 singles by Night Act"]),
+            ("library-download-count", &[][..], &["downloaded", "total"][..], ["0 of 0", "1 of 1", "2 of 2"]),
+            ("library-download-partial-accessible", &[][..], &["downloaded", "total"][..], ["Partly downloaded, 0 of 0", "Partly downloaded, 1 of 1", "Partly downloaded, 2 of 2"]),
+            ("library-artist-group-count", &[("heading", "Stated artists")][..], &["count"][..], ["Stated artists · 0", "Stated artists · 1", "Stated artists · 2"]),
+            ("library-window-closed-accessible", &[("dates", "Oct 8 to Oct 20"), ("status", "partial"), ("title", "Night Drive")][..], &["count", "inLibrary"][..], ["Night Drive: 0 singles, Oct 8 to Oct 20, New, 0 in library", "Night Drive: 1 singles, Oct 8 to Oct 20, New, 1 in library", "Night Drive: 2 singles, Oct 8 to Oct 20, New, 2 in library"]),
+            ("library-window-open-accessible", &[("dates", "Oct 8 to Oct 20"), ("status", "partial"), ("title", "Night Drive")][..], &["count", "inLibrary"][..], ["Night Drive: 0 or more singles, Oct 8 to Oct 20, New, 0 in library", "Night Drive: 1 or more singles, Oct 8 to Oct 20, New, 1 in library", "Night Drive: 2 or more singles, Oct 8 to Oct 20, New, 2 in library"]),
+            ("library-window-page-title", &[("artist", "Night Act")][..], &["count"][..], ["Night Act · 0 singles", "Night Act · 1 single", "Night Act · 2 singles"]),
+        ] {
+            for (count, expected) in expected.into_iter().enumerate() {
+                let values: Vec<_> = context
+                    .iter()
+                    .map(|&(name, text)| (name, text.into()))
+                    .chain(counts.iter().map(|&name| (name, count.into())))
+                    .collect();
+                assert_eq!(message(key, &values), expected, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_library_messages_replace_joined_text() {
+        for (key, values, expected) in [
+            (
+                "library-sort-reverse-accessible",
+                &[("sort", "Newest")][..],
+                "Reverse, now Newest",
+            ),
+            (
+                "library-list-sort-releases-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort releases by Newest, current sort",
+            ),
+            (
+                "library-list-sort-artists-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort artists by Newest, current sort",
+            ),
+            (
+                "library-list-sort-playlists-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort playlists by Newest, current sort",
+            ),
+            (
+                "library-list-sort-live-items-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort live items by Newest, current sort",
+            ),
+            (
+                "library-list-sort-results-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort results by Newest, current sort",
+            ),
+            (
+                "library-list-sort-singles-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort singles by Newest, current sort",
+            ),
+            (
+                "library-list-sort-tracks-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort tracks by Newest, current sort",
+            ),
+            (
+                "library-list-sort-items-accessible",
+                &[("sort", "Newest"), ("status", "current")][..],
+                "Sort items by Newest, current sort",
+            ),
+            (
+                "library-removal-failed-item",
+                &[("error", "connection refused"), ("title", "Night Drive")][..],
+                "Night Drive (connection refused)",
+            ),
+            (
+                "library-index-recent-error-detail",
+                &[
+                    ("error", "connection refused"),
+                    ("request", "GET /v1/feeds/recent"),
+                    ("summary", "The list request failed"),
+                ][..],
+                "The list request failed. GET /v1/feeds/recent: connection refused",
+            ),
+            (
+                "library-index-request-error",
+                &[
+                    ("error", "connection refused"),
+                    ("request", "GET /v1/feeds/recent"),
+                ][..],
+                "GET /v1/feeds/recent: connection refused",
+            ),
+            (
+                "library-group-matched-row",
+                &[("text", "Night Act")][..],
+                "Night Act · Matched by name",
+            ),
+            (
+                "library-group-matched-row-accessible",
+                &[("text", "Night Act")][..],
+                "Night Act, Matched by name",
+            ),
+            (
+                "library-group-title",
+                &[("artist", "Night Act")][..],
+                "Singles by Night Act",
+            ),
+            (
+                "library-release-menu-download-album-accessible",
+                &[("title", "Night Drive")][..],
+                "Download the album Night Drive",
+            ),
+            (
+                "library-release-menu-download-ep-accessible",
+                &[("title", "Night Drive")][..],
+                "Download the EP Night Drive",
+            ),
+            (
+                "library-release-menu-download-single-accessible",
+                &[("title", "Night Drive")][..],
+                "Download the single Night Drive",
+            ),
+            (
+                "library-release-menu-add-album-accessible",
+                &[("title", "Night Drive")][..],
+                "Add the album Night Drive to a playlist",
+            ),
+            (
+                "library-release-menu-add-ep-accessible",
+                &[("title", "Night Drive")][..],
+                "Add the EP Night Drive to a playlist",
+            ),
+            (
+                "library-release-menu-add-single-accessible",
+                &[("title", "Night Drive")][..],
+                "Add the single Night Drive to a playlist",
+            ),
+            (
+                "library-release-menu-remove-album-accessible",
+                &[("title", "Night Drive")][..],
+                "Remove the album Night Drive from the Library…",
+            ),
+            (
+                "library-release-menu-remove-ep-accessible",
+                &[("title", "Night Drive")][..],
+                "Remove the EP Night Drive from the Library…",
+            ),
+            (
+                "library-release-menu-remove-single-accessible",
+                &[("title", "Night Drive")][..],
+                "Remove the single Night Drive from the Library…",
+            ),
+            (
+                "library-release-menu-more-accessible",
+                &[("title", "Night Drive")][..],
+                "More actions for Night Drive",
+            ),
+            (
+                "library-download-titled-accessible",
+                &[("state", "Downloaded"), ("title", "Night Drive")][..],
+                "Downloaded, Night Drive",
+            ),
+            (
+                "library-window-date-span",
+                &[("from", "Oct 8"), ("to", "Oct 20")][..],
+                "Oct 8 to Oct 20",
+            ),
+            (
+                "library-artist-row-by-name-accessible",
+                &[("name", "Night Act")][..],
+                "Artist: Night Act, by name",
+            ),
+            (
+                "library-artist-row-accessible",
+                &[("name", "Night Act")][..],
+                "Artist: Night Act",
+            ),
+            (
+                "library-artist-row-inferred-accessible",
+                &[("name", "Night Act")][..],
+                "Artist · role from the release: Night Act",
+            ),
+            (
+                "library-release-row-accessible",
+                &[("title", "Night Drive")][..],
+                "Release: Night Drive",
+            ),
+            (
+                "library-row-select-accessible",
+                &[("title", "Night Drive")][..],
+                "Select Night Drive",
+            ),
+            (
+                "library-row-select-mixed-accessible",
+                &[("title", "Night Drive")][..],
+                "Night Drive, some singles selected",
+            ),
+            (
+                "library-release-section-open-accessible",
+                &[("title", "Night Drive")][..],
+                "Open release page of Night Drive",
+            ),
+            (
+                "library-removal-selection-referring-playlists",
+                &[("playlists", "First, Second")][..],
+                "In: First, Second",
+            ),
+            (
+                "library-my-playlist-row-accessible",
+                &[("name", "Night Act")][..],
+                "Playlist: Night Act",
+            ),
+            (
+                "library-artist-group-show-more-accessible",
+                &[("heading", "Stated artists")][..],
+                "Show more: Stated artists",
+            ),
+        ] {
+            let values: Vec<_> = values
+                .iter()
+                .map(|&(name, text)| (name, text.into()))
+                .collect();
+            assert_eq!(message(key, &values), expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn adr_0162_removal_messages_select_each_count_independently() {
+        for (key, playlists, cue, expected) in [
+            ("library-removal-track-playlists-and-cue", 1, 2, "This track is in 1 playlist. The Show cue also has 2 cue entries for this track. Removing it from the library will make it unavailable for playback."),
+            ("library-removal-track-playlists-and-cue", 2, 1, "This track is in 2 playlists. The Show cue also has 1 cue entry for this track. Removing it from the library will make it unavailable for playback."),
+            ("library-removal-album-playlists-and-cue", 1, 2, "1 track from this album is in playlists. 2 tracks from this album are in the Show cue. Removing the album makes them unavailable for playback."),
+            ("library-removal-album-playlists-and-cue", 2, 1, "2 tracks from this album are in playlists. 1 track from this album is in the Show cue. Removing the album makes them unavailable for playback."),
+        ] {
+            assert_eq!(
+                message(key, &[("playlists", playlists.into()), ("cue", cue.into())]),
+                expected
+            );
+        }
     }
 }
