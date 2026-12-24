@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 008 are implemented. They use musicindex-lib `d4f48c3`. Packet 009 is next.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 009 are implemented. They use musicindex-lib `d4f48c3`. Packet 010 is next.
 
 ## Goal
 
@@ -54,7 +54,7 @@ The first packets contain the screens that a person uses in each session. The st
 | [006](../tasks/musicindex-adr-0162-task-006-the-player-and-playlist-labels.md) | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Implemented |
 | [007](../tasks/musicindex-adr-0162-task-007-the-show-labels.md) | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Implemented |
 | [008](../tasks/musicindex-adr-0162-task-008-the-studio-labels.md) | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Implemented |
-| 009 | [Settings, sound setup, DJ grants, cached files](../tasks/musicindex-adr-0162-task-009-the-settings-labels.md) | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Ready |
+| 009 | [Settings, sound setup, DJ grants, cached files](../tasks/musicindex-adr-0162-task-009-the-settings-labels.md) | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Implemented |
 | 010 | Tags and the metadata grid. See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Waits for the packet before it |
 | 011 | Startup, repair and Diagnostics | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
 | 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for the language argument in each lib text function. `BoostRoutes::new` has it |

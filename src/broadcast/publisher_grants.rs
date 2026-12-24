@@ -13,10 +13,11 @@ use serde::{de::DeserializeOwned, Deserialize};
 
 use crate::broadcast::control::{CommandOutput, CommandRunner, ProcessCommandRunner};
 use crate::broadcast::publisher_targets::{
-    command_detail, host_path_arg, normalize_required, operator_text_arg,
-    publisher_config_path_arg, PublisherTargetCommandError, PublisherTargetControl,
+    command_detail, host_path_arg, operator_text_arg, publisher_config_path_arg,
+    PublisherTargetCommandError, PublisherTargetControl,
 };
 use crate::broadcast::transport::Transport;
+use crate::localization::{label, message, Value};
 
 /// A result from a publisher grant command
 pub type GrantResult<T> = Result<T, PublisherGrantCommandError>;
@@ -32,9 +33,7 @@ impl GrantDuration {
     /// Returns `InvalidInput` outside 60 to 31,622,400 seconds.
     pub fn new(seconds: u32) -> GrantResult<Self> {
         if !(60..=31_622_400).contains(&seconds) {
-            return Err(PublisherGrantCommandError::InvalidInput {
-                detail: "The grant duration must be 60 to 31,622,400 seconds.".to_owned(),
-            });
+            return Err(PublisherGrantCommandError::InvalidDuration);
         }
         Ok(Self(seconds))
     }
@@ -129,6 +128,13 @@ pub enum PublisherGrantCommandError {
     InvalidInput {
         detail: String,
     },
+    InvalidDuration,
+    MissingTarget,
+    MissingLabel,
+    MissingOutPath,
+    MissingGrantId,
+    PathReservationFailed,
+    PathAlreadyReserved,
     InvalidOutput {
         detail: String,
     },
@@ -175,98 +181,156 @@ pub enum PublisherGrantCommandError {
 
 impl fmt::Display for PublisherGrantCommandError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotReachable => formatter.write_str("The publisher host is not reachable."),
-            Self::CommandsUnavailable => {
-                formatter.write_str("The publisher grant commands are unavailable.")
+        let text = match self {
+            Self::NotReachable => label("settings-grant-error-host-unreachable").into(),
+            Self::CommandsUnavailable => label("settings-grant-error-commands-unavailable").into(),
+            Self::InvalidDuration => label("settings-grant-error-invalid-duration").into(),
+            Self::MissingTarget => label("settings-grant-error-missing-target").into(),
+            Self::MissingLabel => label("settings-grant-error-missing-label").into(),
+            Self::MissingOutPath => label("settings-grant-error-missing-path").into(),
+            Self::MissingGrantId => label("settings-grant-error-missing-id").into(),
+            Self::PathReservationFailed => {
+                label("settings-grant-error-path-reservation-failed").into()
             }
-            Self::CommandIo { detail } => {
-                write!(formatter, "The publisher command could not run: {detail}")
-            }
-            Self::InvalidInput { detail } => {
-                write!(formatter, "The grant input is not valid: {detail}")
-            }
-            Self::InvalidOutput { detail } => {
-                write!(formatter, "The publisher output is not valid: {detail}")
-            }
+            Self::PathAlreadyReserved => label("settings-grant-error-path-already-reserved").into(),
+            Self::CommandIo { detail } => message(
+                "settings-grant-error-command-io",
+                &[("detail", detail.as_str().into())],
+            ),
+            Self::InvalidInput { detail } => message(
+                "settings-grant-error-invalid-input",
+                &[("detail", detail.as_str().into())],
+            ),
+            Self::InvalidOutput { detail } => message(
+                "settings-grant-error-invalid-output",
+                &[("detail", detail.as_str().into())],
+            ),
+            Self::TargetNotFound { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-target-not-found-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message("settings-grant-error-target-not-found", &error_value(error)),
+            },
+            Self::OutPathRefused { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-path-refused-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message("settings-grant-error-path-refused", &error_value(error)),
+            },
+            Self::GrantCannotManage { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-cannot-manage-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message("settings-grant-error-cannot-manage", &error_value(error)),
+            },
+            Self::GrantNotFound { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-grant-not-found-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message("settings-grant-error-grant-not-found", &error_value(error)),
+            },
+            Self::EventNotReserved { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-event-not-reserved-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message(
+                    "settings-grant-error-event-not-reserved",
+                    &error_value(error),
+                ),
+            },
+            Self::GrantLimitReached { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-limit-reached-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message("settings-grant-error-limit-reached", &error_value(error)),
+            },
+            Self::TokenOrEventNotValid { error, relay_error } => match relay_error {
+                Some(relay) => message(
+                    "settings-grant-error-token-or-event-invalid-relay",
+                    &relay_values(error, relay),
+                ),
+                None => message(
+                    "settings-grant-error-token-or-event-invalid",
+                    &error_value(error),
+                ),
+            },
             Self::Other {
                 operation,
                 code,
                 error,
                 relay_error,
-            } => {
-                match code {
-                    Some(code) => write!(
-                        formatter,
-                        "The publisher {operation} command failed with exit code {code}: {error}"
-                    )?,
-                    None => write!(
-                        formatter,
-                        "The publisher {operation} command stopped with no exit code: {error}"
-                    )?,
-                }
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::TargetNotFound { error, relay_error } => {
-                write!(
-                    formatter,
-                    "The target is absent from the publisher configuration: {error}"
-                )?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::OutPathRefused { error, relay_error } => {
-                write!(formatter, "The output path exists or its folder is not private, so the relay received no request: {error}")?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::GrantCannotManage { error, relay_error } => {
-                write!(formatter, "The target uses a grant, but only the primary token can manage grants: {error}")?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::GrantNotFound { error, relay_error } => {
-                write!(
-                    formatter,
-                    "The grant is absent or ended, so read the grant list again: {error}"
-                )?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::EventNotReserved { error, relay_error } => {
-                write!(formatter, "Only a reserved event can have grants: {error}")?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::GrantLimitReached { error, relay_error } => {
-                write!(
-                    formatter,
-                    "The event has the maximum number of grants: {error}"
-                )?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
+            } => other_command_error(operation, *code, error, relay_error.as_deref()),
             Self::ResultUnknown {
                 operation,
                 error,
                 relay_error,
-            } => {
-                write!(
-                    formatter,
-                    "The result of the publisher {operation} command is not known, so read the grant list again: {error}"
-                )?;
-                if *operation == "grant revoke" {
-                    formatter.write_str(" The grant can still be valid.")?;
-                }
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-            Self::TokenOrEventNotValid { error, relay_error } => {
-                write!(formatter, "The target token or event is not valid: {error}")?;
-                write_relay_error(formatter, relay_error.as_deref())
-            }
-        }
+            } => unknown_command_result(operation, error, relay_error.as_deref()),
+        };
+        formatter.write_str(&text)
     }
 }
 
-fn write_relay_error(formatter: &mut fmt::Formatter<'_>, relay_error: Option<&str>) -> fmt::Result {
-    if let Some(code) = relay_error {
-        write!(formatter, " (relay code {code})")?;
+fn error_value(error: &str) -> [(&'static str, Value<'_>); 1] {
+    [("error", error.into())]
+}
+
+fn relay_values<'a>(error: &'a str, relay: &'a str) -> [(&'static str, Value<'a>); 2] {
+    [("error", error.into()), ("relay", relay.into())]
+}
+
+fn operation_selector(operation: &str) -> &'static str {
+    match operation {
+        "grant list" => "list",
+        "grant issue" => "issue",
+        "grant revoke" => "revoke",
+        _ => "other",
     }
-    Ok(())
+}
+
+fn other_command_error(
+    operation: &str,
+    code: Option<i32>,
+    error: &str,
+    relay_error: Option<&str>,
+) -> String {
+    let mut values = vec![
+        ("operation", operation_selector(operation).into()),
+        ("command", operation.into()),
+        ("error", error.into()),
+    ];
+    if let Some(code) = code {
+        values.push(("code", code.to_string().into()));
+    }
+    if let Some(relay) = relay_error {
+        values.push(("relay", relay.into()));
+    }
+    match (code, relay_error) {
+        (Some(_), Some(_)) => message("settings-grant-error-exit-relay", &values),
+        (Some(_), None) => message("settings-grant-error-exit", &values),
+        (None, Some(_)) => message("settings-grant-error-no-exit-relay", &values),
+        (None, None) => message("settings-grant-error-no-exit", &values),
+    }
+}
+
+fn unknown_command_result(operation: &str, error: &str, relay_error: Option<&str>) -> String {
+    let mut values = vec![
+        ("operation", operation_selector(operation).into()),
+        ("command", operation.into()),
+        ("error", error.into()),
+    ];
+    match relay_error {
+        Some(relay) => {
+            values.push(("relay", relay.into()));
+            message("settings-grant-error-result-unknown-relay", &values)
+        }
+        None => message("settings-grant-error-result-unknown", &values),
+    }
 }
 
 impl Error for PublisherGrantCommandError {}
@@ -304,13 +368,13 @@ impl<R: CommandRunner + Clone> PublisherGrantControl<R> {
         out_path: &str,
     ) -> GrantResult<IssuedGrant> {
         let mut args = grant_args(transport, instance, target_name, "issue")?;
-        let label = normalize_required("grant label", label).map_err(input_error)?;
-        let out_path = normalize_required("grant output path", out_path).map_err(input_error)?;
+        let label = required_input(label, PublisherGrantCommandError::MissingLabel)?;
+        let out_path = required_input(out_path, PublisherGrantCommandError::MissingOutPath)?;
         args.extend([
             "--label".to_owned(),
-            operator_text_arg(transport, &label),
+            operator_text_arg(transport, label),
             "--out".to_owned(),
-            host_path_arg(transport, &out_path),
+            host_path_arg(transport, out_path),
         ]);
         if let Some(expires) = expires {
             args.extend(["--expires".to_owned(), expires.to_string()]);
@@ -344,11 +408,8 @@ impl<R: CommandRunner + Clone> PublisherGrantControl<R> {
         grant_id: &str,
     ) -> GrantResult<RevokedGrant> {
         let mut args = grant_args(transport, instance, target_name, "revoke")?;
-        let grant_id = normalize_required("grant identifier", grant_id).map_err(input_error)?;
-        args.extend([
-            "--grant".to_owned(),
-            operator_text_arg(transport, &grant_id),
-        ]);
+        let grant_id = required_input(grant_id, PublisherGrantCommandError::MissingGrantId)?;
+        args.extend(["--grant".to_owned(), operator_text_arg(transport, grant_id)]);
         self.run(transport, "grant revoke", &args)
     }
 
@@ -384,6 +445,14 @@ impl<R: CommandRunner + Clone> PublisherGrantControl<R> {
     }
 }
 
+fn required_input(value: &str, error: PublisherGrantCommandError) -> GrantResult<&str> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(error);
+    }
+    Ok(value)
+}
+
 fn input_error(error: PublisherTargetCommandError) -> PublisherGrantCommandError {
     let detail = match error {
         PublisherTargetCommandError::InvalidInput { detail } => detail,
@@ -398,14 +467,14 @@ fn grant_args(
     target_name: &str,
     command: &str,
 ) -> GrantResult<Vec<String>> {
-    let target_name = normalize_required("target name", target_name).map_err(input_error)?;
+    let target_name = required_input(target_name, PublisherGrantCommandError::MissingTarget)?;
     Ok(vec![
         "grant".to_owned(),
         command.to_owned(),
         "--config".to_owned(),
         publisher_config_path_arg(transport, instance).map_err(input_error)?,
         "--target".to_owned(),
-        operator_text_arg(transport, &target_name),
+        operator_text_arg(transport, target_name),
         "--json".to_owned(),
     ])
 }
@@ -890,6 +959,84 @@ mod tests {
     }
 
     #[test]
+    fn adr_0162_grant_error_messages_cover_each_fixed_form() {
+        use PublisherGrantCommandError as Failure;
+
+        for (error, expected) in [
+            (Failure::NotReachable, "The publisher host is not reachable."),
+            (Failure::CommandsUnavailable, "The publisher grant commands are unavailable."),
+            (Failure::InvalidDuration, "The grant input is not valid: The grant duration must be 60 to 31,622,400 seconds."),
+            (Failure::MissingTarget, "The grant input is not valid: target name cannot be empty"),
+            (Failure::MissingLabel, "The grant input is not valid: grant label cannot be empty"),
+            (Failure::MissingOutPath, "The grant input is not valid: grant output path cannot be empty"),
+            (Failure::MissingGrantId, "The grant input is not valid: grant identifier cannot be empty"),
+            (Failure::PathReservationFailed, "The grant input is not valid: HitIt could not reserve a new grant path."),
+            (Failure::PathAlreadyReserved, "The grant input is not valid: HitIt already used this grant path. Wait one second before a new issue."),
+            (Failure::CommandIo { detail: "detail".into() }, "The publisher command could not run: detail"),
+            (Failure::InvalidInput { detail: "detail".into() }, "The grant input is not valid: detail"),
+            (Failure::InvalidOutput { detail: "detail".into() }, "The publisher output is not valid: detail"),
+        ] {
+            assert_eq!(error.to_string(), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_grant_error_messages_cover_optional_relay_codes() {
+        for (code, expected) in [
+            (3, "The target is absent from the publisher configuration: publisher failure"),
+            (4, "The output path exists or its folder is not private, so the relay received no request: publisher failure"),
+            (5, "The target uses a grant, but only the primary token can manage grants: publisher failure"),
+            (6, "The grant is absent or ended, so read the grant list again: publisher failure"),
+            (7, "Only a reserved event can have grants: publisher failure"),
+            (8, "The event has the maximum number of grants: publisher failure"),
+            (10, "The target token or event is not valid: publisher failure"),
+        ] {
+            for (json, suffix) in [
+                (r#"{"error":"publisher failure"}"#, ""),
+                (r#"{"error":"publisher failure","relay_error":"relay_code"}"#, " (relay code relay_code)"),
+            ] {
+                let output = CommandOutput::failure(Some(code), json, "");
+                assert_eq!(
+                    classify_failure("grant list", &output).to_string(),
+                    format!("{expected}{suffix}"),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_grant_error_messages_cover_operation_and_exit_forms() {
+        for operation in [
+            "grant list",
+            "grant issue",
+            "grant revoke",
+            "other operation",
+        ] {
+            for (json, suffix) in [
+                (r#"{"error":"publisher failure"}"#, ""),
+                (
+                    r#"{"error":"publisher failure","relay_error":"relay_code"}"#,
+                    " (relay code relay_code)",
+                ),
+            ] {
+                let revoke_warning = if operation == "grant revoke" {
+                    " The grant can still be valid."
+                } else {
+                    ""
+                };
+                for (code, expected) in [
+                    (Some(1), format!("The publisher {operation} command failed with exit code 1: publisher failure{suffix}")),
+                    (None, format!("The publisher {operation} command stopped with no exit code: publisher failure{suffix}")),
+                    (Some(9), format!("The result of the publisher {operation} command is not known, so read the grant list again: publisher failure{revoke_warning}{suffix}")),
+                ] {
+                    let output = CommandOutput::failure(code, json, "");
+                    assert_eq!(classify_failure(operation, &output).to_string(), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn adr_0127_duration_limits_are_inclusive() {
         for seconds in [0, 59, 31_622_401, u32::MAX] {
             assert!(GrantDuration::new(seconds).is_err());
@@ -946,6 +1093,8 @@ mod tests {
 
     #[test]
     fn adr_0127_empty_inputs_run_no_command() {
+        use PublisherGrantCommandError as Failure;
+
         let runner = StubRunner::new(CommandOutput::success(""));
         let control = PublisherGrantControl::new(&runner);
         let local = Transport::Local;
@@ -962,11 +1111,16 @@ mod tests {
                 .revoke_grant(&local, "station", "station", " ")
                 .map(|_| ()),
         ];
-        for result in results {
-            assert!(matches!(
-                result,
-                Err(PublisherGrantCommandError::InvalidInput { .. })
-            ));
+        for (result, error) in results.into_iter().zip([
+            Failure::InvalidInput {
+                detail: "publisher instance name cannot be empty".into(),
+            },
+            Failure::MissingTarget,
+            Failure::MissingLabel,
+            Failure::MissingOutPath,
+            Failure::MissingGrantId,
+        ]) {
+            assert_eq!(result, Err(error));
         }
         assert!(runner.calls.borrow().is_empty());
     }

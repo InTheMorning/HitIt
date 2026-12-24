@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 009: The Settings Labels
 
-Status: Ready - 2026-12-24. Run 1 is implemented, and V1 is Green in the agent walk. Run 2 is open.
+Status: Implemented - 2026-12-24. V1 is Green in the agent walk.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 009.
@@ -121,3 +121,19 @@ Run 1 is implemented. These English texts changed:
 These texts stay in the code: the `Display` texts of `NodeError` and `NodeNotice` for the configuration reader and the command line, the causes of mpv, of commands and of files, `MPV_NOT_INSTALLED_PREFIX`, and the identifiers of controls and actors.
 
 Agent walk on Xvfb: V1 is Green. The tabs General, Audio and Library showed each label and help text. The confirmation "Use the default settings?" closed with Escape and with "Cancel", and the settings did not change. The Diagnostics tab showed the page name "Database".
+
+## Result Of Run 2
+
+Run 2 is implemented. No shown English text changed. The accessible name "Issue a DJ grant" is deleted, because no state of the dialog showed it.
+
+`Display` of `PublisherGrantCommandError` gives the messages. Only the dialog shows these texts, and no file holds them. Each fixed input error has its own variant, so its text is one message.
+
+These texts stay in English:
+
+- The causes from the publisher, from JSON and from the command runner.
+- The other texts of `PublisherTargetCommandError`.
+- The causes of `InvalidInput` for an instance name.
+
+The dates stay in their present form until packet 014.
+
+No agent walk of the dialog occurred, because it needs a station with a publisher. Its operator checks stay open in section 74.

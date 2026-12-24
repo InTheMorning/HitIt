@@ -6,6 +6,7 @@ use chrono::Local;
 
 use crate::broadcast::publisher_grants::{GrantDuration, GrantList, IssuedGrant};
 use crate::broadcast::publisher_targets::{PublisherTargetCommandError, PublisherTargetList};
+use crate::localization::{label, message};
 use crate::view_models::form_field::FormFieldLabel;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -29,11 +30,11 @@ impl EndTime {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::FourHours => "4 hours",
-            Self::EightHours => "8 hours",
-            Self::OneDay => "24 hours",
-            Self::OneWeek => "7 days",
-            Self::None => "No end time",
+            Self::FourHours => label("settings-dj-grants-duration-four-hours"),
+            Self::EightHours => label("settings-dj-grants-duration-eight-hours"),
+            Self::OneDay => label("settings-dj-grants-duration-one-day"),
+            Self::OneWeek => label("settings-dj-grants-duration-one-week"),
+            Self::None => label("settings-dj-grants-duration-no-end-time"),
         }
     }
 
@@ -60,7 +61,10 @@ pub(crate) struct IssueForm {
 
 impl IssueForm {
     pub(crate) fn label() -> FormFieldLabel {
-        FormFieldLabel::required("Label", "Enter a label.")
+        FormFieldLabel::required(
+            label("settings-dj-grants-label"),
+            label("settings-dj-grants-label-required"),
+        )
     }
 }
 
@@ -79,9 +83,27 @@ pub(crate) enum TargetState {
 pub(crate) struct GrantDisplay {
     pub(crate) id: String,
     pub(crate) label: String,
-    pub(crate) issued: String,
-    pub(crate) expires: String,
+    issued: String,
+    expires: Option<String>,
     pub(crate) revoke_enabled: bool,
+}
+
+impl GrantDisplay {
+    pub(crate) fn times(&self) -> String {
+        match &self.expires {
+            Some(expires) => message(
+                "settings-dj-grants-row-times",
+                &[
+                    ("issued", self.issued.as_str().into()),
+                    ("expires", expires.as_str().into()),
+                ],
+            ),
+            None => message(
+                "settings-dj-grants-row-times-no-end",
+                &[("issued", self.issued.as_str().into())],
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -121,7 +143,15 @@ impl DjGrantsDisplay {
     ) {
         self.set_working(false);
         self.targets = match result {
-            Err(error) => TargetState::Failed(error.to_string()),
+            Err(error) => TargetState::Failed(match error {
+                PublisherTargetCommandError::NotReachable => {
+                    label("settings-dj-grants-target-unreachable").into()
+                }
+                PublisherTargetCommandError::CommandsUnavailable => {
+                    label("settings-dj-grants-target-commands-unavailable").into()
+                }
+                error => error.to_string(),
+            }),
             Ok(list) if list.targets.is_empty() => TargetState::Empty,
             Ok(list) => TargetState::Ready {
                 selected: list.targets[0].name.clone(),
@@ -153,14 +183,11 @@ impl DjGrantsDisplay {
                     .with_timezone(&Local)
                     .format("%Y-%m-%d %H:%M")
                     .to_string(),
-                expires: row.expires_at.map_or_else(
-                    || "no end time".into(),
-                    |time| {
-                        time.with_timezone(&Local)
-                            .format("%Y-%m-%d %H:%M")
-                            .to_string()
-                    },
-                ),
+                expires: row.expires_at.map(|time| {
+                    time.with_timezone(&Local)
+                        .format("%Y-%m-%d %H:%M")
+                        .to_string()
+                }),
                 revoke_enabled: !self.working,
             })
             .collect();
@@ -169,10 +196,25 @@ impl DjGrantsDisplay {
     pub(crate) fn issued(&mut self, grant: IssuedGrant) {
         self.issued_path = Some(grant.token_file);
         self.result = Some((
-            format!("The publisher issued grant {}.", grant.label),
+            message(
+                "settings-dj-grants-issued",
+                &[("label", grant.label.into())],
+            ),
             false,
         ));
         self.form = None;
+    }
+
+    pub(crate) fn revoked(&mut self, grant_id: &str) {
+        let label = self
+            .grants
+            .iter()
+            .find(|row| row.id == grant_id)
+            .map_or(grant_id, |row| row.label.as_str());
+        self.result = Some((
+            message("settings-dj-grants-revoked", &[("label", label.into())]),
+            false,
+        ));
     }
 }
 
@@ -194,6 +236,28 @@ mod tests {
                 Some(604_800),
                 None
             ]
+        );
+    }
+
+    #[test]
+    fn adr_0162_grant_row_times_cover_both_end_time_forms() {
+        let issued = "2026-12-15 17:40";
+        let expires = "2026-12-15 21:40";
+        let mut row = GrantDisplay {
+            id: "dj".into(),
+            label: "DJ".into(),
+            issued: issued.into(),
+            expires: None,
+            revoke_enabled: true,
+        };
+        assert_eq!(
+            row.times(),
+            "Issued: 2026-12-15 17:40 · End time: no end time"
+        );
+        row.expires = Some(expires.into());
+        assert_eq!(
+            row.times(),
+            "Issued: 2026-12-15 17:40 · End time: 2026-12-15 21:40"
         );
     }
 
@@ -225,14 +289,15 @@ mod tests {
                 },
             ],
         });
-        assert_eq!(display.grants[0].expires, "no end time");
+        let local_time = time.with_timezone(&Local).format("%Y-%m-%d %H:%M");
         assert_eq!(
-            display.grants[1].expires,
-            time.with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
+            display.grants[0].times(),
+            format!("Issued: {local_time} · End time: no end time")
         );
-        assert_eq!(display.grants[0].issued, display.grants[1].expires);
+        assert_eq!(
+            display.grants[1].times(),
+            format!("Issued: {local_time} · End time: {local_time}")
+        );
         assert!(!display.issue_enabled());
         assert!(display.grants.iter().all(|row| !row.revoke_enabled));
         display.set_working(false);

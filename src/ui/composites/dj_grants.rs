@@ -5,6 +5,7 @@
 use gpui::{App, Entity};
 use gpui_component::input::InputState;
 
+use crate::localization::{label, message};
 use crate::ui::composites::confirmation_dialog::{
     ConfirmationDialogCheck, ConfirmationDialogCopyText, ConfirmationDialogDisplay,
     ConfirmationDialogField, ConfirmationDialogForm, ConfirmationDialogFormAction,
@@ -21,15 +22,25 @@ pub(crate) fn panel(
 ) -> ConfirmationDialogDisplay {
     let mut rows = Vec::new();
     match &display.targets {
-        TargetState::Loading => rows.push(Row::Note("Reading the station targets…".into())),
+        TargetState::Loading => rows.push(Row::Note(
+            label("settings-dj-grants-targets-loading").into(),
+        )),
         TargetState::Failed(error) => rows.push(Row::Error(error.clone().into())),
-        TargetState::Empty => rows.push(Row::Note("The station instance has no target.".into())),
+        TargetState::Empty => {
+            rows.push(Row::Note(label("settings-dj-grants-targets-empty").into()));
+        }
         TargetState::Ready { names, selected } => {
             for (index, name) in names.iter().enumerate() {
                 if names.len() > 1 {
                     rows.push(choice(format!("target-{index}"), name, name == selected));
                 } else {
-                    rows.push(Row::Heading(format!("Target: {name}").into()));
+                    rows.push(Row::Heading(
+                        message(
+                            "settings-dj-grants-target",
+                            &[("name", name.as_str().into())],
+                        )
+                        .into(),
+                    ));
                 }
             }
         }
@@ -41,7 +52,7 @@ pub(crate) fn panel(
             missing: form.touched && input.read(cx).value().trim().is_empty(),
             error: None,
         }));
-        rows.push(Row::Heading("End time".into()));
+        rows.push(Row::Heading(label("settings-dj-grants-end-time").into()));
         for (index, end) in EndTime::ALL.iter().enumerate() {
             rows.push(choice(
                 format!("end-{index}"),
@@ -52,35 +63,30 @@ pub(crate) fn panel(
     } else {
         for grant in &display.grants {
             rows.push(Row::Heading(grant.label.clone().into()));
-            rows.push(Row::Note(
-                format!("Issued: {} · End time: {}", grant.issued, grant.expires).into(),
-            ));
+            rows.push(Row::Note(grant.times().into()));
             rows.push(Row::Action(ConfirmationDialogFormAction {
                 id: grant.id.clone().into(),
-                label: "Revoke".into(),
+                label: label("settings-dj-grants-revoke").into(),
                 enabled: grant.revoke_enabled,
             }));
         }
         if display.target().is_some() && display.grants.is_empty() && !display.working {
-            rows.push(Row::Note("The target has no grants.".into()));
+            rows.push(Row::Note(label("settings-dj-grants-list-empty").into()));
         }
     }
     let enabled = display.issue_enabled();
-    let mut result = base(
-        if display.form.is_some() {
-            "Issue grant"
-        } else {
-            "DJ grants"
-        },
-        "",
-    );
-    result.confirm_label = if display.form.is_some() {
-        "Issue grant"
+    let (title, confirm) = if display.form.is_some() {
+        (
+            label("settings-dj-grants-issue-title"),
+            label("settings-dj-grants-issue"),
+        )
     } else {
-        "Issue grant…"
-    }
-    .into();
-    result.confirm_a11y_label = result.confirm_label.clone();
+        (
+            label("settings-dj-grants-title"),
+            label("settings-dj-grants-issue-open"),
+        )
+    };
+    let mut result = base(title, "", confirm, confirm, label("show-dialog-close"));
     result.confirm_state = if !enabled {
         FormSubmitState::Disabled
     } else if display.form.is_some() && input.read(cx).value().trim().is_empty() {
@@ -95,15 +101,15 @@ pub(crate) fn panel(
             .issued_path
             .as_ref()
             .map(|path| ConfirmationDialogCopyText {
-                label: "Token file on the publisher host".into(),
+                label: label("settings-dj-grants-token-file").into(),
                 text: path.clone().into(),
                 button_id: "grant-copy-path".into(),
-                button_label: "Copy path".into(),
-                button_a11y_label: "Copy the grant token file path".into(),
+                button_label: label("settings-dj-grants-token-copy").into(),
+                button_a11y_label: label("settings-dj-grants-token-copy-accessible").into(),
                 enabled: true,
             }),
         result: if display.working {
-            Some(("Working…".into(), false))
+            Some((label("settings-dj-grants-working").into(), false))
         } else {
             display
                 .result
@@ -132,30 +138,53 @@ fn choice(id: String, label: &str, selected: bool) -> Row {
     }
 }
 
-pub(crate) fn revoke(label: &str) -> ConfirmationDialogDisplay {
-    let mut display = base(&format!("Revoke grant {label}?"), "The DJ who has this grant can no longer send to the station. HitIt does not delete the token file.");
+pub(crate) fn revoke(grant_label: &str) -> ConfirmationDialogDisplay {
+    let values = &[("label", grant_label.into())];
+    let mut display = base(
+        &message("settings-dj-grants-revoke-title", values),
+        label("settings-dj-grants-revoke-description"),
+        label("settings-dj-grants-revoke"),
+        &message("settings-dj-grants-revoke-accessible", values),
+        label("show-dialog-cancel"),
+    );
     display.destructive = true;
-    display.confirm_label = "Revoke".into();
-    display.confirm_a11y_label = format!("Revoke grant {label}").into();
-    display.cancel_label = "Cancel".into();
     display
 }
 
-fn base(title: &str, message: &str) -> ConfirmationDialogDisplay {
+fn base(
+    title: &str,
+    message: &str,
+    confirm_label: &str,
+    confirm_a11y_label: &str,
+    cancel_label: &str,
+) -> ConfirmationDialogDisplay {
     ConfirmationDialogDisplay {
         title: title.to_owned().into(),
         message: message.to_owned().into(),
         cancel_button_id: "grant-close".into(),
-        cancel_label: "Close".into(),
-        cancel_a11y_label: "Close the grant dialog".into(),
+        cancel_label: cancel_label.to_owned().into(),
+        cancel_a11y_label: label("settings-dj-grants-close-accessible").into(),
         confirm_button_id: "grant-confirm".into(),
-        confirm_label: "Issue grant…".into(),
-        confirm_a11y_label: "Issue a DJ grant".into(),
+        confirm_label: confirm_label.to_owned().into(),
+        confirm_a11y_label: confirm_a11y_label.to_owned().into(),
         destructive: false,
         selection_error: None,
         confirm_state: FormSubmitState::On,
         form: None,
         section: None,
         items: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adr_0162_grant_revoke_dialog_keeps_both_names_and_the_complete_description() {
+        let display = revoke("DJ Sam");
+        assert_eq!(display.title.as_ref(), "Revoke grant DJ Sam?");
+        assert_eq!(display.confirm_a11y_label.as_ref(), "Revoke grant DJ Sam");
+        assert_eq!(display.message.as_ref(), "The DJ who has this grant can no longer send to the station. HitIt does not delete the token file.");
     }
 }

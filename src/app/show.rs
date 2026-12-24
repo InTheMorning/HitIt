@@ -3777,13 +3777,7 @@ mod dj_grants {
                                 true
                             }
                             Ok(GrantCompletion::Revoked(grant)) => {
-                                let label = display
-                                    .grants
-                                    .iter()
-                                    .find(|row| row.id == grant.grant_id)
-                                    .map_or(grant.grant_id, |row| row.label.clone());
-                                display.result =
-                                    Some((format!("The publisher revoked grant {label}."), false));
+                                display.revoked(&grant.grant_id);
                                 true
                             }
                             Err(error) => {
@@ -3918,14 +3912,9 @@ mod dj_grants {
             LazyLock::new(|| Mutex::new(HashSet::new()));
         let mut paths = PATHS
             .lock()
-            .map_err(|_| PublisherGrantCommandError::InvalidInput {
-                detail: "HitIt could not reserve a new grant path.".into(),
-            })?;
+            .map_err(|_| PublisherGrantCommandError::PathReservationFailed)?;
         if !paths.insert(path.to_owned()) {
-            return Err(PublisherGrantCommandError::InvalidInput {
-                detail: "HitIt already used this grant path. Wait one second before a new issue."
-                    .into(),
-            });
+            return Err(PublisherGrantCommandError::PathAlreadyReserved);
         }
         Ok(())
     }

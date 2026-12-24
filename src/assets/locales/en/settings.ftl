@@ -177,3 +177,108 @@ settings-cache-unavailable = App could not read the cached-file list because bac
 settings-cache-failed-retained = App could not read the cached-file list from the database. Reopen Settings to try again. App is showing the last loaded list.
 settings-cache-failed = App could not read the cached-file list from the database. Reopen Settings to try again.
 settings-cache-empty = No cached files.
+
+## DJ grants dialog.
+settings-dj-grants-title = DJ grants
+settings-dj-grants-issue-title = Issue grant
+settings-dj-grants-issue = Issue grant
+settings-dj-grants-issue-open = Issue grant…
+settings-dj-grants-close-accessible = Close the grant dialog
+settings-dj-grants-targets-loading = Reading the station targets…
+settings-dj-grants-targets-empty = The station instance has no target.
+settings-dj-grants-target = Target: { $name }
+settings-dj-grants-target-unreachable = publisher host is not reachable
+settings-dj-grants-target-commands-unavailable = publisher target commands are unavailable
+settings-dj-grants-list-empty = The target has no grants.
+settings-dj-grants-label = Label
+settings-dj-grants-label-required = Enter a label.
+settings-dj-grants-end-time = End time
+settings-dj-grants-duration-four-hours = 4 hours
+settings-dj-grants-duration-eight-hours = 8 hours
+settings-dj-grants-duration-one-day = 24 hours
+settings-dj-grants-duration-one-week = 7 days
+settings-dj-grants-duration-no-end-time = No end time
+# The two dates use local time.
+settings-dj-grants-row-times = Issued: { $issued } · End time: { $expires }
+settings-dj-grants-row-times-no-end = Issued: { $issued } · End time: no end time
+settings-dj-grants-token-file = Token file on the publisher host
+settings-dj-grants-token-copy = Copy path
+settings-dj-grants-token-copy-accessible = Copy the grant token file path
+settings-dj-grants-working = Working…
+settings-dj-grants-issued = The publisher issued grant { $label }.
+settings-dj-grants-revoke = Revoke
+settings-dj-grants-revoke-title = Revoke grant { $label }?
+settings-dj-grants-revoke-description = The DJ who has this grant can no longer send to the station. HitIt does not delete the token file.
+settings-dj-grants-revoke-accessible = Revoke grant { $label }
+settings-dj-grants-revoked = The publisher revoked grant { $label }.
+
+## DJ grant errors.
+# The relay code comes from the publisher response.
+settings-grant-error-host-unreachable = The publisher host is not reachable.
+settings-grant-error-commands-unavailable = The publisher grant commands are unavailable.
+settings-grant-error-invalid-duration = The grant input is not valid: The grant duration must be 60 to 31,622,400 seconds.
+settings-grant-error-missing-target = The grant input is not valid: target name cannot be empty
+settings-grant-error-missing-label = The grant input is not valid: grant label cannot be empty
+settings-grant-error-missing-path = The grant input is not valid: grant output path cannot be empty
+settings-grant-error-missing-id = The grant input is not valid: grant identifier cannot be empty
+settings-grant-error-path-reservation-failed = The grant input is not valid: HitIt could not reserve a new grant path.
+settings-grant-error-path-already-reserved = The grant input is not valid: HitIt already used this grant path. Wait one second before a new issue.
+settings-grant-error-command-io = The publisher command could not run: { $detail }
+settings-grant-error-invalid-input = The grant input is not valid: { $detail }
+settings-grant-error-invalid-output = The publisher output is not valid: { $detail }
+settings-grant-error-target-not-found = The target is absent from the publisher configuration: { $error }
+settings-grant-error-target-not-found-relay = The target is absent from the publisher configuration: { $error } (relay code { $relay })
+settings-grant-error-path-refused = The output path exists or its folder is not private, so the relay received no request: { $error }
+settings-grant-error-path-refused-relay = The output path exists or its folder is not private, so the relay received no request: { $error } (relay code { $relay })
+settings-grant-error-cannot-manage = The target uses a grant, but only the primary token can manage grants: { $error }
+settings-grant-error-cannot-manage-relay = The target uses a grant, but only the primary token can manage grants: { $error } (relay code { $relay })
+settings-grant-error-grant-not-found = The grant is absent or ended, so read the grant list again: { $error }
+settings-grant-error-grant-not-found-relay = The grant is absent or ended, so read the grant list again: { $error } (relay code { $relay })
+settings-grant-error-event-not-reserved = Only a reserved event can have grants: { $error }
+settings-grant-error-event-not-reserved-relay = Only a reserved event can have grants: { $error } (relay code { $relay })
+settings-grant-error-limit-reached = The event has the maximum number of grants: { $error }
+settings-grant-error-limit-reached-relay = The event has the maximum number of grants: { $error } (relay code { $relay })
+settings-grant-error-token-or-event-invalid = The target token or event is not valid: { $error }
+settings-grant-error-token-or-event-invalid-relay = The target token or event is not valid: { $error } (relay code { $relay })
+settings-grant-error-exit =
+    { $operation ->
+        [list] The publisher grant list command failed with exit code { $code }: { $error }
+        [issue] The publisher grant issue command failed with exit code { $code }: { $error }
+        [revoke] The publisher grant revoke command failed with exit code { $code }: { $error }
+        *[other] The publisher { $command } command failed with exit code { $code }: { $error }
+    }
+settings-grant-error-exit-relay =
+    { $operation ->
+        [list] The publisher grant list command failed with exit code { $code }: { $error } (relay code { $relay })
+        [issue] The publisher grant issue command failed with exit code { $code }: { $error } (relay code { $relay })
+        [revoke] The publisher grant revoke command failed with exit code { $code }: { $error } (relay code { $relay })
+        *[other] The publisher { $command } command failed with exit code { $code }: { $error } (relay code { $relay })
+    }
+settings-grant-error-no-exit =
+    { $operation ->
+        [list] The publisher grant list command stopped with no exit code: { $error }
+        [issue] The publisher grant issue command stopped with no exit code: { $error }
+        [revoke] The publisher grant revoke command stopped with no exit code: { $error }
+        *[other] The publisher { $command } command stopped with no exit code: { $error }
+    }
+settings-grant-error-no-exit-relay =
+    { $operation ->
+        [list] The publisher grant list command stopped with no exit code: { $error } (relay code { $relay })
+        [issue] The publisher grant issue command stopped with no exit code: { $error } (relay code { $relay })
+        [revoke] The publisher grant revoke command stopped with no exit code: { $error } (relay code { $relay })
+        *[other] The publisher { $command } command stopped with no exit code: { $error } (relay code { $relay })
+    }
+settings-grant-error-result-unknown =
+    { $operation ->
+        [list] The result of the publisher grant list command is not known, so read the grant list again: { $error }
+        [issue] The result of the publisher grant issue command is not known, so read the grant list again: { $error }
+        [revoke] The result of the publisher grant revoke command is not known, so read the grant list again: { $error } The grant can still be valid.
+        *[other] The result of the publisher { $command } command is not known, so read the grant list again: { $error }
+    }
+settings-grant-error-result-unknown-relay =
+    { $operation ->
+        [list] The result of the publisher grant list command is not known, so read the grant list again: { $error } (relay code { $relay })
+        [issue] The result of the publisher grant issue command is not known, so read the grant list again: { $error } (relay code { $relay })
+        [revoke] The result of the publisher grant revoke command is not known, so read the grant list again: { $error } The grant can still be valid. (relay code { $relay })
+        *[other] The result of the publisher { $command } command is not known, so read the grant list again: { $error } (relay code { $relay })
+    }
