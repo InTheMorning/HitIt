@@ -16,6 +16,7 @@ use crate::ui::primitives::Button;
 use crate::ui::sizable_bridge::SizableScaled as _;
 use crate::ui::tokens::{color, FontSize, SemanticColor, Spacing};
 use crate::view_models::log_view::LogSource;
+use crate::view_models::settings::DiagnosticPage;
 use crate::view_models::startup::session::{SessionAction, SessionActionDisplay, SessionReportVm};
 use crate::view_models::startup::StartupAvailability;
 
@@ -60,7 +61,7 @@ pub(crate) fn configuration_correction(
         )
         .gap(Spacing::SM.scaled(cx))
         .text_size(FontSize::Body.scaled(cx))
-        .child(div().whitespace_normal().child(CorrectionVm::EXPLANATION));
+        .child(div().whitespace_normal().child(CorrectionVm::explanation()));
     if !vm.editor_open() {
         actions.push(
             correction_button(vm.entry_action(), callback.clone())
@@ -89,7 +90,7 @@ pub(crate) fn configuration_correction(
             body = body.child(converter_help(vm, cx));
         }
         body = body
-            .child(div().whitespace_normal().child(CorrectionVm::CLOSE_HELP))
+            .child(div().whitespace_normal().child(CorrectionVm::close_help()))
             .child(div().whitespace_normal().child(vm.input_help()))
             .child(configuration_input_frame(vm, input, cx));
         if vm.converter_selected() {
@@ -121,7 +122,7 @@ pub(crate) fn configuration_correction(
             .into_any_element(),
     );
     MaintenancePage::new(
-        CorrectionVm::TITLE,
+        CorrectionVm::title(),
         navigation,
         actions,
         body.into_any_element(),
@@ -156,11 +157,11 @@ fn converter_help(
         .child(
             div()
                 .text_size(FontSize::Headline.scaled(cx))
-                .child(converter::TITLE),
+                .child(converter::title()),
         )
         .child(vm.configured_converter())
-        .child(converter::HELP)
-        .child(converter::INSTALLATION)
+        .child(converter::help())
+        .child(converter::installation())
 }
 
 fn configuration_input_frame(
@@ -220,11 +221,11 @@ pub(crate) fn session_entry(
     cx: &App,
 ) -> AnyElement {
     MaintenancePage::new(
-        SessionReportVm::TITLE,
+        DiagnosticPage::Session.label(),
         navigation,
         vec![session_button(display, callback).into_any_element()],
         instructions(cx)
-            .child(SessionReportVm::EXPLANATION)
+            .child(SessionReportVm::explanation())
             .child(SessionReportVm::generation_label(generation))
             .into_any_element(),
         LogFrame::new(logs, LogSource::Session, previous_report)
@@ -261,9 +262,9 @@ pub(crate) fn session_drain(
         .child(
             div()
                 .text_size(FontSize::Title2.scaled(cx))
-                .child(SessionReportVm::TITLE),
+                .child(DiagnosticPage::Session.label()),
         )
-        .child(div().whitespace_normal().child(SessionReportVm::WAITING))
+        .child(div().whitespace_normal().child(SessionReportVm::waiting()))
         .child(LogFrame::new(logs, LogSource::Session, vm.report.clone()).fill())
         .child(actions)
         .into_any_element()

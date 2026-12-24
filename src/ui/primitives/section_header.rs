@@ -22,6 +22,7 @@
 
 use gpui::{div, prelude::*, App, FontWeight, IntoElement, RenderOnce, SharedString, Window};
 
+use crate::localization::label;
 use crate::ui::icons::{Icon, IconName, IconSize};
 use crate::ui::tokens::{resolve_color, Appearance, FontSize, SemanticColor, Spacing};
 
@@ -113,10 +114,10 @@ impl RenderOnce for SectionHeader {
             } else {
                 IconName::ChevronDown
             };
-            let hint: SharedString = if collapsed {
-                "show".into()
+            let hint = if collapsed {
+                label("startup-section-disclosure-show")
             } else {
-                "hide".into()
+                label("startup-section-disclosure-hide")
             };
             row.child(Icon::new(icon_name).size(IconSize::Transport).color(muted))
                 .child(div().font_weight(FontWeight::BOLD).child(self.label))

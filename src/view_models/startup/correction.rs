@@ -11,6 +11,7 @@ use crate::application::commands::maintenance::{
 };
 use crate::config::correction::{CorrectionDraft, CorrectionField, CorrectionSource};
 use crate::config::ConfigSnapshot;
+use crate::localization::{label, message};
 
 use super::StartupAvailability;
 
@@ -121,10 +122,18 @@ impl CorrectionVm {
         })
         .collect()
     }
-    pub(crate) const TITLE: &'static str = "Configuration repair";
-    pub(crate) const EXPLANATION: &'static str = "Load the current configuration file. Edit the draft. Validate the draft before you save it. Save preserves the original in a separate backup. Save does not retry an operation. For core changes, end the app session first. After you save, choose Check again. Choose Open app when the checks pass.";
-    pub(crate) const CLOSE_HELP: &'static str =
-        "Press Esc to select Close editor. Press Enter or Space to close the editor. App keeps your draft until you quit.";
+
+    pub(crate) fn title() -> &'static str {
+        label("settings-configuration-repair")
+    }
+
+    pub(crate) fn explanation() -> &'static str {
+        label("startup-configuration-explanation")
+    }
+
+    pub(crate) fn close_help() -> &'static str {
+        label("startup-configuration-close-help")
+    }
 
     pub(crate) fn new(worker_available: bool) -> Self {
         Self {
@@ -173,18 +182,12 @@ impl CorrectionVm {
 
     pub(crate) fn work_message(&self) -> Option<&'static str> {
         self.working.map(|operation| match operation {
-            CorrectionOperation::Load => {
-                "App is reading the configuration file and recording its revision."
-            }
-            CorrectionOperation::Validate => {
-                "App is validating the draft and testing any changed music and database paths."
-            }
+            CorrectionOperation::Load => label("startup-configuration-working-load"),
+            CorrectionOperation::Validate => label("startup-configuration-working-validate"),
             CorrectionOperation::TestConverter => {
-                "App is testing the selected FLAC executable and PATH ffmpeg. Each version check may take up to five seconds."
+                label("startup-configuration-working-test-converter")
             }
-            CorrectionOperation::Save => {
-                "App is validating the draft, preserving the original and saving the correction."
-            }
+            CorrectionOperation::Save => label("startup-configuration-working-save"),
         })
     }
 
@@ -198,20 +201,22 @@ impl CorrectionVm {
 
     pub(crate) fn action(&self, action: CorrectionAction) -> CorrectionActionDisplay {
         let label: String = match action {
-            CorrectionAction::Load => "Edit configuration".into(),
-            CorrectionAction::Reload => "Reload file (discard draft)".into(),
-            CorrectionAction::CloseEditor => "Close editor".into(),
-            CorrectionAction::ReopenEditor => "Reopen editor".into(),
+            CorrectionAction::Load => label("startup-configuration-edit").into(),
+            CorrectionAction::Reload => label("startup-configuration-reload").into(),
+            CorrectionAction::CloseEditor => label("startup-configuration-close").into(),
+            CorrectionAction::ReopenEditor => label("startup-configuration-reopen").into(),
             CorrectionAction::Select(CorrectionField("flac_path")) => {
-                super::converter::TITLE.into()
+                super::converter::title().into()
             }
             CorrectionAction::Select(field) => field.0.into(),
-            CorrectionAction::Validate => "Test draft and paths".into(),
-            CorrectionAction::TestConverter => "Test converters".into(),
-            CorrectionAction::Save => "Save correction".into(),
-            CorrectionAction::EndSession => "End app session".into(),
-            CorrectionAction::CopyDraft => "Copy draft (redacted)".into(),
-            CorrectionAction::CopyReport => "Copy repair report".into(),
+            CorrectionAction::Validate => label("startup-configuration-validate").into(),
+            CorrectionAction::TestConverter => {
+                label("startup-configuration-test-converters").into()
+            }
+            CorrectionAction::Save => label("startup-configuration-save").into(),
+            CorrectionAction::EndSession => super::session::end_session_label().into(),
+            CorrectionAction::CopyDraft => label("startup-configuration-copy-draft").into(),
+            CorrectionAction::CopyReport => label("startup-configuration-copy-report").into(),
         };
         let allowed = match action {
             CorrectionAction::CopyReport => !self.report.is_empty(),
@@ -296,14 +301,15 @@ impl CorrectionVm {
             .as_ref()
             .and_then(|source| source.snapshot.as_ref())
             .map(|snapshot| &snapshot.flac_path);
-        let value = match setting {
-            Some(Ok(Some(path))) => path.display().to_string(),
-            Some(Ok(None)) => "unset; use flac on PATH".into(),
-            _ => "invalid flac_path; correct the draft before testing".into(),
+        let text = match setting {
+            Some(Ok(Some(path))) => message(
+                "startup-converter-configured-path",
+                &[("path", path.display().to_string().into())],
+            ),
+            Some(Ok(None)) => label("startup-converter-configured-unset").to_owned(),
+            _ => label("startup-converter-configured-invalid").to_owned(),
         };
-        crate::diagnostics::redact_endpoint_details(&format!(
-            "FLAC setting when the editor loaded: {value}. Test converters uses the draft below."
-        ))
+        crate::diagnostics::redact_endpoint_details(&text)
     }
 
     pub(crate) fn select(&mut self, field: CorrectionField) -> bool {
@@ -381,9 +387,15 @@ impl CorrectionVm {
 
     pub(crate) fn input_help(&self) -> String {
         match self.selected {
-            None => "Document text. Correct the TOML syntax at the reported line and column.".into(),
-            Some(field) if field.text() => format!("{}: enter the value as text, without quotes. Other edited fields stay in this draft.", field.0),
-            Some(field) => format!("{}: edit the TOML value assignment below. Leave blank to remove this optional field. Other edited fields stay in this draft.", field.0),
+            None => label("startup-configuration-input-document").into(),
+            Some(field) if field.text() => message(
+                "startup-configuration-input-text",
+                &[("field", field.0.into())],
+            ),
+            Some(field) => message(
+                "startup-configuration-input-toml",
+                &[("field", field.0.into())],
+            ),
         }
     }
 
@@ -438,7 +450,7 @@ impl CorrectionVm {
                 });
                 let mut message = format!("App loaded configuration {}. Resolved destination: {}.", source.path.display(), source.destination().display());
                 if let Some(parse) = &source.parse_report { write!(message, "\n{parse}").expect("string write"); }
-                if let Some(snapshot) = &source.snapshot { append_issues(&mut message, snapshot); }
+                if let Some(snapshot) = &source.snapshot { append_report_issues(&mut message, snapshot); }
                 self.source = Some(source);
                 message
             }
@@ -450,7 +462,7 @@ impl CorrectionVm {
             CorrectionResult::Saved(receipt) => {
                 self.saved = true;
                 let mut message = format!("App saved the configuration correction. Original bytes are preserved in {}. Save did not retry an operation. Core changes need Check again, then Open app. Optional tools retain their current session state until reinitialized.", receipt.backup.display());
-                append_issues(&mut message, &receipt.fresh);
+                append_report_issues(&mut message, &receipt.fresh);
                 message.push_str(if receipt.fresh.issues().is_empty() { "\nA fresh read found no configuration issues; ordinary persistence is permitted again." } else { "\nOrdinary persistence remains paused until all configuration issues are corrected." });
                 fresh = Some(Arc::new(receipt.fresh));
                 message
@@ -479,7 +491,7 @@ impl CorrectionVm {
     }
 }
 
-fn append_issues(message: &mut String, snapshot: &ConfigSnapshot) {
+fn append_report_issues(message: &mut String, snapshot: &ConfigSnapshot) {
     for issue in snapshot.issues() {
         write!(message, "\n{issue}").expect("string write");
     }
@@ -506,6 +518,50 @@ mod tests {
         let (generation, command) = vm.begin(CorrectionAction::Load, path.clone()).unwrap();
         vm.complete(generation, command.execute());
         (temp, path, vm)
+    }
+
+    #[test]
+    fn adr_0162_configured_converter_shows_each_loaded_setting() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("config.toml");
+        let mut vm = CorrectionVm::new(true);
+        for (config, expected) in [
+            (
+                "flac_path = '/usr/local/bin/flac custom'\n",
+                "FLAC setting when the editor loaded: /usr/local/bin/flac custom. Test converters uses the draft below.",
+            ),
+            (
+                "",
+                "FLAC setting when the editor loaded: unset; use flac on PATH. Test converters uses the draft below.",
+            ),
+            (
+                "flac_path = false\n",
+                "FLAC setting when the editor loaded: invalid flac_path; correct the draft before testing. Test converters uses the draft below.",
+            ),
+        ] {
+            std::fs::write(&path, config).unwrap();
+            vm.source = Some(Arc::new(CorrectionSource::read(&path).unwrap()));
+            assert_eq!(vm.configured_converter(), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_configuration_input_help_shows_each_field_form() {
+        let mut vm = CorrectionVm::new(true);
+        assert_eq!(
+            vm.input_help(),
+            "Document text. Correct the TOML syntax at the reported line and column."
+        );
+        vm.selected = Some(CorrectionField("flac_path"));
+        assert_eq!(
+            vm.input_help(),
+            "flac_path: enter the value as text, without quotes. Other edited fields stay in this draft."
+        );
+        vm.selected = Some(CorrectionField("playback"));
+        assert_eq!(
+            vm.input_help(),
+            "playback: edit the TOML value assignment below. Leave blank to remove this optional field. Other edited fields stay in this draft."
+        );
     }
 
     #[test]

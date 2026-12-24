@@ -4,9 +4,19 @@
 
 use musicindex_convert::{ConverterObservation, ConverterProbe, ExecutableSource, ProbeOutcome};
 
-pub(crate) const TITLE: &str = "Converter setup";
-pub(crate) const HELP: &str = "Enter the FLAC executable path below, or leave it blank to find flac on PATH. Test converters checks this draft and PATH ffmpeg without saving or converting a track. Save correction preserves the original configuration. Reload file to edit again after saving.";
-pub(crate) const INSTALLATION: &str = "To install FLAC or ffmpeg, use your Linux distribution's package tools and documentation. This app does not install software. After installation, press Test converters again. A newly available executable must be in the app's existing PATH, or entered as the FLAC path here.";
+use crate::localization::label;
+
+pub(crate) fn title() -> &'static str {
+    label("settings-converter-setup")
+}
+
+pub(crate) fn help() -> &'static str {
+    label("startup-converter-help")
+}
+
+pub(crate) fn installation() -> &'static str {
+    label("startup-converter-installation")
+}
 
 pub(crate) fn report(observation: &ConverterObservation) -> String {
     let policy = if observation.flac.available() {

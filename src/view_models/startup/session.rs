@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::time::SystemTime;
 
 use super::StartupAvailability;
+use crate::localization::{label, message};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SessionAction {
@@ -38,10 +39,18 @@ pub(crate) struct SessionReportVm {
     pub(crate) report: String,
 }
 
+pub(crate) fn end_session_label() -> &'static str {
+    label("startup-session-end")
+}
+
 impl SessionReportVm {
-    pub(crate) const TITLE: &'static str = "App session";
-    pub(crate) const EXPLANATION: &'static str = "End this app session to open recovery and maintenance. App commands and built-in playback will stop. Unsaved Settings edits will be discarded. External relay sender and encoder services will keep running.";
-    pub(crate) const WAITING: &'static str = "App is finishing its work and releasing its database connections. Maintenance cannot start until they are released.";
+    pub(crate) fn explanation() -> &'static str {
+        label("startup-session-explanation")
+    }
+
+    pub(crate) fn waiting() -> &'static str {
+        label("startup-session-waiting")
+    }
 
     pub(crate) fn new(generation: u64) -> Self {
         let mut vm = Self {
@@ -49,12 +58,15 @@ impl SessionReportVm {
             working: true,
             report: String::new(),
         };
-        vm.record("App started ending this session. New commands are blocked; admitted work is still tracked.");
+        vm.record_report("App started ending this session. New commands are blocked; admitted work is still tracked.");
         vm
     }
 
     pub(crate) fn generation_label(generation: u64) -> String {
-        format!("Current app session: {generation}")
+        message(
+            "startup-session-generation",
+            &[("session", generation.to_string().into())],
+        )
     }
 
     pub(crate) fn retain_previous(&mut self, report: &str) {
@@ -68,9 +80,8 @@ impl SessionReportVm {
     pub(crate) fn entry(available: bool) -> SessionActionDisplay {
         SessionActionDisplay {
             action: SessionAction::EndSession,
-            label: "End app session",
-            a11y_label:
-                "Stop this app's work and built-in playback, then open recovery and maintenance",
+            label: end_session_label(),
+            a11y_label: label("startup-session-end-accessible"),
             availability: if available {
                 StartupAvailability::Available
             } else {
@@ -83,20 +94,20 @@ impl SessionReportVm {
         let (label, a11y_label) = match action {
             SessionAction::EndSession => return Self::entry(false),
             SessionAction::RetryDrain if self.working => (
-                "Retrying drain…",
-                "App is waiting again for this session to finish and release its resources",
+                label("startup-session-retrying"),
+                label("startup-session-retrying-accessible"),
             ),
             SessionAction::RetryDrain => (
-                "Retry drain",
-                "Wait again for this app session to finish and release its resources",
+                label("startup-session-retry"),
+                label("startup-session-retry-accessible"),
             ),
             SessionAction::CopyReport => (
-                "Copy report",
-                "Copy the complete session-maintenance report",
+                label("startup-session-copy-report"),
+                label("startup-session-copy-report-accessible"),
             ),
             SessionAction::Quit => (
-                "Quit",
-                "Close the app; outstanding work must still finish before the process exits",
+                label("startup-quit"),
+                label("startup-session-quit-accessible"),
             ),
         };
         SessionActionDisplay {
@@ -113,19 +124,19 @@ impl SessionReportVm {
 
     pub(crate) fn failed(&mut self, remaining: &[String]) {
         self.working = false;
-        self.record(&format!("App could not finish ending this session. Maintenance is not available. Let the named work finish, then choose Retry drain.\nRemaining: {}", remaining.join("; ")));
+        self.record_report(&format!("App could not finish ending this session. Maintenance is not available. Let the named work finish, then choose Retry drain.\nRemaining: {}", remaining.join("; ")));
     }
 
     pub(crate) fn released(&mut self) {
         self.working = false;
-        self.record("App finished its work, stopped built-in playback and closed its configured database connections. Recovery is available. Ending the app session sent no stop command to external relay sender or encoder services.");
+        self.record_report("App finished its work, stopped built-in playback and closed its configured database connections. Recovery is available. Ending the app session sent no stop command to external relay sender or encoder services.");
     }
 
     pub(crate) fn resumed(&mut self, generation: u64) {
-        self.record(&format!("App opened fresh session {generation} after verifying configuration, music storage and SQLite."));
+        self.record_report(&format!("App opened fresh session {generation} after verifying configuration, music storage and SQLite."));
     }
 
-    fn record(&mut self, message: &str) {
+    fn record_report(&mut self, message: &str) {
         let at: chrono::DateTime<chrono::Utc> = SystemTime::now().into();
         let _ = writeln!(
             self.report,
@@ -141,6 +152,14 @@ impl SessionReportVm {
 mod tests {
     use super::*;
 
+    #[test]
+    fn adr_0162_session_generation_is_an_identifier() {
+        assert_eq!(
+            SessionReportVm::generation_label(12345),
+            "Current app session: 12345"
+        );
+    }
+
     /// Musicindex ADR 0042 R-ACT-4: End app session writes data. Copy report
     /// writes nothing.
     #[test]
@@ -155,8 +174,8 @@ mod tests {
         assert_eq!(entry.action, SessionAction::EndSession);
         assert_eq!(entry.availability, StartupAvailability::Available);
         assert!(entry.a11y_label.contains("built-in playback"));
-        assert!(SessionReportVm::EXPLANATION.contains("Unsaved Settings edits"));
-        assert!(SessionReportVm::EXPLANATION.contains("External relay sender and encoder"));
+        assert!(SessionReportVm::explanation().contains("Unsaved Settings edits"));
+        assert!(SessionReportVm::explanation().contains("External relay sender and encoder"));
         let mut vm = SessionReportVm::new(7);
         assert_eq!(
             vm.action(SessionAction::RetryDrain).availability,

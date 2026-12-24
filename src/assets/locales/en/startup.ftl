@@ -246,3 +246,84 @@ startup-tools-retained-result = [{ $time }] { $title }. { $result }
 startup-tools-retained-running = [{ $time }] { $title }. App is running the original action.
 startup-tools-retained-checked = [{ $time }] { $title }. Setup check passed. { $action } is available in Settings.
 startup-tools-retained-waiting = [{ $time }] { $title }. App retained the original action. Its setup needs a successful check before it can run.
+
+## Configuration repair instructions
+
+startup-configuration-explanation = Load the current configuration file. Edit the draft. Validate the draft before you save it. Save preserves the original in a separate backup. Save does not retry an operation. For core changes, end the app session first. After you save, choose Check again. Choose Open app when the checks pass.
+startup-configuration-close-help = Press Esc to select Close editor. Press Enter or Space to close the editor. App keeps your draft until you quit.
+
+## Configuration repair progress
+
+startup-configuration-working-load = App is reading the configuration file and recording its revision.
+startup-configuration-working-validate = App is validating the draft and testing any changed music and database paths.
+startup-configuration-working-test-converter = App is testing the selected FLAC executable and PATH ffmpeg. Each version check may take up to five seconds.
+startup-configuration-working-save = App is validating the draft, preserving the original and saving the correction.
+
+## Configuration repair actions
+
+startup-configuration-edit = Edit configuration
+startup-configuration-reload = Reload file (discard draft)
+startup-configuration-close = Close editor
+startup-configuration-reopen = Reopen editor
+startup-configuration-validate = Test draft and paths
+startup-configuration-test-converters = Test converters
+startup-configuration-save = Save correction
+startup-configuration-copy-draft = Copy draft (redacted)
+startup-configuration-copy-report = Copy repair report
+
+## Converter setting at load
+
+# The path is the FLAC executable from the loaded configuration.
+startup-converter-configured-path = FLAC setting when the editor loaded: { $path }. Test converters uses the draft below.
+startup-converter-configured-unset = FLAC setting when the editor loaded: unset; use flac on PATH. Test converters uses the draft below.
+startup-converter-configured-invalid = FLAC setting when the editor loaded: invalid flac_path; correct the draft before testing. Test converters uses the draft below.
+
+## Configuration field instructions
+
+startup-configuration-input-document = Document text. Correct the TOML syntax at the reported line and column.
+# The field is a configuration key such as flac_path.
+startup-configuration-input-text = { $field }: enter the value as text, without quotes. Other edited fields stay in this draft.
+# The field is a configuration key such as flac_path.
+startup-configuration-input-toml = { $field }: edit the TOML value assignment below. Leave blank to remove this optional field. Other edited fields stay in this draft.
+
+## Converter setup instructions
+
+startup-converter-help = Enter the FLAC executable path below, or leave it blank to find flac on PATH. Test converters checks this draft and PATH ffmpeg without saving or converting a track. Save correction preserves the original configuration. Reload file to edit again after saving.
+startup-converter-installation = To install FLAC or ffmpeg, use your Linux distribution's package tools and documentation. This app does not install software. After installation, press Test converters again. A newly available executable must be in the app's existing PATH, or entered as the FLAC path here.
+
+## App session instructions and status
+
+startup-session-explanation = End this app session to open recovery and maintenance. App commands and built-in playback will stop. Unsaved Settings edits will be discarded. External relay sender and encoder services will keep running.
+startup-session-waiting = App is finishing its work and releasing its database connections. Maintenance cannot start until they are released.
+# The session number is an identifier.
+startup-session-generation = Current app session: { $session }
+
+## App session actions and accessible names
+
+startup-session-end = End app session
+startup-session-end-accessible = Stop this app's work and built-in playback, then open recovery and maintenance
+startup-session-retrying = Retrying drain…
+startup-session-retrying-accessible = App is waiting again for this session to finish and release its resources
+startup-session-retry = Retry drain
+startup-session-retry-accessible = Wait again for this app session to finish and release its resources
+startup-session-copy-report = Copy report
+startup-session-copy-report-accessible = Copy the complete session-maintenance report
+startup-session-quit-accessible = Close the app; outstanding work must still finish before the process exits
+
+## Log controls and status
+
+startup-log-latest = Go to latest
+startup-log-latest-accessible = Go to the latest log entry and resume following
+startup-log-anchor-lost = Earlier text is no longer available. Showing the oldest available entry.
+startup-log-paused = Following paused
+startup-log-following = Following latest entries
+startup-log-compact-anchor-lost = History changed
+startup-log-compact-paused = Paused
+startup-log-compact-following = Following
+
+## Section disclosure hints
+
+# These hints follow collapsible section headings.
+startup-section-disclosure-show = show
+# These hints follow collapsible section headings.
+startup-section-disclosure-hide = hide

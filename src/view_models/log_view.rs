@@ -2,6 +2,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
+
 /// Identity is independent of a report's title, current result, or revision.
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) enum LogSource {
@@ -66,8 +68,8 @@ impl LogReadingVm {
 
     pub(crate) fn action(&self) -> FollowAction {
         FollowAction {
-            label: "Go to latest",
-            a11y_label: "Go to the latest log entry and resume following",
+            label: label("startup-log-latest"),
+            a11y_label: label("startup-log-latest-accessible"),
             availability: if self.paused {
                 FollowAvailability::Available
             } else {
@@ -78,11 +80,11 @@ impl LogReadingVm {
 
     pub(crate) fn status(&self) -> &'static str {
         if self.anchor_lost {
-            "Earlier text is no longer available. Showing the oldest available entry."
+            label("startup-log-anchor-lost")
         } else if self.paused {
-            "Following paused"
+            label("startup-log-paused")
         } else {
-            "Following latest entries"
+            label("startup-log-following")
         }
     }
 
@@ -90,11 +92,11 @@ impl LogReadingVm {
         if layout == LogFooterLayout::Full {
             self.status()
         } else if self.anchor_lost {
-            "History changed"
+            label("startup-log-compact-anchor-lost")
         } else if self.paused {
-            "Paused"
+            label("startup-log-compact-paused")
         } else {
-            "Following"
+            label("startup-log-compact-following")
         }
     }
 

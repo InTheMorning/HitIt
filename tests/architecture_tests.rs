@@ -2248,6 +2248,97 @@ fn adr_0162_capability_report_uses_only_report_text() {
     assert!(show.contains("capabilities::observation_text(observation)"));
 }
 
+/// Situational. Musicindex ADR 0162 task 011 keeps repair and draft copies in English.
+#[test]
+fn adr_0162_configuration_report_uses_only_report_text() {
+    let vm = read_source(&manifest_path("src/view_models/startup/correction.rs"));
+    for report in [
+        source_between(&vm, "pub(crate) fn complete(", "#[cfg(test)]"),
+        source_between(
+            &vm,
+            "pub(crate) fn copy_draft(",
+            "pub(crate) fn input_help(",
+        ),
+    ] {
+        adr_0162_assert_report_uses_no_view_text(
+            report,
+            &[
+                ".action(",
+                "title(",
+                "explanation(",
+                "close_help(",
+                "work_message(",
+                "configured_converter(",
+                "input_help(",
+            ],
+        );
+    }
+    let presenter = read_source(&manifest_path("src/presentation/configuration_editor.rs"));
+    assert!(presenter.contains("ClipboardItem::new_string(self.vm.report.clone())"));
+    assert!(presenter.contains("ClipboardItem::new_string(self.vm.copy_draft())"));
+    adr_0162_assert_report_uses_no_view_text(
+        source_between(
+            &presenter,
+            "fn request(",
+            "impl Render for ConfigurationEditor",
+        ),
+        &[],
+    );
+}
+
+/// Situational. Musicindex ADR 0162 task 011 keeps the converter report in English.
+#[test]
+fn adr_0162_converter_report_uses_only_report_text() {
+    let converter = read_source(&manifest_path("src/view_models/startup/converter.rs"));
+    adr_0162_assert_report_uses_no_view_text(
+        source_between(&converter, "pub(crate) fn report(", "#[cfg(test)]"),
+        &["title(", "help(", "installation("],
+    );
+    let vm = read_source(&manifest_path("src/view_models/startup/correction.rs"));
+    assert!(vm.contains("self.report.push_str(&super::converter::report(&observation))"));
+}
+
+/// Situational. Musicindex ADR 0162 task 011 keeps the session report in English.
+#[test]
+fn adr_0162_session_report_uses_only_report_text() {
+    let vm = read_source(&manifest_path("src/view_models/startup/session.rs"));
+    for report in [
+        source_between(&vm, "pub(crate) fn new(", "pub(crate) fn generation_label("),
+        source_between(
+            &vm,
+            "pub(crate) fn retain_previous(",
+            "pub(crate) fn entry(",
+        ),
+        source_between(&vm, "pub(crate) fn failed(", "#[cfg(test)]"),
+    ] {
+        adr_0162_assert_report_uses_no_view_text(
+            report,
+            &[
+                "generation_label(",
+                "end_session_label(",
+                "explanation(",
+                "waiting(",
+                "entry(",
+                "action(",
+            ],
+        );
+    }
+    let lifecycle = read_source(&manifest_path("src/application/session_lifecycle.rs"));
+    adr_0162_assert_report_uses_no_view_text(lifecycle.split("#[cfg(test)]").next().unwrap(), &[]);
+    let startup = read_source(&manifest_path("src/app/startup.rs"));
+    assert!(startup.contains("ClipboardItem::new_string(vm.report.clone())"));
+}
+
+fn adr_0162_assert_report_uses_no_view_text(source: &str, view_calls: &[&str]) {
+    let report = compact_source(source);
+    for call in ["localization", "label(", "message("]
+        .into_iter()
+        .chain(view_calls.iter().copied())
+    {
+        assert!(!report.contains(call), "ADR 0162: {call} in report code");
+    }
+}
+
 #[test]
 fn adr_0066_search_failure_report_stays_readable_and_vm_owned() {
     // Situational: ADR 0066 operator correction during task 003. The reported
@@ -17443,7 +17534,7 @@ fn adr_0066_converter_checks_are_refreshable() {
     assert!(report.contains("probe.recorded_at.format("));
     assert!(presenter.contains("worker.submit(move || command.execute())"));
     assert!(form.contains("vm.action(CorrectionAction::TestConverter)"));
-    assert!(form.contains("converter::INSTALLATION"));
+    assert!(form.contains("converter::installation()"));
     for path in [
         "src/app.rs",
         "src/app/settings.rs",

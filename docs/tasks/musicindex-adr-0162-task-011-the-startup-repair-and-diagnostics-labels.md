@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 011: The Startup, Repair And Diagnostics Labels
 
-Status: Ready - 2026-12-24. Runs 1 and 2 are implemented, and V1 and V2 are Green. Runs 3 to 5, V3 and V4 are open.
+Status: Ready - 2026-12-24. Runs 1 to 3 are implemented, and V1 and V2 are Green. Runs 4 and 5, V4 and the Database tools part of V3 are open.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 011.
@@ -177,3 +177,18 @@ These texts stay in the code:
 - The result of a retry. Run 5 owns the conversion results.
 
 The main session walked V2 on Xvfb with a `playback.driver` value that is not valid. The page Background tools, the Setup row of the Inbox and the Source card show the correct texts.
+
+## Result Of Run 3
+
+Run 3 is implemented. No English text changed.
+
+Three guards prove that the configuration, converter and session reports use no message: `adr_0162_configuration_report_uses_only_report_text`, `adr_0162_converter_report_uses_only_report_text` and `adr_0162_session_report_uses_only_report_text`.
+
+These texts stay in the code:
+
+- The repair report, the converter report and the session report. The screen and the copy show the same text.
+- The two texts for a busy maintenance worker in `src/presentation/configuration_editor.rs`. Only the report shows them.
+- The names of the work and its owner in `src/application/session_lifecycle.rs`.
+- The configuration names on the buttons of the editor.
+
+The main session walked these parts of V3 on Xvfb, in Settings, Diagnostics: Configuration repair, its editor, Converter setup and App session. The texts are correct. The walk saved no configuration and ended no session. Unit tests cover the page that shows while a session ends.
