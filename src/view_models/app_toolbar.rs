@@ -4,6 +4,8 @@
 //! the stable ids, labels, and accessibility text so the shell does not grow
 //! screen-local display policy.
 
+use crate::localization;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct GlobalSearchDisplay {
     /// Local search remains available independently of optional Index requests.
@@ -104,30 +106,38 @@ impl AppToolbarVm {
             }
         };
         ToolbarNavigationDisplay {
-            back: button("app-toolbar-back", "Back", can_back),
-            forward: button("app-toolbar-forward", "Forward", can_forward),
+            back: button("app-toolbar-back", back_label(), can_back),
+            forward: button("app-toolbar-forward", forward_label(), can_forward),
             title,
         }
     }
 
     #[must_use]
-    pub(crate) const fn display(self) -> AppToolbarDisplay {
+    pub(crate) fn display(self) -> AppToolbarDisplay {
         let _ = self;
         AppToolbarDisplay {
             id: "app-toolbar",
             center_id: "app-toolbar-center",
             mark_id: "app-toolbar-mark",
-            mark_a11y_label: "Application mark",
+            mark_a11y_label: localization::label("shell-toolbar-mark-accessible"),
             global_search: GlobalSearchDisplay {
                 availability: crate::view_models::startup::StartupAvailability::Available,
                 input_id: "app-toolbar-global-search-input",
-                placeholder: "Search Library and Index",
+                placeholder: localization::label("shell-toolbar-search-scope"),
                 search_button_id: "app-toolbar-global-search-submit",
-                search_button_label: "Search",
-                search_button_a11y_label: "Search Library and Index",
+                search_button_label: localization::label("shell-toolbar-search-submit"),
+                search_button_a11y_label: localization::label("shell-toolbar-search-scope"),
             },
         }
     }
+}
+
+pub(crate) fn back_label() -> &'static str {
+    localization::label("shell-toolbar-back")
+}
+
+pub(crate) fn forward_label() -> &'static str {
+    localization::label("shell-toolbar-forward")
 }
 
 #[cfg(test)]

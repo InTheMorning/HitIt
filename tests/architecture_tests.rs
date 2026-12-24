@@ -2596,7 +2596,7 @@ fn workspace_frame_phase_5_multi_frame_commands_are_deferred_until_content_frame
 
     for required in [
         "ContextMenuScope::WorkspaceFrame",
-        "Frame actions",
+        "shell-frame-actions-accessible",
         "on_menu_select",
     ] {
         if !frame_shell_source.contains(required) {
@@ -2671,6 +2671,11 @@ fn workspace_frame_phase_5_multi_frame_commands_are_deferred_until_content_frame
                 "src/app.rs: ADR 0046 Task 013 must not expose unavailable multi-frame routing `{forbidden}`"
             ));
         }
+    }
+
+    if !shell_english_has_line("shell-frame-actions-accessible = Frame actions") {
+        violations
+            .push("shell.ftl: ADR 0046 Task 013 must keep the Frame actions label.".to_owned());
     }
 
     assert!(
@@ -4027,7 +4032,7 @@ fn adr_0047_task_015_search_submit_commands() {
         "pub(crate) fn replace_active_search_or_push(",
         "self.focus_frame(content_list_frame_id)?;",
         "pub(crate) fn display_label(&self) -> String",
-        "format!(\"Search: {query}\")",
+        "shell-navigation-search-query",
     ] {
         if !workspace_source.contains(required) {
             violations.push(format!(
@@ -4075,6 +4080,11 @@ fn adr_0047_task_015_search_submit_commands() {
                 "src/app.rs: ADR 0047 Task 015 must not route toolbar submit through the legacy Search tab; found `{forbidden}`"
             ));
         }
+    }
+
+    if !shell_english_has_line("shell-navigation-search-query = Search: { $query }") {
+        violations
+            .push("shell.ftl: ADR 0047 Task 015 must keep the search query label.".to_owned());
     }
 
     assert!(
@@ -5597,27 +5607,46 @@ fn adr_0124_a_cached_file_delete_asks_first() {
 
 #[test]
 fn adr_0125_macos_app_menu_exposes_standard_app_commands() {
-    let menu_source = read_source(&manifest_path("src/app/menu.rs"));
+    let menu_source = read_source(&manifest_path("src/app/menu.rs"))
+        .split_whitespace()
+        .collect::<String>();
     let app_source = read_source(&manifest_path("src/app.rs"));
     let bootstrap_source = read_source(&manifest_path("src/app/bootstrap.rs"));
     let mut violations = Vec::new();
 
     for required in [
-        "MenuItem::action(\"Settings…\", OpenPreferences)",
-        "MenuItem::os_submenu(\"Services\", SystemMenuType::Services)",
-        "MenuItem::action(\"Hide Application\", HideApp)",
-        "MenuItem::action(\"Hide Others\", HideOtherApps)",
-        "MenuItem::action(\"Show All\", ShowAllApps)",
-        "MenuItem::action(\"Quit Application\", QuitApp)",
+        "MenuItem::action(AppMenuCommand::OpenPreferences.label(), OpenPreferences)",
+        r#"MenuItem::os_submenu(localization::label("shell-app-menu-services"), SystemMenuType::Services,)"#,
+        "MenuItem::action(AppMenuCommand::HideApp.label(), HideApp)",
+        "MenuItem::action(AppMenuCommand::HideOtherApps.label(), HideOtherApps)",
+        r#"MenuItem::action(localization::label("shell-app-menu-show-all"), ShowAllApps)"#,
+        "MenuItem::action(AppMenuCommand::QuitApp.label(), QuitApp)",
+        r#"Self::OpenPreferences => localization::label("shell-app-menu-settings")"#,
+        r#"Self::HideApp => localization::label("shell-app-menu-hide")"#,
+        r#"Self::HideOtherApps => localization::label("shell-app-menu-hide-others")"#,
+        r#"Self::QuitApp => localization::label("shell-app-menu-quit")"#,
         "AppMenuKeystroke::Shared(\"cmd-,\")",
         "AppMenuKeystroke::Shared(\"cmd-h\")",
         "AppMenuKeystroke::Shared(\"cmd-alt-h\")",
         "AppMenuKeystroke::Shared(\"cmd-q\")",
     ] {
-        if !menu_source.contains(required) {
+        if !menu_source.contains(&required.split_whitespace().collect::<String>()) {
             violations.push(format!(
                 "src/app/menu.rs: missing standard app-menu contract `{required}`"
             ));
+        }
+    }
+
+    for required in [
+        "shell-app-menu-settings = Settings…",
+        "shell-app-menu-services = Services",
+        "shell-app-menu-hide = Hide Application",
+        "shell-app-menu-hide-others = Hide Others",
+        "shell-app-menu-show-all = Show All",
+        "shell-app-menu-quit = Quit Application",
+    ] {
+        if !shell_english_has_line(required) {
+            violations.push(format!("shell.ftl: ADR 0125 must keep `{required}`."));
         }
     }
 
@@ -13604,7 +13633,10 @@ fn adr_0060_show_is_screen_mount_not_frame_kind() {
 
     // ADR 0089 Decision 1: the Show row lives in the sidebar, not the toolbar.
     let sidebar_source = read_source(&manifest_path("src/view_models/sidebar.rs"));
-    if !sidebar_source.contains("SidebarDestination::Show => \"Show\"") {
+    if !sidebar_source
+        .contains(r#"SidebarDestination::Show => localization::label("shell-sidebar-show")"#)
+        || !shell_english_has_line("shell-sidebar-show = Show")
+    {
         violations.push(
             "src/view_models/sidebar.rs: ADR 0089 Decision 1 the Show row must carry its label"
                 .to_string(),
@@ -13863,7 +13895,7 @@ fn adr_0060_music_surface_vocabulary_and_primary_filter_are_guarded() {
         "SelectMusicTab",
         "AppKeyCommand::SelectMusicTab",
         "keystroke: \"cmd-1\"",
-        "label: \"Music\"",
+        r#"label: localization::label("shell-shortcut-select-music-tab")"#,
         "self.select_tab(AppTab::Music, window, cx)",
         "TopApp::handle_select_music_tab",
     ] {
@@ -13932,6 +13964,11 @@ fn adr_0060_music_surface_vocabulary_and_primary_filter_are_guarded() {
                 ));
             }
         }
+    }
+
+    if !shell_english_has_line("shell-shortcut-select-music-tab = Music") {
+        violations
+            .push("shell.ftl: ADR 0060 task 003 must keep the Music shortcut label.".to_owned());
     }
 
     assert!(
@@ -25685,6 +25722,12 @@ mod fake*/{
 }
 
 /// Situational, musicindex ADR 0162 R-LANG-8.
+fn shell_english_has_line(expected: &str) -> bool {
+    include_str!("../src/assets/locales/en/shell.ftl")
+        .lines()
+        .any(|line| line == expected)
+}
+
 #[test]
 fn adr_0162_each_language_file_has_the_english_keys() {
     let root = manifest_path("src/assets/locales");

@@ -1819,7 +1819,7 @@ fn adr_0084_saved_search_r12_05_label_and_frame_title() {
         entry.clone(),
     );
     assert_eq!(nav.active_saved_search(), Some(SavedSearchId(7)));
-    assert_eq!(SavedSearch::FRAME_TITLE, "Saved search");
+    assert_eq!(SavedSearch::frame_title(), "Saved search");
 }
 
 /// ADR 0116 Decision 24: each submitted query keeps its page and toolbar text.

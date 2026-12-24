@@ -15,6 +15,7 @@ use icu_datetime::input::{Date, Time, UtcOffset, ZonedDateTime};
 use icu_datetime::{DateTimeFormatter, NoCalendarFormatter};
 use icu_locale_core::Locale;
 
+use crate::localization;
 use crate::view_models::name_order::system_locale;
 
 /// The text of a total time: `"41 min"` under one hour and `"1 h 12 min"`
@@ -23,9 +24,18 @@ fn total_time_text(total_secs: i64) -> String {
     let hours = total_secs / 3600;
     let minutes = (total_secs % 3600) / 60;
     if hours > 0 {
-        format!("{hours} h {minutes} min")
+        localization::message(
+            "shell-runtime-hours-minutes",
+            &[
+                ("hours", hours.to_string().into()),
+                ("minutes", minutes.to_string().into()),
+            ],
+        )
     } else {
-        format!("{minutes} min")
+        localization::message(
+            "shell-runtime-minutes",
+            &[("minutes", minutes.to_string().into())],
+        )
     }
 }
 

@@ -2,6 +2,8 @@
 
 use std::ops::Range;
 
+use crate::localization;
+
 /// The label and required state of one form field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FormFieldLabel {
@@ -58,16 +60,27 @@ impl FormFieldLabel {
     /// its error line (ADR 0120 Decision 4 item 2 and Decision 6 item 7).
     #[must_use]
     pub(crate) fn accessibility_label(&self, marks: bool, missing: bool) -> String {
-        let mut label = if marks && self.required {
-            format!("{}, required", self.text)
-        } else {
-            self.text.clone()
-        };
-        if missing {
-            label.push_str(". ");
-            label.push_str(self.error_line);
+        match (marks && self.required, missing) {
+            (true, true) => localization::message(
+                "shell-field-required-missing-accessible",
+                &[
+                    ("field", self.text.as_str().into()),
+                    ("error", self.error_line.into()),
+                ],
+            ),
+            (true, false) => localization::message(
+                "shell-field-required-accessible",
+                &[("field", self.text.as_str().into())],
+            ),
+            (false, true) => localization::message(
+                "shell-field-missing-accessible",
+                &[
+                    ("field", self.text.as_str().into()),
+                    ("error", self.error_line.into()),
+                ],
+            ),
+            (false, false) => self.text.clone(),
         }
-        label
     }
 }
 
@@ -164,6 +177,15 @@ impl FormSubmitState {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_missing_field_label_without_a_required_mark_gives_the_error() {
+        let field = FormFieldLabel::required("Event ID", "Add the event ID.");
+        assert_eq!(
+            field.accessibility_label(false, true),
+            "Event ID. Add the event ID."
+        );
+    }
+
     #[test]
     fn adr_0128_invalid_submit_keeps_fields_editable() {
         use super::FormSubmitState;

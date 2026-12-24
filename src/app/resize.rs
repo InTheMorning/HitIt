@@ -3,6 +3,7 @@
 use gpui::Context;
 
 use crate::config;
+use crate::localization;
 use crate::ui::layouts as layout;
 
 use super::TopApp;
@@ -50,7 +51,10 @@ impl TopApp {
     pub(super) fn end_content_pane_resize(&mut self, cx: &mut Context<Self>) {
         self.is_content_pane_resizing = false;
         if let Err(error) = self.persist_content_pane_width() {
-            self.settings_status = format!("Error: {error:#}");
+            self.settings_status = localization::message(
+                "shell-settings-error",
+                &[("cause", format!("{error:#}").into())],
+            );
         }
         cx.notify();
     }

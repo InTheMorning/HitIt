@@ -12,6 +12,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::localization;
 use crate::view_models::artist_identity::{name_label, ArtistNameKey};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::header_glow::{GlowEntity, HeaderGlowVm};
@@ -353,7 +354,9 @@ impl NameLevelPageVm {
     }
 
     /// The frame title (packet 017 decision D5).
-    pub(crate) const FRAME_TITLE: &'static str = "Artist name";
+    pub(crate) fn frame_title() -> &'static str {
+        localization::label("shell-page-artist-name")
+    }
     /// The label of the confirmation level fact (ADR 0085 Decision 2).
     pub(crate) const LEVEL_LABEL: &'static str = PublisherPageVm::LEVEL_LABEL;
     /// The level word of the name level (ADR 0085 Decision 2).
@@ -729,7 +732,7 @@ mod tests {
         let library = vec![library_release("a", "A", ReleaseKind::Album, Some(1))];
         let loading = NameLevelPageVm::new(facts(library.clone(), NameLevelIndexState::Loading));
         assert_eq!(loading.title_text(), "Releases that name Haleen");
-        assert_eq!(NameLevelPageVm::FRAME_TITLE, "Artist name");
+        assert_eq!(NameLevelPageVm::frame_title(), "Artist name");
         let pairs: Vec<(&str, String)> = loading
             .header_facts()
             .into_iter()

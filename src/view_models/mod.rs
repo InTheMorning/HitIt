@@ -143,6 +143,7 @@ pub(crate) mod window_groups;
 pub(crate) mod workspace;
 
 use crate::db;
+use crate::localization;
 
 /// Semantic tone for action-row status messages.
 ///
@@ -187,9 +188,12 @@ pub(crate) fn playlist_option_displays(playlists: &[db::Playlist]) -> Vec<Playli
         .iter()
         .map(|playlist| {
             let a11y_label = if playlist.name.trim().is_empty() {
-                "Add to unnamed playlist".to_string()
+                localization::label("shell-playlist-add-unnamed-accessible").to_owned()
             } else {
-                format!("Add to playlist {}", playlist.name)
+                localization::message(
+                    "shell-playlist-add-named-accessible",
+                    &[("playlist", playlist.name.as_str().into())],
+                )
             };
             PlaylistOptionDisplayVm {
                 id: playlist.id,

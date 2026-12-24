@@ -4,6 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::localization;
+
 /// Stable identifier for a workspace frame.
 ///
 /// Frame identifiers are opaque to callers. The workspace model only requires
@@ -45,11 +47,11 @@ pub(crate) enum WorkspaceFrameKind {
 impl WorkspaceFrameKind {
     /// Returns the default title for this frame kind.
     #[must_use]
-    pub(crate) const fn default_title(self) -> &'static str {
+    pub(crate) fn default_title(self) -> &'static str {
         match self {
-            Self::ContentList => "Content",
-            Self::Detail => "Detail",
-            Self::QueueNowPlaying => "Queue",
+            Self::ContentList => localization::label("shell-frame-content"),
+            Self::Detail => localization::label("shell-frame-detail"),
+            Self::QueueNowPlaying => localization::label("shell-frame-queue"),
         }
     }
 }

@@ -20,6 +20,7 @@ use crate::config;
 use crate::library::{
     DownloadStatusView, LibraryApp, LibraryAppEvent, LibraryColumn, LibraryColumnView,
 };
+use crate::localization;
 use crate::media::ImageCache;
 use crate::playback_driver::ConfiguredPlaybackDriver;
 use crate::playback_owner::PlaybackOwner;
@@ -628,7 +629,7 @@ impl TopApp {
             .unwrap_or_default();
         let flac_path_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
-                .placeholder("flac (from $PATH)")
+                .placeholder(localization::label("shell-settings-flac-placeholder"))
                 .default_value(flac_path_default)
         });
         let show_page =
@@ -1074,7 +1075,10 @@ impl TopApp {
                     .workspace_layout
                     .reset_nav(content_list_id, FrameNavigationEntry::Settings)
                 {
-                    self.settings_status = format!("Error switching tabs: {error}");
+                    self.settings_status = localization::message(
+                        "shell-settings-switch-tabs-error",
+                        &[("cause", error.user_message().into())],
+                    );
                 }
                 self.sync_search_results_detail_with_nav(content_list_id, cx);
             }
@@ -1090,7 +1094,10 @@ impl TopApp {
                         ))
                     });
                     if let Err(error) = self.workspace_layout.replace_nav(content_list_id, nav) {
-                        self.settings_status = format!("Error switching tabs: {error}");
+                        self.settings_status = localization::message(
+                            "shell-settings-switch-tabs-error",
+                            &[("cause", error.user_message().into())],
+                        );
                     }
                 }
 
@@ -1242,7 +1249,10 @@ impl TopApp {
                 .open_nav_list_row(content_list_id, entry.clone()),
         };
         if let Err(error) = changed {
-            self.settings_status = format!("Error opening page: {error}");
+            self.settings_status = localization::message(
+                "shell-settings-open-page-error",
+                &[("cause", error.user_message().into())],
+            );
             cx.notify();
             return;
         }
@@ -1403,7 +1413,10 @@ impl TopApp {
                 self.release_show_files(cx);
             }
             PlaybackTickOutcome::Error(error) => {
-                self.settings_status = format!("Playback error: {error}");
+                self.settings_status = localization::message(
+                    "shell-settings-playback-error",
+                    &[("cause", error.as_str().into())],
+                );
             }
         }
         if let Some(end_band) = self.end_band {
@@ -1619,43 +1632,7 @@ impl TopApp {
             FrameNavigationEntry::Destination(_) | FrameNavigationEntry::Settings => {
                 Self::root_content_frame_title()
             }
-            entry => Self::page_type_title(entry),
-        }
-    }
-
-    /// The title that names the type of a page, before its own facts give
-    /// a name (ADR 0084 Decisions 4 and 5). `page_title` replaces it with
-    /// the page's name where a page has one.
-    fn page_type_title(entry: &FrameNavigationEntry) -> String {
-        match entry {
-            FrameNavigationEntry::Destination(_) | FrameNavigationEntry::Settings => {
-                Self::root_content_frame_title()
-            }
-            FrameNavigationEntry::SavedSearch { .. } => {
-                crate::view_models::search_results::SavedSearch::FRAME_TITLE.to_string()
-            }
-            FrameNavigationEntry::Search(_) => "Search Results".to_string(),
-            // ADR 0089 packet 009: a public playlist shows its loaded title,
-            // and this type title shows before it loads.
-            FrameNavigationEntry::PlaylistDetail(_) | FrameNavigationEntry::PublicPlaylist(_) => {
-                "Playlist".to_string()
-            }
-            // ADR 0084 Decision 4/5: the curator sees "Track" for a track
-            // and "Release" for a feed of music, whatever its origin.
-            FrameNavigationEntry::Track(_) => "Track".to_string(),
-            FrameNavigationEntry::Release(_) => "Release".to_string(),
-            // ADR 0084 packet 017 decision D5: the frame title of the name
-            // level page.
-            FrameNavigationEntry::ArtistName(_) => {
-                crate::view_models::name_level_page::NameLevelPageVm::FRAME_TITLE.to_string()
-            }
-            // ADR 0085 Decision 7: the default title, before the page's
-            // own facts load.
-            FrameNavigationEntry::PublisherDetail(_) => "Feed".to_string(),
-            FrameNavigationEntry::SinglesGroup(_) | FrameNavigationEntry::WindowGroup(_) => {
-                "Singles".to_string()
-            }
-            FrameNavigationEntry::QueueNowPlaying => "Queue".to_string(),
+            entry => entry.page_type_title().to_owned(),
         }
     }
 
@@ -1669,7 +1646,7 @@ impl TopApp {
         };
         match nav.root() {
             FrameNavigationEntry::Destination(destination) => destination.label().to_string(),
-            FrameNavigationEntry::Search(_) => "Search Results".to_string(),
+            entry @ FrameNavigationEntry::Search(_) => entry.page_type_title().to_owned(),
             _ => Self::root_content_frame_title(),
         }
     }
@@ -1836,19 +1813,34 @@ impl TopApp {
                     cx,
                 );
                 self.settings_status = match (workspace_save, download_preparation) {
-                    (Err(error), _) => format!("HitIt saved Settings but could not save the workspace. {error:#}"),
-                    (Ok(()), Ok(())) => format!(
-                        "Saved settings. Music files download under {}/artists",
-                        self.music_dir.display()
+                    (Err(error), _) => localization::message(
+                        "shell-settings-workspace-save-error",
+                        &[("cause", format!("{error:#}").into())],
                     ),
-                    (Ok(()), Err(error)) => format!(
-                        "App applied the saved settings but could not prepare {}/artists for downloads: {error}",
-                        self.music_dir.display()
+                    (Ok(()), Ok(())) => localization::message(
+                        "shell-settings-saved",
+                        &[(
+                            "path",
+                            format!("{}/artists", self.music_dir.display()).into(),
+                        )],
+                    ),
+                    (Ok(()), Err(error)) => localization::message(
+                        "shell-settings-download-path-error",
+                        &[
+                            (
+                                "path",
+                                format!("{}/artists", self.music_dir.display()).into(),
+                            ),
+                            ("cause", error.to_string().into()),
+                        ],
                     ),
                 };
             }
             Err(error) => {
-                self.settings_status = format!("Error: {error:#}");
+                self.settings_status = localization::message(
+                    "shell-settings-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
             }
         }
         cx.notify();
@@ -1895,7 +1887,10 @@ impl TopApp {
                 this.reload_cached(cx);
             },
             |this, error, _cx| {
-                this.settings_status = format!("Error: {error:#}");
+                this.settings_status = localization::message(
+                    "shell-settings-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
             },
         );
     }

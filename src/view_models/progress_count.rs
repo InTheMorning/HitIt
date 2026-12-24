@@ -6,6 +6,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
+
 /// How many parts of a task are done, and how many parts the task has.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ProgressCount {
@@ -18,7 +20,10 @@ impl ProgressCount {
     /// apart from the position in the title of a download item.
     #[must_use]
     pub(crate) fn count_text(self) -> String {
-        format!("{} of {} done", self.done, self.total)
+        localization::message(
+            "shell-progress-count",
+            &[("done", self.done.into()), ("total", self.total.into())],
+        )
     }
 
     /// The part of the bar that is full, from 0.0 to 1.0. A task of no

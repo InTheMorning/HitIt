@@ -4,6 +4,8 @@
 
 use std::ops::Range;
 
+use crate::localization;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TextCopyAvailability {
     Available,
@@ -40,8 +42,8 @@ impl TextSelection {
     pub(crate) fn copy_action(&self, text: &str) -> TextCopyActionDisplay {
         TextCopyActionDisplay {
             id: "copy-selection",
-            label: "Copy",
-            a11y_label: "Copy selected text",
+            label: localization::label("shell-selection-copy"),
+            a11y_label: localization::label("shell-selection-copy-accessible"),
             availability: if self.selected_text(text).is_some() {
                 TextCopyAvailability::Available
             } else {

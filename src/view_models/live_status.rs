@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use crate::view_models::show::{ShowNowPlayingDisplay, ShowPageVm};
 
 /// Listener-facing now-playing facts of the show item.
@@ -20,7 +21,15 @@ impl LiveStatusNowPlayingDisplay {
     fn from_show(now_playing: &ShowNowPlayingDisplay, state_label: &'static str) -> Self {
         let line = now_playing.artist.as_ref().map_or_else(
             || now_playing.title.clone(),
-            |artist| format!("{artist} - {}", now_playing.title),
+            |artist| {
+                localization::message(
+                    "shell-status-show-track",
+                    &[
+                        ("artist", artist.as_str().into()),
+                        ("title", now_playing.title.as_str().into()),
+                    ],
+                )
+            },
         );
         Self {
             line,
@@ -30,8 +39,9 @@ impl LiveStatusNowPlayingDisplay {
     }
 }
 
-/// The accessibility label of the command that opens the Show section.
-pub(crate) const OPEN_SHOW_A11Y_LABEL: &str = "Open Show";
+pub(crate) fn show_active_label() -> &'static str {
+    localization::label("shell-status-show-active")
+}
 
 /// Display-ready show state.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -53,9 +63,9 @@ impl LiveStatusDisplay {
         let summary_label = now_playing.as_ref().map_or_else(
             || {
                 if active {
-                    "Show active".to_string()
+                    show_active_label().to_owned()
                 } else {
-                    "No active show".to_string()
+                    localization::label("shell-status-show-inactive").to_owned()
                 }
             },
             |now_playing| now_playing.line.clone(),

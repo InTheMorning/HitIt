@@ -2,6 +2,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
+
 use super::list_page::{ListBarControlsVm, ListSortOptionVm, ListView};
 
 /// One view choice in the menu bar.
@@ -36,9 +38,12 @@ pub(crate) fn view_menu(controls: Option<&ListBarControlsVm>) -> ViewMenuVm {
         disabled: view.is_none(),
     };
     ViewMenuVm {
-        rows: item("as Rows", ListView::Rows),
-        tiles: item("as Tiles", ListView::Tiles),
-        sort_label: "Sort By",
+        rows: item(localization::label("shell-view-menu-rows"), ListView::Rows),
+        tiles: item(
+            localization::label("shell-view-menu-tiles"),
+            ListView::Tiles,
+        ),
+        sort_label: localization::label("shell-view-menu-sort"),
         sort_disabled: sort.is_none(),
         sort_options: sort.map_or_else(Vec::new, |sort| sort.options.clone()),
     }

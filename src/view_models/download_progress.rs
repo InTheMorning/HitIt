@@ -9,9 +9,10 @@
 #![warn(clippy::pedantic)]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 
 use chrono::{DateTime, Local};
+
+use crate::localization;
 
 use super::progress_count::ProgressCount;
 
@@ -199,16 +200,22 @@ impl DownloadActivity {
 fn running_title_and_item(batch: &DownloadBatch, position: usize) -> (String, Option<String>) {
     match &batch.waiting {
         Some(wait) => (
-            format!(
-                "Downloading {position} of {}. Waiting for {} until {}",
-                batch.total,
-                wait.host,
-                wait.until.format("%H:%M:%S")
+            localization::message(
+                "shell-download-waiting-title",
+                &[
+                    ("position", position.into()),
+                    ("total", batch.total.into()),
+                    ("host", wait.host.as_str().into()),
+                    ("until", wait.until.format("%H:%M:%S").to_string().into()),
+                ],
             ),
             Some(waiting_detail(wait)),
         ),
         None => (
-            format!("Downloading {position} of {}", batch.total),
+            localization::message(
+                "shell-download-running-title",
+                &[("position", position.into()), ("total", batch.total.into())],
+            ),
             batch.current_label.clone(),
         ),
     }
@@ -218,15 +225,31 @@ fn running_title_and_item(batch: &DownloadBatch, position: usize) -> (String, Op
 /// host, the HTTP status, the recorded times and the try count.
 fn waiting_detail(wait: &DownloadBatchWait) -> String {
     let until = wait.until.format("%H:%M:%S");
-    let tries = format!("Try {} of {}.", wait.try_number, wait.max_tries);
-    match wait.throttled_at {
-        Some(at) => format!(
-            "{} sent HTTP 429 (Too Many Requests) at {}. The app tries again at {until}. {tries}",
-            wait.host,
-            at.format("%H:%M:%S")
+    let detail = match wait.throttled_at {
+        Some(at) => localization::message(
+            "shell-download-throttled",
+            &[
+                ("host", wait.host.as_str().into()),
+                ("time", at.format("%H:%M:%S").to_string().into()),
+                ("until", until.to_string().into()),
+            ],
         ),
-        None => format!("The app waits for {} until {until}. {tries}", wait.host),
-    }
+        None => localization::message(
+            "shell-download-waiting",
+            &[
+                ("host", wait.host.as_str().into()),
+                ("until", until.to_string().into()),
+            ],
+        ),
+    };
+    let tries = localization::message(
+        "shell-download-try",
+        &[
+            ("current", (wait.try_number as usize).into()),
+            ("total", (wait.max_tries as usize).into()),
+        ],
+    );
+    format!("{detail} {tries}")
 }
 
 /// One failed download of a batch: the item name and its error text.
@@ -241,7 +264,13 @@ impl DownloadFailure {
     /// bar event list use these words.
     #[must_use]
     pub(crate) fn words(&self) -> String {
-        format!("The app could not download {}: {}", self.label, self.error)
+        localization::message(
+            "shell-download-error",
+            &[
+                ("item", self.label.as_str().into()),
+                ("cause", self.error.as_str().into()),
+            ],
+        )
     }
 }
 
@@ -316,11 +345,13 @@ pub(crate) struct DownloadProgressDismissAction {
     pub(crate) a11y_label: &'static str,
 }
 
-const DISMISS_ACTION: DownloadProgressDismissAction = DownloadProgressDismissAction {
-    id: "download-progress-dismiss",
-    label: "Dismiss",
-    a11y_label: "Dismiss the download report",
-};
+fn dismiss_action() -> DownloadProgressDismissAction {
+    DownloadProgressDismissAction {
+        id: "download-progress-dismiss",
+        label: localization::label("shell-download-dismiss"),
+        a11y_label: localization::label("shell-download-dismiss-accessible"),
+    }
+}
 
 /// The typed "Stop queued" action (ADR 0084 Decision 10, packet 027: the
 /// operator decision of 2026-10-20). It removes each job that waits. A
@@ -336,7 +367,6 @@ pub(crate) struct DownloadProgressStopQueuedAction {
 }
 
 const STOP_QUEUED_ACTION_ID: &str = "download-progress-stop-queued";
-const STOP_QUEUED_ACTION_LABEL: &str = "Stop queued";
 
 /// The display facts of the progress item.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -383,23 +413,30 @@ impl DownloadProgressDisplay {
                 DownloadProgressIconRole::InProgress
             }
         };
-        let stopped = batch.stopped;
         let display = match batch.finished_at {
             None => {
                 let position = (batch.done + failed + 1).min(batch.total);
-                let mut a11y_label = format!("Downloading item {position} of {}", batch.total);
-                if let Some(label) = &batch.current_label {
-                    a11y_label.push_str(": ");
-                    a11y_label.push_str(label);
-                }
-                a11y_label.push('.');
+                let mut a11y_label = match batch.current_label.as_deref() {
+                    Some(item) => localization::message(
+                        "shell-download-running-item-accessible",
+                        &[
+                            ("position", position.into()),
+                            ("total", batch.total.into()),
+                            ("item", item.into()),
+                        ],
+                    ),
+                    None => localization::message(
+                        "shell-download-running-accessible",
+                        &[("position", position.into()), ("total", batch.total.into())],
+                    ),
+                };
                 if failed > 0 {
-                    write!(a11y_label, " {}.", failed_downloads(failed))
-                        .expect("writing to a String cannot fail");
+                    a11y_label.push(' ');
+                    a11y_label.push_str(&failed_downloads(failed));
                 }
                 let stop_queued = (batch.queued > 0).then(|| DownloadProgressStopQueuedAction {
                     id: STOP_QUEUED_ACTION_ID,
-                    label: STOP_QUEUED_ACTION_LABEL,
+                    label: localization::label("shell-download-stop-queued"),
                     a11y_label: stop_queued_a11y_label(batch.queued),
                 });
                 let (title, item_name) = running_title_and_item(batch, position);
@@ -409,7 +446,12 @@ impl DownloadProgressDisplay {
                     icon_role: icon_role(false),
                     title,
                     item_name,
-                    failure_text: (failed > 0).then(|| format!("{failed} failed")),
+                    failure_text: (failed > 0).then(|| {
+                        localization::message(
+                            "shell-download-failed-count",
+                            &[("count", failed.into())],
+                        )
+                    }),
                     failure_lines,
                     a11y_label,
                     progress: Some(ProgressCount {
@@ -421,27 +463,7 @@ impl DownloadProgressDisplay {
                 }
             }
             Some(finished_at) => {
-                let time = finished_at.format("%H:%M");
-                let mut title = format!("Downloaded {} of {}", batch.done, batch.total);
-                if failed > 0 {
-                    write!(title, ", {failed} failed").expect("writing to a String cannot fail");
-                }
-                if stopped > 0 {
-                    write!(title, ", {stopped} stopped").expect("writing to a String cannot fail");
-                }
-                write!(title, ". Finished {time}").expect("writing to a String cannot fail");
-                let mut a11y_label = format!(
-                    "Downloaded {} of {} items. Finished at {time}.",
-                    batch.done, batch.total
-                );
-                if failed > 0 {
-                    write!(a11y_label, " {}.", failed_downloads(failed))
-                        .expect("writing to a String cannot fail");
-                }
-                if stopped > 0 {
-                    write!(a11y_label, " {}.", stopped_downloads(stopped))
-                        .expect("writing to a String cannot fail");
-                }
+                let (title, a11y_label) = finished_title_and_accessibility(batch, finished_at);
                 Self {
                     id: "download-progress-item",
                     state: DownloadProgressState::Finished,
@@ -453,7 +475,7 @@ impl DownloadProgressDisplay {
                     a11y_label,
                     progress: None,
                     stop_queued: None,
-                    dismiss: Some(DISMISS_ACTION),
+                    dismiss: Some(dismiss_action()),
                 }
             }
         };
@@ -461,35 +483,182 @@ impl DownloadProgressDisplay {
     }
 }
 
-/// "1 download failed" or "2 downloads failed".
+fn finished_title_and_accessibility(
+    batch: &DownloadBatch,
+    finished_at: DateTime<Local>,
+) -> (String, String) {
+    let done = batch.done;
+    let total = batch.total;
+    let failed = batch.failures.len();
+    let stopped = batch.stopped;
+    let time = finished_at.format("%H:%M").to_string();
+    let values = [
+        ("done", done.into()),
+        ("total", total.into()),
+        ("time", time.as_str().into()),
+        ("failed", failed.into()),
+        ("stopped", stopped.into()),
+    ];
+    let title = match (failed > 0, stopped > 0) {
+        (false, false) => localization::message("shell-download-finished-title", &values),
+        (true, false) => {
+            localization::message("shell-download-finished-with-failures-title", &values)
+        }
+        (false, true) => localization::message("shell-download-finished-with-stops-title", &values),
+        (true, true) => localization::message(
+            "shell-download-finished-with-failures-and-stops-title",
+            &values,
+        ),
+    };
+    let mut a11y_label = localization::message("shell-download-finished-accessible", &values);
+    if failed > 0 {
+        a11y_label.push(' ');
+        a11y_label.push_str(&failed_downloads(failed));
+    }
+    if stopped > 0 {
+        a11y_label.push(' ');
+        a11y_label.push_str(&stopped_downloads(stopped));
+    }
+    (title, a11y_label)
+}
+
 fn failed_downloads(failed: usize) -> String {
-    if failed == 1 {
-        "1 download failed".to_owned()
-    } else {
-        format!("{failed} downloads failed")
-    }
+    localization::message(
+        "shell-download-failed-accessible",
+        &[("count", failed.into())],
+    )
 }
 
-/// "1 download stopped" or "2 downloads stopped".
 fn stopped_downloads(stopped: usize) -> String {
-    if stopped == 1 {
-        "1 download stopped".to_owned()
-    } else {
-        format!("{stopped} downloads stopped")
-    }
+    localization::message(
+        "shell-download-stopped-accessible",
+        &[("count", stopped.into())],
+    )
 }
 
-/// "Stop 1 queued download" or "Stop 2 queued downloads".
 fn stop_queued_a11y_label(queued: usize) -> String {
-    if queued == 1 {
-        "Stop 1 queued download".to_owned()
-    } else {
-        format!("Stop {queued} queued downloads")
-    }
+    localization::message(
+        "shell-download-stop-queued-accessible",
+        &[("count", queued.into())],
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_finished_download_reports_give_complete_count_forms() {
+        for (done, failed, stopped, title, accessible) in [
+            (1, 0, 0, "Downloaded 1 of 1. Finished 14:02", "Downloaded 1 of 1 items. Finished at 14:02."),
+            (2, 0, 0, "Downloaded 2 of 2. Finished 14:02", "Downloaded 2 of 2 items. Finished at 14:02."),
+            (0, 1, 0, "Downloaded 0 of 1, 1 failed. Finished 14:02", "Downloaded 0 of 1 items. Finished at 14:02. 1 download failed."),
+            (0, 2, 0, "Downloaded 0 of 2, 2 failed. Finished 14:02", "Downloaded 0 of 2 items. Finished at 14:02. 2 downloads failed."),
+            (0, 0, 1, "Downloaded 0 of 1, 1 stopped. Finished 14:02", "Downloaded 0 of 1 items. Finished at 14:02. 1 download stopped."),
+            (0, 0, 2, "Downloaded 0 of 2, 2 stopped. Finished 14:02", "Downloaded 0 of 2 items. Finished at 14:02. 2 downloads stopped."),
+            (1, 1, 1, "Downloaded 1 of 3, 1 failed, 1 stopped. Finished 14:02", "Downloaded 1 of 3 items. Finished at 14:02. 1 download failed. 1 download stopped."),
+            (2, 2, 2, "Downloaded 2 of 6, 2 failed, 2 stopped. Finished 14:02", "Downloaded 2 of 6 items. Finished at 14:02. 2 downloads failed. 2 downloads stopped."),
+        ] {
+            let batch = DownloadBatch {
+                total: done + failed + stopped,
+                done,
+                failures: (0..failed).map(|_| failure("Face Pale")).collect(),
+                stopped,
+                queued: 0,
+                current_label: None,
+                finished_at: Some(recorded_time()),
+                waiting: None,
+            };
+            let display = DownloadProgressDisplay::project(&batch).unwrap();
+            assert_eq!(display.title, title);
+            assert_eq!(display.a11y_label, accessible);
+        }
+    }
+
+    #[test]
+    fn adr_0162_running_download_reports_give_complete_count_forms() {
+        for (count, title, accessible, failed_text, progress, stop) in [
+            (
+                1,
+                "Downloading 1 of 1",
+                "Downloading item 1 of 1: Face Pale. 1 download failed.",
+                "1 failed",
+                "1 of 1 done",
+                "Stop 1 queued download",
+            ),
+            (
+                2,
+                "Downloading 2 of 2",
+                "Downloading item 2 of 2: Face Pale. 2 downloads failed.",
+                "2 failed",
+                "2 of 2 done",
+                "Stop 2 queued downloads",
+            ),
+        ] {
+            let batch = DownloadBatch {
+                total: count,
+                done: 0,
+                failures: (0..count).map(|_| failure("Face Pale")).collect(),
+                stopped: 0,
+                queued: count,
+                current_label: Some("Face Pale".into()),
+                finished_at: None,
+                waiting: None,
+            };
+            let display = DownloadProgressDisplay::project(&batch).unwrap();
+            assert_eq!(display.title, title);
+            assert_eq!(display.a11y_label, accessible);
+            assert_eq!(display.failure_text.as_deref(), Some(failed_text));
+            assert_eq!(display.progress.unwrap().count_text(), progress);
+            assert_eq!(display.stop_queued.unwrap().a11y_label, stop);
+        }
+        assert_eq!(
+            ProgressCount { done: 0, total: 2 }.count_text(),
+            "0 of 2 done"
+        );
+    }
+
+    #[test]
+    fn adr_0162_retry_report_gives_the_full_wait_and_try_text() {
+        let mut wait = DownloadBatchWait {
+            host: "example.test".into(),
+            until: recorded_time(),
+            throttled_at: None,
+            try_number: 1,
+            max_tries: 2,
+        };
+        let mut batch = DownloadBatch {
+            total: 1,
+            done: 0,
+            failures: Vec::new(),
+            stopped: 0,
+            queued: 0,
+            current_label: None,
+            finished_at: None,
+            waiting: Some(wait.clone()),
+        };
+        let display = DownloadProgressDisplay::project(&batch).unwrap();
+        assert_eq!(
+            display.title,
+            "Downloading 1 of 1. Waiting for example.test until 14:02:00"
+        );
+        assert_eq!(display.a11y_label, "Downloading item 1 of 1.");
+        assert_eq!(
+            display.item_name.as_deref(),
+            Some("The app waits for example.test until 14:02:00. Try 1 of 2.")
+        );
+
+        wait.try_number = 2;
+        wait.throttled_at = Some(recorded_time());
+        batch.total = 2;
+        batch.done = 1;
+        batch.waiting = Some(wait);
+        let display = DownloadProgressDisplay::project(&batch).unwrap();
+        assert_eq!(
+            display.title,
+            "Downloading 2 of 2. Waiting for example.test until 14:02:00"
+        );
+        assert_eq!(display.item_name.as_deref(), Some("example.test sent HTTP 429 (Too Many Requests) at 14:02:00. The app tries again at 14:02:00. Try 2 of 2."));
+    }
+
     use chrono::TimeZone;
 
     use super::*;

@@ -7,10 +7,10 @@
 #![warn(clippy::pedantic)]
 
 use super::WorkspaceModelError;
-use crate::view_models::artist_identity::{
-    ArtistNameKey, ARTIST_NAME_ROW_MARK, ARTIST_ROW_SEPARATOR,
-};
+use crate::localization;
+use crate::view_models::artist_identity::ArtistNameKey;
 use crate::view_models::search_results::{saved_search_label, SavedSearchId};
+use crate::view_models::sidebar::{self, SidebarDestination};
 use crate::view_models::singles_group::SinglesGroupKey;
 use crate::view_models::window_groups::WindowGroupKey;
 
@@ -49,16 +49,8 @@ impl MusicDestination {
 
     /// The visible destination name.
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::Search => "Search",
-            Self::Releases => "Releases",
-            Self::Artists => "Artists",
-            Self::Inbox => "Inbox",
-            Self::Playlists => "My playlists",
-            Self::PublicPlaylists => "Public playlists",
-            Self::Live => "Live",
-        }
+    pub(crate) fn label(self) -> &'static str {
+        sidebar::label(SidebarDestination::for_music(self))
     }
 }
 
@@ -121,45 +113,69 @@ impl FrameNavigationEntry {
         )
     }
 
+    /// The title of the page type before the page name is available.
+    #[must_use]
+    pub(crate) fn page_type_title(&self) -> &'static str {
+        match self {
+            Self::Destination(_) | Self::Settings => "",
+            Self::SavedSearch { .. } => {
+                crate::view_models::search_results::SavedSearch::frame_title()
+            }
+            Self::ArtistName(_) => {
+                crate::view_models::name_level_page::NameLevelPageVm::frame_title()
+            }
+            Self::QueueNowPlaying => super::WorkspaceFrameKind::QueueNowPlaying.default_title(),
+            Self::Search(_) => localization::label("shell-page-search-results"),
+            Self::PlaylistDetail(_) | Self::PublicPlaylist(_) => {
+                localization::label("shell-page-playlist")
+            }
+            Self::Track(_) => localization::label("shell-page-track"),
+            Self::Release(_) => localization::label("shell-page-release"),
+            Self::PublisherDetail(_) => localization::label("shell-page-feed"),
+            Self::SinglesGroup(_) | Self::WindowGroup(_) => {
+                localization::label("shell-page-singles")
+            }
+        }
+    }
+
     /// Returns the default visible label for this navigation entry.
     #[must_use]
     pub(crate) fn display_label(&self) -> String {
         match self {
             Self::Destination(destination) => destination.label().to_string(),
             Self::SavedSearch { query, .. } => saved_search_label(query),
-            Self::PlaylistDetail(id) => format!("Playlist {id}"),
-            // The page title is the loaded playlist title (ADR 0089
-            // packet 009). This fallback shows only before it loads.
-            Self::PublicPlaylist(_) => "Playlist".to_string(),
-            // The top app gives the real title from the resolved data
-            // source. This fallback shows only before that title is known.
-            Self::Release(_) => "Release".to_string(),
-            // The top app gives the real title from the resolved data
-            // source. This fallback shows only before that title is known.
-            Self::Track(_) => "Track".to_string(),
+            Self::PlaylistDetail(id) => localization::message(
+                "shell-navigation-playlist-id",
+                &[("id", id.to_string().into())],
+            ),
+            Self::PublicPlaylist(_)
+            | Self::Release(_)
+            | Self::Track(_)
+            | Self::SinglesGroup(_)
+            | Self::QueueNowPlaying => self.page_type_title().to_owned(),
             // ADR 0084 packet 017 decision D5: the mark of the Artists
             // name row tells a name level page from a feed page.
-            Self::ArtistName(key) => {
-                format!("{}{ARTIST_ROW_SEPARATOR}{ARTIST_NAME_ROW_MARK}", key.label)
-            }
+            Self::ArtistName(key) => localization::message(
+                "shell-navigation-artist-by-name",
+                &[("artist", key.label.as_str().into())],
+            ),
             // The publisher page view model gives the real title. This
             // fallback shows only when no caller supplies that title.
             Self::PublisherDetail(publisher_feed_guid) => publisher_feed_guid.clone(),
-            // The Library gives the real title from its loaded tree. This
-            // fallback shows only when the Library has no such group.
-            Self::SinglesGroup(_) => "Singles".to_string(),
             // The Library gives the title with the count. This fallback
             // shows the tile title of the key.
             Self::WindowGroup(key) => key.artist.clone(),
             Self::Search(query) => {
                 if query.trim().is_empty() {
-                    "Search".to_string()
+                    MusicDestination::Search.label().to_owned()
                 } else {
-                    format!("Search: {query}")
+                    localization::message(
+                        "shell-navigation-search-query",
+                        &[("query", query.as_str().into())],
+                    )
                 }
             }
-            Self::Settings => "Settings".to_string(),
-            Self::QueueNowPlaying => "Queue".to_string(),
+            Self::Settings => sidebar::label(SidebarDestination::Settings).to_owned(),
         }
     }
 }

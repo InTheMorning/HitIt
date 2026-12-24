@@ -9,6 +9,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
+
 use super::workspace::MusicDestination;
 
 /// One sidebar row (ADR 0089 Decision 1). A Music destination is one of the
@@ -267,7 +269,10 @@ impl TabBarVm {
                     element_id: row.element_id,
                     icon: row.icon,
                     label: match row.count {
-                        Some(count) => format!("{} {count}", row.label),
+                        Some(count) => localization::message(
+                            "shell-tab-bar-count",
+                            &[("destination", row.label.into()), ("count", count.into())],
+                        ),
                         None => row.label.to_owned(),
                     },
                     a11y_label: row.a11y_label,
@@ -340,36 +345,30 @@ fn row(
 /// The sentence of a row with a count. The Inbox names its decisions in
 /// words, so its count does not rely on color alone (ADR 0089 Decision 3).
 fn count_text(destination: SidebarDestination, count: usize) -> String {
-    let label = label(destination);
     match destination {
         SidebarDestination::Inbox => {
-            let verb = if count == 1 { "needs" } else { "need" };
-            format!("{label}, {count} {} {verb} a decision", item_noun(count))
+            localization::message("shell-sidebar-inbox-count", &[("count", count.into())])
         }
         SidebarDestination::MyPlaylists => {
-            format!("{label}, {count} playlist{}", plural(count))
+            localization::message("shell-sidebar-playlist-count", &[("count", count.into())])
         }
-        SidebarDestination::Search
-        | SidebarDestination::Releases
-        | SidebarDestination::Artists
-        | SidebarDestination::PublicPlaylists
-        | SidebarDestination::Live
-        | SidebarDestination::Show
-        | SidebarDestination::Settings => label.to_owned(),
+        _ => label(destination).to_owned(),
     }
 }
 
-const fn label(destination: SidebarDestination) -> &'static str {
+pub(crate) fn label(destination: SidebarDestination) -> &'static str {
     match destination {
-        SidebarDestination::Search => "Search",
-        SidebarDestination::Releases => "Releases",
-        SidebarDestination::Artists => "Artists",
-        SidebarDestination::MyPlaylists => "My playlists",
-        SidebarDestination::PublicPlaylists => "Public playlists",
-        SidebarDestination::Live => "Live",
-        SidebarDestination::Inbox => "Inbox",
-        SidebarDestination::Show => "Show",
-        SidebarDestination::Settings => "Settings",
+        SidebarDestination::Search => localization::label("shell-sidebar-search"),
+        SidebarDestination::Releases => localization::label("shell-sidebar-releases"),
+        SidebarDestination::Artists => localization::label("shell-sidebar-artists"),
+        SidebarDestination::MyPlaylists => localization::label("shell-sidebar-my-playlists"),
+        SidebarDestination::PublicPlaylists => {
+            localization::label("shell-sidebar-public-playlists")
+        }
+        SidebarDestination::Live => localization::label("shell-sidebar-live"),
+        SidebarDestination::Inbox => localization::label("shell-sidebar-inbox"),
+        SidebarDestination::Show => localization::label("shell-sidebar-show"),
+        SidebarDestination::Settings => localization::label("shell-sidebar-settings"),
     }
 }
 
@@ -401,24 +400,52 @@ const fn icon(destination: SidebarDestination) -> SidebarIcon {
     }
 }
 
-const fn item_noun(count: usize) -> &'static str {
-    if count == 1 {
-        "item"
-    } else {
-        "items"
-    }
-}
-
-const fn plural(count: usize) -> &'static str {
-    if count == 1 {
-        ""
-    } else {
-        "s"
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_sidebar_and_tabs_give_complete_count_labels() {
+        for (count, inbox, playlists, tab) in [
+            (0, "Inbox", "My playlists", "Inbox"),
+            (
+                1,
+                "Inbox, 1 item needs a decision",
+                "My playlists, 1 playlist",
+                "Inbox 1",
+            ),
+            (
+                2,
+                "Inbox, 2 items need a decision",
+                "My playlists, 2 playlists",
+                "Inbox 2",
+            ),
+        ] {
+            let sidebar = SidebarVm::new(
+                SidebarCounts {
+                    inbox: count,
+                    playlists: count,
+                },
+                None,
+            );
+            for (destination, expected) in [
+                (SidebarDestination::Inbox, inbox),
+                (SidebarDestination::MyPlaylists, playlists),
+            ] {
+                let row = sidebar
+                    .rows()
+                    .find(|row| row.destination == destination)
+                    .unwrap();
+                assert_eq!(row.a11y_label, expected);
+            }
+            let tabs = TabBarVm::new(&sidebar);
+            let item = tabs
+                .items()
+                .iter()
+                .find(|item| item.destination == SidebarDestination::Inbox)
+                .unwrap();
+            assert_eq!(item.label, tab);
+        }
+    }
+
     use super::*;
 
     fn rows(vm: &SidebarVm) -> impl Iterator<Item = &SidebarRowVm> {

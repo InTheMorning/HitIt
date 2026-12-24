@@ -8,12 +8,13 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::runtime::{PlaylistRssCheckSnapshot, RssFeedOutcome, TagUpdateSnapshot};
 use icu_locale_core::Locale;
 
+use crate::localization;
+use crate::runtime::{PlaylistRssCheckSnapshot, RssFeedOutcome, TagUpdateSnapshot};
 use crate::view_models::app_events::{AppEvent, AppEventList};
 use crate::view_models::format::{fmt_date_in, fmt_time_in};
-use crate::view_models::live_status::{LiveStatusDisplay, OPEN_SHOW_A11Y_LABEL};
+use crate::view_models::live_status::{show_active_label, LiveStatusDisplay};
 use crate::view_models::tag_update::{self, TagUpdateAvailability};
 
 /// The element id of the bar.
@@ -78,8 +79,11 @@ impl StatusEventAction {
     pub(crate) fn undo(id: u64, words: &str) -> Self {
         Self::Undo {
             id,
-            label: "Undo",
-            a11y_label: format!("Undo. {words}"),
+            label: localization::label("shell-status-undo"),
+            a11y_label: localization::message(
+                "shell-status-undo-accessible",
+                &[("report", words.into())],
+            ),
         }
     }
 }
@@ -128,7 +132,14 @@ impl StatusEventDisplay {
         Self {
             words: event.words.clone(),
             action: None,
-            a11y_label: format!("{} Recorded at {time}, {date}.", event.words),
+            a11y_label: localization::message(
+                "shell-status-event-accessible",
+                &[
+                    ("report", event.words.as_str().into()),
+                    ("time", time.as_str().into()),
+                    ("date", date.as_str().into()),
+                ],
+            ),
             time_label: time,
         }
     }
@@ -174,14 +185,6 @@ impl StatusBarDisplay {
     }
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
-    if count == 1 {
-        format!("{count} {one}")
-    } else {
-        format!("{count} {many}")
-    }
-}
-
 /// The feed state: a check that runs, or the failed feeds of the latest run.
 /// Source: `PlaylistRssCheckSnapshot` of `src/runtime/playlist_rss_check.rs`.
 fn feed_item(checks: Option<&PlaylistRssCheckSnapshot>) -> Option<StatusItemDisplay> {
@@ -191,8 +194,8 @@ fn feed_item(checks: Option<&PlaylistRssCheckSnapshot>) -> Option<StatusItemDisp
             kind: StatusItemKind::Feed,
             id: "status-feed",
             icon: StatusItemIcon::Feed,
-            word: "Checking feeds".to_owned(),
-            a11y_label: "A feed check runs. Open the playlist".to_owned(),
+            word: localization::label("shell-status-checking-feeds").to_owned(),
+            a11y_label: localization::label("shell-status-checking-feeds-accessible").to_owned(),
             detail: StatusItemDetail::FeedCheck { playlist_id },
             enabled: true,
         });
@@ -202,12 +205,15 @@ fn feed_item(checks: Option<&PlaylistRssCheckSnapshot>) -> Option<StatusItemDisp
     if failed == 0 {
         return None;
     }
-    let word = format!("{} failed", plural(failed, "feed", "feeds"));
+    let word = localization::message("shell-status-feed-failures", &[("count", failed.into())]);
     Some(StatusItemDisplay {
         kind: StatusItemKind::Feed,
         id: "status-feed",
         icon: StatusItemIcon::Feed,
-        a11y_label: format!("{word} in the latest feed check. Open the playlist"),
+        a11y_label: localization::message(
+            "shell-status-feed-failures-accessible",
+            &[("count", failed.into())],
+        ),
         word,
         detail: StatusItemDetail::FeedCheck { playlist_id },
         enabled: true,
@@ -233,12 +239,15 @@ fn reports_item(count: usize) -> Option<StatusItemDisplay> {
     if count == 0 {
         return None;
     }
-    let word = plural(count, "report", "reports");
+    let word = localization::message("shell-status-reports", &[("count", count.into())]);
     Some(StatusItemDisplay {
         kind: StatusItemKind::Reports,
         id: "status-reports",
         icon: StatusItemIcon::Reports,
-        a11y_label: format!("{word}. Open the notice with the repair actions"),
+        a11y_label: localization::message(
+            "shell-status-reports-accessible",
+            &[("count", count.into())],
+        ),
         word,
         detail: StatusItemDetail::ReportsNotice,
         enabled: true,
@@ -254,13 +263,16 @@ fn show_item(live: &LiveStatusDisplay) -> Option<StatusItemDisplay> {
     let word = live
         .now_playing
         .as_ref()
-        .map_or("Show active", |now_playing| now_playing.state_label)
+        .map_or_else(show_active_label, |now_playing| now_playing.state_label)
         .to_owned();
     Some(StatusItemDisplay {
         kind: StatusItemKind::Show,
         id: "status-show",
         icon: StatusItemIcon::Show,
-        a11y_label: format!("Show: {}. {OPEN_SHOW_A11Y_LABEL}", live.summary_label),
+        a11y_label: localization::message(
+            "shell-status-show-accessible",
+            &[("summary", live.summary_label.as_str().into())],
+        ),
         word,
         detail: StatusItemDetail::ShowSection,
         enabled: true,
@@ -269,6 +281,70 @@ fn show_item(live: &LiveStatusDisplay) -> Option<StatusItemDisplay> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_status_accessibility_labels_give_the_full_show_and_event_text() {
+        let show = LiveStatusDisplay {
+            active: true,
+            summary_label: "Show active".into(),
+            now_playing: None,
+        };
+        assert_eq!(
+            show_item(&show).unwrap().a11y_label,
+            "Show: Show active. Open Show"
+        );
+
+        let event = AppEvent::at(AppEventOwner::TagWrite, "The Inbox has the report.", at(61));
+        let locale = "en-US".parse().unwrap();
+        let display = StatusEventDisplay::from_event_in(&event, &locale, -5 * 3600);
+        assert_eq!(
+            display.a11y_label,
+            "The Inbox has the report. Recorded at 3:01:01\u{202f}AM, Jan 15, 2027."
+        );
+    }
+
+    #[test]
+    fn adr_0162_status_reports_give_complete_count_labels() {
+        for (count, word, accessible) in [
+            (
+                1_usize,
+                "1 feed failed",
+                "1 feed failed in the latest feed check. Open the playlist",
+            ),
+            (
+                2,
+                "2 feeds failed",
+                "2 feeds failed in the latest feed check. Open the playlist",
+            ),
+        ] {
+            let values = &[("count", count.into())];
+            assert_eq!(
+                localization::message("shell-status-feed-failures", values),
+                word
+            );
+            assert_eq!(
+                localization::message("shell-status-feed-failures-accessible", values),
+                accessible
+            );
+        }
+        assert!(reports_item(0).is_none());
+        for (count, word, accessible) in [
+            (
+                1,
+                "1 report",
+                "1 report. Open the notice with the repair actions",
+            ),
+            (
+                2,
+                "2 reports",
+                "2 reports. Open the notice with the repair actions",
+            ),
+        ] {
+            let item = reports_item(count).unwrap();
+            assert_eq!(item.word, word);
+            assert_eq!(item.a11y_label, accessible);
+        }
+    }
+
     use chrono::{DateTime, Utc};
 
     use super::*;

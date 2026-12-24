@@ -19,11 +19,10 @@ use super::{
     keyboard::platform_keystroke, search_selection::SearchPageSlot, AppTab, TopApp,
     WorkspaceScreenMount,
 };
+use crate::localization;
 use crate::view_models::list_page::{ListBarControlsVm, ListPageKey, ListView};
 use crate::view_models::view_menu::{view_menu, ViewMenuVm};
 use crate::view_models::workspace::{FrameNavigationEntry, MusicDestination};
-
-const APP_NAME: &str = "Application";
 
 /// Context predicate that keeps a macOS Back or Forward bind out of a
 /// focused text box, so the box keeps its own key at the same keystroke
@@ -70,6 +69,19 @@ pub(super) enum AppMenuCommand {
     NavigateForward,
 }
 
+impl AppMenuCommand {
+    fn label(self) -> &'static str {
+        match self {
+            Self::OpenPreferences => localization::label("shell-app-menu-settings"),
+            Self::HideApp => localization::label("shell-app-menu-hide"),
+            Self::HideOtherApps => localization::label("shell-app-menu-hide-others"),
+            Self::QuitApp => localization::label("shell-app-menu-quit"),
+            Self::NavigateBack => crate::view_models::app_toolbar::back_label(),
+            Self::NavigateForward => crate::view_models::app_toolbar::forward_label(),
+        }
+    }
+}
+
 /// Keystroke data for one binding spec entry.
 ///
 /// `Shared` keeps every original binding's shape: one keystroke, converted
@@ -94,29 +106,24 @@ pub(super) enum AppMenuKeystroke {
 pub(super) struct AppMenuBindingSpec {
     pub(super) command: AppMenuCommand,
     pub(super) keys: AppMenuKeystroke,
-    pub(super) label: &'static str,
 }
 
 pub(super) const APP_MENU_BINDING_SPECS: &[AppMenuBindingSpec] = &[
     AppMenuBindingSpec {
         command: AppMenuCommand::OpenPreferences,
         keys: AppMenuKeystroke::Shared("cmd-,"),
-        label: "Settings…",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::HideApp,
         keys: AppMenuKeystroke::Shared("cmd-h"),
-        label: "Hide Application",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::HideOtherApps,
         keys: AppMenuKeystroke::Shared("cmd-alt-h"),
-        label: "Hide Others",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::QuitApp,
         keys: AppMenuKeystroke::Shared("cmd-q"),
-        label: "Quit Application",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::NavigateBack,
@@ -126,7 +133,6 @@ pub(super) const APP_MENU_BINDING_SPECS: &[AppMenuBindingSpec] = &[
             other_keystroke: "alt-left",
             other_context: None,
         },
-        label: "Back",
     },
     AppMenuBindingSpec {
         command: AppMenuCommand::NavigateForward,
@@ -136,7 +142,6 @@ pub(super) const APP_MENU_BINDING_SPECS: &[AppMenuBindingSpec] = &[
             other_keystroke: "alt-right",
             other_context: None,
         },
-        label: "Forward",
     },
 ];
 
@@ -175,22 +180,25 @@ pub(super) fn app_menu_key_bindings_for_platform(is_macos: bool) -> Vec<KeyBindi
 fn app_menus(view: &ViewMenuVm) -> Vec<Menu> {
     vec![
         Menu {
-            name: APP_NAME.into(),
+            name: localization::label("shell-app-menu-name").into(),
             disabled: false,
             items: vec![
-                MenuItem::action("Settings…", OpenPreferences),
+                MenuItem::action(AppMenuCommand::OpenPreferences.label(), OpenPreferences),
                 MenuItem::separator(),
-                MenuItem::os_submenu("Services", SystemMenuType::Services),
+                MenuItem::os_submenu(
+                    localization::label("shell-app-menu-services"),
+                    SystemMenuType::Services,
+                ),
                 MenuItem::separator(),
-                MenuItem::action("Hide Application", HideApp),
-                MenuItem::action("Hide Others", HideOtherApps),
-                MenuItem::action("Show All", ShowAllApps),
+                MenuItem::action(AppMenuCommand::HideApp.label(), HideApp),
+                MenuItem::action(AppMenuCommand::HideOtherApps.label(), HideOtherApps),
+                MenuItem::action(localization::label("shell-app-menu-show-all"), ShowAllApps),
                 MenuItem::separator(),
-                MenuItem::action("Quit Application", QuitApp),
+                MenuItem::action(AppMenuCommand::QuitApp.label(), QuitApp),
             ],
         },
         Menu {
-            name: "View".into(),
+            name: localization::label("shell-view-menu-name").into(),
             disabled: false,
             items: vec![
                 MenuItem::action(view.rows.label, ViewAsRows)
@@ -454,9 +462,10 @@ mod tests {
             panic!("Settings must be an action");
         };
         assert_eq!(name.as_ref(), "Settings…");
-        assert!(APP_MENU_BINDING_SPECS.iter().any(
-            |spec| spec.label == "Settings…" && spec.keys == AppMenuKeystroke::Shared("cmd-,")
-        ));
+        assert!(APP_MENU_BINDING_SPECS
+            .iter()
+            .any(|spec| spec.command.label() == "Settings…"
+                && spec.keys == AppMenuKeystroke::Shared("cmd-,")));
     }
 
     #[test]

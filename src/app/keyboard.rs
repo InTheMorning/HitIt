@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use gpui::{actions, App, Context, KeyBinding, Modifiers, Window};
 
 use crate::library::LibraryApp;
+use crate::localization;
 use crate::view_models::list_selection::FocusStep;
 
 use super::{AppTab, TopApp};
@@ -108,172 +109,176 @@ pub(super) struct AppKeyBindingSpec {
     pub(super) scope: AppKeyScope,
 }
 
-pub(super) const APP_KEY_BINDING_SPECS: &[AppKeyBindingSpec] = &[
-    AppKeyBindingSpec {
-        command: AppKeyCommand::TogglePlayback,
-        keystroke: "cmd-alt-p",
-        label: "Show Play/Pause",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SkipPlaybackNext,
-        keystroke: "cmd-alt-right",
-        label: "Next Show cue entry",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SkipPlaybackPrevious,
-        keystroke: "cmd-alt-left",
-        label: "Previous Show cue entry",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::FocusSearch,
-        keystroke: "cmd-alt-f",
-        label: "Focus Search",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::FocusSearch,
-        keystroke: "cmd-f",
-        label: "Find",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::NewPlaylist,
-        keystroke: "cmd-n",
-        label: "New Playlist",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::UndoRemoval,
-        keystroke: "cmd-z",
-        label: "Undo Removal",
-        scope: AppKeyScope::OutsideInput,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SelectMusicTab,
-        keystroke: "cmd-1",
-        label: "Music",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SelectShowTab,
-        keystroke: "cmd-2",
-        label: "Show",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SelectSettingsTab,
-        keystroke: "cmd-3",
-        label: "Settings",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::RefreshLibrary,
-        keystroke: "cmd-r",
-        label: "Refresh Library",
-        scope: AppKeyScope::Global,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::CancelActivePane,
-        keystroke: "escape",
-        label: "Back",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionUp,
-        keystroke: "up",
-        label: "Move Up",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionDown,
-        keystroke: "down",
-        label: "Move Down",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::ConfirmSelection,
-        keystroke: "enter",
-        label: "Open",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionPageUp,
-        keystroke: "pageup",
-        label: "Move Up a Page",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionPageDown,
-        keystroke: "pagedown",
-        label: "Move Down a Page",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionHome,
-        keystroke: "home",
-        label: "Move to First Row",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveSelectionEnd,
-        keystroke: "end",
-        label: "Move to Last Row",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::ToggleFocusedSelection,
-        keystroke: "space",
-        label: "Select Focused Row",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::SelectAllVisible,
-        keystroke: "cmd-a",
-        label: "Select All Rows",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::OpenFocusedGroup,
-        keystroke: "right",
-        label: "Open Group",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::CloseFocusedGroup,
-        keystroke: "left",
-        label: "Close Group",
-        scope: AppKeyScope::ActivePane,
-    },
-    // ADR 0092 Decision 2: the platform keys of a context menu.
-    AppKeyBindingSpec {
-        command: AppKeyCommand::OpenRowMenu,
-        keystroke: "shift-f10",
-        label: "Open Row Menu",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::OpenRowMenu,
-        keystroke: "menu",
-        label: "Open Row Menu",
-        scope: AppKeyScope::ActivePane,
-    },
-    // ADR 0092 Decision 3: the keys that move a playlist row.
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveRowUp,
-        keystroke: "alt-up",
-        label: "Move Row Up",
-        scope: AppKeyScope::ActivePane,
-    },
-    AppKeyBindingSpec {
-        command: AppKeyCommand::MoveRowDown,
-        keystroke: "alt-down",
-        label: "Move Row Down",
-        scope: AppKeyScope::ActivePane,
-    },
-];
+pub(super) static APP_KEY_BINDING_SPECS: std::sync::LazyLock<[AppKeyBindingSpec; 27]> =
+    std::sync::LazyLock::new(|| {
+        let row_menu = localization::label("shell-shortcut-open-row-menu");
+        [
+            AppKeyBindingSpec {
+                command: AppKeyCommand::TogglePlayback,
+                keystroke: "cmd-alt-p",
+                label: localization::label("shell-shortcut-toggle-playback"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SkipPlaybackNext,
+                keystroke: "cmd-alt-right",
+                label: localization::label("shell-shortcut-skip-playback-next"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SkipPlaybackPrevious,
+                keystroke: "cmd-alt-left",
+                label: localization::label("shell-shortcut-skip-playback-previous"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::FocusSearch,
+                keystroke: "cmd-alt-f",
+                label: localization::label("shell-shortcut-focus-search"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::FocusSearch,
+                keystroke: "cmd-f",
+                label: localization::label("shell-shortcut-find"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::NewPlaylist,
+                keystroke: "cmd-n",
+                label: localization::label("shell-shortcut-new-playlist"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::UndoRemoval,
+                keystroke: "cmd-z",
+                label: localization::label("shell-shortcut-undo-removal"),
+                scope: AppKeyScope::OutsideInput,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SelectMusicTab,
+                keystroke: "cmd-1",
+                label: localization::label("shell-shortcut-select-music-tab"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SelectShowTab,
+                keystroke: "cmd-2",
+                label: localization::label("shell-shortcut-select-show-tab"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SelectSettingsTab,
+                keystroke: "cmd-3",
+                label: localization::label("shell-shortcut-select-settings-tab"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::RefreshLibrary,
+                keystroke: "cmd-r",
+                label: localization::label("shell-shortcut-refresh-library"),
+                scope: AppKeyScope::Global,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::CancelActivePane,
+                keystroke: "escape",
+                label: localization::label("shell-shortcut-cancel-active-pane"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionUp,
+                keystroke: "up",
+                label: localization::label("shell-shortcut-move-selection-up"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionDown,
+                keystroke: "down",
+                label: localization::label("shell-shortcut-move-selection-down"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::ConfirmSelection,
+                keystroke: "enter",
+                label: localization::label("shell-shortcut-confirm-selection"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionPageUp,
+                keystroke: "pageup",
+                label: localization::label("shell-shortcut-move-selection-page-up"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionPageDown,
+                keystroke: "pagedown",
+                label: localization::label("shell-shortcut-move-selection-page-down"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionHome,
+                keystroke: "home",
+                label: localization::label("shell-shortcut-move-selection-home"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveSelectionEnd,
+                keystroke: "end",
+                label: localization::label("shell-shortcut-move-selection-end"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::ToggleFocusedSelection,
+                keystroke: "space",
+                label: localization::label("shell-shortcut-toggle-focused-selection"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::SelectAllVisible,
+                keystroke: "cmd-a",
+                label: localization::label("shell-shortcut-select-all-visible"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::OpenFocusedGroup,
+                keystroke: "right",
+                label: localization::label("shell-shortcut-open-focused-group"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::CloseFocusedGroup,
+                keystroke: "left",
+                label: localization::label("shell-shortcut-close-focused-group"),
+                scope: AppKeyScope::ActivePane,
+            },
+            // ADR 0092 Decision 2: the platform keys of a context menu.
+            AppKeyBindingSpec {
+                command: AppKeyCommand::OpenRowMenu,
+                keystroke: "shift-f10",
+                label: row_menu,
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::OpenRowMenu,
+                keystroke: "menu",
+                label: row_menu,
+                scope: AppKeyScope::ActivePane,
+            },
+            // ADR 0092 Decision 3: the keys that move a playlist row.
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveRowUp,
+                keystroke: "alt-up",
+                label: localization::label("shell-shortcut-move-row-up"),
+                scope: AppKeyScope::ActivePane,
+            },
+            AppKeyBindingSpec {
+                command: AppKeyCommand::MoveRowDown,
+                keystroke: "alt-down",
+                label: localization::label("shell-shortcut-move-row-down"),
+                scope: AppKeyScope::ActivePane,
+            },
+        ]
+    });
 
 pub(super) fn install_key_bindings(cx: &mut App) {
     cx.bind_keys(app_key_bindings());
@@ -1318,7 +1323,7 @@ mod tests {
     fn key_binding_keystrokes_are_unique() {
         let mut seen = BTreeSet::new();
 
-        for spec in APP_KEY_BINDING_SPECS {
+        for spec in APP_KEY_BINDING_SPECS.iter() {
             assert!(
                 seen.insert(spec.keystroke),
                 "duplicate key binding {}",
@@ -1346,7 +1351,7 @@ mod tests {
 
     #[test]
     fn active_pane_key_bindings_are_context_scoped() {
-        for spec in APP_KEY_BINDING_SPECS {
+        for spec in APP_KEY_BINDING_SPECS.iter() {
             let expected_context = match spec.scope {
                 AppKeyScope::Global => None,
                 AppKeyScope::OutsideInput => Some("!Input"),

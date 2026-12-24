@@ -13,6 +13,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::localization;
+
 mod chrome;
 mod columns;
 mod frame;
@@ -21,8 +23,8 @@ mod nav;
 mod tests;
 
 pub(crate) use chrome::{
-    FrameChromeButtonDisplay, FrameChromeMenuItemDisplay, FrameHeaderActionDisplay,
-    FrameShellDisplay,
+    collapsed_frames_label, FrameChromeButtonDisplay, FrameChromeMenuItemDisplay,
+    FrameHeaderActionDisplay, FrameShellDisplay,
 };
 pub(crate) use columns::{
     music_focus_moves, music_focus_target, music_page_content, MusicColumns, MusicFocusTarget,
@@ -66,6 +68,18 @@ impl fmt::Display for WorkspaceModelError {
             Self::EmptyLayout => f.write_str("workspace layout contains no frames"),
             Self::CannotNavigateBack => f.write_str("workspace frame has no back history"),
             Self::CannotNavigateForward => f.write_str("workspace frame has no forward history"),
+        }
+    }
+}
+
+impl WorkspaceModelError {
+    pub(crate) fn user_message(&self) -> String {
+        match self {
+            Self::FrameNotFound(id) => localization::message(
+                "shell-workspace-frame-missing",
+                &[("id", id.value().to_string().into())],
+            ),
+            _ => self.to_string(),
         }
     }
 }

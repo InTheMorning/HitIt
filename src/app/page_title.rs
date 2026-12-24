@@ -21,38 +21,6 @@ pub(crate) struct PageTitleFacts {
     pub(crate) opening_label: Option<String>,
 }
 
-/// The type title of a page, before its own name is known (ADR 0084
-/// Decisions 4 and 5). Pure: it reads only the entry.
-#[must_use]
-pub(crate) fn page_type_title(entry: &FrameNavigationEntry) -> String {
-    match entry {
-        FrameNavigationEntry::Destination(_) | FrameNavigationEntry::Settings => String::new(),
-        FrameNavigationEntry::SavedSearch { .. } => {
-            crate::view_models::search_results::SavedSearch::FRAME_TITLE.to_string()
-        }
-        FrameNavigationEntry::Search(_) => "Search Results".to_string(),
-        // ADR 0089 packet 009: a public playlist has the type title of a
-        // playlist, before its loaded title.
-        FrameNavigationEntry::PlaylistDetail(_) | FrameNavigationEntry::PublicPlaylist(_) => {
-            "Playlist".to_string()
-        }
-        // ADR 0084 Decision 4/5: the curator sees "Track" for a track and
-        // "Release" for a feed of music, whatever its origin.
-        FrameNavigationEntry::Track(_) => "Track".to_string(),
-        FrameNavigationEntry::Release(_) => "Release".to_string(),
-        // ADR 0084 packet 017 decision D5: the title of the name level page.
-        FrameNavigationEntry::ArtistName(_) => {
-            crate::view_models::name_level_page::NameLevelPageVm::FRAME_TITLE.to_string()
-        }
-        // ADR 0085 Decision 7: the feed title, before the page facts load.
-        FrameNavigationEntry::PublisherDetail(_) => "Feed".to_string(),
-        FrameNavigationEntry::SinglesGroup(_) | FrameNavigationEntry::WindowGroup(_) => {
-            "Singles".to_string()
-        }
-        FrameNavigationEntry::QueueNowPlaying => "Queue".to_string(),
-    }
-}
-
 /// The title of a page of the Music surface (ADR 0089 Decision 9). Pure:
 /// the entry and its loaded facts give the title, with no read of data.
 ///
@@ -71,8 +39,8 @@ pub(crate) fn music_page_title(entry: &FrameNavigationEntry, facts: &PageTitleFa
             .loaded_title
             .clone()
             .or_else(|| facts.opening_label.clone())
-            .unwrap_or_else(|| page_type_title(entry)),
-        _ => page_type_title(entry),
+            .unwrap_or_else(|| entry.page_type_title().to_owned()),
+        _ => entry.page_type_title().to_owned(),
     }
 }
 
@@ -183,7 +151,7 @@ impl TopApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{music_page_title, page_type_title, PageTitleFacts};
+    use super::{music_page_title, PageTitleFacts};
     use crate::view_models::artist_identity::ArtistIdentity;
     use crate::view_models::search_results::SavedSearchId;
     use crate::view_models::singles_group::SinglesGroupKey;
@@ -277,7 +245,7 @@ mod tests {
             "Saved search"
         );
         assert_eq!(
-            page_type_title(&FrameNavigationEntry::PlaylistDetail(1)),
+            FrameNavigationEntry::PlaylistDetail(1).page_type_title(),
             "Playlist"
         );
     }

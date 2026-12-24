@@ -21,8 +21,8 @@ use crate::ui::layouts::{
 };
 use crate::ui::tokens::{resolve_color, FontSize, SemanticColor, Spacing};
 use crate::view_models::workspace::{
-    FrameHeaderActionDisplay, FrameShellDisplay, MusicColumns, MusicPageContent,
-    WorkspaceFrameKind, WorkspaceFrameState, WorkspaceLayout,
+    collapsed_frames_label, FrameHeaderActionDisplay, FrameShellDisplay, MusicColumns,
+    MusicPageContent, WorkspaceFrameKind, WorkspaceFrameState, WorkspaceLayout,
 };
 
 type WorkspaceHeaderActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
@@ -441,7 +441,7 @@ fn collapsed_frames_hint(frame_titles: &[String], cx: &App) -> AnyElement {
         .text_size(FontSize::Caption.scaled(cx))
         .text_color(resolve_color(cx, SemanticColor::TertiaryLabel, None))
         .child(Icon::new(IconName::ChevronLeft).size(IconSize::Transport))
-        .child(format!("Off-screen: {}", frame_titles.join(", ")))
+        .child(collapsed_frames_label(frame_titles))
         .into_any_element()
 }
 

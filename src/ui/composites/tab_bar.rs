@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use gpui::{div, prelude::*, AnyElement, App, Window};
 
+use crate::localization;
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::IconName;
 use crate::ui::layouts::TAB_BAR_HEIGHT;
@@ -106,13 +107,17 @@ pub(crate) fn render_tab_bar(
         ControlStyle::Unfilled
     };
     bar.child(
-        ContextMenu::new(MORE_MENU_ID, ContextMenuScope::WorkspaceFrame, "More")
-            .trigger_label("More")
-            .trigger_icon(IconName::More)
-            .trigger_style(more_style)
-            .trigger_tab_index(2)
-            .placement(PopoverPlacement::Above)
-            .items(menu_items),
+        ContextMenu::new(
+            MORE_MENU_ID,
+            ContextMenuScope::WorkspaceFrame,
+            localization::label("shell-tab-bar-more"),
+        )
+        .trigger_label(localization::label("shell-tab-bar-more"))
+        .trigger_icon(IconName::More)
+        .trigger_style(more_style)
+        .trigger_tab_index(2)
+        .placement(PopoverPlacement::Above)
+        .items(menu_items),
     )
     .into_any_element()
 }

@@ -2,6 +2,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
+
 use super::frame::{WorkspaceFrameId, WorkspaceFrameState};
 
 /// Display contract for one frame-chrome button.
@@ -94,8 +96,6 @@ pub(crate) struct FrameShellDisplay {
 }
 
 impl FrameShellDisplay {
-    const CLOSE_A11Y_LABEL: &'static str = "Close frame";
-
     /// Projects frame state into shell chrome display data. Back, Forward
     /// and the page title are not frame chrome (ADR 0089 Decision 9).
     #[must_use]
@@ -109,7 +109,7 @@ impl FrameShellDisplay {
             close: allow_close.then(|| {
                 FrameChromeButtonDisplay::new(
                     format!("workspace-frame-{}-close", frame_id.value()),
-                    Self::CLOSE_A11Y_LABEL,
+                    localization::label("shell-frame-close-accessible"),
                     false,
                 )
             }),
@@ -136,5 +136,34 @@ impl FrameShellDisplay {
             || self.close.is_some()
             || !self.action_menu_items.is_empty()
             || self.header_action.is_some()
+    }
+}
+
+pub(crate) fn collapsed_frames_label(frame_titles: &[String]) -> String {
+    localization::message(
+        "shell-workspace-collapsed",
+        &[(
+            "frames",
+            frame_titles
+                .join(localization::label("shell-workspace-frame-list-separator"))
+                .into(),
+        )],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collapsed_frames_label;
+
+    #[test]
+    fn adr_0162_collapsed_frame_label_gives_the_complete_title_list() {
+        assert_eq!(
+            collapsed_frames_label(&["Queue".into()]),
+            "Off-screen: Queue"
+        );
+        assert_eq!(
+            collapsed_frames_label(&["Queue".into(), "Detail".into()]),
+            "Off-screen: Queue, Detail"
+        );
     }
 }

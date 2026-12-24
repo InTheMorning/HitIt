@@ -18,6 +18,7 @@ use gpui::{
 };
 
 use super::button::MenuActivate;
+use crate::localization;
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::IconName;
 use crate::ui::primitives::{
@@ -509,7 +510,7 @@ impl ContextMenu {
         Self {
             id: id.into(),
             scope,
-            trigger_label: SharedString::from("Actions"),
+            trigger_label: SharedString::from(localization::label("shell-context-menu-trigger")),
             truncate_trigger_label: false,
             trigger_icon: IconName::More,
             custom_trigger: None,
@@ -894,7 +895,7 @@ fn build_menu_content(
             div()
                 .px(Spacing::MD.scaled(cx))
                 .py(Spacing::SM.scaled(cx))
-                .child("No actions"),
+                .child(localization::label("shell-context-menu-empty")),
         );
     }
 

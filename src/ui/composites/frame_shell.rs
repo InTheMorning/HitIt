@@ -20,6 +20,7 @@ use gpui::{
     SharedString, Styled, Window,
 };
 
+use crate::localization;
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::IconName;
 use crate::ui::primitives::{
@@ -295,7 +296,7 @@ fn action_menu(
     let mut menu = ContextMenu::new(
         format!("{id_seed}-actions"),
         ContextMenuScope::WorkspaceFrame,
-        "Frame actions",
+        localization::label("shell-frame-actions-accessible"),
     )
     .trigger_label("");
 

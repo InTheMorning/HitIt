@@ -13,6 +13,7 @@
 use musicindex_search::name_order::sort_key;
 
 use crate::db::saved_searches::{StoredSavedSearch, StoredStartTab};
+use crate::localization;
 use crate::view_models::search_query::{QueryScope, SearchQuery};
 use crate::view_models::workspace::{FrameNavigationEntry, MusicDestination};
 
@@ -37,7 +38,9 @@ pub(crate) struct SavedSearch {
 
 impl SavedSearch {
     /// The frame title of the saved-search page.
-    pub(crate) const FRAME_TITLE: &'static str = "Saved search";
+    pub(crate) fn frame_title() -> &'static str {
+        localization::label("shell-page-saved-search")
+    }
 
     /// The subtitle of a saved-search row of the Search page, when the name
     /// is the query and the query has no scope. Such a search runs against the
@@ -363,7 +366,7 @@ impl SavedSearchPage {
     #[must_use]
     pub(crate) fn loading_empty_state() -> EmptyStateDisplay {
         EmptyStateDisplay::new(
-            SavedSearch::FRAME_TITLE,
+            SavedSearch::frame_title(),
             "The app is loading the results of the saved search.",
         )
     }

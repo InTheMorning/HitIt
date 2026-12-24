@@ -24,6 +24,7 @@ use gpui::{
     MouseButton, RenderOnce, Rgba, Window,
 };
 
+use crate::localization;
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::focus_ring::{focus_ring_shows, focused_control_probe};
 use crate::ui::icons::{Icon, IconName, IconSize};
@@ -430,7 +431,11 @@ impl Button {
             .or_else(|| self.label.clone())
             .unwrap_or_default();
         if self.looks_off && !self.disabled && !self.busy {
-            format!("{label}, unavailable").into()
+            localization::message(
+                "shell-button-unavailable-accessible",
+                &[("button", label.as_ref().into())],
+            )
+            .into()
         } else {
             label
         }

@@ -15,6 +15,7 @@ use std::collections::VecDeque;
 use chrono::{DateTime, Utc};
 
 use crate::db::removal_undo::{RemovedRows, UndoResult};
+use crate::localization;
 use crate::view_models::show::EventSectionInput;
 
 /// The most events that the list keeps. The oldest event goes first.
@@ -54,18 +55,27 @@ impl AppEvent {
     pub(crate) fn studio_inbox_item(&self) -> Option<super::inbox::InboxUpdateItem> {
         let time = crate::view_models::format::fmt_date_time_zone(self.at.timestamp())
             .unwrap_or_else(|| self.at.to_rfc3339());
-        (self.owner == AppEventOwner::Studio).then(|| super::inbox::InboxUpdateItem {
-            kind: super::inbox::InboxUpdateKind::StudioReport,
-            text: if self.words.starts_with(&time) {
-                self.words.clone()
-            } else {
-                format!("{time} {}", self.words)
-            },
-            count: 1,
-            button_label: "Dismiss".into(),
-            a11y_label: "Dismiss the Studio report".into(),
-            disabled: false,
-            report: None,
+        (self.owner == AppEventOwner::Studio).then(|| {
+            let (button_label, a11y_label) = studio_dismiss_labels(1);
+            super::inbox::InboxUpdateItem {
+                kind: super::inbox::InboxUpdateKind::StudioReport,
+                text: if self.words.starts_with(&time) {
+                    self.words.clone()
+                } else {
+                    localization::message(
+                        "shell-event-studio-recorded",
+                        &[
+                            ("time", time.as_str().into()),
+                            ("report", self.words.as_str().into()),
+                        ],
+                    )
+                },
+                count: 1,
+                button_label,
+                a11y_label,
+                disabled: false,
+                report: None,
+            }
         })
     }
 
@@ -98,49 +108,123 @@ impl RemovalWords {
     pub(crate) fn for_rows(rows: &RemovedRows, from_all_playlists: bool) -> Self {
         match rows {
             RemovedRows::Playlists(removal) => {
-                let track = removal
+                let title = removal
                     .track_title
                     .as_deref()
-                    .filter(|title| !title.trim().is_empty())
-                    .map_or_else(|| "this track".to_owned(), |title| format!("\"{title}\""));
-                let (subject, place) = if let [playlist] = removal.playlists.as_slice() {
+                    .filter(|title| !title.trim().is_empty());
+                if let [playlist] = removal.playlists.as_slice() {
                     let count = playlist.removed_count();
-                    let subject = if count == 1 || from_all_playlists {
-                        track
+                    if count == 1 || from_all_playlists {
+                        Self::track_from_playlist(title, &playlist.name)
                     } else {
-                        format!("{count} tracks")
-                    };
-                    (subject, format!("\"{}\"", playlist.name))
+                        Self::tracks_from_playlist(count, &playlist.name)
+                    }
                 } else {
-                    (track, format!("{} playlists", removal.playlists.len()))
-                };
-                Self {
-                    removed: format!("Removed {subject} from {place}."),
-                    restored: format!("Put back {subject} in {place}."),
+                    Self::track_from_playlists(title, removal.playlists.len())
                 }
             }
             RemovedRows::SavedSearch(removal) => {
                 let name = &removal.search.name;
                 Self {
-                    removed: format!("Deleted the saved search \"{name}\"."),
-                    restored: format!("Put back the saved search \"{name}\"."),
+                    removed: localization::message(
+                        "shell-event-saved-search-deleted",
+                        &[("name", name.as_str().into())],
+                    ),
+                    restored: localization::message(
+                        "shell-event-saved-search-restored",
+                        &[("name", name.as_str().into())],
+                    ),
                 }
             }
+        }
+    }
+
+    fn track_from_playlist(title: Option<&str>, playlist: &str) -> Self {
+        match title {
+            Some(title) => Self {
+                removed: localization::message(
+                    "shell-event-removed-named-track-from-playlist",
+                    &[("track", title.into()), ("playlist", playlist.into())],
+                ),
+                restored: localization::message(
+                    "shell-event-restored-named-track-from-playlist",
+                    &[("track", title.into()), ("playlist", playlist.into())],
+                ),
+            },
+            None => Self {
+                removed: localization::message(
+                    "shell-event-removed-unnamed-track-from-playlist",
+                    &[("playlist", playlist.into())],
+                ),
+                restored: localization::message(
+                    "shell-event-restored-unnamed-track-from-playlist",
+                    &[("playlist", playlist.into())],
+                ),
+            },
+        }
+    }
+
+    fn tracks_from_playlist(count: usize, playlist: &str) -> Self {
+        Self {
+            removed: localization::message(
+                "shell-event-removed-tracks-from-playlist",
+                &[("count", count.into()), ("playlist", playlist.into())],
+            ),
+            restored: localization::message(
+                "shell-event-restored-tracks-from-playlist",
+                &[("count", count.into()), ("playlist", playlist.into())],
+            ),
+        }
+    }
+
+    fn track_from_playlists(title: Option<&str>, count: usize) -> Self {
+        match title {
+            Some(title) => Self {
+                removed: localization::message(
+                    "shell-event-removed-named-track-from-playlists",
+                    &[("track", title.into()), ("count", count.into())],
+                ),
+                restored: localization::message(
+                    "shell-event-restored-named-track-from-playlists",
+                    &[("track", title.into()), ("count", count.into())],
+                ),
+            },
+            None => Self {
+                removed: localization::message(
+                    "shell-event-removed-unnamed-track-from-playlists",
+                    &[("count", count.into())],
+                ),
+                restored: localization::message(
+                    "shell-event-restored-unnamed-track-from-playlists",
+                    &[("count", count.into())],
+                ),
+            },
         }
     }
 
     pub(crate) fn undo_result(&self, result: Result<UndoResult, String>) -> String {
         match result {
             Ok(UndoResult::Restored) => self.restored.clone(),
-            Ok(UndoResult::PlaylistChanged(name)) => {
-                format!("Undo changed nothing. The playlist \"{name}\" changed after the removal.")
-            }
+            Ok(UndoResult::PlaylistChanged(name)) => localization::message(
+                "shell-event-undo-playlist-changed",
+                &[("name", name.as_str().into())],
+            ),
             Ok(UndoResult::SavedSearchChanged) => {
-                "Undo changed nothing. The saved searches changed after the deletion.".into()
+                localization::label("shell-event-undo-searches-changed").into()
             }
-            Err(error) => format!("Undo changed nothing. {error}"),
+            Err(error) => {
+                localization::message("shell-event-undo-error", &[("cause", error.into())])
+            }
         }
     }
+}
+
+fn studio_dismiss_labels(count: usize) -> (String, String) {
+    let values = [("count", count.into())];
+    (
+        localization::message("shell-event-studio-dismiss", &values),
+        localization::message("shell-event-studio-dismiss-accessible", &values),
+    )
 }
 
 /// The events of one app session, newest first.
@@ -168,10 +252,7 @@ impl AppEventList {
             .collect::<Vec<_>>()
             .join("\n\n");
         item.count = items.len();
-        if items.len() > 1 {
-            item.button_label = "Dismiss reports".into();
-            item.a11y_label = "Dismiss the Studio reports".into();
-        }
+        (item.button_label, item.a11y_label) = studio_dismiss_labels(item.count);
         Some(item)
     }
 
@@ -222,6 +303,97 @@ impl AppEventList {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_removal_and_undo_give_complete_reports() {
+        for (words, removed, restored) in [
+            (
+                RemovalWords::track_from_playlist(Some("Song"), "Mix"),
+                "Removed \"Song\" from \"Mix\".",
+                "Put back \"Song\" in \"Mix\".",
+            ),
+            (
+                RemovalWords::track_from_playlist(None, "Mix"),
+                "Removed this track from \"Mix\".",
+                "Put back this track in \"Mix\".",
+            ),
+            (
+                RemovalWords::tracks_from_playlist(0, "Mix"),
+                "Removed 0 tracks from \"Mix\".",
+                "Put back 0 tracks in \"Mix\".",
+            ),
+            (
+                RemovalWords::tracks_from_playlist(1, "Mix"),
+                "Removed 1 track from \"Mix\".",
+                "Put back 1 track in \"Mix\".",
+            ),
+            (
+                RemovalWords::tracks_from_playlist(2, "Mix"),
+                "Removed 2 tracks from \"Mix\".",
+                "Put back 2 tracks in \"Mix\".",
+            ),
+            (
+                RemovalWords::track_from_playlists(Some("Song"), 0),
+                "Removed \"Song\" from 0 playlists.",
+                "Put back \"Song\" in 0 playlists.",
+            ),
+            (
+                RemovalWords::track_from_playlists(Some("Song"), 1),
+                "Removed \"Song\" from 1 playlist.",
+                "Put back \"Song\" in 1 playlist.",
+            ),
+            (
+                RemovalWords::track_from_playlists(Some("Song"), 2),
+                "Removed \"Song\" from 2 playlists.",
+                "Put back \"Song\" in 2 playlists.",
+            ),
+            (
+                RemovalWords::track_from_playlists(None, 0),
+                "Removed this track from 0 playlists.",
+                "Put back this track in 0 playlists.",
+            ),
+            (
+                RemovalWords::track_from_playlists(None, 1),
+                "Removed this track from 1 playlist.",
+                "Put back this track in 1 playlist.",
+            ),
+            (
+                RemovalWords::track_from_playlists(None, 2),
+                "Removed this track from 2 playlists.",
+                "Put back this track in 2 playlists.",
+            ),
+        ] {
+            assert_eq!(words.removed, removed);
+            assert_eq!(words.undo_result(Ok(UndoResult::Restored)), restored);
+        }
+        let search = RemovedRows::SavedSearch(crate::db::removal_undo::SavedSearchRemoval {
+            search: crate::db::saved_searches::StoredSavedSearch {
+                id: 1,
+                query: "drums".into(),
+                start_tab: crate::db::saved_searches::StoredStartTab::Releases,
+                created_at: 0,
+                name: "Morning mix".into(),
+            },
+            seen: std::collections::BTreeSet::new(),
+        });
+        let words = RemovalWords::for_rows(&search, false);
+        assert_eq!(words.removed, "Deleted the saved search \"Morning mix\".");
+        assert_eq!(words.restored, "Put back the saved search \"Morning mix\".");
+
+        let words = RemovalWords::track_from_playlist(None, "Mix");
+        assert_eq!(
+            words.undo_result(Ok(UndoResult::PlaylistChanged("Mix".into()))),
+            "Undo changed nothing. The playlist \"Mix\" changed after the removal."
+        );
+        assert_eq!(
+            words.undo_result(Ok(UndoResult::SavedSearchChanged)),
+            "Undo changed nothing. The saved searches changed after the deletion."
+        );
+        assert_eq!(
+            words.undo_result(Err("Database busy".into())),
+            "Undo changed nothing. Database busy"
+        );
+    }
+
     use super::*;
     use crate::view_models::show::{
         EventCommandFeedback, EventCommandState, EventRegistryInput, EventReportOperation,
@@ -347,6 +519,33 @@ mod tests {
 #[cfg(test)]
 mod studio_tests {
     use super::*;
+
+    #[test]
+    fn adr_0162_studio_dismiss_action_names_the_report_count() {
+        assert_eq!(
+            studio_dismiss_labels(1),
+            ("Dismiss".into(), "Dismiss the Studio report".into())
+        );
+        assert_eq!(
+            studio_dismiss_labels(2),
+            (
+                "Dismiss reports".into(),
+                "Dismiss the Studio reports".into()
+            )
+        );
+    }
+
+    #[test]
+    fn adr_0162_studio_report_gives_the_full_text_with_its_time() {
+        let at = DateTime::from_timestamp(1234, 0).unwrap();
+        let time = crate::view_models::format::fmt_date_time_zone(1234).unwrap();
+        let words = "Studio completed the request.";
+        let with_time = format!("{time} Studio completed the request.");
+        for text in [words, &with_time] {
+            let event = AppEvent::at(AppEventOwner::Studio, text, at);
+            assert_eq!(event.studio_inbox_item().unwrap().text, with_time);
+        }
+    }
 
     #[test]
     fn adr_0123_inbox_shows_the_recorded_time_once() {

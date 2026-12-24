@@ -12,6 +12,7 @@
 
 use musicindex_search::name_order::{heading_letter, order_key, ORDER_KEY_OTHER_GROUP};
 
+use crate::localization;
 use crate::view_models::index_name_list::from_keeps;
 use crate::view_models::list_page::ListPageKey;
 
@@ -64,14 +65,6 @@ impl LetterKey {
             Self::Other => "#".to_owned(),
         }
     }
-
-    /// The part of the accessibility label that names the key.
-    fn a11y_part(self) -> String {
-        match self {
-            Self::Letter(letter) => letter.to_string(),
-            Self::Other => "a number or symbol".to_owned(),
-        }
-    }
 }
 
 /// One letter of the bar.
@@ -115,6 +108,84 @@ pub(crate) struct LetterBarVm {
     pub(crate) letters: Vec<LetterVm>,
 }
 
+fn letter_accessibility_label(key: ListPageKey, letter: LetterKey, selected: bool) -> String {
+    use ListPageKey::{
+        Artists, Live, MyPlaylists, PublicPlaylistItems, PublicPlaylists, ReleaseSection,
+        ReleaseTracks, Releases, Results, SavedSearch, SinglesGroup, WindowGroup,
+    };
+    let selected = if selected { "yes" } else { "no" };
+    let (letter, kind) = match letter {
+        LetterKey::Letter(letter) => (letter.to_string(), "letter"),
+        LetterKey::Other => (String::new(), "other"),
+    };
+    match key {
+        Releases | ReleaseSection => localization::message(
+            "shell-letter-bar-releases-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        Artists => localization::message(
+            "shell-letter-bar-artists-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        MyPlaylists | PublicPlaylists => localization::message(
+            "shell-letter-bar-playlists-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        Live => localization::message(
+            "shell-letter-bar-live-items-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        Results | SavedSearch => localization::message(
+            "shell-letter-bar-results-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        SinglesGroup | WindowGroup => localization::message(
+            "shell-letter-bar-singles-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        ReleaseTracks => localization::message(
+            "shell-letter-bar-tracks-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+        PublicPlaylistItems => localization::message(
+            "shell-letter-bar-items-accessible",
+            &[
+                ("kind", kind.into()),
+                ("selected", selected.into()),
+                ("letter", letter.into()),
+            ],
+        ),
+    }
+}
+
 impl LetterBarVm {
     /// The letter bar of `key`, with `selected` marked.
     #[must_use]
@@ -126,15 +197,13 @@ impl LetterBarVm {
         let letters = keys
             .map(|letter| {
                 let is_selected = selected == Some(letter);
-                let current = if is_selected { ", selected" } else { "" };
+                let label = letter.label();
+                let a11y_label = letter_accessibility_label(key, letter, is_selected);
                 LetterVm {
-                    id: format!("music-letter-{}-{}", noun, letter.label()),
+                    id: format!("music-letter-{noun}-{label}"),
                     key: letter,
-                    label: letter.label(),
-                    a11y_label: format!(
-                        "Show {noun} starting with {}{current}",
-                        letter.a11y_part()
-                    ),
+                    label,
+                    a11y_label,
                     selected: is_selected,
                     cursor: false,
                 }
@@ -223,6 +292,85 @@ pub(crate) fn first_letter_index<'a>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_letter_bar_gives_complete_labels_for_each_list() {
+        for (key, letter, selected_letter, other, selected_other) in [
+            (
+                ListPageKey::Artists,
+                "Show artists starting with A",
+                "Show artists starting with A, selected",
+                "Show artists starting with a number or symbol",
+                "Show artists starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::Releases,
+                "Show releases starting with A",
+                "Show releases starting with A, selected",
+                "Show releases starting with a number or symbol",
+                "Show releases starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::PublicPlaylists,
+                "Show playlists starting with A",
+                "Show playlists starting with A, selected",
+                "Show playlists starting with a number or symbol",
+                "Show playlists starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::Live,
+                "Show live items starting with A",
+                "Show live items starting with A, selected",
+                "Show live items starting with a number or symbol",
+                "Show live items starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::Results,
+                "Show results starting with A",
+                "Show results starting with A, selected",
+                "Show results starting with a number or symbol",
+                "Show results starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::SinglesGroup,
+                "Show singles starting with A",
+                "Show singles starting with A, selected",
+                "Show singles starting with a number or symbol",
+                "Show singles starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::ReleaseTracks,
+                "Show tracks starting with A",
+                "Show tracks starting with A, selected",
+                "Show tracks starting with a number or symbol",
+                "Show tracks starting with a number or symbol, selected",
+            ),
+            (
+                ListPageKey::PublicPlaylistItems,
+                "Show items starting with A",
+                "Show items starting with A, selected",
+                "Show items starting with a number or symbol",
+                "Show items starting with a number or symbol, selected",
+            ),
+        ] {
+            assert_eq!(
+                letter_accessibility_label(key, LetterKey::Letter('A'), false),
+                letter
+            );
+            assert_eq!(
+                letter_accessibility_label(key, LetterKey::Letter('A'), true),
+                selected_letter
+            );
+            assert_eq!(
+                letter_accessibility_label(key, LetterKey::Other, false),
+                other
+            );
+            assert_eq!(
+                letter_accessibility_label(key, LetterKey::Other, true),
+                selected_other
+            );
+        }
+    }
+
     use super::*;
 
     /// Walk of 2026-11-06: the bar is one unit, and the arrow keys move in it.
