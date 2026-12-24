@@ -6,6 +6,9 @@
 
 #![warn(clippy::pedantic)]
 
+use super::artist_identity::{unknown_artist_label, UNKNOWN_ARTIST_TEXT};
+use super::entity_detail::{musicindex_not_in_index_label, MUSICINDEX_NOT_IN_INDEX_ID};
+use crate::localization::{label, message};
 use crate::view_models::entity_detail::{
     EntityActionKind, EntityActionTarget, EntityActionTone, EntityActionVm,
 };
@@ -17,14 +20,7 @@ use crate::view_models::track_metadata_grid::TrackMetadataGridVm;
 use crate::view_models::track_page::TrackFeedFacts;
 use crate::views::{FeedRef, TrackRef, TrackView};
 
-const UNTITLED: &str = "Untitled";
-const UNKNOWN_ARTIST: &str = "Unknown Artist";
-const UNKNOWN_ALBUM: &str = "Unknown Album";
 const TRACK_KIND: &str = "track";
-/// The owner label of a track page's feed identity section when the feed
-/// has no title of its own (ADR 0075 Decision B, packet 022).
-const FEED_IDENTITY_FALLBACK_OWNER: &str = "Feed";
-
 /// Surface requesting track display facts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TrackDetailSurfaceContext {
@@ -53,52 +49,52 @@ impl TrackDetailLabels {
     }
 
     #[must_use]
-    pub const fn release_label(self) -> &'static str {
-        "Release"
+    pub fn release_label(self) -> &'static str {
+        label("item-metadata-release")
     }
 
     #[must_use]
-    pub const fn artist_label(self) -> &'static str {
-        "Artist"
+    pub fn artist_label(self) -> &'static str {
+        label("item-metadata-artist")
     }
 
     #[must_use]
-    pub const fn track_number_label(self) -> &'static str {
-        "Track #"
+    pub fn track_number_label(self) -> &'static str {
+        label("item-metadata-track-number")
     }
 
     #[must_use]
-    pub const fn duration_label(self) -> &'static str {
-        "Duration"
+    pub fn duration_label(self) -> &'static str {
+        label("item-metadata-duration")
     }
 
     #[must_use]
-    pub const fn release_date_label(self) -> &'static str {
-        "Release Date"
+    pub fn release_date_label(self) -> &'static str {
+        label("item-metadata-release-date")
     }
 
     /// ADR 0075 packet 050, operator decision D50-1: the label of the
     /// track's feed publication-date fallback row.
     #[must_use]
-    pub const fn feed_publication_date_label(self) -> &'static str {
-        "Feed publication date"
+    pub fn feed_publication_date_label(self) -> &'static str {
+        label("item-metadata-feed-publication-date")
     }
 
     /// ADR 0085 Decision 1: the release page names the same value "Feed
     /// owner". No interface text calls the row "Publisher".
     #[must_use]
-    pub const fn publisher_label(self) -> &'static str {
-        "Feed owner"
+    pub fn publisher_label(self) -> &'static str {
+        label("item-feed-owner")
     }
 
     #[must_use]
-    pub const fn description_label(self) -> &'static str {
-        "Description"
+    pub fn description_label(self) -> &'static str {
+        label("item-metadata-description")
     }
 
     #[must_use]
-    pub const fn summary_section_title(self) -> &'static str {
-        "Tags"
+    pub fn summary_section_title(self) -> &'static str {
+        label("item-metadata-tags")
     }
 }
 
@@ -248,16 +244,18 @@ impl<'a> TrackDetailVm<'a> {
                     .and_then(nonempty)
                     .map(str::to_owned)
             })
-            .unwrap_or_else(|| UNTITLED.to_string())
+            .unwrap_or_else(|| label("library-track-untitled").to_owned())
     }
 
     #[must_use]
     pub fn display_artist(&self) -> String {
-        self.track
-            .artist
-            .as_deref()
-            .and_then(nonempty)
-            .map_or_else(|| UNKNOWN_ARTIST.to_string(), str::to_owned)
+        self.artist_name()
+            .unwrap_or_else(|| unknown_artist_label())
+            .to_owned()
+    }
+
+    fn artist_name(&self) -> Option<&str> {
+        self.track.artist.as_deref().and_then(nonempty)
     }
 
     #[must_use]
@@ -267,7 +265,10 @@ impl<'a> TrackDetailVm<'a> {
             .as_deref()
             .and_then(nonempty)
             .or_else(|| self.track.feed_title.as_deref().and_then(nonempty))
-            .map_or_else(|| UNKNOWN_ALBUM.to_string(), str::to_owned)
+            .map_or_else(
+                || label("item-release-unknown-album").to_owned(),
+                str::to_owned,
+            )
     }
 
     #[must_use]
@@ -306,7 +307,10 @@ impl<'a> TrackDetailVm<'a> {
             return None;
         }
         let (date, source) = self.feed?.publication_date.as_ref()?;
-        Some(format!("{date} ({source})"))
+        Some(message(
+            "item-metadata-date-source",
+            &[("date", date.as_str().into()), ("source", (*source).into())],
+        ))
     }
 
     #[must_use]
@@ -360,7 +364,11 @@ impl<'a> TrackDetailVm<'a> {
             1,
         );
         if self.track.explicit == Some(true) {
-            rows.push(TrackDetailSummaryRow::new("Explicit", "Yes", 1));
+            rows.push(TrackDetailSummaryRow::new(
+                label("item-metadata-explicit"),
+                label("item-metadata-explicit-yes"),
+                1,
+            ));
         }
         push_optional(
             &mut rows,
@@ -389,7 +397,7 @@ impl<'a> TrackDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::OpenWebsite,
                     target.clone(),
-                    "Website",
+                    label("item-identity-website"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(url),
@@ -400,7 +408,7 @@ impl<'a> TrackDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::CopyNostr,
                     target.clone(),
-                    "Copy Nostr",
+                    label("item-identity-copy-nostr"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(npub),
@@ -427,7 +435,7 @@ impl<'a> TrackDetailVm<'a> {
             (Some(guid), Some(feed_guid)) => EntityActionVm::new(
                 EntityActionKind::OpenMusicIndex,
                 target,
-                "Open on musicindex.org",
+                label("item-identity-open-index"),
                 EntityActionTone::Quiet,
             )
             .with_payload(crate::view_models::musicindex_link::page_url(
@@ -436,17 +444,14 @@ impl<'a> TrackDetailVm<'a> {
             _ => EntityActionVm::new(
                 EntityActionKind::MusicIndexUnavailable,
                 target,
-                "Not in the index yet",
+                musicindex_not_in_index_label(),
                 EntityActionTone::Quiet,
             )
-            .with_payload("Not in the index yet"),
+            .with_payload(MUSICINDEX_NOT_IN_INDEX_ID),
         };
         actions.push(musicindex_action);
         actions
     }
-
-    /// The artist link note for a role from the release
-    pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
 
     /// Gives a link to the album and to each of its artist pages
     ///
@@ -472,7 +477,10 @@ impl<'a> TrackDetailVm<'a> {
         if let Some(target) = album_target {
             let label = self.display_album();
             links.push(TrackNameLinkVm {
-                a11y_label: format!("Open the album {label}"),
+                a11y_label: message(
+                    "item-track-album-open-accessible",
+                    &[("album", label.as_str().into())],
+                ),
                 label,
                 note: None,
                 target,
@@ -491,10 +499,13 @@ impl<'a> TrackDetailVm<'a> {
                 .and_then(nonempty)
                 .map_or_else(|| feed.feed_guid.clone(), str::to_owned);
             links.push(TrackNameLinkVm {
-                a11y_label: format!("Open the artist page of {title}"),
+                a11y_label: message(
+                    "item-artist-page-accessible",
+                    &[("artist", title.as_str().into())],
+                ),
                 label: title,
                 note: (page.kind == ArtistPageKind::FromRelease)
-                    .then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
+                    .then(|| label("library-artist-row-inferred").to_owned()),
                 target: TrackNameLinkTarget::Publisher(feed.feed_guid.clone()),
             });
         }
@@ -507,21 +518,19 @@ impl<'a> TrackDetailVm<'a> {
     #[must_use]
     pub fn credits(&self) -> Vec<TrackCreditVm> {
         let mut credits: Vec<TrackCreditVm> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         for contributor in &self.track.contributors {
             let Some(name) = contributor.name.as_deref().and_then(nonempty) else {
                 continue;
             };
-            let role = contributor
-                .role
-                .as_deref()
-                .and_then(nonempty)
-                .unwrap_or(CREDIT_ROLE_FALLBACK);
-            let credit = TrackCreditVm {
-                role: role.to_owned(),
-                name: name.to_owned(),
-            };
-            if !credits.contains(&credit) {
-                credits.push(credit);
+            let role = contributor.role.as_deref().and_then(nonempty);
+            if seen.insert((name, role.unwrap_or("Credit"))) {
+                credits.push(TrackCreditVm {
+                    role: role
+                        .unwrap_or_else(|| label("item-track-credit-role-fallback"))
+                        .to_owned(),
+                    name: name.to_owned(),
+                });
             }
         }
         credits
@@ -562,7 +571,7 @@ impl<'a> TrackDetailVm<'a> {
             .title
             .as_deref()
             .and_then(nonempty)
-            .unwrap_or(FEED_IDENTITY_FALLBACK_OWNER)
+            .unwrap_or(label("item-feed-identity-unnamed-owner"))
             .to_string();
 
         let mut actions = Vec::new();
@@ -571,11 +580,17 @@ impl<'a> TrackDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::OpenWebsite,
                     target.clone(),
-                    format!("{owner_label} website"),
+                    message(
+                        "item-feed-website",
+                        &[("owner", owner_label.as_str().into())],
+                    ),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(url)
-                .with_identity_a11y_label(format!("Open {owner_label} website")),
+                .with_identity_a11y_label(message(
+                    "item-feed-website-accessible",
+                    &[("owner", owner_label.as_str().into())],
+                )),
             );
         }
         if let Some(npub) = nostr {
@@ -583,11 +598,14 @@ impl<'a> TrackDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::CopyNostr,
                     target.clone(),
-                    format!("{owner_label} Nostr key"),
+                    message("item-feed-nostr", &[("owner", owner_label.as_str().into())]),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(npub)
-                .with_identity_a11y_label(format!("Copy {owner_label} Nostr key")),
+                .with_identity_a11y_label(message(
+                    "item-feed-nostr-accessible",
+                    &[("owner", owner_label.as_str().into())],
+                )),
             );
         }
         for funding in funding {
@@ -783,7 +801,10 @@ impl TrackRowVm {
             ),
             a11y_label: track_row_a11y_label(&title, duration.as_deref()),
             title,
-            subtitle: Some(detail.display_artist()).filter(|artist| artist != UNKNOWN_ARTIST),
+            subtitle: detail
+                .artist_name()
+                .filter(|name| *name != UNKNOWN_ARTIST_TEXT)
+                .map(str::to_owned),
             duration,
             date_text: detail.release_date_display(),
         }
@@ -802,7 +823,12 @@ impl TrackRowVm {
 fn track_row_a11y_label(title: &str, duration: Option<&str>) -> String {
     duration.map_or_else(
         || title.to_string(),
-        |duration| format!("{title}, {duration}"),
+        |duration| {
+            message(
+                "item-track-row-accessible",
+                &[("title", title.into()), ("duration", duration.into())],
+            )
+        },
     )
 }
 
@@ -934,9 +960,9 @@ impl TrackPageAction {
     /// The result that the "⋯" button shows after the action. Only a copy
     /// action has one (musicindex ADR 0028 R-PAGE-2 item 4).
     #[must_use]
-    pub(crate) const fn result_label(self) -> Option<&'static str> {
+    pub(crate) fn result_label(self) -> Option<&'static str> {
         match self {
-            Self::CopyFeedUrl => Some(crate::view_models::album_page::COPIED_LABEL),
+            Self::CopyFeedUrl => Some(label("item-copy-feed-result")),
             Self::DownloadAlbum
             | Self::DownloadTrack
             | Self::AddToPlaylist
@@ -954,17 +980,21 @@ impl TrackPageAction {
     /// no kind, and gives `None`, so the label says "Download Release".
     #[must_use]
     pub(crate) fn label(self, release_kind: Option<ReleaseKind>) -> String {
+        use ReleaseKind::{Album, Ep, Single};
+
         match self {
             Self::DownloadAlbum => match release_kind {
-                Some(kind) => format!("Download {}", kind.label()),
-                None => "Download Release".to_string(),
+                Some(Album) => label("item-track-download-album").to_owned(),
+                Some(Ep) => label("item-track-download-ep").to_owned(),
+                Some(Single) => label("item-track-download-single").to_owned(),
+                None => label("item-track-download-release").to_owned(),
             },
-            Self::DownloadTrack => "Download Track".to_string(),
-            Self::AddToPlaylist => "Add to Playlist".to_string(),
-            Self::CopyFeedUrl => "Copy Feed URL".to_string(),
-            Self::MusicBrainzLookup => "MusicBrainz Lookup".to_string(),
-            Self::InspectSources => "Inspect Sources".to_string(),
-            Self::RemoveTrack => "Remove Track…".to_string(),
+            Self::DownloadTrack => label("item-track-download-action").to_string(),
+            Self::AddToPlaylist => label("library-group-add-to-playlist").to_string(),
+            Self::CopyFeedUrl => label("item-track-copy-feed").to_string(),
+            Self::MusicBrainzLookup => label("item-track-musicbrainz-lookup").to_string(),
+            Self::InspectSources => label("item-inspect-sources").to_string(),
+            Self::RemoveTrack => label("item-track-remove-action").to_string(),
         }
     }
 
@@ -972,17 +1002,23 @@ impl TrackPageAction {
     /// way as [`Self::label`].
     #[must_use]
     pub(crate) fn a11y_label(self, release_kind: Option<ReleaseKind>) -> String {
+        use ReleaseKind::{Album, Ep, Single};
+
         match self {
             Self::DownloadAlbum => match release_kind {
-                Some(kind) => format!("Download the {} of this track", kind.noun()),
-                None => "Download the release of this track".to_string(),
+                Some(Album) => label("item-track-download-album-accessible").to_owned(),
+                Some(Ep) => label("item-track-download-ep-accessible").to_owned(),
+                Some(Single) => label("item-track-download-single-accessible").to_owned(),
+                None => label("item-track-download-release-accessible").to_owned(),
             },
-            Self::DownloadTrack => "Download this track".to_string(),
-            Self::AddToPlaylist => "Add this track to a playlist".to_string(),
-            Self::CopyFeedUrl => "Copy the feed URL of this track".to_string(),
-            Self::MusicBrainzLookup => "Look up this track in MusicBrainz".to_string(),
-            Self::InspectSources => "Inspect the sources of this track".to_string(),
-            Self::RemoveTrack => "Remove this track from the Library".to_string(),
+            Self::DownloadTrack => label("item-track-download-accessible").to_string(),
+            Self::AddToPlaylist => label("item-track-add-playlist-accessible").to_string(),
+            Self::CopyFeedUrl => label("item-track-copy-feed-accessible").to_string(),
+            Self::MusicBrainzLookup => {
+                label("item-track-musicbrainz-lookup-accessible").to_string()
+            }
+            Self::InspectSources => label("item-track-inspect-sources-accessible").to_string(),
+            Self::RemoveTrack => label("item-track-remove-accessible").to_string(),
         }
     }
 
@@ -1033,11 +1069,6 @@ pub struct TrackPageActions {
     /// The "⋯" menu items. A destructive item is last.
     pub menu: Vec<TrackPageActionDisplay>,
 }
-
-/// The role of a credit that states no role.
-const CREDIT_ROLE_FALLBACK: &str = "Credit";
-/// The heading of the credits section.
-pub const CREDITS_LABEL: &str = "Credits";
 
 /// The page that a name link under the track title opens.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -30,7 +30,7 @@ use crate::ui::control_styles::ControlStyle;
 use crate::ui::primitives::{Button, Label, LabelVariant};
 use crate::ui::tokens::{SemanticColor, Spacing};
 use crate::view_models::collection_art::CollectionKind;
-use crate::view_models::entity_detail::MUSICINDEX_NOT_IN_INDEX_TEXT;
+use crate::view_models::entity_detail::musicindex_not_in_index_label;
 use crate::view_models::name_level_page::{MatchedFeedNoticeVm, NameLevelPageVm};
 
 /// Renders a name level page from `NameLevelPageVm`.
@@ -116,7 +116,7 @@ fn render_header(
     .name_links(vec![musicindex_link(MusicIndexLinkDisplay {
         id: "name-level-open-musicindex".into(),
         url: vm.musicindex_url().map(SharedString::from),
-        unavailable_text: MUSICINDEX_NOT_IN_INDEX_TEXT,
+        unavailable_text: musicindex_not_in_index_label(),
     })])
     .art(CollectionArt::new(
         header_art,

@@ -15,6 +15,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use musicindex_api::boost::{BoostRoutes, BoostShare, RouteRow, RouteSegment};
 use musicindex_relay_client::live_value::{DestinationKind, LiveValueDestination};
 
@@ -23,9 +24,6 @@ use crate::localization;
 
 /// The separator of the names line and of the detail line (R-ROUTES-2 item 2).
 pub(crate) const PART_SEPARATOR: &str = " · ";
-
-/// The text of a section with no recipient (R-ROUTES-3 item 8).
-pub(crate) const NONE_LISTED: &str = "None listed.";
 
 /// The look of one segment of the summary bar (R-ROUTES-1 item 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +130,7 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
             names: Vec::new(),
             groups: Vec::new(),
             fee_line: None,
-            empty_text: Some(NONE_LISTED),
+            empty_text: Some(label("item-payment-empty")),
         };
     }
     let shares: Vec<Option<f64>> = routes.iter().map(|route| route.split).collect();
@@ -140,8 +138,16 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
     let total = shares_total(&shares);
     let model = shared_routes(routes, &percents);
     let groups = [
-        ("RECIPIENTS", false, "No recipients."),
-        ("FEES", true, "No fees."),
+        (
+            label("item-payment-recipients-heading"),
+            false,
+            label("item-payment-no-recipients"),
+        ),
+        (
+            label("item-payment-fees-heading"),
+            true,
+            label("item-payment-no-fees"),
+        ),
     ]
     .into_iter()
     .map(|(heading, fee, empty_text)| ValueRouteGroup {
@@ -151,8 +157,10 @@ pub(crate) fn view_for_routes(routes: &[PaymentRoute]) -> ValueRoutesView {
             .into_iter()
             .zip(&model.groups[usize::from(fee)].rows)
             .map(|(index, row)| {
-                let text =
-                    percents[index].map_or_else(|| "—".to_owned(), |_| row.percentage_text.clone());
+                let text = percents[index].map_or_else(
+                    || label("item-payment-percentage-missing").to_owned(),
+                    |_| row.percentage_text.clone(),
+                );
                 route_row(index, &routes[index], percents[index], &text, total)
             })
             .collect(),
@@ -230,7 +238,7 @@ fn route_name(route: &PaymentRoute) -> String {
         .flatten()
         .map(str::trim)
         .find(|text| !text.is_empty())
-        .unwrap_or("Unnamed recipient")
+        .unwrap_or(label("item-payment-unnamed-recipient"))
         .to_string()
 }
 
@@ -277,11 +285,16 @@ fn share_segment(segment: &RouteSegment) -> ShareSegment {
         ShareSegmentKind::Split
     };
     let detail = |row: &RouteRow| {
-        let fee = if row.fee { ", fee" } else { "" };
-        format!(
-            "{} {} (share {}{fee})",
-            row.name, row.percentage_text, row.share.destination.split
-        )
+        let values = [
+            ("name", row.name.as_str().into()),
+            ("percent", row.percentage_text.as_str().into()),
+            ("share", row.share.destination.split.to_string().into()),
+        ];
+        if row.fee {
+            message("item-payment-segment-fee", &values)
+        } else {
+            message("item-payment-segment-recipient", &values)
+        }
     };
     ShareSegment {
         kind,
@@ -302,14 +315,24 @@ fn bar_label(shared: &BoostRoutes) -> String {
         .iter()
         .flat_map(|segment| &segment.rows)
         .map(|row| {
-            let fee = if row.fee { " (fee)" } else { "" };
-            format!("{} {}{fee}", row.name, row.percentage_text)
+            let values = [
+                ("name", row.name.as_str().into()),
+                ("percent", row.percentage_text.as_str().into()),
+            ];
+            if row.fee {
+                message("item-payment-bar-fee", &values)
+            } else {
+                message("item-payment-bar-recipient", &values)
+            }
         })
         .collect();
     if rows.is_empty() {
         String::new()
     } else {
-        format!("Shares: {}", rows.join(", "))
+        message(
+            "item-payment-bar-accessible",
+            &[("recipients", rows.join(", ").into())],
+        )
     }
 }
 
@@ -353,7 +376,14 @@ fn route_row(
 ) -> ValueRouteRow {
     let name = route_name(route);
     let fee = is_fee(route);
-    let share_text = format!("{}{}", percent_text, if fee { " fee" } else { "" });
+    let share_text = if fee {
+        message(
+            "item-payment-fee-share",
+            &[("percent", percent_text.into())],
+        )
+    } else {
+        percent_text.to_owned()
+    };
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a fraction from 0 to 1 fits in f32"
@@ -363,8 +393,17 @@ fn route_row(
     let short_address = full_address.as_deref().map(musicindex_value::short_address);
     ValueRouteRow {
         index,
-        a11y_label: format!("{name}, {share_text}"),
-        copy_label: format!("Copy the address of {name}"),
+        a11y_label: message(
+            "item-payment-row-accessible",
+            &[
+                ("name", name.as_str().into()),
+                ("share", share_text.as_str().into()),
+            ],
+        ),
+        copy_label: message(
+            "item-payment-copy-address-accessible",
+            &[("name", name.as_str().into())],
+        ),
         name,
         meter_fraction,
         share_text,
@@ -411,22 +450,26 @@ fn details(route: &PaymentRoute, percent: Option<f64>, total: f64) -> Vec<ValueR
             .map(str::to_string)
     };
     let route_type = match stated(&route.route_type).as_deref() {
-        Some("lnaddress") => "Lightning address".to_string(),
-        Some("node") => "Lightning node".to_string(),
+        Some("lnaddress") => label("item-payment-type-lightning-address").to_string(),
+        Some("node") => label("item-payment-type-lightning-node").to_string(),
         Some(other) => other.to_string(),
-        None => "Not stated".to_string(),
+        None => label("item-payment-detail-missing").to_string(),
     };
     let shares = match route.split {
-        Some(share) if percent.is_some() && share.is_finite() && share >= 0.0 => {
-            format!("{share} of {total}")
-        }
-        _ => "Not stated".to_string(),
+        Some(share) if percent.is_some() && share.is_finite() && share >= 0.0 => message(
+            "item-payment-share-of-total",
+            &[
+                ("share", share.to_string().into()),
+                ("total", total.to_string().into()),
+            ],
+        ),
+        _ => label("item-payment-detail-missing").to_string(),
     };
     [
-        Some(("Type", route_type)),
-        Some(("Shares", shares)),
-        stated(&route.custom_key).map(|key| ("Custom key", key)),
-        stated(&route.custom_value).map(|value| ("Custom value", value)),
+        Some((label("item-payment-detail-type"), route_type)),
+        Some((label("item-payment-detail-shares"), shares)),
+        stated(&route.custom_key).map(|key| (label("item-payment-detail-custom-key"), key)),
+        stated(&route.custom_value).map(|value| (label("item-payment-detail-custom-value"), value)),
     ]
     .into_iter()
     .flatten()
@@ -446,25 +489,81 @@ fn fee_line(routes: &[PaymentRoute]) -> Option<String> {
                 .as_deref()
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
-                .unwrap_or("Unnamed recipient")
+                .unwrap_or(label("item-payment-unnamed-recipient"))
                 .to_string()
         })
         .collect();
     let (last, first) = names.split_last()?;
     if first.is_empty() {
-        return Some(format!(
-            "The fee to {last} comes out of the payment, not on top of it."
+        return Some(message(
+            "item-payment-fee-note-single",
+            &[("name", last.as_str().into())],
         ));
     }
-    Some(format!(
-        "The fees to {} and {last} come out of the payment, not on top of it.",
-        first.join(", ")
+    let names = message(
+        "item-payment-fee-list",
+        &[
+            ("first", first.join(", ").into()),
+            ("last", last.as_str().into()),
+        ],
+    );
+    Some(message(
+        "item-payment-fee-note-list",
+        &[("names", names.into())],
     ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0162_payment_messages_keep_the_complete_english_text() {
+        let values = [
+            ("first", "Alice, Bob".into()),
+            ("last", "Cara".into()),
+            ("name", "Alice".into()),
+            ("names", "Alice, Bob and Cara".into()),
+            ("percent", "25.0\u{a0}%".into()),
+            ("recipients", "Alice 25.0\u{a0}% (fee)".into()),
+            ("share", "25".into()),
+            ("total", "100".into()),
+        ];
+        for (key, expected) in [
+            (
+                "item-payment-segment-fee",
+                "Alice 25.0\u{a0}% (share 25, fee)",
+            ),
+            (
+                "item-payment-segment-recipient",
+                "Alice 25.0\u{a0}% (share 25)",
+            ),
+            ("item-payment-bar-fee", "Alice 25.0\u{a0}% (fee)"),
+            ("item-payment-bar-recipient", "Alice 25.0\u{a0}%"),
+            (
+                "item-payment-bar-accessible",
+                "Shares: Alice 25.0\u{a0}% (fee)",
+            ),
+            ("item-payment-fee-share", "25.0\u{a0}% fee"),
+            ("item-payment-row-accessible", "Alice, 25"),
+            (
+                "item-payment-copy-address-accessible",
+                "Copy the address of Alice",
+            ),
+            ("item-payment-share-of-total", "25 of 100"),
+            (
+                "item-payment-fee-note-single",
+                "The fee to Alice comes out of the payment, not on top of it.",
+            ),
+            ("item-payment-fee-list", "Alice, Bob and Cara"),
+            (
+                "item-payment-fee-note-list",
+                "The fees to Alice, Bob and Cara come out of the payment, not on top of it.",
+            ),
+        ] {
+            assert_eq!(message(key, &values), expected, "{key}");
+        }
+    }
 
     fn route(name: &str, split: f64, fee: bool) -> PaymentRoute {
         PaymentRoute {

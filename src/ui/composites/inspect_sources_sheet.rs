@@ -9,6 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use gpui::{
     div, prelude::*, AnyElement, App, AppContext, Context, Entity, FocusHandle, IntoElement,
     Render, ScrollHandle, Subscription, Window,
@@ -20,9 +21,6 @@ use crate::ui::composites::page_scroll_content::page_scroll_content;
 use crate::ui::focus_ring::track_focus_ring_mouse;
 use crate::ui::layouts::INSPECT_SOURCES_SHEET_WIDTH;
 use crate::ui::tokens::Spacing;
-
-/// The title of the sheet. It is the item menu label (ADR 0089 Decision 8).
-const INSPECT_SOURCES_SHEET_TITLE: &str = "Inspect Sources";
 
 /// The host of one sheet. `body` renders the content from the source at
 /// each render. `on_close` runs when the sheet closes.
@@ -53,7 +51,7 @@ impl<T: 'static> InspectSourcesSheet<T> {
                 crate::ui::primitives::fit_probe::PanelBorder::RightSheet,
             ));
             sheet
-                .title(INSPECT_SOURCES_SHEET_TITLE)
+                .title(label("item-inspect-sources"))
                 .size(crate::ui::layouts::sheet_width(
                     INSPECT_SOURCES_SHEET_WIDTH,
                     window.viewport_size().width,

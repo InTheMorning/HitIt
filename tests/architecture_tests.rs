@@ -10131,7 +10131,8 @@ fn local_track_pubdate_and_explicit_projection_path_is_guarded() {
 
     for required in [
         "if self.track.explicit == Some(true)",
-        "TrackDetailSummaryRow::new(\"Explicit\", \"Yes\", 1)",
+        "label(\"item-metadata-explicit\")",
+        "label(\"item-metadata-explicit-yes\")",
         "summary_rows_omit_non_explicit_state",
     ] {
         assert!(

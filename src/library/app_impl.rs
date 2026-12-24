@@ -43,6 +43,7 @@ use crate::application::{ApplicationServices, AsyncCommandRunner, CommandContext
 use crate::db::{self, TrackRow};
 use crate::feed_service::track_row_to_track_context;
 use crate::library_path::LibraryRelativePath;
+use crate::localization::label;
 use crate::media::ImageCache;
 use crate::metadata::{
     auto_populated_pending_id3_edits, pending_id3_conflict_descriptions,
@@ -170,6 +171,7 @@ use crate::view_models::workspace::{
     FrameHeaderActionDisplay, FrameNavigationEntry, MusicDestination, NavigationPathStart,
     ReleaseKey, TrackKey,
 };
+use crate::view_models::TrackActionMessage;
 use crate::views::{EntityIdentityLinks, LocalIdentityFacts};
 use gpui::{
     div, prelude::*, AnyElement, App, Context, Entity, FontWeight, Image, InteractiveElement,
@@ -184,7 +186,7 @@ const RECENT_MUSIC_FAILED: &str = "Recent music unavailable";
 
 impl InspectorFrame {
     fn for_track(track: TrackRow) -> Self {
-        let title = LibraryTrackRowVm::new(&track, None).display_title();
+        let title = LibraryTrackRowVm::new(&track, None).page_title();
         let local_subscription = track.is_in_library && track.local_path.is_some();
         Self {
             entity_id: track.id,
@@ -468,10 +470,10 @@ fn apply_library_removal_to_inspector_frame(
 ) {
     let message = match target {
         LibraryRemovalTarget::Track(track_id) if frame.entity_id == track_id => {
-            Some("Removed track")
+            Some(label("item-track-removed"))
         }
         LibraryRemovalTarget::Feed(feed_id) if frame.track.feed_id == feed_id => {
-            Some("Removed feed")
+            Some(label("item-track-parent-removed"))
         }
         LibraryRemovalTarget::Track(_) | LibraryRemovalTarget::Feed(_) => None,
     };
@@ -491,7 +493,7 @@ fn reset_removed_inspector_frame(frame: &mut InspectorFrame, message: &'static s
     frame.pending_id3_edits.clear();
     frame.suppressed_auto_id3_edits.clear();
     frame.id3_apply_error = None;
-    frame.subscription_message = Some(message.into());
+    frame.subscription_message = Some(TrackActionMessage::Neutral(message.into()));
 }
 
 // ---------------------------------------------------------------------------
@@ -1938,7 +1940,7 @@ impl LibraryApp {
         if frame.entity_id != track_id {
             return;
         }
-        frame.title = LibraryTrackRowVm::new(&track, None).display_title();
+        frame.title = LibraryTrackRowVm::new(&track, None).page_title();
         frame.local_subscription = track.is_in_library && track.local_path.is_some();
         frame.track = track.clone();
         frame.source_context = None;
@@ -3800,7 +3802,7 @@ impl LibraryApp {
             SubscribeTrackRequest::LibraryTrack {
                 track: Box::new(track),
             },
-            LibraryTrackActionVm::track_subscribe_success_message(),
+            "Downloaded track",
         );
         present_command(
             &self.command_runner,
@@ -3843,7 +3845,9 @@ impl LibraryApp {
                         frame.pending_id3_edits.clear();
                         frame.suppressed_auto_id3_edits.clear();
                         frame.id3_apply_error = None;
-                        frame.subscription_message = Some(result.message().into());
+                        frame.subscription_message = Some(TrackActionMessage::Neutral(
+                            LibraryTrackActionVm::track_subscribe_success_message().into(),
+                        ));
                     }
                 }
                 this.refresh_origin_playlist_actor();
@@ -4033,8 +4037,9 @@ impl LibraryApp {
             }
             Some(frame) => {
                 frame.subscription_busy = true;
-                frame.subscription_message =
-                    Some(LibraryTrackActionVm::subscription_busy_message(true).into());
+                frame.subscription_message = Some(TrackActionMessage::Neutral(
+                    LibraryTrackActionVm::subscription_busy_message(true).into(),
+                ));
                 Some(TrackSubscriptionAction::Download(Box::new(
                     frame.track.clone(),
                 )))
@@ -7740,7 +7745,10 @@ mod tests {
         assert!(!frame.track.is_in_library);
         assert!(frame.track.local_path.is_none());
         assert!(matches!(frame.tag_compare, LazyPanel::Hidden));
-        assert_eq!(frame.subscription_message.as_deref(), Some("Removed track"));
+        assert_eq!(
+            frame.subscription_message,
+            Some(TrackActionMessage::Neutral("Removed track".into()))
+        );
     }
 
     #[test]

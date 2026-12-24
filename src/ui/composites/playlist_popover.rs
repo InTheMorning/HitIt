@@ -18,6 +18,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::rc::Rc;
 
 use gpui::{div, prelude::*, App, Div, Entity, IntoElement, RenderOnce, SharedString, Window};
@@ -188,7 +189,10 @@ impl RenderOnce for AddToPlaylistPopover {
             window.use_keyed_state(state_key, cx, |window, cx| AddToPlaylistState {
                 open: false,
                 creating: false,
-                name_input: cx.new(|cx| InputState::new(window, cx).placeholder("Playlist name")),
+                name_input: cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder(label("library-playlist-rename-placeholder"))
+                }),
             });
 
         let open = state.read(cx).open;
@@ -354,7 +358,7 @@ pub(crate) fn build_list_mode(
                     .px(Spacing::MD.scaled(cx))
                     .py(Spacing::SM.scaled(cx))
                     .text_size(FontSize::Caption.scaled(cx))
-                    .child("No playlists yet"),
+                    .child(label("item-playlist-no-choices")),
             )
         })
         .children(playlist_buttons);
@@ -365,7 +369,7 @@ pub(crate) fn build_list_mode(
             .full_width()
             .align_leading()
             .leading_icon(IconName::Add)
-            .label("New Playlist")
+            .label(label("library-playlist-create"))
             .a11y_label(new_playlist_a11y_label)
             .on_click(move |_, window, cx| show_create(window, cx));
         content = content
@@ -410,13 +414,13 @@ pub(crate) fn build_create_mode(
         .full_width()
         .align_leading()
         .leading_icon(IconName::Back)
-        .label("Back")
+        .label(label("item-playlist-choices-back"))
         .a11y_label(back_a11y_label)
         .on_click(move |_, window, cx| show_list(window, cx));
 
     let create_btn = Button::filled("pl-create-confirm")
         .full_width()
-        .label("Create & Add")
+        .label(label("item-playlist-create-and-add"))
         .a11y_label(create_a11y_label)
         .on_click({
             let close = controls.close.clone();

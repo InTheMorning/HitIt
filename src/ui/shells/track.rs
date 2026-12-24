@@ -22,7 +22,7 @@ use crate::ui::control_styles::ControlStyle;
 use crate::ui::primitives::{Button, Label, LabelVariant};
 use crate::ui::tokens::{SemanticColor, Spacing};
 use crate::view_models::entity_detail::{
-    EntityActionVm, IdentityActionDisplay, IdentityActionDisplayKind, MUSICINDEX_NOT_IN_INDEX_TEXT,
+    musicindex_not_in_index_label, EntityActionVm, IdentityActionDisplay, IdentityActionDisplayKind,
 };
 use crate::view_models::track_detail::{TrackDetailPageVm, TrackNameLinkTarget, TrackNameLinkVm};
 
@@ -141,7 +141,7 @@ fn render_track_identity_actions(
                 IdentityActionDisplayKind::MusicIndex => IdentityActionKind::MusicIndex,
                 IdentityActionDisplayKind::MusicIndexUnavailable => {
                     return Some(TrackSurfaceElement::from_element(not_in_index_label(
-                        MUSICINDEX_NOT_IN_INDEX_TEXT,
+                        musicindex_not_in_index_label(),
                     )));
                 }
             };

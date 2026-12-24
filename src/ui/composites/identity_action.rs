@@ -10,6 +10,8 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
+use crate::view_models::entity_detail::IdentityActionDisplayKind;
 use std::time::Duration;
 
 use gpui::{prelude::*, AnyElement, SharedString};
@@ -29,12 +31,12 @@ pub enum IdentityActionKind {
 }
 
 impl IdentityActionKind {
-    const fn label(self) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
-            Self::Website => "Website",
+            Self::Website => label("item-identity-website"),
             Self::Funding | Self::MusicIndex => "",
-            Self::Nostr => "Nostr",
-            Self::Rss => "RSS",
+            Self::Nostr => label("item-identity-nostr"),
+            Self::Rss => label("item-identity-rss"),
         }
     }
 
@@ -51,13 +53,13 @@ impl IdentityActionKind {
     /// The visible label only carries the protocol ("Website", "Nostr",
     /// "RSS"); this expands to a verb so the action reads unambiguously.
     #[must_use]
-    pub const fn default_a11y_label(self) -> &'static str {
+    pub fn default_a11y_label(self) -> &'static str {
         match self {
-            Self::Website => "Open website",
-            Self::Funding => "Open support link",
-            Self::Nostr => "Copy Nostr identifier",
-            Self::Rss => "Open RSS feed",
-            Self::MusicIndex => "Open on musicindex.org",
+            Self::Website => IdentityActionDisplayKind::Website.default_a11y_label(),
+            Self::Funding => IdentityActionDisplayKind::Funding.default_a11y_label(),
+            Self::Nostr => IdentityActionDisplayKind::Nostr.default_a11y_label(),
+            Self::Rss => IdentityActionDisplayKind::Rss.default_a11y_label(),
+            Self::MusicIndex => IdentityActionDisplayKind::MusicIndex.default_a11y_label(),
         }
     }
 }
@@ -87,7 +89,7 @@ pub fn identity_action_button(display: IdentityActionButtonDisplay) -> Button {
         .a11y_label(a11y_label);
     if kind == IdentityActionKind::MusicIndex {
         button = button
-            .tooltip("Open on musicindex.org")
+            .tooltip(IdentityActionKind::MusicIndex.default_a11y_label())
             .tooltip_show_delay(Duration::ZERO);
     }
     if kind == IdentityActionKind::Funding {

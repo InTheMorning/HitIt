@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use crate::metadata::{
     musicbrainz_release_option_label, musicbrainz_release_summary, musicbrainz_subtitle,
     MusicBrainzLookupResult,
@@ -31,9 +32,14 @@ impl MusicBrainzPanelVm {
     pub fn new(result: &MusicBrainzLookupResult, requested_index: usize) -> Self {
         let selected = selected_candidate_index(result, requested_index);
         let selected_candidate = selected.and_then(|idx| result.lookup.candidates.get(idx));
-        let trigger_value = selected_candidate.map_or_else(
-            || "No MusicBrainz release".to_string(),
-            musicbrainz_release_summary,
+        let trigger_label = selected_candidate.map_or_else(
+            || label("item-musicbrainz-picker-empty").to_owned(),
+            |candidate| {
+                message(
+                    "item-musicbrainz-picker",
+                    &[("selection", musicbrainz_release_summary(candidate).into())],
+                )
+            },
         );
         let options = result
             .lookup
@@ -47,7 +53,7 @@ impl MusicBrainzPanelVm {
             .collect();
 
         Self {
-            trigger_label: format!("MusicBrainz: {trigger_value}"),
+            trigger_label,
             candidate_title: selected_candidate.map(|candidate| candidate.title.clone()),
             candidate_subtitle: selected_candidate
                 .map(|candidate| musicbrainz_subtitle(requested_index, result, candidate)),

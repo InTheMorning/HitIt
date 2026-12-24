@@ -9,6 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -165,9 +166,13 @@ fn render_track_page_button(
                 .collect(),
             trigger_label: SharedString::from(action.label.clone()),
             trigger_a11y_label: SharedString::from(action.a11y_label.clone()),
-            new_playlist_a11y_label: SharedString::from("Create a new playlist"),
-            back_a11y_label: SharedString::from("Back to playlist choices"),
-            create_a11y_label: SharedString::from("Create playlist and add track"),
+            new_playlist_a11y_label: SharedString::from(label(
+                "library-playlist-create-accessible",
+            )),
+            back_a11y_label: SharedString::from(label("library-playlist-choices-back-accessible")),
+            create_a11y_label: SharedString::from(label(
+                "item-playlist-create-and-add-track-accessible",
+            )),
         })
         .trigger_style(style)
         .disabled(!action.available)

@@ -126,6 +126,7 @@ use crate::view_models::workspace::{
     ReleaseKey, TrackKey,
 };
 use crate::view_models::ActionStatusMessageDisplay;
+use crate::view_models::TrackActionMessage;
 use crate::views::{FeedMetadataFacts, LocalIdentityFacts, TrackRef};
 
 fn new_release_label() -> &'static str {
@@ -1153,7 +1154,7 @@ impl TrackSubscribeOutcome {
 /// The screen owns click handlers and panel rendering; this VM owns the
 /// button labels and subscription-message classification.
 pub(crate) struct LibraryTrackActionVm<'a> {
-    subscription_message: Option<&'a str>,
+    subscription_message: Option<&'a TrackActionMessage>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -3220,7 +3221,7 @@ impl ContentListPageVm {
 
 impl<'a> LibraryTrackActionVm<'a> {
     #[must_use]
-    pub(crate) const fn new(subscription_message: Option<&'a str>) -> Self {
+    pub(crate) const fn new(subscription_message: Option<&'a TrackActionMessage>) -> Self {
         Self {
             subscription_message,
         }
@@ -3239,9 +3240,14 @@ impl<'a> LibraryTrackActionVm<'a> {
     pub(crate) fn subscription_error_message(
         subscribe: bool,
         error: impl std::fmt::Display,
-    ) -> String {
-        let action = if subscribe { "Download" } else { "Remove" };
-        format!("{action} error: {error:#}")
+    ) -> TrackActionMessage {
+        let error = format!("{error:#}");
+        let text = if subscribe {
+            message("item-track-download-error", &[("error", error.into())])
+        } else {
+            message("item-track-remove-error", &[("error", error.into())])
+        };
+        TrackActionMessage::Error(text)
     }
 
     #[must_use]
@@ -3264,7 +3270,8 @@ impl<'a> LibraryTrackActionVm<'a> {
 
     #[must_use]
     pub(crate) fn subscription_message_display(&self) -> Option<ActionStatusMessageDisplay> {
-        ActionStatusMessageDisplay::subscription(self.subscription_message)
+        self.subscription_message
+            .map(ActionStatusMessageDisplay::subscription)
     }
 }
 
@@ -6469,15 +6476,23 @@ impl<'a> LibraryTrackRowVm<'a> {
         Self { track, mb }
     }
 
-    /// Display title for inspector/header surfaces:
-    /// `track_title -> feed_title -> "Untitled"`.
     #[must_use]
     pub(crate) fn display_title(&self) -> String {
+        self.stated_title().unwrap_or("Untitled").to_owned()
+    }
+
+    #[must_use]
+    pub(crate) fn page_title(&self) -> String {
+        self.stated_title()
+            .unwrap_or_else(|| label("library-track-untitled"))
+            .to_owned()
+    }
+
+    fn stated_title(&self) -> Option<&str> {
         self.track
             .track_title
-            .clone()
-            .or_else(|| self.track.feed_title.clone())
-            .unwrap_or_else(|| "Untitled".to_owned())
+            .as_deref()
+            .or(self.track.feed_title.as_deref())
     }
 
     /// Compact row title used by tree-style rows. Kept distinct from
@@ -14745,11 +14760,11 @@ mod tests {
         );
         assert_eq!(
             LibraryTrackActionVm::subscription_error_message(true, "offline"),
-            "Download error: offline"
+            TrackActionMessage::Error("Download error: offline".into())
         );
         assert_eq!(
             LibraryTrackActionVm::subscription_error_message(false, "offline"),
-            "Remove error: offline"
+            TrackActionMessage::Error("Remove error: offline".into())
         );
         assert_eq!(
             LibraryTrackActionVm::track_subscribe_success_message(),
@@ -14759,7 +14774,8 @@ mod tests {
 
     #[test]
     fn library_track_action_vm_formats_playlist_label_and_message_status() {
-        let closed = LibraryTrackActionVm::new(Some("Subscribed"));
+        let neutral = TrackActionMessage::Neutral("Subscribed".into());
+        let closed = LibraryTrackActionVm::new(Some(&neutral));
         assert_eq!(
             LibraryTrackActionVm::add_to_playlist_label(),
             "Add to playlist"
@@ -14776,7 +14792,8 @@ mod tests {
             Some(ActionStatusMessageDisplay::neutral("Subscribed"))
         );
 
-        let open = LibraryTrackActionVm::new(Some("Error: offline"));
+        let error = TrackActionMessage::Error("Error: offline".into());
+        let open = LibraryTrackActionVm::new(Some(&error));
         assert_eq!(
             LibraryTrackActionVm::add_to_playlist_label(),
             "Add to playlist"

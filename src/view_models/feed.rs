@@ -12,7 +12,8 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::{Feed, Track};
-use crate::view_models::format::fmt_runtime;
+use crate::localization::label;
+use crate::view_models::entity_detail::track_list_summary;
 use crate::view_models::text_filter::{contains_normalized, normalize};
 use crate::views::{contributor_views_to_api, FeedView};
 
@@ -47,7 +48,7 @@ impl<'a> FeedVm<'a> {
         self.view
             .title
             .clone()
-            .unwrap_or_else(|| "Unknown Feed".to_string())
+            .unwrap_or_else(|| label("item-feed-unknown").to_string())
     }
 
     #[must_use]
@@ -55,7 +56,7 @@ impl<'a> FeedVm<'a> {
         self.view
             .artist
             .clone()
-            .unwrap_or_else(|| "Unknown".to_string())
+            .unwrap_or_else(|| label("item-feed-unknown-artist").to_string())
     }
 
     /// Trimmed publisher text, or `None` when the underlying field is
@@ -124,11 +125,7 @@ impl<'a> FeedVm<'a> {
     pub fn track_list_summary(&self) -> String {
         let count = self.tracks.len();
         let total = self.total_runtime_secs();
-        if total > 0 {
-            format!("{count} total · {}", fmt_runtime(total))
-        } else {
-            format!("{count} total")
-        }
+        track_list_summary(count, total)
     }
 
     #[must_use]

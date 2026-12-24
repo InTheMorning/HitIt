@@ -173,7 +173,7 @@ pub(crate) struct InspectorFrame {
     pub(crate) id3_apply_error: Option<String>,
     pub(crate) local_subscription: bool,
     pub(crate) subscription_busy: bool,
-    pub(crate) subscription_message: Option<String>,
+    pub(crate) subscription_message: Option<crate::view_models::TrackActionMessage>,
     pub(crate) tag_compare: LazyPanel<TagCompareResult>,
     pub(crate) musicbrainz_lookup: LazyPanel<MusicBrainzLookupResult>,
     pub(crate) musicbrainz_selected: usize,

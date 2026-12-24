@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::collections::BTreeMap;
 
 use gpui::{div, prelude::*, AnyElement, Context, SharedString, Styled};
@@ -56,9 +57,6 @@ pub(crate) fn render_library_inspect_sources_sheet_body(
     let pending_id3_edits = pending_id3_edits_for_track_detail(frame, track_context, result);
     render_inspect_sources_body(frame, track_context, result, &pending_id3_edits, cx)
 }
-
-/// The accessibility label of the source controls of the Inspect Sources sheet.
-const INSPECT_SOURCES_A11Y_LABEL: &str = "Source values of this track";
 
 /// The content of the Inspect Sources sheet (ADR 0101 Decision 8).
 fn render_inspect_sources_body(
@@ -153,7 +151,7 @@ fn render_inspect_sources_controls(
     let compare_action = metadata_state.compare_action(metadata_target);
 
     let mut row = ActionRow::new(ActionRowDisplay {
-        a11y_label: SharedString::from(INSPECT_SOURCES_A11Y_LABEL),
+        a11y_label: SharedString::from(label("item-inspect-sources-accessible")),
     });
 
     if let Some(action) = compare_action {

@@ -7,6 +7,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::collections::BTreeSet;
 
 use gpui::{
@@ -450,7 +451,7 @@ fn value_route_open_content(
                 .child(
                     Button::tinted(SharedString::from(format!("{item_id}:copy")))
                         .size(ButtonSize::Sm)
-                        .label("Copy")
+                        .label(label("item-payment-address-copy"))
                         .a11y_label(SharedString::from(row.copy_label.clone()))
                         .on_click(move |_, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));

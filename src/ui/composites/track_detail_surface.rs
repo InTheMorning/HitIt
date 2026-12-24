@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::sync::Arc;
 
 use gpui::{
@@ -18,7 +19,7 @@ use crate::ui::primitives::MultilineText;
 use crate::ui::tokens::{color, FontSize, Radius, SemanticColor, Spacing};
 use crate::view_models::track::TrackHeaderVm;
 use crate::view_models::track_detail::{
-    TrackCreditVm, TrackDetailLoadState, TrackDetailSection, TrackDetailVm, CREDITS_LABEL,
+    TrackCreditVm, TrackDetailLoadState, TrackDetailSection, TrackDetailVm,
 };
 
 use super::{DetailGrid, DetailRow, DetailTextRow, TrackHeader};
@@ -132,8 +133,8 @@ impl RenderOnce for TrackDetailSurface {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         match self.load_state {
             TrackDetailLoadState::Loaded => render_loaded_surface(self, cx),
-            TrackDetailLoadState::Loading => render_surface_state("Loading track...", cx),
-            TrackDetailLoadState::Missing => render_surface_state("Track not found", cx),
+            TrackDetailLoadState::Loading => render_surface_state(label("item-track-loading"), cx),
+            TrackDetailLoadState::Missing => render_surface_state(label("item-track-missing"), cx),
             TrackDetailLoadState::Failed { reason } => render_surface_state(&reason, cx),
         }
     }
@@ -247,7 +248,7 @@ fn render_loaded_surface(surface: TrackDetailSurface, cx: &mut App) -> AnyElemen
             })
             .collect::<Vec<_>>();
         stack = stack.child(render_labeled_box(
-            CREDITS_LABEL.to_owned(),
+            label("item-track-credits").to_owned(),
             DetailGrid::new(rows).into_any_element(),
             cx,
         ));

@@ -5,8 +5,13 @@
 
 #![warn(clippy::pedantic)]
 
-pub(crate) const MUSICINDEX_NOT_IN_INDEX_TEXT: &str = "Not in the index yet";
+pub(crate) const MUSICINDEX_NOT_IN_INDEX_ID: &str = "Not in the index yet";
 
+pub(crate) fn musicindex_not_in_index_label() -> &'static str {
+    label("item-identity-index-unavailable")
+}
+
+use crate::localization::{label, message};
 use std::collections::BTreeMap;
 
 use crate::view_models::album_page::{AlbumNameLinkTarget, AlbumNameLinkVm};
@@ -108,13 +113,13 @@ impl IdentityActionDisplayKind {
     /// view-model has no payload-specific text. Mirrors
     /// `IdentityActionKind::default_a11y_label` on the composite side.
     #[must_use]
-    pub const fn default_a11y_label(self) -> &'static str {
+    pub fn default_a11y_label(self) -> &'static str {
         match self {
-            Self::Website => "Open website",
-            Self::Funding => "Open support link",
-            Self::Nostr => "Copy Nostr identifier",
-            Self::Rss => "Open RSS feed",
-            Self::MusicIndex | Self::MusicIndexUnavailable => "Open on musicindex.org",
+            Self::Website => label("item-identity-open-website-accessible"),
+            Self::Funding => label("item-identity-open-funding-accessible"),
+            Self::Nostr => label("item-identity-copy-nostr-accessible"),
+            Self::Rss => label("item-identity-open-rss-accessible"),
+            Self::MusicIndex | Self::MusicIndexUnavailable => label("item-identity-open-index"),
         }
     }
 }
@@ -178,33 +183,33 @@ impl TrackActionState {
             TrackMembershipState::RemoteOnly => EntityActionVm::new(
                 EntityActionKind::Download,
                 target,
-                "Download",
+                label("item-track-download"),
                 EntityActionTone::Secondary,
             ),
             TrackMembershipState::Queued => EntityActionVm::new(
                 EntityActionKind::Download,
                 target,
-                "Queued",
+                label("library-download-queued"),
                 EntityActionTone::Secondary,
             )
             .disabled(),
             TrackMembershipState::Downloading => EntityActionVm::new(
                 EntityActionKind::Download,
                 target,
-                "Downloading...",
+                label("library-track-downloading"),
                 EntityActionTone::Secondary,
             )
             .disabled(),
             TrackMembershipState::InLibrary => EntityActionVm::new(
                 EntityActionKind::Remove,
                 target,
-                "Remove",
+                label("item-track-remove"),
                 EntityActionTone::DestructiveQuiet,
             ),
             TrackMembershipState::Removing => EntityActionVm::new(
                 EntityActionKind::Remove,
                 target,
-                "Removing...",
+                label("library-track-removing"),
                 EntityActionTone::DestructiveQuiet,
             )
             .disabled(),
@@ -290,35 +295,40 @@ impl TrackMetadataActionState {
     }
 
     #[must_use]
-    pub const fn compare_panel_loading_message() -> &'static str {
-        "Reading embedded metadata..."
+    pub fn compare_panel_loading_message() -> &'static str {
+        label("item-metadata-reading-embedded")
     }
 
     #[must_use]
-    pub const fn musicbrainz_panel_loading_message() -> &'static str {
-        "Searching MusicBrainz..."
+    pub fn musicbrainz_panel_loading_message() -> &'static str {
+        label("item-musicbrainz-searching")
     }
 
     #[must_use]
-    pub const fn file_actions_display() -> MetadataFileActionsDisplay {
+    pub fn file_actions_display() -> MetadataFileActionsDisplay {
         MetadataFileActionsDisplay {
-            reread_label: "Re-read",
-            redownload_label: "Re-download",
+            reread_label: label("item-metadata-reread"),
+            redownload_label: label("item-metadata-redownload"),
         }
     }
 
     #[must_use]
     pub fn duplicate_id3_target_message(conflicts: &[String]) -> String {
-        format!(
-            "Resolve duplicate ID3 target{}: {}",
-            if conflicts.len() == 1 { "" } else { "s" },
-            conflicts.join("; ")
+        message(
+            "item-metadata-resolve-duplicate-target",
+            &[
+                ("count", conflicts.len().into()),
+                ("targets", conflicts.join("; ").into()),
+            ],
         )
     }
 
     #[must_use]
     pub fn id3_apply_error_message(error: impl std::fmt::Display) -> String {
-        format!("Error applying ID3 edits: {error}")
+        message(
+            "item-metadata-apply-failed",
+            &[("error", error.to_string().into())],
+        )
     }
 
     #[must_use]
@@ -332,7 +342,7 @@ impl TrackMetadataActionState {
                 EntityActionVm::new(
                     EntityActionKind::CompareMetadata,
                     target.clone(),
-                    "Compare ID3",
+                    label("item-metadata-compare-id3"),
                     EntityActionTone::Quiet,
                 )
                 .disabled(),
@@ -343,20 +353,20 @@ impl TrackMetadataActionState {
             MetadataPanelState::Loaded => EntityActionVm::new(
                 EntityActionKind::CompareMetadata,
                 target,
-                "Hide Compare",
+                label("item-metadata-hide-compare"),
                 EntityActionTone::Quiet,
             ),
             MetadataPanelState::Loading => EntityActionVm::new(
                 EntityActionKind::CompareMetadata,
                 target,
-                "Reading ID3...",
+                label("item-metadata-reading-id3"),
                 EntityActionTone::Quiet,
             )
             .disabled(),
             MetadataPanelState::Empty | MetadataPanelState::Hidden => EntityActionVm::new(
                 EntityActionKind::CompareMetadata,
                 target,
-                "Compare ID3",
+                label("item-metadata-compare-id3"),
                 EntityActionTone::Quiet,
             ),
         };
@@ -374,7 +384,7 @@ impl TrackMetadataActionState {
                 EntityActionVm::new(
                     EntityActionKind::OpenMusicBrainz,
                     target,
-                    "MusicBrainz",
+                    label("item-musicbrainz-action"),
                     EntityActionTone::Quiet,
                 )
                 .disabled(),
@@ -385,20 +395,20 @@ impl TrackMetadataActionState {
             MetadataPanelState::Loaded => EntityActionVm::new(
                 EntityActionKind::OpenMusicBrainz,
                 target,
-                "Hide MusicBrainz",
+                label("item-musicbrainz-hide"),
                 EntityActionTone::Quiet,
             ),
             MetadataPanelState::Loading => EntityActionVm::new(
                 EntityActionKind::OpenMusicBrainz,
                 target,
-                "Searching MusicBrainz...",
+                Self::musicbrainz_panel_loading_message(),
                 EntityActionTone::Quiet,
             )
             .disabled(),
             MetadataPanelState::Empty | MetadataPanelState::Hidden => EntityActionVm::new(
                 EntityActionKind::OpenMusicBrainz,
                 target,
-                "MusicBrainz",
+                label("item-musicbrainz-action"),
                 EntityActionTone::Quiet,
             ),
         };
@@ -430,15 +440,15 @@ impl TrackMetadataActionState {
 
         let has_conflicts = conflict_text.is_some_and(|text| !text.trim().is_empty());
         Some(StagedId3EditsDisplay {
-            action_row_a11y_label: "Metadata edit actions",
-            message: ActionStatusMessageDisplay::neutral(format!(
-                "{count} staged tag edit{}",
-                if count == 1 { "" } else { "s" }
+            action_row_a11y_label: label("item-metadata-edit-actions-accessible"),
+            message: ActionStatusMessageDisplay::neutral(message(
+                "item-metadata-staged-count",
+                &[("count", count.into())],
             )),
             apply_label: if applying {
-                "Applying tags…".into()
+                label("item-metadata-applying").into()
             } else {
-                format!("Apply tags ({count})")
+                message("item-metadata-apply-count", &[("count", count.into())])
             },
             apply_enabled: !applying && !has_conflicts,
             apply_busy: applying,
@@ -446,11 +456,14 @@ impl TrackMetadataActionState {
                 .filter(|text| !text.trim().is_empty())
                 .map(|text| {
                     ActionStatusMessageDisplay::danger(
-                        format!("Duplicate target: {text}"),
+                        message(
+                            "item-metadata-duplicate-target",
+                            &[("targets", text.into())],
+                        ),
                         ActionStatusMessageWidth::Conflict,
                     )
                 }),
-            discard_label: "Discard staged",
+            discard_label: label("item-metadata-discard-staged"),
             show_discard: !applying && count > 0,
         })
     }
@@ -612,7 +625,7 @@ impl ReleaseHeroVm<'_> {
                     // ADR 0077 Decision 6: `publisher_text` is the feed
                     // owner (the `itunes:owner` name), never an artist or
                     // a label. This row opens no page.
-                    label: "Feed owner",
+                    label: label("item-feed-owner"),
                     value: supporting_line.to_string(),
                     max_lines: 1,
                 })
@@ -713,7 +726,7 @@ impl<'a> IdentityLinksVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::OpenWebsite,
                     target.clone(),
-                    "Website",
+                    label("item-identity-website"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(url),
@@ -724,7 +737,7 @@ impl<'a> IdentityLinksVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::CopyNostr,
                     target.clone(),
-                    "Copy Nostr",
+                    label("item-identity-copy-nostr"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(npub),
@@ -798,13 +811,19 @@ pub fn funding_link_display(link: &FundingLink) -> FundingLinkDisplay {
         text.to_owned()
     };
     let detail = match full_label {
-        Some(full_label) => format!("{full_label} - {host}"),
+        Some(full_label) => message(
+            "item-funding-detail",
+            &[("name", full_label.into()), ("host", host.as_str().into())],
+        ),
         None => host.clone(),
     };
     FundingLinkDisplay {
         label,
-        tooltip: format!("Support link: {detail}"),
-        a11y_label: format!("Open support link: {detail}"),
+        tooltip: message(
+            "item-funding-tooltip",
+            &[("detail", detail.as_str().into())],
+        ),
+        a11y_label: message("item-funding-accessible", &[("detail", detail.into())]),
     }
 }
 
@@ -826,14 +845,18 @@ pub struct NamedFeedRowVm {
 
 impl NamedFeedRowVm {
     /// The separator between the label and the feed title of a row.
-    const LABEL_SEPARATOR: &'static str = ": ";
-
     /// The visible text of the row, for example "Label: Sir Libre
     /// Records". The view model owns it, so no renderer joins the label
     /// and the value.
     #[must_use]
     pub fn display_text(&self) -> String {
-        format!("{}{}{}", self.label, Self::LABEL_SEPARATOR, self.value)
+        message(
+            "item-named-feed-row",
+            &[
+                ("role", self.label.as_str().into()),
+                ("name", self.value.as_str().into()),
+            ],
+        )
     }
 }
 
@@ -878,7 +901,7 @@ impl<'a> ReleaseDetailVm<'a> {
                 .title
                 .as_deref()
                 .and_then(hero_text)
-                .unwrap_or("Unknown Feed"),
+                .unwrap_or(label("item-feed-unknown")),
             artist_credit: if self.has_multiple_artist_pages() {
                 self.view.artist.as_deref().and_then(hero_text)
             } else {
@@ -892,7 +915,7 @@ impl<'a> ReleaseDetailVm<'a> {
     pub fn summary_facts(&self) -> Vec<ReleaseFactVm> {
         let mut facts = Vec::with_capacity(MAX_RELEASE_SUMMARY_FACTS);
         facts.push(ReleaseFactVm {
-            key: "Release Kind",
+            key: label("item-metadata-release-kind"),
             // ADR 0084 Decision 5: the fact names the resolved kind, for
             // both origins, in place of the raw stated value.
             value: ReleaseKind::resolve(self.view.release_kind.as_deref(), self.view.track_count())
@@ -903,11 +926,14 @@ impl<'a> ReleaseDetailVm<'a> {
         // publication date, named with the provider that supplied it.
         if let Some(date) = self.view.published.as_deref() {
             let value = match self.view.published_source {
-                Some(source) => format!("{date} ({source})"),
+                Some(source) => message(
+                    "item-metadata-date-source",
+                    &[("date", date.into()), ("source", source.into())],
+                ),
                 None => date.to_string(),
             };
             facts.push(ReleaseFactVm {
-                key: "Published",
+                key: label("item-metadata-published"),
                 value,
             });
         }
@@ -917,32 +943,35 @@ impl<'a> ReleaseDetailVm<'a> {
         // Date" fact from `release_date`.
         if let Some(date) = self.view.release_date.and_then(fmt_date) {
             facts.push(ReleaseFactVm {
-                key: "First track published",
-                value: format!("{date} (Music Index)"),
+                key: label("item-metadata-first-track-published"),
+                value: message("item-metadata-first-track-date", &[("date", date.into())]),
             });
         }
         if let Some(count) = self.view.episode_count {
             facts.push(ReleaseFactVm {
-                key: "Tracks",
-                value: count.to_string(),
+                key: label("library-list-title-tracks"),
+                value: usize::try_from(count).map_or_else(
+                    |_| count.to_string(),
+                    |count| message("item-metadata-track-count", &[("count", count.into())]),
+                ),
             });
         }
         if let Some(duration) = self.total_duration_fact() {
             facts.push(ReleaseFactVm {
-                key: "Duration",
+                key: label("item-metadata-duration"),
                 value: duration,
             });
         }
         if let Some(language) = nonempty(self.view.language.as_deref()) {
             facts.push(ReleaseFactVm {
-                key: "Language",
+                key: label("item-metadata-language"),
                 value: language.to_string(),
             });
         }
         if self.view.explicit == Some(true) {
             facts.push(ReleaseFactVm {
-                key: "Explicit",
-                value: "Yes".to_string(),
+                key: label("item-metadata-explicit"),
+                value: label("item-metadata-explicit-yes").to_string(),
             });
         }
         facts.truncate(MAX_RELEASE_SUMMARY_FACTS);
@@ -955,7 +984,7 @@ impl<'a> ReleaseDetailVm<'a> {
         if let Some(description) = nonempty(self.view.description.as_deref()) {
             panels.push(ReleasePanelVm {
                 kind: ReleasePanelKind::Description,
-                title: "Description",
+                title: label("item-metadata-description"),
                 body: Some(description.to_string()),
                 rows: Vec::new(),
             });
@@ -965,7 +994,7 @@ impl<'a> ReleaseDetailVm<'a> {
         if !identity_rows.is_empty() {
             panels.push(ReleasePanelVm {
                 kind: ReleasePanelKind::Identity,
-                title: "Identity",
+                title: label("item-metadata-identity"),
                 body: None,
                 rows: identity_rows,
             });
@@ -978,7 +1007,7 @@ impl<'a> ReleaseDetailVm<'a> {
         self.view
             .title
             .clone()
-            .unwrap_or_else(|| "Unknown Feed".to_string())
+            .unwrap_or_else(|| label("item-feed-unknown").to_string())
     }
 
     #[must_use]
@@ -998,7 +1027,7 @@ impl<'a> ReleaseDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::OpenRss,
                     target.clone(),
-                    "RSS",
+                    label("item-identity-rss"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(feed_url),
@@ -1009,16 +1038,16 @@ impl<'a> ReleaseDetailVm<'a> {
                 EntityActionVm::new(
                     EntityActionKind::MusicIndexUnavailable,
                     target.clone(),
-                    MUSICINDEX_NOT_IN_INDEX_TEXT,
+                    musicindex_not_in_index_label(),
                     EntityActionTone::Quiet,
                 )
-                .with_payload(MUSICINDEX_NOT_IN_INDEX_TEXT)
+                .with_payload(MUSICINDEX_NOT_IN_INDEX_ID)
             },
             |guid| {
                 EntityActionVm::new(
                     EntityActionKind::OpenMusicIndex,
                     target.clone(),
-                    "Open on musicindex.org",
+                    label("item-identity-open-index"),
                     EntityActionTone::Quiet,
                 )
                 .with_payload(crate::view_models::musicindex_link::page_url(
@@ -1041,15 +1070,6 @@ impl<'a> ReleaseDetailVm<'a> {
     /// The `role_agreement` value that tells that both sides agree on the
     /// role of a named feed link (ADR 0085 Decision 6).
     const ROLE_AGREEMENT_BOTH: &'static str = "both";
-    /// The artist link note for a role from the release
-    pub const ROLE_FROM_RELEASE_NOTE: &'static str = "Artist \u{b7} role from the release";
-    /// The label of a named feed link that disagrees (ADR 0126 Decision 11.6).
-    const CONFLICT_LABEL: &'static str = "Disagrees on the role";
-    const CONFLICT_DETAIL_SUFFIX: &'static str = " \u{b7} the link does not count";
-    const ROLE_FROM_RELEASE_LABEL: &'static str = "Role from the release";
-    /// The label of a named feed row with no stated agreement.
-    const ALSO_NAMED_LABEL: &'static str = "Also named";
-
     fn artist_pages(&self) -> Vec<ArtistPage> {
         artist_pages(
             &self.view.named_feeds,
@@ -1072,17 +1092,20 @@ impl<'a> ReleaseDetailVm<'a> {
             [page] => (
                 AlbumNameLinkTarget::Publisher(feeds[page.feed_index].feed_guid.clone()),
                 (page.kind == ArtistPageKind::FromRelease)
-                    .then(|| Self::ROLE_FROM_RELEASE_NOTE.to_owned()),
+                    .then(|| label("library-artist-row-inferred").to_owned()),
             ),
             [] => (AlbumNameLinkTarget::Artist(artist.to_owned()), None),
             _ => return Vec::new(),
         };
         let a11y_label = match &target {
-            AlbumNameLinkTarget::Publisher(_) if note.is_some() => {
-                format!("Open the artist page of {artist}, role from the release")
+            AlbumNameLinkTarget::Publisher(_) if note.is_some() => message(
+                "item-artist-page-from-release-accessible",
+                &[("artist", artist.into())],
+            ),
+            AlbumNameLinkTarget::Publisher(_) => {
+                message("item-artist-page-accessible", &[("artist", artist.into())])
             }
-            AlbumNameLinkTarget::Publisher(_) => format!("Open the artist page of {artist}"),
-            _ => format!("Open the artist {artist}"),
+            _ => message("item-artist-name-accessible", &[("artist", artist.into())]),
         };
         vec![AlbumNameLinkVm {
             label: artist.to_owned(),
@@ -1103,11 +1126,14 @@ impl<'a> ReleaseDetailVm<'a> {
                 let feed = &feeds[page.feed_index];
                 let title = Self::named_feed_title(feed);
                 NamedFeedRowVm {
-                    label: "Artist".to_owned(),
-                    a11y_label: format!("Open the artist page of {title}"),
+                    label: label("item-metadata-artist").to_owned(),
+                    a11y_label: message(
+                        "item-artist-page-accessible",
+                        &[("artist", title.as_str().into())],
+                    ),
                     value: title,
                     detail: (page.kind == ArtistPageKind::FromRelease)
-                        .then(|| "role from the release".to_owned()),
+                        .then(|| label("item-named-feed-role-from-release-note").to_owned()),
                     target: AlbumNameLinkTarget::Publisher(feed.feed_guid.clone()),
                 }
             }));
@@ -1132,7 +1158,10 @@ impl<'a> ReleaseDetailVm<'a> {
     fn named_feed_row(feed: &NamedFeed) -> NamedFeedRowVm {
         let title = Self::named_feed_title(feed);
         let target = AlbumNameLinkTarget::Publisher(feed.feed_guid.clone());
-        let a11y_label = format!("Open the page of {title}");
+        let a11y_label = message(
+            "item-named-feed-open-accessible",
+            &[("name", title.as_str().into())],
+        );
         if feed.role_agreement.as_deref() == Some(Self::ROLE_AGREEMENT_BOTH) {
             // Only a known role gives a row label (musicindex ADR 0097
             // R-ROLE-3). A feed with no known role is an "Also named" row.
@@ -1141,7 +1170,7 @@ impl<'a> ReleaseDetailVm<'a> {
                 .map(|role| role.screen_word().to_lowercase())
                 .collect();
             let label = if words.is_empty() {
-                Self::ALSO_NAMED_LABEL.to_owned()
+                label("item-named-feed-other").to_owned()
             } else {
                 capitalize_first(&role_list_text(&words))
             };
@@ -1157,13 +1186,18 @@ impl<'a> ReleaseDetailVm<'a> {
             feed.role_agreement.as_deref(),
             Some("one_side" | "conflict")
         ) {
-            let mut detail =
+            let detail =
                 stated_sides_text(&title, feed.feed_rel.as_deref(), feed.album_rel.as_deref());
-            let label = if feed.role_agreement.as_deref() == Some("conflict") {
-                detail.push_str(Self::CONFLICT_DETAIL_SUFFIX);
-                Self::CONFLICT_LABEL
+            let (label, detail) = if feed.role_agreement.as_deref() == Some("conflict") {
+                (
+                    label("item-named-feed-conflict"),
+                    message(
+                        "item-named-feed-conflict-detail",
+                        &[("sides", detail.into())],
+                    ),
+                )
             } else {
-                Self::ROLE_FROM_RELEASE_LABEL
+                (label("item-named-feed-role-from-release"), detail)
             };
             return NamedFeedRowVm {
                 label: label.to_owned(),
@@ -1174,7 +1208,7 @@ impl<'a> ReleaseDetailVm<'a> {
             };
         }
         NamedFeedRowVm {
-            label: Self::ALSO_NAMED_LABEL.to_owned(),
+            label: label("item-named-feed-other").to_owned(),
             value: title,
             detail: None,
             a11y_label,
@@ -1183,10 +1217,10 @@ impl<'a> ReleaseDetailVm<'a> {
     }
 
     #[must_use]
-    pub const fn actions_a11y_label(&self) -> &'static str {
+    pub fn actions_a11y_label(&self) -> &'static str {
         match self.context {
-            EntitySurfaceContext::Discover => "Feed release actions",
-            EntitySurfaceContext::Library => "Library release actions",
+            EntitySurfaceContext::Discover => label("item-release-feed-actions-accessible"),
+            EntitySurfaceContext::Library => label("item-release-library-actions-accessible"),
         }
     }
 
@@ -1219,13 +1253,13 @@ impl<'a> ReleaseDetailVm<'a> {
     }
 
     #[must_use]
-    pub const fn contributor_panel_display(&self) -> ContributorPanelDisplay {
+    pub fn contributor_panel_display(&self) -> ContributorPanelDisplay {
         ContributorPanelDisplay {
             id: match self.context {
                 EntitySurfaceContext::Discover => "discover-contributors",
                 EntitySurfaceContext::Library => "library-contributors",
             },
-            title: "Contributors",
+            title: label("item-contributors-title"),
         }
     }
 
@@ -1250,25 +1284,25 @@ impl<'a> ReleaseDetailVm<'a> {
         let mut rows = Vec::with_capacity(4);
         if let Some(website) = nonempty(self.view.identity.website_url.as_deref()) {
             rows.push(EntityDetailRow {
-                key: "Website",
+                key: label("item-identity-website"),
                 value: website.to_string(),
             });
         }
         if let Some(npub) = nonempty(self.view.identity.nostr_npub.as_deref()) {
             rows.push(EntityDetailRow {
-                key: "Nostr",
+                key: label("item-identity-nostr"),
                 value: npub.to_string(),
             });
         }
         if let Some(feed_url) = nonempty(self.view.feed_url.as_deref()) {
             rows.push(EntityDetailRow {
-                key: "Feed URL",
+                key: label("item-identity-feed-url"),
                 value: feed_url.to_string(),
             });
         }
         if let Some(guid) = nonempty(self.view.feed_guid.as_deref()) {
             rows.push(EntityDetailRow {
-                key: "GUID",
+                key: label("item-identity-guid"),
                 value: guid.to_string(),
             });
         }
@@ -1299,10 +1333,10 @@ pub struct ContributorIdentityActionDisplay {
 impl ContributorIdentityActionKind {
     /// Default screen-reader label for a contributor identity action.
     #[must_use]
-    pub const fn default_a11y_label(self) -> &'static str {
+    pub fn default_a11y_label(self) -> &'static str {
         match self {
-            Self::Website => "Open contributor website",
-            Self::Nostr => "Copy contributor Nostr identifier",
+            Self::Website => label("item-contributor-open-website-accessible"),
+            Self::Nostr => label("item-contributor-copy-nostr-accessible"),
         }
     }
 }
@@ -1316,16 +1350,16 @@ impl<'a> ContributorRowVm<'a> {
         }
     }
 
-    #[must_use]
-    pub fn display_name(&self) -> String {
-        nonempty(self.contributor.name.as_deref())
-            .map_or_else(|| "Unknown".to_string(), str::to_string)
+    fn name_key(&self) -> &str {
+        nonempty(self.contributor.name.as_deref()).unwrap_or("Unknown")
     }
 
     #[must_use]
-    pub fn role_suffix(&self) -> String {
-        self.role_label()
-            .map_or_else(String::new, |role| format!(" ({role})"))
+    pub fn display_name(&self) -> String {
+        nonempty(self.contributor.name.as_deref()).map_or_else(
+            || label("item-contributor-unnamed").to_string(),
+            str::to_string,
+        )
     }
 
     #[must_use]
@@ -1335,17 +1369,28 @@ impl<'a> ContributorRowVm<'a> {
 
     #[must_use]
     pub fn full_label(&self) -> String {
-        format!("{}{}", self.display_name(), self.role_suffix())
+        let name = self.display_name();
+        match self.role_label() {
+            Some(role) => message(
+                "item-contributor-name-role",
+                &[("name", name.into()), ("role", role.into())],
+            ),
+            None => name,
+        }
     }
 
     #[must_use]
     pub fn identity_actions(&self) -> Vec<ContributorIdentityActionDisplay> {
         let id_prefix = self.identity_action_prefix();
-        let label = self.full_label();
+        let name = self.name_key();
+        let id_label = match self.role_label() {
+            Some(role) => format!("{name} ({role})"),
+            None => name.to_owned(),
+        };
         let mut actions = Vec::new();
         if let Some(href) = self.href() {
             actions.push(ContributorIdentityActionDisplay {
-                id: format!("{id_prefix}-website:{label}:{href}"),
+                id: format!("{id_prefix}-website:{id_label}:{href}"),
                 kind: ContributorIdentityActionKind::Website,
                 target: href.to_string(),
                 a11y_label: ContributorIdentityActionKind::Website
@@ -1355,7 +1400,7 @@ impl<'a> ContributorRowVm<'a> {
         }
         if let Some(npub) = self.nostr_npub() {
             actions.push(ContributorIdentityActionDisplay {
-                id: format!("{id_prefix}-nostr:{label}:{npub}"),
+                id: format!("{id_prefix}-nostr:{id_label}:{npub}"),
                 kind: ContributorIdentityActionKind::Nostr,
                 target: npub.to_string(),
                 a11y_label: ContributorIdentityActionKind::Nostr
@@ -1415,7 +1460,10 @@ impl<'a> ContributorListVm<'a> {
         let mut grouped = BTreeMap::<String, Vec<ContributorRowVm<'a>>>::new();
         for contributor in self.contributors {
             let row = ContributorRowVm::new(contributor, self.context);
-            grouped.entry(row.display_name()).or_default().push(row);
+            grouped
+                .entry(row.name_key().to_owned())
+                .or_default()
+                .push(row);
         }
         grouped
             .into_iter()
@@ -1446,7 +1494,9 @@ pub struct ContributorPersonRowDisplay {
 impl<'a> ContributorPersonVm<'a> {
     #[must_use]
     pub fn name(&self) -> &str {
-        &self.name
+        self.primary()
+            .and_then(|row| nonempty(row.contributor.name.as_deref()))
+            .unwrap_or_else(|| label("item-contributor-unnamed"))
     }
 
     #[must_use]
@@ -1458,7 +1508,7 @@ impl<'a> ContributorPersonVm<'a> {
     pub fn row_display(&self) -> ContributorPersonRowDisplay {
         ContributorPersonRowDisplay {
             id: self.row_id(),
-            name: self.name.clone(),
+            name: self.name().to_owned(),
             href: self
                 .primary()
                 .and_then(ContributorRowVm::href)
@@ -1473,25 +1523,37 @@ impl<'a> ContributorPersonVm<'a> {
 
     #[must_use]
     pub fn roles(&self) -> Vec<String> {
-        let mut roles = Vec::new();
-        for contributor in &self.contributors {
-            let role = contributor
-                .role_label()
-                .unwrap_or_else(|| "Contributor".to_string());
-            if !roles.contains(&role) {
-                roles.push(role);
-            }
-        }
-        roles
+        self.distinct_roles()
+            .into_iter()
+            .map(|role| role.unwrap_or_else(|| label("item-contributor-role-fallback").to_owned()))
+            .collect()
+    }
+
+    fn distinct_roles(&self) -> Vec<Option<String>> {
+        let mut keys = std::collections::HashSet::new();
+        self.contributors
+            .iter()
+            .filter_map(|contributor| {
+                let role = contributor.role_label();
+                let key = role.as_deref().unwrap_or("Contributor");
+                keys.insert(key.to_owned()).then_some(role)
+            })
+            .collect()
     }
 
     #[must_use]
     pub fn role_rows(&self) -> Vec<ContributorRoleRowVm> {
-        self.roles()
+        self.distinct_roles()
             .into_iter()
-            .map(|role| ContributorRoleRowVm {
-                id: format!("contributor-role:{}:{role}", self.name),
-                label: format!("- {role}"),
+            .map(|role| {
+                let id_role = role.as_deref().unwrap_or("Contributor");
+                let text = role
+                    .as_deref()
+                    .unwrap_or_else(|| label("item-contributor-role-fallback"));
+                ContributorRoleRowVm {
+                    id: format!("contributor-role:{}:{id_role}", self.name),
+                    label: message("item-contributor-role-row", &[("role", text.into())]),
+                }
             })
             .collect()
     }
@@ -1509,8 +1571,8 @@ impl<'a> TrackListVm<'a> {
     }
 
     #[must_use]
-    pub const fn title(&self) -> &'static str {
-        "Tracks"
+    pub fn title(&self) -> &'static str {
+        label("library-list-title-tracks")
     }
 
     #[must_use]
@@ -1521,11 +1583,21 @@ impl<'a> TrackListVm<'a> {
             .iter()
             .filter_map(|track| track.duration_secs)
             .sum();
-        if total > 0 {
-            format!("{count} total · {}", fmt_runtime(total))
-        } else {
-            format!("{count} total")
-        }
+        track_list_summary(count, total)
+    }
+}
+
+pub(super) fn track_list_summary(count: usize, total: i32) -> String {
+    if total > 0 {
+        message(
+            "item-track-list-summary-runtime",
+            &[
+                ("count", count.into()),
+                ("runtime", fmt_runtime(total).into()),
+            ],
+        )
+    } else {
+        message("item-track-list-summary", &[("count", count.into())])
     }
 }
 
@@ -1624,6 +1696,142 @@ mod tests {
                 },
             ],
             ..FeedView::default()
+        }
+    }
+
+    #[test]
+    fn adr_0162_item_count_messages() {
+        use crate::localization::Value;
+
+        for (key, expected) in [
+            ("item-metadata-track-count", ["0", "1", "2", "1,000"]),
+            (
+                "item-track-list-summary",
+                ["0 total", "1 total", "2 total", "1,000 total"],
+            ),
+            (
+                "item-track-list-summary-runtime",
+                [
+                    "0 total · 3 min",
+                    "1 total · 3 min",
+                    "2 total · 3 min",
+                    "1,000 total · 3 min",
+                ],
+            ),
+            (
+                "item-metadata-staged-count",
+                [
+                    "0 staged tag edits",
+                    "1 staged tag edit",
+                    "2 staged tag edits",
+                    "1,000 staged tag edits",
+                ],
+            ),
+            (
+                "item-metadata-apply-count",
+                [
+                    "Apply tags (0)",
+                    "Apply tags (1)",
+                    "Apply tags (2)",
+                    "Apply tags (1,000)",
+                ],
+            ),
+        ] {
+            for (count, expected) in [0, 1, 2, 1_000].into_iter().zip(expected) {
+                let values = [("count", Value::Count(count)), ("runtime", "3 min".into())];
+                assert_eq!(message(key, &values), expected, "{key}");
+            }
+        }
+
+        for (count, targets, expected) in [
+            (0, "", "Resolve duplicate ID3 targets: "),
+            (1, "TIT2", "Resolve duplicate ID3 target: TIT2"),
+            (2, "TIT2; TPE1", "Resolve duplicate ID3 targets: TIT2; TPE1"),
+        ] {
+            assert_eq!(
+                message(
+                    "item-metadata-resolve-duplicate-target",
+                    &[("count", count.into()), ("targets", targets.into())],
+                ),
+                expected,
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_item_messages_keep_the_complete_english_text() {
+        let values = [
+            ("album", "Blue".into()),
+            ("artist", "Alice".into()),
+            ("date", "Apr 5, 2024".into()),
+            ("detail", "Support - example.com".into()),
+            ("duration", "3:30".into()),
+            ("error", "offline".into()),
+            ("host", "example.com".into()),
+            ("name", "Alice".into()),
+            ("owner", "Feed One".into()),
+            ("role", "vocals".into()),
+            ("selection", "Blue".into()),
+            ("sides", "Alice: label · the album: no role".into()),
+            ("source", "RSS".into()),
+            ("targets", "TIT2; TPE1".into()),
+            ("title", "Blue".into()),
+        ];
+        for (key, expected) in [
+            (
+                "item-metadata-apply-failed",
+                "Error applying ID3 edits: offline",
+            ),
+            (
+                "item-metadata-duplicate-target",
+                "Duplicate target: TIT2; TPE1",
+            ),
+            ("item-funding-detail", "Alice - example.com"),
+            (
+                "item-funding-tooltip",
+                "Support link: Support - example.com",
+            ),
+            (
+                "item-funding-accessible",
+                "Open support link: Support - example.com",
+            ),
+            ("item-named-feed-row", "vocals: Alice"),
+            ("item-metadata-date-source", "Apr 5, 2024 (RSS)"),
+            (
+                "item-metadata-first-track-date",
+                "Apr 5, 2024 (Music Index)",
+            ),
+            (
+                "item-artist-page-from-release-accessible",
+                "Open the artist page of Alice, role from the release",
+            ),
+            (
+                "item-artist-page-accessible",
+                "Open the artist page of Alice",
+            ),
+            ("item-artist-name-accessible", "Open the artist Alice"),
+            ("item-named-feed-open-accessible", "Open the page of Alice"),
+            (
+                "item-named-feed-conflict-detail",
+                "Alice: label · the album: no role · the link does not count",
+            ),
+            ("item-contributor-name-role", "Alice (vocals)"),
+            ("item-contributor-role-row", "- vocals"),
+            ("item-track-album-open-accessible", "Open the album Blue"),
+            ("item-feed-website", "Feed One website"),
+            ("item-feed-website-accessible", "Open Feed One website"),
+            ("item-feed-nostr", "Feed One Nostr key"),
+            ("item-feed-nostr-accessible", "Copy Feed One Nostr key"),
+            ("item-track-row-accessible", "Blue, 3:30"),
+            ("item-musicbrainz-picker", "MusicBrainz: Blue"),
+            (
+                "item-copy-feed-read-failed",
+                "App could not read the album of this track from Music Index: offline",
+            ),
+            ("item-track-download-error", "Download error: offline"),
+            ("item-track-remove-error", "Remove error: offline"),
+        ] {
+            assert_eq!(message(key, &values), expected, "{key}");
         }
     }
 

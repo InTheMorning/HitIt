@@ -10,6 +10,7 @@
 
 use crate::api::Feed;
 use crate::db;
+use crate::localization::{label, message};
 use crate::metadata::{
     drop_placeholder_source_text, feed_nostr, feed_publication_pubdate, feed_website, TrackContext,
 };
@@ -28,16 +29,10 @@ use crate::view_models::track_detail::{
 use crate::view_models::workspace::{IndexTrackTarget, TrackKey};
 use crate::view_models::{
     playlist_option_displays, ActionStatusMessageDisplay, PlaylistOptionDisplayVm,
+    TrackActionMessage,
 };
 use crate::views::{FeedView, IdentityLinkFact, TrackView};
 
-/// The label of the action row of a track page, for each origin
-/// (decision 7).
-const TRACK_PAGE_ACTIONS_A11Y_LABEL: &str = "Track actions";
-/// The accessibility label of the "⋯" menu of a track page.
-const TRACK_PAGE_MENU_A11Y_LABEL: &str = "More actions for this track";
-/// The accessibility label of the description panel of a track page.
-const TRACK_DESCRIPTION_A11Y_LABEL: &str = "Toggle track description";
 /// The element id of the description panel of a Library track page.
 const LIBRARY_DESCRIPTION_ID: &str = "library-track-description";
 /// The element id of the container of an Index track page.
@@ -143,7 +138,7 @@ pub(crate) struct LibraryTrackPageState {
     pub(crate) action_state: LibraryTrackActionState,
     /// The download or removal message of the track. `None` when the
     /// track has no message.
-    pub(crate) subscription_message: Option<String>,
+    pub(crate) subscription_message: Option<TrackActionMessage>,
     /// Why a `MusicBrainz` lookup cannot start. `None` when it can.
     pub(crate) musicbrainz_reason: Option<&'static str>,
     /// The element id of the page container.
@@ -203,26 +198,30 @@ pub(crate) struct TrackPageMenuResult {
     pub(crate) detail: Option<String>,
 }
 
-/// The busy label of "Copy Feed URL" while the feed read runs.
-pub(crate) const COPYING_LABEL: &str = "Copying…";
-
 impl IndexFeedCopy {
     /// The result on the "⋯" button.
     #[must_use]
     pub(crate) fn menu_result(&self) -> TrackPageMenuResult {
         let (label, busy, detail) = match self {
-            Self::Running => (COPYING_LABEL, true, None),
-            Self::Copied => (crate::view_models::album_page::COPIED_LABEL, false, None),
-            Self::NoFeedUrl => (
-                "No feed URL",
+            Self::Running => (label("item-copy-feed-busy"), true, None),
+            Self::Copied => (
+                TrackPageAction::CopyFeedUrl
+                    .result_label()
+                    .unwrap_or_default(),
                 false,
-                Some("Music Index gave no feed URL for the album of this track.".to_string()),
+                None,
+            ),
+            Self::NoFeedUrl => (
+                label("item-copy-feed-no-url"),
+                false,
+                Some(label("item-copy-feed-no-url-detail").to_string()),
             ),
             Self::ReadFailed(error) => (
-                "Copy failed",
+                label("item-copy-feed-failed"),
                 false,
-                Some(format!(
-                    "App could not read the album of this track from Music Index: {error}"
+                Some(message(
+                    "item-copy-feed-read-failed",
+                    &[("error", error.as_str().into())],
                 )),
             ),
         };
@@ -520,7 +519,7 @@ fn track_page_action_row(
                     .flatten();
                 track_page_action_vm(display, &format!("track-page-{place}"), reason)
             };
-            let message = LibraryTrackActionVm::new(state.subscription_message.as_deref())
+            let message = LibraryTrackActionVm::new(state.subscription_message.as_ref())
                 .subscription_message_display();
             TrackPageActionRowVm {
                 filled: actions.filled.map(|display| action_vm(display, "action")),
@@ -535,9 +534,9 @@ fn track_page_action_row(
                     .map(|display| action_vm(*display, "menu"))
                     .collect(),
                 menu_id: format!("track-page-menu-{}", state.track_id),
-                menu_a11y_label: TRACK_PAGE_MENU_A11Y_LABEL,
+                menu_a11y_label: label("item-track-more-actions-accessible"),
                 menu_result: None,
-                a11y_label: TRACK_PAGE_ACTIONS_A11Y_LABEL,
+                a11y_label: label("item-track-actions-accessible"),
                 message,
                 playlist_popover_id: Some(
                     LibraryTrackActionVm::playlist_display(state.track_id).popover_id,
@@ -575,14 +574,12 @@ fn track_page_action_row(
                     .collect(),
                 menu,
                 menu_id: format!("index-track-page-menu-{}", feed_guid.unwrap_or("unknown")),
-                menu_a11y_label: TRACK_PAGE_MENU_A11Y_LABEL,
+                menu_a11y_label: label("item-track-more-actions-accessible"),
                 menu_result: facts.index_copy.as_ref().map(IndexFeedCopy::menu_result),
-                a11y_label: TRACK_PAGE_ACTIONS_A11Y_LABEL,
+                a11y_label: label("item-track-actions-accessible"),
                 // The message slot of the Library track page shows the
                 // queue word (ADR 0084 task 030, decision D8).
-                message: work
-                    .queue_word()
-                    .and_then(|word| ActionStatusMessageDisplay::subscription(Some(word))),
+                message: work.queue_word().map(ActionStatusMessageDisplay::neutral),
                 playlist_popover_id: None,
                 playlists: Vec::new(),
             }
@@ -632,7 +629,7 @@ fn track_page_description(
     Some(TrackPageDescriptionVm {
         id,
         label: detail.labels().description_label(),
-        a11y_label: TRACK_DESCRIPTION_A11Y_LABEL,
+        a11y_label: label("item-track-toggle-description-accessible"),
         display: DescriptionDisclosureDisplay::project(text, state),
     })
 }
@@ -935,7 +932,7 @@ mod tests {
             let mut state = library_state(action_state);
             state.subscription_message = action_state
                 .subscription_busy
-                .then(|| "Downloading...".to_string());
+                .then(|| TrackActionMessage::Neutral("Downloading...".into()));
             let context = TrackContext::new(recorded_track(), Some(feed.clone()));
             let facts = TrackPageFacts::from_library_track(&context, state.clone());
             let row = track_page_vm(&facts).actions;
@@ -982,7 +979,7 @@ mod tests {
             );
             assert_eq!(
                 row.message,
-                LibraryTrackActionVm::new(state.subscription_message.as_deref())
+                LibraryTrackActionVm::new(state.subscription_message.as_ref())
                     .subscription_message_display()
             );
             assert_eq!(row.message.is_some(), action_state.subscription_busy);
@@ -1047,7 +1044,7 @@ mod tests {
         let running = result(Some(IndexFeedCopy::Running)).expect("busy result");
         assert_eq!(
             (running.label.as_str(), running.busy),
-            (COPYING_LABEL, true)
+            (label("item-copy-feed-busy"), true)
         );
         let copied = result(Some(IndexFeedCopy::Copied)).expect("copied result");
         assert_eq!((copied.label.as_str(), copied.busy), ("Copied", false));

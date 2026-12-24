@@ -37,7 +37,7 @@ use crate::ui::composites::{
 use crate::ui::primitives::{Label, LabelVariant, SectionHeader};
 use crate::ui::tokens::{color, Radius, SemanticColor, Spacing};
 use crate::view_models::collection_art::CollectionKind;
-use crate::view_models::entity_detail::MUSICINDEX_NOT_IN_INDEX_TEXT;
+use crate::view_models::entity_detail::musicindex_not_in_index_label;
 use crate::view_models::publisher_page::{
     CoCreditedFeedVm, OtherAlbumsStatus, PublisherPageContext, PublisherPageLoadDisplay,
     PublisherPageVm,
@@ -159,7 +159,7 @@ fn render_header(
                 musicindex_link(MusicIndexLinkDisplay {
                     id: "publisher-open-musicindex".into(),
                     url: url.map(SharedString::from),
-                    unavailable_text: MUSICINDEX_NOT_IN_INDEX_TEXT,
+                    unavailable_text: musicindex_not_in_index_label(),
                 })
             }
         })

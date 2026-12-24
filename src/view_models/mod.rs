@@ -166,6 +166,12 @@ pub enum ActionStatusMessageWidth {
     Conflict,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum TrackActionMessage {
+    Neutral(String),
+    Error(String),
+}
+
 /// Display-ready status message for action rows.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActionStatusMessageDisplay {
@@ -224,12 +230,10 @@ impl ActionStatusMessageDisplay {
     }
 
     #[must_use]
-    pub(crate) fn subscription(message: Option<&str>) -> Option<Self> {
-        let message = message?;
-        if message.to_lowercase().contains("error") {
-            Some(Self::danger(message, ActionStatusMessageWidth::Status))
-        } else {
-            Some(Self::neutral(message))
+    pub(crate) fn subscription(message: &TrackActionMessage) -> Self {
+        match message {
+            TrackActionMessage::Neutral(text) => Self::neutral(text),
+            TrackActionMessage::Error(text) => Self::danger(text, ActionStatusMessageWidth::Status),
         }
     }
 }
@@ -238,29 +242,33 @@ impl ActionStatusMessageDisplay {
 mod tests {
     use super::{
         playlist_option_displays, ActionStatusMessageDisplay, ActionStatusMessageTone,
-        ActionStatusMessageWidth, PlaylistOptionDisplayVm,
+        ActionStatusMessageWidth, PlaylistOptionDisplayVm, TrackActionMessage,
     };
     use crate::db;
 
     #[test]
-    fn action_status_message_display_classifies_subscription_messages() {
-        assert_eq!(
-            ActionStatusMessageDisplay::subscription(Some("Downloaded")),
-            Some(ActionStatusMessageDisplay {
-                text: "Downloaded".into(),
-                tone: ActionStatusMessageTone::Neutral,
-                width: ActionStatusMessageWidth::Status,
-            })
-        );
-        assert_eq!(
-            ActionStatusMessageDisplay::subscription(Some("Download error: offline")),
-            Some(ActionStatusMessageDisplay {
-                text: "Download error: offline".into(),
-                tone: ActionStatusMessageTone::Danger,
-                width: ActionStatusMessageWidth::Status,
-            })
-        );
-        assert_eq!(ActionStatusMessageDisplay::subscription(None), None);
+    fn adr_0162_subscription_tone_uses_the_message_type() {
+        for (message, text, tone) in [
+            (
+                TrackActionMessage::Error("Connexion impossible".into()),
+                "Connexion impossible",
+                ActionStatusMessageTone::Danger,
+            ),
+            (
+                TrackActionMessage::Neutral("The error report is ready.".into()),
+                "The error report is ready.",
+                ActionStatusMessageTone::Neutral,
+            ),
+        ] {
+            assert_eq!(
+                ActionStatusMessageDisplay::subscription(&message),
+                ActionStatusMessageDisplay {
+                    text: text.into(),
+                    tone,
+                    width: ActionStatusMessageWidth::Status,
+                }
+            );
+        }
     }
 
     #[test]

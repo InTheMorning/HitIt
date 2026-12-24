@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -106,7 +107,7 @@ impl RenderOnce for MusicBrainzPanel {
                     div()
                         .text_size(FontSize::Micro.scaled(cx))
                         .text_color(subtitle_color)
-                        .child("No MusicBrainz recording match found"),
+                        .child(label("item-musicbrainz-no-recording")),
                 )
                 .into_any_element(),
         }

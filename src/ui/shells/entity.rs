@@ -28,10 +28,10 @@ use crate::ui::style::{color, spacing, typography};
 use crate::ui::tokens::{FontSize, SemanticColor, Spacing};
 use crate::view_models::album_page::{AlbumNameLinkTarget, AlbumNameLinkVm};
 use crate::view_models::entity_detail::{
-    ContributorListVm, ContributorPersonVm, ContributorRoleRowVm, ContributorRowVm,
-    EntitySurfaceKind, IdentityActionDisplay, IdentityActionDisplayKind, NamedFeedRowVm,
-    ReleaseDetailPageVm, ReleaseHeroVm, ReleasePanelKind, ReleasePanelVm, ReleaseTextPanelDisplay,
-    MUSICINDEX_NOT_IN_INDEX_TEXT,
+    musicindex_not_in_index_label, ContributorListVm, ContributorPersonVm, ContributorRoleRowVm,
+    ContributorRowVm, EntitySurfaceKind, IdentityActionDisplay, IdentityActionDisplayKind,
+    NamedFeedRowVm, ReleaseDetailPageVm, ReleaseHeroVm, ReleasePanelKind, ReleasePanelVm,
+    ReleaseTextPanelDisplay,
 };
 
 #[derive(Default)]
@@ -183,7 +183,7 @@ pub fn render_feed_identity_actions(page: &ReleaseDetailPageVm<'_>) -> Vec<Relea
                 IdentityActionDisplayKind::MusicIndex => IdentityActionKind::MusicIndex,
                 IdentityActionDisplayKind::MusicIndexUnavailable => {
                     return Some(ReleaseSurfaceElement::from_element(not_in_index_label(
-                        MUSICINDEX_NOT_IN_INDEX_TEXT,
+                        musicindex_not_in_index_label(),
                     )));
                 }
             };
