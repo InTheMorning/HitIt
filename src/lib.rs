@@ -21,6 +21,7 @@ pub mod library_path;
 pub mod library_service;
 pub(crate) mod local_identity;
 pub(crate) mod local_metadata;
+pub(crate) mod localization;
 pub mod media;
 pub mod media_sources;
 pub mod metadata;

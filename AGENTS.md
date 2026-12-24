@@ -31,8 +31,9 @@ The app name is HitIt, with the machine name `hitit`
   gives the position of the Ready packets of other ADRs and the open points for
   the operator.
 - The [translations phase plan](docs/plans/musicindex-adr-0162-translations-phase-plan.md)
-  applies musicindex ADR 0162. Packet 001 can start. Its number format
-  waits for the hash of the crate `musicindex-language`.
+  applies musicindex ADR 0162. Part 1 of packet 001 is implemented:
+  `src/localization.rs` gives the labels. Part 2 waits for the hash of the crate
+  `musicindex-language`. A new label goes in `src/assets/locales/en/`.
 
 ### Documents And Checks
 

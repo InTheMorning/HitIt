@@ -16,6 +16,7 @@ When you need to look something up, consult this map first to find the right fil
 | Narrow interrupted migration-11 schema recognition, normal migration boundaries and explicit repair/older-backup candidates | `src/db/upgrades.rs`, `src/db.rs`, `src/db/maintenance/restore.rs`; shared command/VM/database tools (ADR 0066 task 013) |
 | Repair/diagnostics page menus, separate instructions/report views and responsive action placement | `src/view_models/maintenance.rs`, `src/view_models/settings.rs`, `src/view_models/startup/database.rs`, `src/ui/composites/maintenance_page.rs`; shared menu-trigger focus in `src/ui/primitives/button.rs` (ADR 0074) |
 | Shared Settings/recovery database forms, typed reports and independent worker adapter | `src/view_models/startup/database.rs`, `src/presentation/database_tools.rs`, `src/ui/composites/maintenance_forms.rs` |
+| Labels and messages of the interface, language selection (musicindex ADR 0162) | `src/localization.rs`, `src/assets/locales/en/` |
 | Config struct, TOML paths | `src/config.rs` |
 | Explicit configuration correction, drafts, backup and revision checks | `src/config/correction.rs`, `src/application/commands/maintenance.rs` (ADR 0066) |
 | Shared recovery/Settings editor, retained-draft Close/Reopen, input Escape and focus return, typed state and geometry | `src/view_models/startup/correction.rs`, `src/presentation/configuration_editor.rs`, `src/ui/composites/maintenance_forms.rs` |

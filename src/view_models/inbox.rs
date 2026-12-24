@@ -10,9 +10,10 @@
 #![warn(clippy::pedantic)]
 
 use crate::application::queries::broadcast::BroadcastReadinessTrack;
+use crate::localization;
 use crate::runtime::TagUpdateSnapshot;
 use crate::view_models::startup::capabilities::CapabilityActionDisplay;
-use crate::view_models::tag_update::{self, files_text, TagUpdateReportLine};
+use crate::view_models::tag_update::{self, TagUpdateReportLine};
 
 /// One section of the Inbox (ADR 0089 Decision 3). The order of the
 /// variants is the order of the sections.
@@ -26,11 +27,11 @@ pub(crate) enum InboxSection {
 impl InboxSection {
     /// The visible section title.
     #[must_use]
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Tracks => "Tracks",
-            Self::Updates => "Updates",
-            Self::Setup => "Setup",
+            Self::Tracks => localization::label("shell-inbox-tracks-title"),
+            Self::Updates => localization::label("shell-inbox-updates-title"),
+            Self::Setup => localization::label("shell-inbox-setup-title"),
         }
     }
 }
@@ -209,32 +210,25 @@ pub(crate) fn update_items(
 ) -> Vec<InboxUpdateItem> {
     let mut items = Vec::new();
     if stale_feed_count > 0 {
-        let feeds = if stale_feed_count == 1 {
-            "1 feed has".to_owned()
-        } else {
-            format!("{stale_feed_count} feeds have")
-        };
+        let values = [("count", stale_feed_count.into())];
         items.push(InboxUpdateItem {
             kind: InboxUpdateKind::FeedUpdates,
-            text: format!("{feeds} updates from Music Index."),
+            text: localization::message("shell-inbox-feed-updates-text", &values),
             count: stale_feed_count,
-            button_label: "Apply updates".to_owned(),
-            a11y_label: format!("Apply updates to {feeds} changes"),
+            button_label: localization::label("shell-inbox-feed-updates-button").to_owned(),
+            a11y_label: localization::message("shell-inbox-feed-updates-accessible", &values),
             disabled: feed_busy,
             report: None,
         });
     }
     if tag_file_count > 0 {
-        let files = files_text(tag_file_count);
+        let values = [("count", tag_file_count.into())];
         items.push(InboxUpdateItem {
             kind: InboxUpdateKind::TagUpdates,
-            text: format!(
-                "{files} {} tags that differ from the stored metadata.",
-                if tag_file_count == 1 { "has" } else { "have" }
-            ),
+            text: localization::message("shell-inbox-tag-updates-text", &values),
             count: tag_file_count,
-            button_label: format!("Update {files}"),
-            a11y_label: format!("Show the {files} whose tags differ from the stored metadata"),
+            button_label: localization::message("shell-inbox-tag-updates-button", &values),
+            a11y_label: localization::message("shell-inbox-tag-updates-accessible", &values),
             disabled: tag_writing,
             report: None,
         });
@@ -244,8 +238,8 @@ pub(crate) fn update_items(
             kind: InboxUpdateKind::TagWriteReport,
             text: report.summary.clone(),
             count: 1,
-            button_label: "Dismiss".to_owned(),
-            a11y_label: "Dismiss the tag update report".to_owned(),
+            button_label: localization::label("shell-inbox-tag-report-button").to_owned(),
+            a11y_label: localization::label("shell-inbox-tag-report-accessible").to_owned(),
             disabled: false,
             report: Some(report),
         });
@@ -370,6 +364,59 @@ mod tests {
         assert_eq!(items[1].button_label, "Update 1 file");
         assert!(update_items(0, false, 0, false, None).is_empty());
         assert!(update_items(1, true, 0, false, None)[0].disabled);
+    }
+
+    #[test]
+    fn adr_0162_inbox_section_titles() {
+        assert_eq!(InboxSection::Tracks.title(), "Tracks");
+        assert_eq!(InboxSection::Updates.title(), "Updates");
+        assert_eq!(InboxSection::Setup.title(), "Setup");
+    }
+
+    #[test]
+    fn adr_0162_inbox_messages_use_full_singular_and_plural_text() {
+        for (count, feed, tags) in [
+            (
+                1,
+                [
+                    "1 feed has updates from Music Index.",
+                    "Apply updates",
+                    "Apply updates to 1 feed",
+                ],
+                [
+                    "1 file has tags that differ from the stored metadata.",
+                    "Update 1 file",
+                    "Show the 1 file whose tags differ from the stored metadata",
+                ],
+            ),
+            (
+                2,
+                [
+                    "2 feeds have updates from Music Index.",
+                    "Apply updates",
+                    "Apply updates to 2 feeds",
+                ],
+                [
+                    "2 files have tags that differ from the stored metadata.",
+                    "Update 2 files",
+                    "Show the 2 files whose tags differ from the stored metadata",
+                ],
+            ),
+        ] {
+            let items = update_items(count, false, count, false, None);
+            assert_eq!(items.len(), 2);
+            for (item, expected) in items.iter().zip([feed, tags]) {
+                let actual = [
+                    item.text.as_str(),
+                    item.button_label.as_str(),
+                    item.a11y_label.as_str(),
+                ];
+                assert_eq!(actual, expected);
+                assert!(actual
+                    .iter()
+                    .all(|text| !text.contains(['\u{2068}', '\u{2069}'])));
+            }
+        }
     }
 
     /// ADR 0119 Decision 3: the tag report is one dismissible Inbox item.

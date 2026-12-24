@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `e06ebd4`) owns the rules R-LANG-1 to R-LANG-8. Packet 001 can start. Its last step, the number format and the type `Language`, waits for the hash of `../musicindex-lib` that contains the crate `musicindex-language`.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `e06ebd4`) owns the rules R-LANG-1 to R-LANG-8. Part 1 of packet 001 is implemented. Part 2, the number format and the type `Language`, waits for the hash of `../musicindex-lib` that contains the crate `musicindex-language`.
 
 ## Goal
 
@@ -46,21 +46,22 @@ The first packets contain the screens that a person uses in each session. The st
 
 | Packet | Area | Files | Literals | State |
 |---|---|---|---|---|
-| 001 | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Can start. The number format waits for the lib hash |
-| 002 | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Waits for 001 |
-| 003 | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Waits for 001 |
-| 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Waits for 001 |
-| 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for 001 |
-| 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for 001 |
-| 007 | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Waits for 001 |
-| 008 | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Waits for 001 |
-| 009 | Settings, sound setup, DJ grants, cached files | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Waits for 001 |
-| 010 | Tags and the metadata grid. See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Waits for 001 |
+| [001](../tasks/musicindex-adr-0162-task-001-the-label-module.md) | The module, the guards and one small file as the example (`src/view_models/inbox.rs`) | `src/localization.rs`, `src/assets/locales/en/`, `tests/architecture_tests.rs` | 13 | Part 1 is implemented. Part 2 waits for the lib hash |
+| 002 | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Waits for the packet before it |
+| 003 | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Waits for the packet before it |
+| 004 | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Waits for the packet before it |
+| 005 | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Waits for the packet before it |
+| 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for the packet before it |
+| 007 | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Waits for the packet before it |
+| 008 | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Waits for the packet before it |
+| 009 | Settings, sound setup, DJ grants, cached files | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Waits for the packet before it |
+| 010 | Tags and the metadata grid. See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Waits for the packet before it |
 | 011 | Startup, repair and Diagnostics | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Waits for 002 to 010 |
 | 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Waits for 001 and the lib API |
 | 013 | The French files | `src/assets/locales/fr/` | None | Waits for the musicindex glossary |
+| 014 | Dates and times in the language of the labels. See "The Language Of A Date" | `src/view_models/format.rs`, `src/view_models/status_bar.rs`, `src/localization.rs` | None | Waits for part 2 of 001 and for the new text of R-LANG-5 |
 
-Packet 007 is large. Its task file can divide it into two runs. Packets 002 to 010 use different files, so two runs can go on at the same time. Packet 012 can start when the lib API exists. It needs the selected language of packet 001, but it does not wait for the area packets.
+Packet 007 is large. Its task file can divide it into two runs. Packets 002 to 011 run one after the other. They use the same build and the same file list in `src/localization.rs`. Packet 012 can start when the lib API exists. It needs the selected language of packet 001, but it does not wait for the area packets.
 
 ## The Two Uses Of A Metadata Name
 
@@ -80,6 +81,15 @@ Internal, and never translated:
 - The role and instrument names that the code compares, for example "lead artist" and "bass guitar".
 - The relation names of MusicBrainz, for example "official homepage".
 - Each value that HitIt writes to a tag file or to the database.
+
+## The Language Of A Date
+
+The orchestrator session sent a new rule on 2026-12-24, and the website session adds it to R-LANG-5. A client formats a date and a number in the language of its labels, which is the tag that it gives to musicindex-lib. Thus a system in German with no German file shows English labels and English dates.
+
+- At this time, `format.rs` and `status_bar.rs` use `system_locale()`. Packet 014 gives them the tag of the labels.
+- The tag keeps the region of the system when the languages agree. Thus `en-GB` keeps the British date form. For German with no German file, the tag is `en-US`, the fallback that HitIt has now.
+- The name order stays with the language of the reader (musicindex ADR 0053 R-LIST-12). `system_locale()` stays for it.
+- The check line of ADR 0124 says that the date uses the language of the system. Packet 014 changes that line in the same commit.
 
 ## Checks
 
@@ -104,4 +114,3 @@ Visual, by an agent on Xvfb and then by the operator: the screens of the packet 
 
 1. The service layer has about 2,010 literals. Some screens can show one of them as a full sentence, not as a cause. Each area packet lists these texts, and the main session decides each one.
 2. Fluent files and `src/assets/tokens.json` are in the same folder. `tokens.json` stays a copy of musicindex-assets, and no packet changes it.
-3. The dates and the name order use the language of the system (`system_locale()` in `src/view_models/name_order.rs`). The labels can use English when HitIt has no file for that language. Then an English sentence can contain a German date. ADR 0162 R-LANG-5 item 2 leaves the dates with ADR 0085 R-DATE-1, so this plan does not change them.

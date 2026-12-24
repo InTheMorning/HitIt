@@ -25684,6 +25684,316 @@ mod fake*/{
     assert_eq!(adr_0130_fixed_hosts(fake), vec![5]);
 }
 
+/// Situational, musicindex ADR 0162 R-LANG-8.
+#[test]
+fn adr_0162_each_language_file_has_the_english_keys() {
+    let root = manifest_path("src/assets/locales");
+    let english = adr_0162_locale_keys(&root.join("en"));
+    assert!(!english.is_empty(), "Add the English Fluent files.");
+    let mut missing = Vec::new();
+    for entry in fs::read_dir(root).expect("read the locale folders") {
+        let entry = entry.expect("read a locale folder");
+        let language = entry.file_name().to_string_lossy().into_owned();
+        if language != "en" && entry.path().is_dir() {
+            let translated = adr_0162_locale_keys(&entry.path());
+            for (area, keys) in &english {
+                missing.extend(adr_0162_missing_keys(&language, keys, translated.get(area)));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn adr_0162_the_language_comparison_finds_an_absent_key() {
+    let english = adr_0162_file_keys(
+        "en/shell.ftl",
+        "shell-inbox-tracks-title = Tracks\nshell-inbox-updates-title = Updates",
+    );
+    let french = adr_0162_file_keys("fr/shell.ftl", "shell-inbox-updates-title = Mises à jour");
+    assert_eq!(
+        adr_0162_missing_keys("fr", &english, Some(&french)),
+        ["musicindex ADR 0162 R-LANG-8: `fr` has no text for `shell-inbox-tracks-title`. Add the key to the French file."]
+    );
+}
+
+fn adr_0162_missing_keys(
+    language: &str,
+    english: &BTreeSet<String>,
+    translated: Option<&BTreeSet<String>>,
+) -> Vec<String> {
+    let file = if language == "fr" {
+        "French".to_owned()
+    } else {
+        format!("`{language}`")
+    };
+    english
+        .iter()
+        .filter(|key| !translated.is_some_and(|keys| keys.contains(*key)))
+        .map(|key| {
+            format!("musicindex ADR 0162 R-LANG-8: `{language}` has no text for `{key}`. Add the key to the {file} file.")
+        })
+        .collect()
+}
+
+fn adr_0162_locale_keys(folder: &Path) -> BTreeMap<String, BTreeSet<String>> {
+    let mut files = BTreeMap::new();
+    let mut owners = BTreeMap::new();
+    for entry in
+        fs::read_dir(folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()))
+    {
+        let path = entry.expect("read a Fluent directory entry").path();
+        if path.extension().is_none_or(|extension| extension != "ftl") {
+            continue;
+        }
+        let file = rel_path(&path);
+        let area = path.file_stem().unwrap().to_str().unwrap();
+        let keys = adr_0162_file_keys(&file, &read_source(&path));
+        for key in &keys {
+            assert!(
+                key.strip_prefix(area)
+                    .is_some_and(|suffix| suffix.starts_with('-')),
+                "musicindex ADR 0162 task 001: Start the key `{key}` in `{file}` with `{area}-`."
+            );
+            assert!(
+                owners.insert(key.clone(), file.clone()).is_none(),
+                "musicindex ADR 0162 task 001: Keep the key `{key}` in one file in `{}`.",
+                folder.display()
+            );
+        }
+        files.insert(area.to_owned(), keys);
+    }
+    files
+}
+
+fn adr_0162_file_keys(file: &str, source: &str) -> BTreeSet<String> {
+    use fluent_bundle::{FluentBundle, FluentResource};
+
+    let resource = FluentResource::try_new(source.to_owned()).unwrap_or_else(|(_, errors)| {
+        panic!("musicindex ADR 0162: `{file}` has syntax errors. {errors:?}")
+    });
+    let mut bundle = FluentBundle::new(vec!["en".parse().unwrap()]);
+    bundle.add_resource(resource).unwrap_or_else(|errors| {
+        panic!("musicindex ADR 0162: `{file}` has duplicate keys. {errors:?}")
+    });
+
+    // Fluent message declarations start in the first column.
+    source
+        .lines()
+        .filter(|line| line.starts_with(|character: char| character.is_ascii_alphabetic()))
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, _)| key.trim_end())
+        .filter(|key| {
+            bundle
+                .get_message(key)
+                .is_some_and(|message| message.value().is_some())
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Situational, musicindex ADR 0162 task 001.
+#[test]
+fn adr_0162_call_keys_and_english_messages_agree() {
+    let english: BTreeMap<_, _> = adr_0162_locale_keys(&manifest_path("src/assets/locales/en"))
+        .into_iter()
+        .flat_map(|(area, keys)| {
+            keys.into_iter()
+                .map(move |key| (key, format!("{area}.ftl")))
+        })
+        .collect();
+    let mut used = BTreeSet::new();
+    let mut errors = Vec::new();
+    for path in rust_files_under("src") {
+        let source = read_source(&path);
+        if !source.contains("localization") {
+            continue;
+        }
+        let production = adr_0130_production_lines(&source)
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect::<Vec<_>>()
+            .join("\n");
+        for key in adr_0162_call_keys(&production) {
+            match key {
+                Some(key) if english.contains_key(&key) => {
+                    used.insert(key);
+                }
+                Some(key) => errors.push(format!(
+                    "{}: Add the key `{key}` to the English file.",
+                    rel_path(&path)
+                )),
+                None => errors.push(format!(
+                    "{}: Use a string literal for the localization key.",
+                    rel_path(&path)
+                )),
+            }
+        }
+    }
+    for (key, file) in english {
+        if !used.contains(&key) {
+            errors.push(format!(
+                "src/assets/locales/en/{file}: The code does not use the key `{key}`."
+            ));
+        }
+    }
+    assert!(
+        errors.is_empty(),
+        "musicindex ADR 0162 task 001:\n{}",
+        errors.join("\n")
+    );
+}
+
+fn adr_0162_call_keys(source: &str) -> Vec<Option<String>> {
+    use proc_macro2::{Delimiter, TokenStream, TokenTree};
+
+    fn ident(token: Option<&TokenTree>, name: &str) -> bool {
+        matches!(token, Some(TokenTree::Ident(value)) if value == name)
+    }
+
+    fn punct(token: Option<&TokenTree>, character: char) -> bool {
+        matches!(token, Some(TokenTree::Punct(value)) if value.as_char() == character)
+    }
+
+    fn imports(
+        tokens: &[TokenTree],
+        in_localization: bool,
+        modules: &mut BTreeSet<String>,
+        functions: &mut BTreeSet<String>,
+    ) {
+        for tree in tokens.split(|token| punct(Some(token), ',')) {
+            let mut in_localization = in_localization;
+            let mut tail = tree;
+            while let [TokenTree::Ident(segment), first, second, rest @ ..] = tail {
+                if !punct(Some(first), ':') || !punct(Some(second), ':') {
+                    break;
+                }
+                in_localization |= segment == "localization";
+                tail = rest;
+            }
+            match tail {
+                [TokenTree::Group(group)] if group.delimiter() == Delimiter::Brace => {
+                    imports(
+                        &group.stream().into_iter().collect::<Vec<_>>(),
+                        in_localization,
+                        modules,
+                        functions,
+                    );
+                }
+                [token] if in_localization && punct(Some(token), '*') => {
+                    functions.extend(["label".to_owned(), "message".to_owned()]);
+                }
+                [TokenTree::Ident(name), rest @ ..] => {
+                    let alias = match rest {
+                        [keyword, TokenTree::Ident(alias)] if ident(Some(keyword), "as") => {
+                            alias.to_string()
+                        }
+                        _ if name == "self" => "localization".to_owned(),
+                        _ => name.to_string(),
+                    };
+                    if name == "localization" || (in_localization && name == "self") {
+                        modules.insert(alias);
+                    } else if in_localization && (name == "label" || name == "message") {
+                        functions.insert(alias);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn calls(
+        stream: TokenStream,
+        mut modules: BTreeSet<String>,
+        mut functions: BTreeSet<String>,
+        keys: &mut Vec<Option<String>>,
+    ) {
+        let tokens: Vec<_> = stream.into_iter().collect();
+        for (index, token) in tokens.iter().enumerate() {
+            if ident(Some(token), "use") {
+                let tail = &tokens[index + 1..];
+                if let Some(end) = tail.iter().position(|token| punct(Some(token), ';')) {
+                    imports(&tail[..end], false, &mut modules, &mut functions);
+                }
+            }
+        }
+        for (index, token) in tokens.iter().enumerate() {
+            if let TokenTree::Group(group) = token {
+                calls(group.stream(), modules.clone(), functions.clone(), keys);
+            }
+            let (TokenTree::Ident(function), Some(TokenTree::Group(args))) =
+                (token, tokens.get(index + 1))
+            else {
+                continue;
+            };
+            if args.delimiter() != Delimiter::Parenthesis {
+                continue;
+            }
+            let preceding = |offset| {
+                index
+                    .checked_sub(offset)
+                    .and_then(|index| tokens.get(index))
+            };
+            let name = function.to_string();
+            let is_call = if punct(preceding(1), ':') && punct(preceding(2), ':') {
+                matches!(name.as_str(), "label" | "message")
+                    && matches!(preceding(3), Some(TokenTree::Ident(module)) if modules.contains(&module.to_string()))
+            } else {
+                !punct(preceding(1), '.') && !ident(preceding(1), "fn") && functions.contains(&name)
+            };
+            if is_call {
+                let mut args = args.stream().into_iter();
+                let key = match args.next() {
+                    Some(TokenTree::Literal(literal))
+                        if args.next().is_none_or(|token| punct(Some(&token), ',')) =>
+                    {
+                        let literal = literal.to_string();
+                        let raw = literal
+                            .strip_prefix('r')
+                            .map_or(literal.as_str(), |text| text.trim_matches('#'));
+                        raw.strip_prefix('"')
+                            .and_then(|text| text.strip_suffix('"'))
+                            .map(str::to_owned)
+                    }
+                    _ => None,
+                };
+                keys.push(key);
+            }
+        }
+    }
+
+    let mut keys = Vec::new();
+    calls(
+        source.parse().expect("Rust source tokenizes"),
+        BTreeSet::from(["localization".to_owned()]),
+        BTreeSet::new(),
+        &mut keys,
+    );
+    keys
+}
+
+#[test]
+fn adr_0162_call_scan_distinguishes_module_calls_from_methods() {
+    let source = r##"
+        use crate::localization::{self as strings, message as text};
+        fn render() {
+            // localization::label("comment")
+            button.label("unrelated");
+            strings::label(r#"shell-title"#);
+            text("shell-text", &[]);
+            crate::localization::label(key);
+        }
+    "##;
+    assert_eq!(
+        adr_0162_call_keys(source),
+        [
+            Some("shell-title".to_owned()),
+            Some("shell-text".to_owned()),
+            None
+        ]
+    );
+}
+
 /// Situational, musicindex ADR 0150 R-SOURCEORDER-3. An enclosure choice
 /// needs a field of the alternates or the crate function. Only
 /// `src/media_sources.rs` reads them.
