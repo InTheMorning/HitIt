@@ -4,6 +4,7 @@ use gpui::{AppContext, Context, Entity, Window};
 use gpui_component::input::{InputEvent, InputState};
 
 use super::{studio_show::StudioShowRequest, TopApp};
+use crate::broadcast::studio::StudioReportAction;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog_from, ConfirmationDialogCheck, ConfirmationDialogDisplay,
     ConfirmationDialogField, ConfirmationDialogForm, ConfirmationDialogFormAction,
@@ -417,7 +418,7 @@ impl TopApp {
             });
         if !valid {
             editor.update(cx, |editor, _| {
-                editor.vm.message = Some(studio_edit::SUBJECT_CHANGED.into());
+                editor.vm.message = Some(studio_edit::subject_changed().into());
             });
             cx.refresh_windows();
             return;
@@ -456,7 +457,7 @@ impl TopApp {
             grant_id: state.grant_id,
             feed: state.feed.clone(),
             title: state.vm.values[0].clone(),
-            action: "Save",
+            action: StudioReportAction::Save,
             write: true,
             editor: Some(editor.clone()),
             show_value: Some(show_value),
@@ -511,7 +512,7 @@ fn edit_display(editor: &StudioEditDialog) -> ConfirmationDialogDisplay {
     let vm = &editor.vm;
     let mut display = super::studio_settings::dialog_display(
         vm.title(),
-        studio_edit::ANNOUNCEMENT,
+        studio_edit::announcement(),
         vm.confirm_label(),
         false,
     );
@@ -577,7 +578,7 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
     let vm = &editor.vm;
     let mut rows = Vec::new();
     rows.push(ConfirmationDialogFormRow::Heading(
-        studio_edit::PAYMENTS.into(),
+        studio_edit::payments().into(),
     ));
     if let Some(error) = &vm.payment_error {
         rows.push(ConfirmationDialogFormRow::Error(error.clone().into()));
@@ -585,12 +586,12 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
     for (id, label, selected) in [
         (
             "studio-feed-payments",
-            studio_edit::FEED_PAYMENTS,
+            studio_edit::feed_payments(),
             vm.feed_payments,
         ),
         (
             "studio-show-payments",
-            studio_edit::SHOW_PAYMENTS,
+            studio_edit::show_payments(),
             !vm.feed_payments,
         ),
     ] {
@@ -610,7 +611,7 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
     }
     if !vm.feed_payments {
         rows.push(ConfirmationDialogFormRow::Note(
-            studio_edit::PAYMENT_EXPLANATION.into(),
+            studio_edit::payment_explanation().into(),
         ));
         let summaries = vm.recipient_summaries();
         for (index, inputs) in editor.recipients.iter().enumerate() {
@@ -632,7 +633,7 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
             rows.push(ConfirmationDialogFormRow::Action(
                 ConfirmationDialogFormAction {
                     id: format!("studio-remove-recipient-{index}").into(),
-                    label: studio_edit::REMOVE_RECIPIENT.into(),
+                    label: studio_edit::remove_recipient().into(),
                     enabled: vm.controls_available() == StartupAvailability::Available,
                 },
             ));
@@ -640,23 +641,23 @@ fn payment_rows(editor: &StudioEditDialog) -> Vec<ConfirmationDialogFormRow> {
         rows.push(ConfirmationDialogFormRow::Action(
             ConfirmationDialogFormAction {
                 id: "studio-add-recipient".into(),
-                label: studio_edit::ADD_RECIPIENT.into(),
+                label: studio_edit::add_recipient().into(),
                 enabled: vm.controls_available() == StartupAvailability::Available,
             },
         ));
         rows.push(ConfirmationDialogFormRow::FieldWithUnit(
             ConfirmationDialogField {
                 label: crate::view_models::form_field::FormFieldLabel::optional(
-                    studio_edit::SONG_PART,
+                    studio_edit::song_part(),
                 ),
                 input: editor.song_part.clone(),
                 missing: false,
                 error: vm.song_part_error(),
             },
-            studio_edit::SONG_PART_UNIT.into(),
+            studio_edit::song_part_unit().into(),
         ));
         rows.push(ConfirmationDialogFormRow::Note(
-            studio_edit::SONG_PART_EXPLANATION.into(),
+            studio_edit::song_part_explanation().into(),
         ));
         if let Some(result) = vm.song_part_result() {
             rows.push(ConfirmationDialogFormRow::Note(result.into()));

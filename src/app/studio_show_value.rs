@@ -283,7 +283,9 @@ impl TopApp {
 mod tests {
     use super::*;
     use crate::broadcast::control::CommandOutput;
-    use crate::broadcast::studio::{StudioFailure, StudioOperation, WriteResult};
+    use crate::broadcast::studio::{
+        StudioFailure, StudioOperation, StudioReportAction, WriteResult,
+    };
     use crate::config::ShowInstanceConfig;
 
     #[derive(Clone, Default)]
@@ -502,7 +504,7 @@ mod tests {
         assert!(save().after_studio(&Err(refused.clone())).is_none());
         let operation = |result| StudioOperation {
             title: "Show".into(),
-            action: "Save",
+            action: StudioReportAction::Save,
             at: SystemTime::now(),
             result,
         };

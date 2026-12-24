@@ -602,7 +602,7 @@ mod studio_tests {
         let at = DateTime::from_timestamp(1234, 0).unwrap();
         let event = AppEvent::at(
             AppEventOwner::Studio,
-            super::super::show::studio::StudioSettingsVm::DISCONNECTED,
+            super::super::show::studio::StudioSettingsVm::disconnected(),
             at,
         );
         let item = event.studio_inbox_item().unwrap();

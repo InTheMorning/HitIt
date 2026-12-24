@@ -166,11 +166,26 @@ pub enum StudioReply {
     },
 }
 
+/// The operation in a Studio report.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StudioReportAction {
+    Start,
+    End,
+    StartFromDialog,
+    EndFromDialog,
+    Delete,
+    Refresh,
+    Replace,
+    Save,
+    SavePending,
+    SetLiveValue,
+}
+
 /// One recorded write of a compound worker command (ADR 0123 Decision 11).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StudioOperation {
     pub title: String,
-    pub action: &'static str,
+    pub action: StudioReportAction,
     pub at: std::time::SystemTime,
     pub result: Result<(), StudioFailure>,
 }

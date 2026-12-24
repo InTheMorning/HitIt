@@ -2,7 +2,8 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::broadcast::studio::{StudioFailure, StudioRefusal, UnsafeKeyFile};
+use crate::broadcast::studio::{StudioFailure, StudioRefusal, StudioReportAction, UnsafeKeyFile};
+use crate::localization::{label, message};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StudioConnectionState {
@@ -15,13 +16,15 @@ impl StudioConnectionState {
     #[must_use]
     pub fn words(&self) -> String {
         match self {
-            Self::NotConnected => "Not connected to Studio.".into(),
-            Self::Connected { host, app_name } => {
-                format!("Connected to Studio at {host} as {app_name}.")
-            }
-            Self::KeyFileNotSafe(_) => {
-                "The Studio key file is not safe. HitIt does not use it.".into()
-            }
+            Self::NotConnected => label("studio-connection-absent").into(),
+            Self::Connected { host, app_name } => message(
+                "studio-connection-present",
+                &[
+                    ("host", host.as_str().into()),
+                    ("app_name", app_name.as_str().into()),
+                ],
+            ),
+            Self::KeyFileNotSafe(_) => label("studio-connection-unsafe-key").into(),
         }
     }
 }
@@ -30,17 +33,30 @@ impl StudioConnectionState {
 #[must_use]
 pub fn refusal_words(refusal: &StudioRefusal, feed: &str, title: &str) -> String {
     match refusal.code.as_str() {
-        "no_grant" => format!("Studio does not let HitIt manage {feed} now. In Studio, open the feed, select Live Shows and allow HitIt again."),
-        "draft_open" => format!("{feed} has a draft in Studio. Write or discard the draft in Studio, then select Try again."),
-        "item_live" => format!("\"{title}\" is live. End it before you delete it."),
-        "too_many_pending" => format!("{feed} has 20 live items that wait. Delete one, then select Try again."),
-        "grant_key_stale" => "Studio changed the access of HitIt. Select Try again.".into(),
-        "live_item_invalid" | "field_required" | "app_code_invalid" | "app_code_used" | "clock_wrong"
-        | "app_key_in_use" | "too_many_attempts" | "pairing_text_invalid"
-        | "origin_invalid" | "live_value_origin_invalid" => refusal.message.clone(),
-        "grant_vault_incomplete" => "Open the vault in Studio one time. Studio then completes the access of HitIt.".into(),
-        "app_signature_invalid" => "Studio did not accept the HitIt key. Studio removed the app, or the clock of this computer differs from Studio by more than 60 seconds. Correct the clock and select Try again. If that fails, connect again.".into(),
-        _ => format!("Studio refused the change. {}: {}", refusal.code, refusal.message),
+        "no_grant" => message("studio-no-grant", &[("feed", feed.into())]),
+        "draft_open" => message("studio-draft-open", &[("feed", feed.into())]),
+        "item_live" => message("studio-item-live", &[("title", title.into())]),
+        "too_many_pending" => message("studio-too-many-pending", &[("feed", feed.into())]),
+        "grant_key_stale" => label("studio-grant-key-stale").into(),
+        "live_item_invalid"
+        | "field_required"
+        | "app_code_invalid"
+        | "app_code_used"
+        | "clock_wrong"
+        | "app_key_in_use"
+        | "too_many_attempts"
+        | "pairing_text_invalid"
+        | "origin_invalid"
+        | "live_value_origin_invalid" => refusal.message.clone(),
+        "grant_vault_incomplete" => label("studio-grant-vault-incomplete").into(),
+        "app_signature_invalid" => label("studio-signature-invalid").into(),
+        _ => message(
+            "studio-other-refusal",
+            &[
+                ("code", refusal.code.as_str().into()),
+                ("cause", refusal.message.as_str().into()),
+            ],
+        ),
     }
 }
 
@@ -50,14 +66,15 @@ pub fn failure_words(failure: &StudioFailure, feed: &str, title: &str) -> String
     match failure {
         StudioFailure::Refused(refusal) => refusal_words(refusal, feed, title),
         StudioFailure::NoAnswer { host } => {
-            format!("HitIt could not reach Studio at {host}. The live item did not change.")
+            message("studio-no-answer", &[("host", host.as_str().into())])
         }
         StudioFailure::NotConnected => StudioConnectionState::NotConnected.words(),
-        StudioFailure::KeyFileNotSafe(problem) => format!(
-            "{} {}. {}",
-            StudioConnectionState::KeyFileNotSafe(problem.clone()).words(),
-            problem.path.display(),
-            problem.chmod_command
+        StudioFailure::KeyFileNotSafe(problem) => message(
+            "studio-unsafe-key-correction",
+            &[
+                ("path", problem.path.display().to_string().into()),
+                ("command", problem.chmod_command.as_str().into()),
+            ],
         ),
         StudioFailure::LocalFailure { message } => message.clone(),
     }
@@ -118,8 +135,9 @@ mod tests {
             StudioConnectionState::KeyFileNotSafe(problem.clone()).words(),
             "The Studio key file is not safe. HitIt does not use it."
         );
-        assert!(
-            failure_words(&StudioFailure::KeyFileNotSafe(problem), "", "").contains("chmod 0600")
+        assert_eq!(
+            failure_words(&StudioFailure::KeyFileNotSafe(problem), "", ""),
+            "The Studio key file is not safe. HitIt does not use it. /config/studio.key. chmod 0600 -- '/config/studio.key'"
         );
     }
 }
@@ -134,12 +152,12 @@ pub(crate) enum StudioSettingsAction {
 }
 
 impl StudioSettingsAction {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Connect => "Connect to Studio…",
-            Self::ConnectAgain => "Connect Again…",
-            Self::Refresh => "Refresh",
-            Self::Disconnect => "Disconnect…",
+            Self::Connect => label("studio-settings-connect"),
+            Self::ConnectAgain => label("studio-settings-reconnect"),
+            Self::Refresh => label("studio-refresh"),
+            Self::Disconnect => label("studio-settings-disconnect"),
         }
     }
 }
@@ -182,40 +200,60 @@ pub(crate) struct StudioPairingDisplay {
 }
 
 impl StudioSettingsVm {
-    pub(crate) const EMPTY_FEEDS: &'static str = "HitIt cannot manage a feed yet. In Studio, open a feed, select the tab Live Shows, and select Let an App Manage Live Shows…";
-    pub(crate) const NEXT: &'static str =
-        "Next: in Studio, let HitIt manage the live shows of a feed.";
-    pub(crate) const PAIR_TITLE: &'static str = "Connect to Studio";
-    pub(crate) const CONNECT: &'static str = "Connect";
-    pub(crate) const CONNECTING: &'static str = "Connecting…";
-    pub(crate) const CANCEL: &'static str = "Cancel";
-    pub(crate) const DISCONNECT_BUTTON: &'static str = "Disconnect";
-    pub(crate) const WORKING: &'static str =
-        "HitIt is reading Studio or waiting for a request to finish.";
+    fn empty_feeds() -> &'static str {
+        label("studio-settings-no-feeds")
+    }
+    fn next() -> &'static str {
+        label("studio-settings-paired-next")
+    }
+    pub(crate) fn pair_title() -> &'static str {
+        label("studio-pair-title")
+    }
+    fn connect() -> &'static str {
+        label("studio-pair-confirm")
+    }
+    fn connecting() -> &'static str {
+        label("studio-pair-connecting")
+    }
+    pub(crate) fn cancel() -> &'static str {
+        label("show-dialog-cancel")
+    }
+    pub(crate) fn disconnect_button() -> &'static str {
+        label("studio-disconnect-confirm")
+    }
+    pub(crate) fn working() -> &'static str {
+        label("studio-request-running")
+    }
 
     pub(crate) fn read_time_words(&self) -> Option<String> {
         self.read_at.map(|at| {
             let at: chrono::DateTime<chrono::Utc> = at.into();
             let time = crate::view_models::format::fmt_date_time_zone(at.timestamp())
                 .unwrap_or_else(|| at.to_rfc3339());
-            format!("Studio feed list read at {time}.")
+            message("studio-settings-feeds-read-at", &[("time", time.into())])
         })
     }
 
-    pub(crate) const PAIR_STEPS: &'static str =
-        "In Studio, open Connected apps and add an app. Copy the pairing text.";
-    pub(crate) const AGAIN: &'static str =
-        "HitIt makes a new Studio key. The old key stops when you remove the old app in Studio.";
-    pub(crate) const DISCONNECT: &'static str = "Disconnect HitIt from Studio? HitIt deletes its Studio key. Studio keeps the app until you remove it there.";
-    pub(crate) const DISCONNECTED: &'static str = "HitIt deleted its Studio key. Studio keeps the app until you remove it there. In Studio, open Connected apps.";
+    pub(crate) fn pair_steps() -> &'static str {
+        label("studio-pair-steps")
+    }
+    pub(crate) fn again() -> &'static str {
+        label("studio-reconnect-warning")
+    }
+    pub(crate) fn disconnect() -> &'static str {
+        label("studio-disconnect-warning")
+    }
+    pub(crate) fn disconnected() -> &'static str {
+        label("studio-disconnected")
+    }
 
     pub(crate) fn pairing_display(&self, value: &str) -> StudioPairingDisplay {
         StudioPairingDisplay {
             label: Self::pairing_label(),
             confirm: if self.running {
-                Self::CONNECTING
+                Self::connecting()
             } else {
-                Self::CONNECT
+                Self::connect()
             },
             submit: super::super::form_field::FormSubmitState::for_form(
                 self.running,
@@ -227,7 +265,10 @@ impl StudioSettingsVm {
     }
 
     pub(crate) fn pairing_label() -> super::super::form_field::FormFieldLabel {
-        super::super::form_field::FormFieldLabel::required("Pairing text", "Add the pairing text.")
+        super::super::form_field::FormFieldLabel::required(
+            label("studio-pair-text"),
+            label("studio-pair-text-required"),
+        )
     }
 
     pub(crate) fn actions(
@@ -259,15 +300,23 @@ impl StudioSettingsVm {
 
     pub(crate) fn feed_lines(&self) -> Vec<String> {
         if self.feeds.is_empty() {
-            let mut lines = vec![Self::EMPTY_FEEDS.into()];
+            let mut lines = vec![Self::empty_feeds().into()];
             if self.paired_this_session {
-                lines.push(Self::NEXT.into());
+                lines.push(Self::next().into());
             }
             return lines;
         }
         self.feeds
             .iter()
-            .map(|feed| format!("{} — {}", feed_name(feed), feed.live_value_origin))
+            .map(|feed| {
+                message(
+                    "studio-settings-feed-line",
+                    &[
+                        ("feed", feed_name(feed).into()),
+                        ("origin", feed.live_value_origin.as_str().into()),
+                    ],
+                )
+            })
             .collect()
     }
 
@@ -326,7 +375,7 @@ impl StudioSettingsVm {
             }
             Ok(StudioReply::Disconnected) => {
                 *self = Self::default();
-                self.message = Some(Self::DISCONNECTED.into());
+                self.message = Some(Self::disconnected().into());
             }
             Err(failure) => {
                 match failure {
@@ -340,10 +389,12 @@ impl StudioSettingsVm {
                 }
                 self.message = match failure {
                     StudioFailure::NotConnected => None,
-                    StudioFailure::KeyFileNotSafe(problem) => Some(format!(
-                        "{}\n{}",
-                        problem.path.display(),
-                        problem.chmod_command
+                    StudioFailure::KeyFileNotSafe(problem) => Some(message(
+                        "studio-settings-key-correction",
+                        &[
+                            ("path", problem.path.display().to_string().into()),
+                            ("command", problem.chmod_command.as_str().into()),
+                        ],
                     )),
                     _ => Some(failure_words(failure, "", "")),
                 };
@@ -396,7 +447,7 @@ mod settings_tests {
         );
         assert_eq!(
             vm.feed_lines(),
-            vec![StudioSettingsVm::EMPTY_FEEDS, StudioSettingsVm::NEXT]
+            vec!["HitIt cannot manage a feed yet. In Studio, open a feed, select the tab Live Shows, and select Let an App Manage Live Shows…", "Next: in Studio, let HitIt manage the live shows of a feed."]
         );
         let feed = FeedGrant {
             feed_title: Some("Show feed".into()),
@@ -412,6 +463,11 @@ mod settings_tests {
         );
         assert_eq!(vm.feed_lines(), vec!["Show feed — https://relay.example"]);
         assert_eq!(vm.read_at, Some(at));
+        let time = crate::view_models::format::fmt_date_time_zone(1234).unwrap();
+        assert_eq!(
+            vm.read_time_words(),
+            Some(format!("Studio feed list read at {time}."))
+        );
         assert_eq!(
             vm.actions()
                 .iter()
@@ -444,11 +500,10 @@ mod settings_tests {
                 StartupAvailability::Available
             )]
         );
-        assert!(vm
-            .message
-            .as_ref()
-            .unwrap()
-            .contains("chmod 0600 -- '/config/studio.key'"));
+        assert_eq!(
+            vm.message.as_deref(),
+            Some("/config/studio.key\nchmod 0600 -- '/config/studio.key'")
+        );
     }
 
     #[test]
@@ -541,16 +596,16 @@ pub(crate) enum StudioShowAction {
 }
 
 impl StudioShowAction {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Prepare => "Prepare Live Item…",
-            Self::Edit => "Edit…",
-            Self::Start => "Start in Studio…",
-            Self::End => "End in Studio…",
-            Self::Delete => "Delete…",
-            Self::All => "All Live Items…",
-            Self::Refresh => "Refresh",
-            Self::RetryStatus => "Try again",
+            Self::Prepare => label("studio-item-prepare-open"),
+            Self::Edit => label("studio-item-edit-open"),
+            Self::Start => label("studio-item-start-open"),
+            Self::End => label("studio-item-end-open"),
+            Self::Delete => label("studio-item-delete-open"),
+            Self::All => label("studio-items-open"),
+            Self::Refresh => label("studio-refresh"),
+            Self::RetryStatus => label("show-go-retry"),
         }
     }
 }
@@ -560,11 +615,11 @@ impl StudioShowAction {
         matches!(self, Self::Prepare | Self::Edit)
     }
 
-    pub(crate) const fn confirm_label(self) -> &'static str {
+    pub(crate) fn confirm_label(self) -> &'static str {
         match self {
-            Self::Start => "Start in Studio",
-            Self::End => "End in Studio",
-            Self::Delete => "Delete",
+            Self::Start => label("studio-item-start-confirm"),
+            Self::End => label("studio-item-end-confirm"),
+            Self::Delete => label("studio-item-delete-confirm"),
             _ => self.label(),
         }
     }
@@ -600,21 +655,29 @@ pub(crate) struct StudioShowDisplay {
 }
 
 impl StudioShowDisplay {
-    pub(crate) const SHOW_INFORMATION: &'static str = "Show information";
+    pub(crate) fn show_information() -> &'static str {
+        label("studio-show-information")
+    }
 
-    pub(crate) const fn information_state(&self) -> &'static str {
+    pub(crate) fn information_state(&self) -> &'static str {
         if self.information_error.is_some() {
-            "Not sent"
+            label("studio-information-not-sent")
         } else if self.information_ready {
-            "Ready"
+            label("studio-information-ready")
         } else {
-            "Not ready"
+            label("studio-information-not-ready")
         }
     }
 
-    pub(crate) const SHOW_FEED: &'static str = "Show feed";
-    pub(crate) const LIVE_ITEM: &'static str = "Live item";
-    pub(crate) const ALL_TITLE: &'static str = "All Live Items";
+    pub(crate) fn show_feed() -> &'static str {
+        label("studio-show-feed")
+    }
+    pub(crate) fn live_item() -> &'static str {
+        label("studio-item-heading")
+    }
+    pub(crate) fn all_title() -> &'static str {
+        label("studio-items-title")
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -699,9 +762,9 @@ pub(crate) fn current_live_item<'a>(
 
 fn status_words(status: &str) -> String {
     match status {
-        "pending" => "Pending",
-        "live" => "Live",
-        "ended" => "Ended",
+        "pending" => label("studio-item-state-pending"),
+        "live" => label("studio-item-state-live"),
+        "ended" => label("studio-item-state-ended"),
         other => other,
     }
     .into()
@@ -748,12 +811,12 @@ fn project_item(
             .as_deref()
             .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
             .and_then(|time| crate::view_models::format::fmt_date_time_zone(time.timestamp()))
-            .unwrap_or_else(|| "Start time not available".into()),
+            .unwrap_or_else(|| label("studio-item-start-unknown").into()),
         event: events
             .iter()
             .find(|event| item_names_event(item, event))
             .map_or_else(
-                || "Not for this event".into(),
+                || label("studio-item-event-mismatch").into(),
                 |event| {
                     event
                         .label
@@ -841,7 +904,7 @@ impl StudioShowVm {
                 event
                     .show_feed_guid
                     .clone()
-                    .unwrap_or_else(|| "None".into())
+                    .unwrap_or_else(|| label("studio-show-feed-none").into())
             },
             feed_name,
         );
@@ -880,7 +943,7 @@ impl StudioShowVm {
                 vec![]
             },
             working: settings.running,
-            feeds: std::iter::once((None, "None".into()))
+            feeds: std::iter::once((None, label("studio-show-feed-none").into()))
                 .chain(
                     settings
                         .feeds
@@ -888,7 +951,10 @@ impl StudioShowVm {
                         .filter_map(|feed| Some((Some(feed.feed_guid.clone()?), feed_name(feed)))),
                 )
                 .collect(),
-            feed_label: format!("Show feed: {feed}"),
+            feed_label: message(
+                "studio-show-feed-accessible",
+                &[("feed", feed.as_str().into())],
+            ),
             feed,
             feed_guid: event.show_feed_guid.clone(),
             feed_available: if settings.running {
@@ -898,9 +964,9 @@ impl StudioShowVm {
             },
             refusal: event
                 .show_feed_guid
-                .as_ref()
+                .as_deref()
                 .filter(|_| grant.is_none())
-                .map(|feed| format!("Studio does not let HitIt manage {feed} now.")),
+                .map(ungranted_feed_words),
             current: current.map(|item| project_item(item, events, false, available)),
             items: items
                 .iter()
@@ -915,6 +981,10 @@ impl StudioShowVm {
     }
 }
 
+fn ungranted_feed_words(feed: &str) -> String {
+    message("studio-show-feed-ungranted", &[("feed", feed.into())])
+}
+
 fn live_items_read_time(at: Option<std::time::SystemTime>) -> String {
     at.and_then(|at| {
         crate::view_models::format::fmt_date_time_zone(
@@ -922,8 +992,8 @@ fn live_items_read_time(at: Option<std::time::SystemTime>) -> String {
         )
     })
     .map_or_else(
-        || "Live item list not read yet.".into(),
-        |time| format!("Studio live item list read at {time}."),
+        || label("studio-items-unread").into(),
+        |time| message("studio-items-read-at", &[("time", time.into())]),
     )
 }
 
@@ -933,9 +1003,22 @@ pub(crate) fn show_confirmation(
     item: &StudioItemDisplay,
 ) -> String {
     match action {
-        StudioShowAction::Start => format!("Studio announces \"{}\" as live to podcast apps.", item.title),
-        StudioShowAction::End => format!("\"{}\" ends in Studio. It cannot go live again.\nPodcast apps get the end of the show from the feed.", item.title),
-        StudioShowAction::Delete => format!("Delete the live item \"{}\" from {feed}? Studio deletes it from the feed. You cannot undo this.", item.title),
+        StudioShowAction::Start => message(
+            "show-go-studio-announcement",
+            &[("title", item.title.as_str().into())],
+        ),
+        StudioShowAction::End => [
+            message(
+                "show-end-studio-item",
+                &[("title", item.title.as_str().into())],
+            ),
+            label("show-end-studio-feed-note").into(),
+        ]
+        .join("\n"),
+        StudioShowAction::Delete => message(
+            "studio-item-delete-warning",
+            &[("title", item.title.as_str().into()), ("feed", feed.into())],
+        ),
         _ => String::new(),
     }
 }
@@ -943,7 +1026,7 @@ pub(crate) fn show_confirmation(
 pub(crate) fn show_report(
     feed: &str,
     title: &str,
-    action: &str,
+    action: StudioReportAction,
     result: &crate::runtime::studio_live_items::StudioResult,
     at: std::time::SystemTime,
 ) -> String {
@@ -960,14 +1043,35 @@ pub(crate) fn show_report(
             {
                 failure_words(failure, feed, title)
             } else if results.is_empty() {
-                "No pending or live item had the old live values.".into()
+                label("studio-replace-no-matches").into()
             } else {
-                "Studio completed the request.".into()
+                label("studio-request-complete").into()
             }
         }
-        _ => "Studio completed the request.".into(),
+        _ => label("studio-request-complete").into(),
     };
-    format!("{time}: {feed} — {title}. {action}: {outcome}")
+    let action = match action {
+        StudioReportAction::Start => "start",
+        StudioReportAction::End => "end",
+        StudioReportAction::StartFromDialog => "start-from-dialog",
+        StudioReportAction::EndFromDialog => "end-from-dialog",
+        StudioReportAction::Delete => "delete",
+        StudioReportAction::Refresh => "refresh",
+        StudioReportAction::Replace => "replace",
+        StudioReportAction::Save => "save",
+        StudioReportAction::SavePending => "save-pending",
+        StudioReportAction::SetLiveValue => "set-live-value",
+    };
+    message(
+        "studio-report",
+        &[
+            ("time", time.into()),
+            ("feed", feed.into()),
+            ("title", title.into()),
+            ("action", action.into()),
+            ("outcome", outcome.into()),
+        ],
+    )
 }
 
 #[cfg(test)]
@@ -976,6 +1080,109 @@ mod show_tests {
     use crate::broadcast::studio::{FeedGrant, LiveItem, LiveItemFields, LiveValue};
     use crate::view_models::show::{EventKind, EventSelectionInput, EventState};
     use crate::view_models::startup::StartupAvailability::{Available, Unavailable};
+
+    #[test]
+    fn adr_0162_studio_report_selects_each_action() {
+        use crate::broadcast::studio::{StudioReply, WriteResult};
+        use StudioReportAction::*;
+
+        let at = std::time::UNIX_EPOCH;
+        let time = crate::view_models::format::fmt_date_time_zone(0).unwrap();
+        let result = Ok(StudioReply::Written(WriteResult::default()));
+        for (action, words) in [
+            (Start, "Start in Studio"),
+            (End, "End in Studio"),
+            (StartFromDialog, "Start in Studio…"),
+            (EndFromDialog, "End in Studio…"),
+            (Delete, "Delete…"),
+            (Refresh, "Refresh"),
+            (Replace, "Replace"),
+            (Save, "Save"),
+            (SavePending, "Save pending live item"),
+            (SetLiveValue, "Set live value"),
+        ] {
+            assert_eq!(
+                show_report("FEED", "TITLE", action, &result, at),
+                format!("{time}: FEED — TITLE. {words}: Studio completed the request.")
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_studio_report_keeps_complete_operation_outcomes() {
+        use crate::broadcast::studio::{StudioOperation, StudioReply};
+
+        let at = std::time::UNIX_EPOCH;
+        let time = crate::view_models::format::fmt_date_time_zone(0).unwrap();
+        let operation = |result| StudioOperation {
+            title: "TITLE".into(),
+            action: StudioReportAction::SetLiveValue,
+            at,
+            result,
+        };
+        for (results, outcome) in [
+            (vec![], "No pending or live item had the old live values."),
+            (vec![operation(Ok(()))], "Studio completed the request."),
+            (
+                vec![operation(Err(StudioFailure::NoAnswer {
+                    host: "HOST".into(),
+                }))],
+                "HitIt could not reach Studio at HOST. The live item did not change.",
+            ),
+        ] {
+            let result = Ok(StudioReply::Operations {
+                created_guid: None,
+                results,
+            });
+            assert_eq!(
+                show_report("FEED", "TITLE", StudioReportAction::Replace, &result, at),
+                format!("{time}: FEED — TITLE. Replace: {outcome}")
+            );
+        }
+        assert_eq!(
+            show_report(
+                "FEED",
+                "TITLE",
+                StudioReportAction::Refresh,
+                &Err(StudioFailure::NotConnected),
+                at
+            ),
+            format!("{time}: FEED — TITLE. Refresh: Not connected to Studio.")
+        );
+    }
+
+    #[test]
+    fn adr_0162_studio_item_states_and_confirmations_keep_their_words() {
+        let item = StudioItemDisplay {
+            guid: "GUID".into(),
+            title: "TITLE".into(),
+            status: String::new(),
+            start: String::new(),
+            event: String::new(),
+            actions: vec![],
+        };
+        for (key, text) in [
+            ("pending", "Pending"),
+            ("live", "Live"),
+            ("ended", "Ended"),
+            ("unknown", "unknown"),
+        ] {
+            assert_eq!(status_words(key), text);
+        }
+        for (action, text) in [
+            (StudioShowAction::Start, "Studio announces \"TITLE\" as live to podcast apps."),
+            (StudioShowAction::End, "\"TITLE\" ends in Studio. It cannot go live again.\nPodcast apps get the end of the show from the feed."),
+            (StudioShowAction::Delete, "Delete the live item \"TITLE\" from FEED? Studio deletes it from the feed. You cannot undo this."),
+        ] {
+            assert_eq!(show_confirmation(action, "FEED", &item), text);
+        }
+        let time = crate::view_models::format::fmt_date_time_zone(0).unwrap();
+        assert_eq!(
+            live_items_read_time(Some(std::time::UNIX_EPOCH)),
+            format!("Studio live item list read at {time}.")
+        );
+        assert_eq!(live_items_read_time(None), "Live item list not read yet.");
+    }
 
     fn event() -> EventSelectionInput {
         EventSelectionInput {

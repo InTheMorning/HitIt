@@ -1423,7 +1423,7 @@ pub(crate) fn render_studio_show(
     let mut menu = ContextMenu::new(
         "studio-show-feed",
         ContextMenuScope::WorkspaceFrame,
-        StudioShowDisplay::SHOW_FEED,
+        StudioShowDisplay::show_feed(),
     )
     .trigger_label(display.feed_label.clone())
     .truncate_trigger_label()
@@ -1456,7 +1456,7 @@ pub(crate) fn render_studio_show(
     }
     if display.working {
         row = row.child(compact_detail(
-            crate::view_models::show::studio::StudioSettingsVm::WORKING.into(),
+            crate::view_models::show::studio::StudioSettingsVm::working().into(),
             cx,
         ));
     }
@@ -1465,7 +1465,7 @@ pub(crate) fn render_studio_show(
     }
     row = row
         .child(render_detail_row(
-            StudioShowDisplay::SHOW_INFORMATION,
+            StudioShowDisplay::show_information(),
             information_state,
             display.information_error,
             cx,
@@ -1477,7 +1477,7 @@ pub(crate) fn render_studio_show(
             cx,
         ));
     row = row.child(render_detail_row(
-        StudioShowDisplay::LIVE_ITEM,
+        StudioShowDisplay::live_item(),
         display.feed,
         Some(display.read_time),
         cx,
@@ -1566,7 +1566,7 @@ pub(crate) fn render_studio_all(
         ));
     if display.working {
         list = list.child(compact_detail(
-            crate::view_models::show::studio::StudioSettingsVm::WORKING.into(),
+            crate::view_models::show::studio::StudioSettingsVm::working().into(),
             cx,
         ));
     }
@@ -1610,7 +1610,7 @@ pub(crate) fn studio_all_dialog(
         .child(render_studio_all(display, slots, cx));
     #[cfg(test)]
     let body = crate::ui::primitives::fit_probe::overlay_layer("scope-dialog-studio-all", body);
-    dialog.title(StudioShowDisplay::ALL_TITLE).child(body)
+    dialog.title(StudioShowDisplay::all_title()).child(body)
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 use gpui::{AppContext, Context, Window};
 use gpui_component::WindowExt;
 
-use crate::broadcast::studio::{ShowStatus, StudioCommand, StudioReply};
+use crate::broadcast::studio::{ShowStatus, StudioCommand, StudioReply, StudioReportAction};
 use crate::runtime::studio_live_items::StudioResult;
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog, ConfirmationDialogHandlers,
@@ -24,7 +24,7 @@ pub(super) struct StudioShowRequest {
     pub(super) grant_id: i64,
     pub(super) feed: String,
     pub(super) title: String,
-    pub(super) action: &'static str,
+    pub(super) action: StudioReportAction,
     pub(super) write: bool,
     pub(super) status: Option<(crate::view_models::show::studio::StudioStatusChange, bool)>,
     pub(super) show_value: Option<super::studio_show_value::ShowValueSave>,
@@ -70,9 +70,9 @@ impl TopApp {
             feed: change.feed.clone(),
             title: change.title.clone(),
             action: if change.status == ShowStatus::Live {
-                "Start in Studio"
+                StudioReportAction::Start
             } else {
-                "End in Studio"
+                StudioReportAction::End
             },
             write: true,
             editor: None,
@@ -116,7 +116,7 @@ impl TopApp {
             grant_id: grant.grant_id,
             feed: feed_name(grant),
             title: "Live items of the replaced event".into(),
-            action: "Replace",
+            action: StudioReportAction::Replace,
             write: true,
             editor: None,
             show_value: None,
@@ -243,7 +243,13 @@ impl TopApp {
                     field: None,
                 },
             );
-            let message = show_report(&guid, "Live item list", "Refresh", &Err(failure), at);
+            let message = show_report(
+                &guid,
+                "Live item list",
+                StudioReportAction::Refresh,
+                &Err(failure),
+                at,
+            );
             self.record_studio_show_report(message, at, cx);
             return;
         };
@@ -251,7 +257,7 @@ impl TopApp {
             grant_id: grant.grant_id,
             feed: feed_name(grant),
             title: "Live item list".into(),
-            action: "Refresh",
+            action: StudioReportAction::Refresh,
             write: false,
             editor: None,
             show_value: None,
@@ -340,7 +346,7 @@ impl TopApp {
             // Read the same feed after each write, even if the selected event changed.
             let read = StudioShowRequest {
                 title: "Live item list".into(),
-                action: "Refresh",
+                action: StudioReportAction::Refresh,
                 write: false,
                 editor: None,
                 show_value: None,
@@ -520,7 +526,12 @@ impl TopApp {
             grant_id: grant.grant_id,
             feed: display.feed.clone(),
             title: item.title.clone(),
-            action: action.label(),
+            action: match action {
+                StudioShowAction::Start => StudioReportAction::StartFromDialog,
+                StudioShowAction::End => StudioReportAction::EndFromDialog,
+                StudioShowAction::Delete => StudioReportAction::Delete,
+                _ => return,
+            },
             write: true,
             editor: None,
             show_value: None,

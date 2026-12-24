@@ -121,7 +121,7 @@ pub fn spawn<P: StudioPort>(mut port: P, session: &SessionLifecycle) -> StudioLi
 
 /// Compound commands finish on the worker after the sheet closes.
 fn execute(port: &mut impl StudioPort, command: StudioCommand) -> StudioResult {
-    use crate::broadcast::studio::StudioOperation;
+    use crate::broadcast::studio::{StudioOperation, StudioReportAction};
     let mut reports = Vec::new();
     let mut created_guid = None;
     let (grant_id, items, values) = match command {
@@ -152,7 +152,7 @@ fn execute(port: &mut impl StudioPort, command: StudioCommand) -> StudioResult {
             created_guid = Some(guid.clone());
             reports.push(StudioOperation {
                 title: title.clone(),
-                action: "Save pending live item",
+                action: StudioReportAction::SavePending,
                 at: SystemTime::now(),
                 result: Ok(()),
             });
@@ -191,7 +191,7 @@ fn execute(port: &mut impl StudioPort, command: StudioCommand) -> StudioResult {
                 .map(|_| ());
             reports.push(StudioOperation {
                 title: title.clone(),
-                action: "Set live value",
+                action: StudioReportAction::SetLiveValue,
                 at: SystemTime::now(),
                 result,
             });

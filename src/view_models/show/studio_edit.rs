@@ -9,55 +9,94 @@ use crate::broadcast::studio::{
     FieldPatch, LiveContentLink, LiveEnclosure, LiveItem, LiveItemFields, LiveItemPatch,
     LiveItemValue, LiveRecipient, LiveValue, StudioCommand, StudioFailure,
 };
+use crate::localization::{label, message};
 use crate::view_models::form_field::{FormFieldLabel, FormSubmitState, RequiredFieldState};
 use crate::view_models::format::{
     fmt_date, fmt_time_hm, local_offset_secs, parse_date, parse_time_hm,
 };
 use crate::view_models::startup::StartupAvailability;
-use crate::view_models::value_routes::{view_for_routes, ValueRoutesView, PART_SEPARATOR};
+use crate::view_models::value_routes::{view_for_routes, ValueRoutesView};
 
 use super::EventSelectionInput;
 
 pub(crate) const FIELD_COUNT: usize = 9;
-pub(crate) const ANNOUNCEMENT: &str = "Studio announces each change to podcast apps.";
-pub(crate) const PAYMENTS: &str = "Payments";
-pub(crate) const FEED_PAYMENTS: &str = "Feed payments";
-pub(crate) const SHOW_PAYMENTS: &str = "Payments for this show";
-pub(crate) const PAYMENT_EXPLANATION: &str =
-    "Listeners pay these recipients while the show is live.";
+pub(crate) fn announcement() -> &'static str {
+    label("studio-edit-announcement")
+}
+pub(crate) fn payments() -> &'static str {
+    label("studio-edit-payments")
+}
+pub(crate) fn feed_payments() -> &'static str {
+    label("studio-edit-feed-payments")
+}
+pub(crate) fn show_payments() -> &'static str {
+    label("studio-edit-show-payments")
+}
+pub(crate) fn payment_explanation() -> &'static str {
+    label("studio-edit-payment-explanation")
+}
 
-pub(crate) const SONG_PART: &str = "Song part";
-pub(crate) const SONG_PART_UNIT: &str = "%";
-pub(crate) const SONG_PART_EXPLANATION: &str = "Each boost pays the show fees first. The song gets this part of the rest. The recipients above get the remainder.";
-pub(crate) const SONG_PART_ERROR: &str = "Use a whole number from 0 to 100.";
+pub(crate) fn song_part() -> &'static str {
+    label("studio-song-part")
+}
+pub(crate) fn song_part_unit() -> &'static str {
+    label("studio-song-part-unit")
+}
+pub(crate) fn song_part_explanation() -> &'static str {
+    label("studio-song-part-explanation")
+}
+fn song_part_error() -> &'static str {
+    label("studio-song-part-error")
+}
 
-pub(crate) const ADD_RECIPIENT: &str = "Add recipient";
-pub(crate) const REMOVE_RECIPIENT: &str = "Remove recipient";
-pub(crate) const SUBJECT_CHANGED: &str =
-    "The event or show feed changed. Open the edit sheet again.";
+pub(crate) fn add_recipient() -> &'static str {
+    label("studio-edit-add-recipient")
+}
+pub(crate) fn remove_recipient() -> &'static str {
+    label("studio-edit-remove-recipient")
+}
+pub(crate) fn subject_changed() -> &'static str {
+    label("studio-edit-subject-changed")
+}
+
+fn no_end_time() -> &'static str {
+    label("studio-form-end-none")
+}
 
 pub(crate) fn labels() -> Vec<FormFieldLabel> {
     vec![
-        FormFieldLabel::required("Title", "Add the title."),
-        FormFieldLabel::optional("Description"),
-        FormFieldLabel::optional("Image address"),
-        FormFieldLabel::required("Start", "Add the start time."),
-        FormFieldLabel::optional("End"),
-        FormFieldLabel::required("Stream address", "Add the stream address."),
-        FormFieldLabel::optional("Stream type"),
-        FormFieldLabel::optional("Content link address"),
-        FormFieldLabel::optional("Content link text"),
+        FormFieldLabel::required(
+            label("studio-form-title"),
+            label("studio-form-title-required"),
+        ),
+        FormFieldLabel::optional(label("studio-form-description")),
+        FormFieldLabel::optional(label("studio-form-image")),
+        FormFieldLabel::required(
+            label("studio-form-start"),
+            label("studio-form-start-time-required"),
+        ),
+        FormFieldLabel::optional(label("studio-form-end")),
+        FormFieldLabel::required(
+            label("studio-form-stream-address"),
+            label("studio-form-stream-address-required"),
+        ),
+        FormFieldLabel::optional(label("studio-form-stream-type")),
+        FormFieldLabel::optional(label("studio-form-content-link-address")),
+        FormFieldLabel::optional(label("studio-form-content-link-text")),
     ]
 }
 
 pub(crate) fn recipient_labels() -> Vec<FormFieldLabel> {
     vec![
-        FormFieldLabel::optional("Name"),
+        FormFieldLabel::optional(label("studio-form-recipient-name")),
         FormFieldLabel::required(
-            "Lightning address or node key",
-            "Add the recipient address.",
+            label("studio-form-recipient-address"),
+            label("studio-form-recipient-address-required"),
         ),
-        FormFieldLabel::required("Split", "Add the recipient split."),
+        FormFieldLabel::required(
+            label("studio-form-recipient-split"),
+            label("studio-form-recipient-split-required"),
+        ),
     ]
 }
 
@@ -230,15 +269,19 @@ impl StudioEditVm {
     }
 
     pub(crate) fn song_part_error(&self) -> Option<String> {
-        (!self.feed_payments && self.song_part_value().is_none()).then(|| SONG_PART_ERROR.into())
+        (!self.feed_payments && self.song_part_value().is_none()).then(|| song_part_error().into())
     }
 
     pub(crate) fn song_part_result(&self) -> Option<String> {
         if self.feed_payments {
             return None;
         }
-        self.song_part_value()
-            .map(|value| format!("Show recipients get {} %", 100 - value.value()))
+        self.song_part_value().map(|value| {
+            message(
+                "studio-song-part-remainder",
+                &[("percent", ((100 - value.value()) as usize).into())],
+            )
+        })
     }
 
     pub(crate) fn show_value_routes(
@@ -252,17 +295,23 @@ impl StudioEditVm {
 
     pub(crate) fn time_labels() -> [FormFieldLabel; 4] {
         [
-            FormFieldLabel::required("Start date", "Add the start date."),
-            FormFieldLabel::required("Start time", "Add the start time."),
-            FormFieldLabel::optional("End date"),
-            FormFieldLabel::optional("End time"),
+            FormFieldLabel::required(
+                label("studio-form-start-date"),
+                label("studio-form-start-date-required"),
+            ),
+            FormFieldLabel::required(
+                label("studio-form-start-time"),
+                label("studio-form-start-time-required"),
+            ),
+            FormFieldLabel::optional(label("studio-form-end-date")),
+            FormFieldLabel::optional(label("studio-form-end-time")),
         ]
     }
 
     pub(crate) fn time_field_error(&self, index: usize) -> Option<String> {
         self.time_errors[index].clone().or_else(|| {
             if index == 3 && self.end.is_some_and(|end| end <= self.start) {
-                Some("The end must be after the start.".into())
+                Some(label("studio-form-end-after-start").into())
             } else if index % 2 == 1 {
                 self.errors[if index == 1 { 3 } else { 4 }].clone()
             } else {
@@ -327,20 +376,7 @@ impl StudioEditVm {
             }
         });
         let Some(changed) = changed else {
-            let example = if index.is_multiple_of(2) {
-                fmt_date(base.timestamp())
-            } else {
-                fmt_time_hm(base.timestamp())
-            };
-            let kind = if index.is_multiple_of(2) {
-                "date"
-            } else {
-                "time"
-            };
-            self.time_errors[index] = Some(format!(
-                "Use a {kind} such as {}.",
-                example.unwrap_or_default()
-            ));
+            self.time_errors[index] = Some(time_field_example(index, base.timestamp()));
             return;
         };
         if index < 2 {
@@ -396,14 +432,24 @@ impl StudioEditVm {
             format(self.start)
         } else {
             self.end.map_or_else(
-                || "No end time".into(),
+                || no_end_time().into(),
                 |end| {
                     let minutes = (end - self.start).num_minutes();
-                    if minutes <= 0 {
-                        // The end time field shows the error. Show no negative length.
+                    // The end time field shows the error. Show no negative length.
+                    let Ok(minutes) = usize::try_from(minutes) else {
+                        return format(end);
+                    };
+                    if minutes == 0 {
                         return format(end);
                     }
-                    format!("{} ({} h {} min)", format(end), minutes / 60, minutes % 60)
+                    message(
+                        "studio-form-end-with-duration",
+                        &[
+                            ("end", format(end).into()),
+                            ("hours", (minutes / 60).into()),
+                            ("minutes", (minutes % 60).into()),
+                        ],
+                    )
                 },
             )
         }
@@ -413,23 +459,43 @@ impl StudioEditVm {
         let enabled = self.controls_available() == StartupAvailability::Available;
         if index == 3 {
             vec![
-                ("studio-start-day-before", "Day before", enabled),
-                ("studio-start-earlier", "15 min earlier", enabled),
-                ("studio-start-later", "15 min later", enabled),
-                ("studio-start-next-day", "Next day", enabled),
+                (
+                    "studio-start-day-before",
+                    label("studio-form-start-day-before"),
+                    enabled,
+                ),
+                (
+                    "studio-start-earlier",
+                    label("studio-form-start-earlier"),
+                    enabled,
+                ),
+                (
+                    "studio-start-later",
+                    label("studio-form-start-later"),
+                    enabled,
+                ),
+                (
+                    "studio-start-next-day",
+                    label("studio-form-start-next-day"),
+                    enabled,
+                ),
             ]
         } else if let Some(end) = self.end {
             vec![
                 (
                     "studio-end-shorter",
-                    "15 min shorter",
+                    label("studio-form-end-shorter"),
                     enabled && end - self.start > chrono::Duration::minutes(15),
                 ),
-                ("studio-end-longer", "15 min longer", enabled),
-                ("studio-end-none", "No end time", enabled),
+                (
+                    "studio-end-longer",
+                    label("studio-form-end-longer"),
+                    enabled,
+                ),
+                ("studio-end-none", no_end_time(), enabled),
             ]
         } else {
-            vec![("studio-end-add", "Add end time", enabled)]
+            vec![("studio-end-add", label("studio-form-end-add"), enabled)]
         }
     }
 
@@ -490,26 +556,24 @@ impl StudioEditVm {
                 .address
                 .as_deref()
                 .is_some_and(|address| !address.is_empty() && recipient_type(address).is_none()))
-        .then(|| {
-            "Use a lightning address (name@host) or a node key (66 hexadecimal characters).".into()
-        })
+        .then(|| label("studio-form-recipient-address-invalid").into())
     }
 
     pub(crate) fn title(&self) -> &'static str {
         if self.guid.is_some() {
-            "Edit Live Item"
+            label("studio-form-edit-title")
         } else {
-            "Prepare Live Item"
+            label("studio-form-prepare-title")
         }
     }
 
     pub(crate) fn confirm_label(&self) -> &'static str {
         if self.running {
-            "Saving…"
+            label("studio-form-saving")
         } else if self.worker_busy {
-            "Waiting for Studio…"
+            label("studio-form-waiting")
         } else {
-            "Save"
+            label("studio-form-save")
         }
     }
 
@@ -565,7 +629,15 @@ impl StudioEditVm {
     pub(crate) fn live_value_lines(&self) -> Vec<String> {
         self.live_values
             .iter()
-            .map(|value| format!("{}: {}", value.protocol, value.uri))
+            .map(|value| {
+                message(
+                    "studio-form-live-value-line",
+                    &[
+                        ("protocol", value.protocol.as_str().into()),
+                        ("uri", value.uri.as_str().into()),
+                    ],
+                )
+            })
             .collect()
     }
 
@@ -579,10 +651,15 @@ impl StudioEditVm {
                     .flat_map(|group| &group.rows)
                     .find(|row| row.index == index)
                     .map_or_else(String::new, |row| {
-                        format!(
-                            "{}{PART_SEPARATOR}{}",
-                            row.share_text,
-                            row.short_address.as_deref().unwrap_or_default()
+                        message(
+                            "studio-form-recipient-summary",
+                            &[
+                                ("share", row.share_text.as_str().into()),
+                                (
+                                    "address",
+                                    row.short_address.as_deref().unwrap_or_default().into(),
+                                ),
+                            ],
                         )
                     })
             })
@@ -691,7 +768,7 @@ impl StudioEditVm {
                 }
             }
             if self.recipients.is_empty() {
-                self.payment_error = Some("Add a Lightning recipient.".into());
+                self.payment_error = Some(label("studio-form-lightning-recipient-required").into());
             }
         }
         if self.submit_state() != FormSubmitState::On
@@ -772,7 +849,7 @@ impl StudioEditVm {
             None
         } else {
             if self.recipients.is_empty() {
-                return Err("Add a Lightning recipient.".into());
+                return Err(label("studio-form-lightning-recipient-required").into());
             }
             for recipient in &self.recipients {
                 let route = recipient_route(recipient);
@@ -782,18 +859,18 @@ impl StudioEditVm {
                         .as_deref()
                         .is_none_or(|address| address.trim().is_empty())
                 {
-                    return Err("Use a Lightning lnaddress or node recipient.".into());
+                    return Err(label("studio-form-lightning-route-required").into());
                 }
                 if route
                     .split
                     .is_none_or(|split| !split.is_finite() || split < 0.0)
                 {
-                    return Err("Add a valid split for each recipient.".into());
+                    return Err(label("studio-form-recipient-split-invalid").into());
                 }
             }
             let mut block = self.payment_block.clone();
             if !crate::rss::value_routes::is_lightning_block_type(block.value_type.as_deref()) {
-                return Err("Use Lightning payments for this show.".into());
+                return Err(label("studio-form-lightning-payments-required").into());
             }
             block.method = Some(
                 if self
@@ -825,6 +902,20 @@ impl StudioEditVm {
             .then_some(content_link),
             value,
         })
+    }
+}
+
+fn time_field_example(index: usize, timestamp: i64) -> String {
+    if index.is_multiple_of(2) {
+        message(
+            "studio-form-date-example",
+            &[("example", fmt_date(timestamp).unwrap_or_default().into())],
+        )
+    } else {
+        message(
+            "studio-form-time-example",
+            &[("example", fmt_time_hm(timestamp).unwrap_or_default().into())],
+        )
     }
 }
 
@@ -965,6 +1056,71 @@ mod tests {
     }
 
     #[test]
+    fn adr_0162_studio_song_part_formats_zero_one_and_two_percent() {
+        let mut vm = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
+        vm.feed_payments = false;
+        for (part, expected) in [
+            ("100", "Show recipients get 0 %"),
+            ("99", "Show recipients get 1 %"),
+            ("98", "Show recipients get 2 %"),
+        ] {
+            vm.song_part = part.into();
+            assert_eq!(vm.song_part_result().as_deref(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn adr_0162_studio_edit_time_messages_keep_examples_and_duration() {
+        use crate::view_models::format::fmt_date_time_zone;
+
+        let mut vm = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
+        let date = fmt_date(vm.start.timestamp()).unwrap();
+        let time = fmt_time_hm(vm.start.timestamp()).unwrap();
+        vm.edit_time_field(0, "bad date".into());
+        vm.edit_time_field(1, "bad time".into());
+        assert_eq!(
+            vm.time_field_error(0),
+            Some(format!("Use a date such as {date}."))
+        );
+        assert_eq!(
+            vm.time_field_error(1),
+            Some(format!("Use a time such as {time}."))
+        );
+
+        assert_eq!(vm.time_text(4), "No end time");
+        vm.end = Some(vm.start);
+        assert_eq!(
+            vm.time_text(4),
+            fmt_date_time_zone(vm.start.timestamp()).unwrap()
+        );
+        for (minutes, duration) in [(1, "0 h 1 min"), (62, "1 h 2 min"), (120, "2 h 0 min")] {
+            let end = vm.start + chrono::Duration::minutes(minutes);
+            vm.end = Some(end);
+            let end = fmt_date_time_zone(end.timestamp()).unwrap();
+            assert_eq!(vm.time_text(4), format!("{end} ({duration})"));
+        }
+    }
+
+    #[test]
+    fn adr_0162_studio_edit_formats_live_values_and_payment_recipients() {
+        let mut vm = StudioEditVm::new(&event(), &[], None, now().into()).unwrap();
+        vm.live_values = vec![LiveValue {
+            protocol: "socket.io".into(),
+            uri: "https://relay.example/event".into(),
+        }];
+        assert_eq!(
+            vm.live_value_lines(),
+            ["socket.io: https://relay.example/event"]
+        );
+        vm.recipients = vec![LiveRecipient {
+            address: Some("dj@example.com".into()),
+            split: Some("1".into()),
+            ..LiveRecipient::default()
+        }];
+        assert_eq!(vm.recipient_summaries(), ["100.0\u{a0}% · dj@example.com"]);
+    }
+
+    #[test]
     fn adr_0128_song_part_validation_defaults_and_hidden_state() {
         let item = item("2026-12-08T12:00:00Z");
         let mut vm = StudioEditVm::new(
@@ -991,7 +1147,10 @@ mod tests {
         );
         for text in ["-1", "101", "9.5", "", "+90"] {
             vm.song_part = text.into();
-            assert_eq!(vm.song_part_error().as_deref(), Some(SONG_PART_ERROR));
+            assert_eq!(
+                vm.song_part_error().as_deref(),
+                Some("Use a whole number from 0 to 100.")
+            );
             assert_eq!(vm.submit_state(), FormSubmitState::Invalid);
             assert!(vm.command(7).is_none());
             assert_eq!(vm.song_part_result(), None);

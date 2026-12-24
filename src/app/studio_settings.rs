@@ -40,8 +40,8 @@ pub(super) fn dialog_display(
         title: title.to_owned().into(),
         message: message.to_owned().into(),
         cancel_button_id: "studio-cancel".into(),
-        cancel_label: StudioSettingsVm::CANCEL.into(),
-        cancel_a11y_label: StudioSettingsVm::CANCEL.into(),
+        cancel_label: StudioSettingsVm::cancel().into(),
+        cancel_a11y_label: StudioSettingsVm::cancel().into(),
         confirm_button_id: "studio-confirm".into(),
         confirm_label: confirm.to_owned().into(),
         confirm_a11y_label: confirm.to_owned().into(),
@@ -154,7 +154,7 @@ impl TopApp {
         if matches!(result, Ok(StudioReply::Disconnected)) {
             let event = crate::view_models::app_events::AppEvent::at(
                 crate::view_models::app_events::AppEventOwner::Studio,
-                StudioSettingsVm::DISCONNECTED,
+                StudioSettingsVm::disconnected(),
                 at.into(),
             );
             self.app_events.record(event.clone());
@@ -193,14 +193,14 @@ impl TopApp {
                 let display = dialog_display(
                     action.label(),
                     if again {
-                        StudioSettingsVm::AGAIN
+                        StudioSettingsVm::again()
                     } else {
-                        StudioSettingsVm::DISCONNECT
+                        StudioSettingsVm::disconnect()
                     },
                     if again {
                         StudioSettingsAction::ConnectAgain.label()
                     } else {
-                        StudioSettingsVm::DISCONNECT_BUTTON
+                        StudioSettingsVm::disconnect_button()
                     },
                     !again,
                 );
@@ -327,8 +327,8 @@ fn studio_pairing_display(
 ) -> ConfirmationDialogDisplay {
     let state = state.read(cx);
     let mut display = dialog_display(
-        StudioSettingsVm::PAIR_TITLE,
-        StudioSettingsVm::PAIR_STEPS,
+        StudioSettingsVm::pair_title(),
+        StudioSettingsVm::pair_steps(),
         state.confirm,
         false,
     );
@@ -383,7 +383,7 @@ pub(super) fn render_studio_settings(
         );
     }
     if vm.running {
-        content.push(settings_message(StudioSettingsVm::WORKING, cx));
+        content.push(settings_message(StudioSettingsVm::working(), cx));
     }
     if matches!(vm.connection, StudioConnectionState::Connected { .. }) {
         for line in vm.feed_lines() {
