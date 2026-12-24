@@ -127,7 +127,6 @@ fn adr_0130_failed_defaults_check_keeps_the_other_fields(cx: &mut gpui::TestAppC
                 "https://node.example".into(),
                 "https://override.example".into(),
                 "https://art.example".into(),
-                "https://lyrics.example".into(),
                 "https://relay.example".into(),
             ];
             app.set_saved_node_fields(saved.clone(), window, cx);

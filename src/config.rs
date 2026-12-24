@@ -554,7 +554,7 @@ pub struct ConfigSnapshot {
     pub music_dir: ConfigField<PathBuf>,
     pub db_path: ConfigField<PathBuf>,
     pub musicindex_endpoint: ConfigField<String>,
-    musicindex_overrides: [ConfigField<Option<String>>; 4],
+    musicindex_overrides: [ConfigField<Option<String>>; 3],
     pub flac_path: ConfigField<Option<PathBuf>>,
     pub playback_driver: ConfigField<PlaybackDriver>,
     pub mpv_path: ConfigField<Option<PathBuf>>,
@@ -927,20 +927,20 @@ impl ConfigSnapshot {
 
     /// True only for the caller that published this first-run configuration.
     pub(crate) fn node_settings(&self) -> ConfigField<NodeSettings> {
-        let [index, image_cache, lyrics, relay] = &self.musicindex_overrides;
+        let [index, image_cache, relay] = &self.musicindex_overrides;
         Ok(NodeSettings {
             node: self.musicindex_endpoint.clone()?,
             overrides: Overrides {
                 index: index.clone()?,
                 image_cache: image_cache.clone()?,
-                lyrics: lyrics.clone()?,
+                lyrics: None,
                 relay: relay.clone()?,
             },
         })
     }
 
-    pub(crate) fn node_field_values(&self) -> [String; 5] {
-        let [index, image_cache, lyrics, relay] = &self.musicindex_overrides;
+    pub(crate) fn node_field_values(&self) -> [String; 4] {
+        let [index, image_cache, relay] = &self.musicindex_overrides;
         let value = |field: &ConfigField<Option<String>>| {
             field
                 .as_ref()
@@ -953,7 +953,6 @@ impl ConfigSnapshot {
             self.musicindex_endpoint.clone().unwrap_or_default(),
             value(index),
             value(image_cache),
-            value(lyrics),
             value(relay),
         ]
     }
@@ -1225,10 +1224,9 @@ pub fn save_studio_config(path: &Path, studio: &StudioConfig) -> Result<()> {
     write_existing_config(path, &table)
 }
 
-const MUSICINDEX_OVERRIDE_KEYS: [&str; 4] = [
+const MUSICINDEX_OVERRIDE_KEYS: [&str; 3] = [
     "musicindex_index_override",
     "musicindex_image_cache_override",
-    "musicindex_lyrics_override",
     "musicindex_relay_override",
 ];
 
@@ -1294,7 +1292,6 @@ pub(crate) fn save_app_settings(
     let overrides = [
         &node.overrides.index,
         &node.overrides.image_cache,
-        &node.overrides.lyrics,
         &node.overrides.relay,
     ];
     for (key, value) in MUSICINDEX_OVERRIDE_KEYS.into_iter().zip(overrides) {
@@ -2194,6 +2191,22 @@ workspace_layout = "not a layout"
             None,
             "malformed workspace layout should not make config loading fail"
         );
+    }
+
+    #[test]
+    fn adr_0130_config_ignores_a_lyrics_override() {
+        for value in ["'https://lyrics.example'", "'bad-address'", "false"] {
+            let config = ConfigSnapshot::from_bytes(
+                Path::new("config.toml"),
+                format!(
+                    "music_dir = '/tmp/music'\ndb_path = '/tmp/test.sqlite'\nmusicindex_lyrics_override = {value}\n"
+                )
+                .into_bytes(),
+            )
+            .unwrap();
+            assert!(config.issues().is_empty());
+            assert_eq!(config.node_settings().unwrap(), NodeSettings::default());
+        }
     }
 
     #[test]

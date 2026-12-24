@@ -10,7 +10,7 @@ operator checks V1 and V2 are open in section 76 of
 
 ## Goal
 
-The setting "Music Index endpoint" becomes "Node address", with three
+The setting "Music Index endpoint" becomes "Node address", with two
 overrides. HitIt gets its index base from the service list of the node, keeps
 the last good bases, and checks a new node before Save. No source file holds a
 fixed index host or image cache host.
@@ -104,7 +104,7 @@ a Claude search. Line numbers can move.
 | Address check and service bases | reuse | ~/build/musicindex-lib/node/src/lib.rs | ADR 0157 R-NODE-5 gives the one shared check. HitIt has no copy. |
 | Blocking HTTP client | reuse | src/http_client.rs | ADR 0058: each blocking client comes from this file. |
 | Capabilities request | extend | src/api.rs | `node_capabilities` exists. Extend it only to give the HTTP status of a failed answer. |
-| Config fields and save | extend | src/config.rs | The key `musicindex_endpoint` stays. Add the three override keys. |
+| Config fields and save | extend | src/config.rs | The key `musicindex_endpoint` stays. Add the two override keys. |
 | Settings view model | extend | src/view_models/settings.rs | The draft, the Save bar and the required mark exist. |
 | Settings screen | extend | src/app/settings.rs | The section Music Index exists. |
 | Runtime actor | reuse | src/runtime/saved_search_counts.rs | The model of a background read with a `watch` snapshot. |
@@ -149,7 +149,7 @@ a Claude search. Line numbers can move.
    - The label is "Node address", and the help is "The address of a Music
      Index node, for example https://musicindex.org." The error line of the
      empty field is "Add the node address."
-   - The rows "Index override", "Image cache override" and "Lyrics override"
+   - The rows "Index override" and "Image cache override"
      are optional text fields below it. They are settings of the draft.
    - The action "Reset" at the end of the row "Node address" puts the default
      in the draft and makes each override empty. "Use Defaults" does the same.

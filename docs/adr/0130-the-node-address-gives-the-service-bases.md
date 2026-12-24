@@ -16,14 +16,15 @@ orchestrator selected option A on 2026-12-21: the commit waits until the file
   Configurable MusicIndex endpoint.
 - Changes: [ADR 0118](0118-settings-has-a-tab-row-and-one-save-bar.md)
   Decisions 7, 10 and 11. The row "Music Index endpoint" is the row "Node
-  address" with three override rows below it. The overrides are settings of
+  address" with the override rows below it. The overrides are settings of
   the draft. A node check is a cause for Save to be off.
 - Changes: [ADR 0120](0120-a-required-field-has-a-red-mark.md) Decisions 2
   and 6. The required field of Settings, group Library, is "Node address", and
-  its error line is "Add the node address." The three overrides are optional
+  its error line is "Add the node address." The overrides are optional
   fields.
 - Applies: musicindex ADR 0157 R-NODE-1 to R-NODE-8.
 - Changed by: musicindex ADR 0157 R-NODE-4 item 1, R-NODE-7 item 5 and R-NODE-8 item 2, with musicindex-lib `9f5c964` - 2026-12-21, in Decisions 2 and 3. The orchestrator session sent this change on 2026-12-21. The crate gives the field `relay` and the relay override. HitIt has the setting "Relay override", and the relay base is the override, then the field `relay`, then the index base. [Task 002](../tasks/adr-0130-task-002-the-relay-base.md) applies it.
+- Changed by: musicindex ADR 0157 R-NODE-4 items 1 and 5 (musicindex commit `011b0ba`) - 2026-12-24, in Decisions 1, 2, 3 and 5. The orchestrator session relayed this operator choice. HitIt has no override setting for the lyrics index, because no lyrics index is in service.
 - Uses: the crate `musicindex-node` of musicindex-lib (`1e3209f`):
   `check_base`, `service_list_url`, `node_services`, `ListResponse`,
   `Overrides`, `Services` and `DEFAULT_NODE`.
@@ -77,13 +78,17 @@ On 2026-12-21 the orchestrator and this session recorded these facts:
 ### 2. The overrides
 
 1. The config keys `musicindex_index_override`,
-   `musicindex_image_cache_override`, `musicindex_lyrics_override` and
-   `musicindex_relay_override` hold the overrides. Each key is optional. An empty value is no override, and Save
+   `musicindex_image_cache_override` and `musicindex_relay_override` hold the
+   overrides. Each key is optional. An empty value is no override, and Save
    removes its key (R-NODE-4 item 4).
-2. The Settings rows "Index override", "Image cache override", "Lyrics
-   override" and "Relay override" are below "Node address", in the section
+2. The Settings rows "Index override", "Image cache override" and "Relay
+   override" are below "Node address", in the section
    Music Index of the group Library (R-NODE-7 items 2 and 5). "Relay
    override" is the last row.
+3. Situational: HitIt has no override for the lyrics index while no lyrics
+   index is in service (musicindex ADR 0157 R-NODE-4 item 5). HitIt ignores
+   the key `musicindex_lyrics_override` of an existing config file, with no
+   error. It gives no lyrics override to `node_services`.
 
 ### 3. The code uses the resolved bases
 
@@ -139,7 +144,7 @@ On 2026-12-21 the orchestrator and this session recorded these facts:
 5. "Reset" is an action at the end of the row "Node address". It puts the
    default node address in the draft and makes each override empty
    (R-NODE-6 item 3). Save then makes the check of item 1. "Use Defaults" of
-   ADR 0118 Decision 10 does the same for these four settings.
+   ADR 0118 Decision 10 does the same for these settings.
 
 ### 6. The causes
 
@@ -211,13 +216,16 @@ Mechanical:
 - Tests of the service resolution use a fake network. The stored bases are
   used when they are equal to the config, a read after 24 hours replaces them,
   and a failed read keeps them (Decision 4).
+- A settings view model test proves that there is no override for the lyrics
+  index (musicindex ADR 0157 Check 2). A config test proves that HitIt ignores
+  the old key.
 - The guard of Decision 7.
 - The case file of musicindex-lib covers the address check and
   `node_services` (musicindex ADR 0157 Check 1). HitIt does not copy it.
 
 Visual, for the operator:
 
-1. Settings, group Library, shows "Node address" with "Reset", and the four
+1. Settings, group Library, shows "Node address" with "Reset", and the three
    override rows below it.
 2. A failed change shows a cause that a person can read, and the old value
    stays in the field (musicindex ADR 0157 visual check 2).

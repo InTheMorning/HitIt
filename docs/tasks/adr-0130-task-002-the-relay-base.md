@@ -63,14 +63,13 @@ read on 2026-12-21 by the main session. Line numbers can move.
   settings differ. Make sure that a file with no relay key gives
   `Services.relay` equal to its index base, or is read again. Select one,
   and say which in the report.
-- `src/view_models/settings.rs`: the field list has `LyricsOverride` (label
-  near line 272, help near line 296). Add `RelayOverride` after it, with the
-  label "Relay override" and a help line in Simplified Technical English, for
+- `src/view_models/settings.rs`: the field list has the override fields. Add `RelayOverride` after
+  `ImageCacheOverride`, with the label "Relay override" and a help line in Simplified Technical English, for
   example "HitIt sends the live items of a show to this base."
 - `src/app.rs` and `src/app/settings.rs` hold the inputs and the rows of the
   overrides. Add the relay row as the last override row.
-- `src/config.rs`: the keys `musicindex_index_override`,
-  `musicindex_image_cache_override` and `musicindex_lyrics_override`. Add
+- `src/config.rs`: the keys `musicindex_index_override` and
+  `musicindex_image_cache_override`. Add
   `musicindex_relay_override` with the same rules (ADR 0130 Decision 2).
 - The relay users: `src/cli.rs` `configured_broadcast_registry` (near line
   258) takes the index base. `src/app/show.rs` near lines 2418 and 5786 takes
@@ -89,7 +88,7 @@ read on 2026-12-21 by the main session. Line numbers can move.
 | Service bases and relay order | reuse | `~/build/musicindex-lib/node/src/lib.rs` | `node_services` gives `Services.relay`. |
 | Address check of an override | reuse | `~/build/musicindex-lib/node/src/lib.rs` | `check_base`, through `check_settings` in `src/node_services.rs`. |
 | Stored bases | extend | `src/node_services.rs` | Add the relay base to the stored file. |
-| Settings override rows | extend | `src/view_models/settings.rs` | Add one field after the lyrics override. |
+| Settings override rows | extend | `src/view_models/settings.rs` | Add one field after the image cache override. |
 | Event registry | reuse | `src/broadcast/registry.rs` | It takes a base. Give it the relay base. |
 
 ## Steps
@@ -97,7 +96,7 @@ read on 2026-12-21 by the main session. Line numbers can move.
 1. Correct the nine build errors with the relay field. Add the relay override
    to `NodeSettings`, to the stored overrides, to `check_settings` and to the
    config.
-2. Add the Settings field "Relay override" after "Lyrics override". A check
+2. Add the Settings field "Relay override" after "Image cache override". A check
    error of the relay override shows on its own row (ADR 0130 Decision 6).
    Add `Service::Relay => "relay"` to the `ListBase` text.
 3. Give the relay base to `BroadcastRegistry` for Create, and to the CLI
@@ -114,10 +113,10 @@ Mechanical:
 2. A test: a stored file with no relay key loads, as step "Recorded Facts"
    describes.
 3. A test at the settings view model: the field "Relay override" is after
-   "Lyrics override", and a bad relay override gives its error on its own row.
+   "Image cache override", and a bad relay override gives its error on its own row.
 4. A test proves that Create of an event uses the relay base, not the index
    base, when the two differ. Use the existing registry or CLI test seams.
-5. `NodeSettings::from_values` and `field_values` round trip five values.
+5. `NodeSettings::from_values` and `field_values` round trip four values.
 6. The gate is Green: `cargo build`, `cargo test`,
    `cargo clippy --all-targets -- -D warnings` and `cargo fmt -- --check`,
    each with the environment values above.
@@ -165,7 +164,7 @@ Use a Linux desktop session.
    ```
 
 4. Open Settings, then Library. Find the Music Index section.
-   Make sure "Relay override" is the last override row, immediately after "Lyrics override".
+   Make sure "Relay override" is the last override row, immediately after "Image cache override".
    The text below the field must say "HitIt uses this base to create broadcast events."
 5. Close HitIt. Remove the temporary folder.
 

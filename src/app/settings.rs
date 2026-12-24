@@ -279,12 +279,12 @@ impl TopApp {
         self.write_node_fields(SettingsVm::default_node_values(), window, cx);
     }
 
-    pub(super) fn node_inputs(&self) -> [&Entity<InputState>; 5] {
-        let [index, image_cache, lyrics, relay] = &self.node_override_inputs;
-        [&self.endpoint_input, index, image_cache, lyrics, relay]
+    pub(super) fn node_inputs(&self) -> [&Entity<InputState>; 4] {
+        let [index, image_cache, relay] = &self.node_override_inputs;
+        [&self.endpoint_input, index, image_cache, relay]
     }
 
-    fn write_node_fields(&self, values: [String; 5], window: &mut Window, cx: &mut Context<Self>) {
+    fn write_node_fields(&self, values: [String; 4], window: &mut Window, cx: &mut Context<Self>) {
         for (input, value) in self.node_inputs().into_iter().zip(values) {
             if input.read(cx).value().as_str() != value {
                 input.update(cx, |input, cx| input.set_value(value, window, cx));
@@ -298,7 +298,7 @@ impl TopApp {
 
     pub(super) fn set_saved_node_fields(
         &mut self,
-        values: [String; 5],
+        values: [String; 4],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -542,7 +542,6 @@ fn settings_content_row(
         SettingsContent::NodeAddress
         | SettingsContent::IndexOverride
         | SettingsContent::ImageCacheOverride
-        | SettingsContent::LyricsOverride
         | SettingsContent::RelayOverride => {
             let input = app.node_inputs()[field.node_field_index()];
             let value = input.read(cx).value();

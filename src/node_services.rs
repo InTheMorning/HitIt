@@ -35,25 +35,24 @@ impl Default for NodeSettings {
 }
 
 impl NodeSettings {
-    pub(crate) fn from_values([node, index, image_cache, lyrics, relay]: [String; 5]) -> Self {
+    pub(crate) fn from_values([node, index, image_cache, relay]: [String; 4]) -> Self {
         let value = |text: String| optional_override(&text).is_some().then_some(text);
         Self {
             node,
             overrides: Overrides {
                 index: value(index),
                 image_cache: value(image_cache),
-                lyrics: value(lyrics),
+                lyrics: None,
                 relay: value(relay),
             },
         }
     }
 
-    pub(crate) fn field_values(&self) -> [String; 5] {
+    pub(crate) fn field_values(&self) -> [String; 4] {
         [
             self.node.clone(),
             self.overrides.index.clone().unwrap_or_default(),
             self.overrides.image_cache.clone().unwrap_or_default(),
-            self.overrides.lyrics.clone().unwrap_or_default(),
             self.overrides.relay.clone().unwrap_or_default(),
         ]
     }
@@ -64,6 +63,7 @@ impl NodeSettings {
 struct StoredOverrides {
     index: Option<String>,
     image_cache: Option<String>,
+    #[serde(skip)]
     lyrics: Option<String>,
     #[serde(default)]
     relay: Option<String>,
@@ -271,7 +271,7 @@ pub(crate) fn check_settings(node: &str, overrides: &Overrides) -> Result<NodeSe
         overrides: Overrides {
             index: check_override(overrides.index.as_deref(), Service::Index)?,
             image_cache: check_override(overrides.image_cache.as_deref(), Service::ImageCache)?,
-            lyrics: check_override(overrides.lyrics.as_deref(), Service::Lyrics)?,
+            lyrics: None,
             relay: check_override(overrides.relay.as_deref(), Service::Relay)?,
         },
     })
@@ -626,7 +626,7 @@ pub(crate) mod tests {
         let legacy = serde_json::json!({
             "settings": {
                 "node": settings.node,
-                "overrides": {"index": null, "image_cache": null, "lyrics": null}
+                "overrides": {"index": null, "image_cache": null, "lyrics": "https://old.example"}
             },
             "services": {"index": INDEX, "image_cache": null, "lyrics": null},
             "read_at": now

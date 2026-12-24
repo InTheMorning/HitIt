@@ -161,7 +161,6 @@ pub(crate) enum SettingsContent {
     NodeAddress,
     IndexOverride,
     ImageCacheOverride,
-    LyricsOverride,
     RelayOverride,
     MusicDirectory,
     FlacPath,
@@ -202,21 +201,19 @@ impl SettingsContent {
     }
 
     /// The fields of the Settings draft, which one Save writes.
-    pub(crate) const DRAFT_FIELDS: [Self; 7] = [
+    pub(crate) const DRAFT_FIELDS: [Self; 6] = [
         Self::Scale,
         Self::Theme,
         Self::NodeAddress,
         Self::IndexOverride,
         Self::ImageCacheOverride,
-        Self::LyricsOverride,
         Self::RelayOverride,
     ];
 
-    pub(crate) const NODE_FIELDS: [Self; 5] = [
+    pub(crate) const NODE_FIELDS: [Self; 4] = [
         Self::NodeAddress,
         Self::IndexOverride,
         Self::ImageCacheOverride,
-        Self::LyricsOverride,
         Self::RelayOverride,
     ];
 
@@ -229,10 +226,10 @@ impl SettingsContent {
 
     fn for_service(service: Option<Service>) -> Self {
         match service {
-            None => Self::NodeAddress,
+            // HitIt gives no lyrics override (musicindex ADR 0157 R-NODE-4 item 5).
+            None | Some(Service::Lyrics) => Self::NodeAddress,
             Some(Service::Index) => Self::IndexOverride,
             Some(Service::ImageCache) => Self::ImageCacheOverride,
-            Some(Service::Lyrics) => Self::LyricsOverride,
             Some(Service::Relay) => Self::RelayOverride,
         }
     }
@@ -254,7 +251,6 @@ impl SettingsContent {
             Self::NodeAddress
             | Self::IndexOverride
             | Self::ImageCacheOverride
-            | Self::LyricsOverride
             | Self::RelayOverride => Some(SettingsRowControl::TextField),
             Self::MusicDirectory | Self::FlacPath => Some(SettingsRowControl::ValueAndAction),
             Self::MpvStatus
@@ -274,7 +270,6 @@ impl SettingsContent {
             Self::NodeAddress => "Node address",
             Self::IndexOverride => "Index override",
             Self::ImageCacheOverride => "Image cache override",
-            Self::LyricsOverride => "Lyrics override",
             Self::RelayOverride => "Relay override",
             Self::MusicDirectory => "Music directory",
             Self::FlacPath => "Audio converter",
@@ -299,7 +294,6 @@ impl SettingsContent {
             Self::CachedFiles => "Files that a Library removal moved out of the music folder. Delete removes a file for good.",
             Self::IndexOverride => "HitIt uses this base for Index requests.",
             Self::ImageCacheOverride => "HitIt stores this base for a later image cache client.",
-            Self::LyricsOverride => "HitIt stores this base for a later lyrics client.",
             Self::RelayOverride => "HitIt uses this base to create broadcast events.",
             Self::MpvStatus
             | Self::BackgroundReports
@@ -422,7 +416,7 @@ pub(crate) struct SettingsVm {
     views: [MaintenanceView; 4],
     /// The touched flag of the node address (ADR 0120 Decision 6 item 2).
     endpoint_required: RequiredFieldState,
-    saved_node_values: [String; 5],
+    saved_node_values: [String; 4],
     node_checking: bool,
     node_error: Option<(SettingsContent, String)>,
 }
@@ -682,16 +676,16 @@ impl SettingsVm {
         }]
     }
 
-    pub(crate) fn default_node_values() -> [String; 5] {
+    pub(crate) fn default_node_values() -> [String; 4] {
         NodeSettings::default().field_values()
     }
 
-    pub(crate) fn set_saved_node_values(&mut self, values: [String; 5]) {
+    pub(crate) fn set_saved_node_values(&mut self, values: [String; 4]) {
         self.saved_node_values = values;
         self.clear_node_errors();
     }
 
-    pub(crate) fn saved_node_values(&self) -> &[String; 5] {
+    pub(crate) fn saved_node_values(&self) -> &[String; 4] {
         &self.saved_node_values
     }
 
@@ -898,7 +892,6 @@ mod tests {
             "https://node.example".into(),
             "https://index-override.example".into(),
             "https://cache-override.example".into(),
-            "https://lyrics-override.example".into(),
             "https://relay-override.example".into(),
         ];
         let draft = NodeSettings::from_values(values.clone());
@@ -931,7 +924,6 @@ mod tests {
                 musicindex_node::DEFAULT_NODE.to_owned(),
                 String::new(),
                 String::new(),
-                String::new(),
                 String::new()
             ],
         );
@@ -957,7 +949,6 @@ mod tests {
         let draft = NodeSettings::from_values([
             "https://node.example".into(),
             "https://override.example".into(),
-            String::new(),
             String::new(),
             String::new(),
         ]);
@@ -997,7 +988,6 @@ mod tests {
             String::new(),
             "bad-address".into(),
             String::new(),
-            String::new(),
         ]);
         let network = crate::node_services::tests::FakeNetwork::good(200);
         vm.begin_node_check();
@@ -1015,6 +1005,20 @@ mod tests {
     }
 
     #[test]
+    fn adr_0130_settings_expose_no_lyrics_override() {
+        let section = SettingsGroup::Library
+            .sections()
+            .iter()
+            .find(|section| section.heading == "Music Index")
+            .unwrap();
+        assert_eq!(section.rows, SettingsContent::NODE_FIELDS);
+        assert!(SettingsContent::NODE_FIELDS
+            .iter()
+            .chain(&SettingsContent::DRAFT_FIELDS)
+            .all(|field| !field.label().contains("Lyrics")));
+    }
+
+    #[test]
     fn adr_0130_relay_override_is_last_and_has_its_own_error_row() {
         let section = SettingsGroup::Library
             .sections()
@@ -1022,7 +1026,7 @@ mod tests {
             .find(|section| section.heading == "Music Index")
             .unwrap();
         assert!(section.rows.ends_with(&[
-            SettingsContent::LyricsOverride,
+            SettingsContent::ImageCacheOverride,
             SettingsContent::RelayOverride
         ]));
         assert_eq!(SettingsContent::RelayOverride.label(), "Relay override");

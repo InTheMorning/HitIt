@@ -1526,10 +1526,10 @@ The main session did not walk V1 and V2 on Xvfb, because the sheet needs a paire
 [Task 001](tasks/adr-0130-task-001-node-address-and-service-bases.md) is implemented.
 Operator checks V1 and V2 remain open.
 
-- V1: Settings, Library, shows "Node address" with "Reset", and the rows "Index override", "Image cache override" and "Lyrics override" below it.
+- V1: Settings, Library, shows "Node address" with "Reset", and the rows "Index override", "Image cache override" and "Relay override" below it.
 - V2: Type `https://example.invalid` in "Node address" and click Save. The field shows the cause below it, and the field gets the old value again.
 
-The main session walked V1 and V2 on Xvfb on 2026-12-21. V1 and V2 were Green. These results close no operator gate.
+The main session walked V1 and V2 on Xvfb on 2026-12-21. V1 and V2 were Green. These results close no operator gate. The main session walked V1 again on 2026-12-24, after the change of the override rows. V1 was Green.
 
 ## 77. ADR 0130 Task 002 Relay Override - 2026-12-21
 

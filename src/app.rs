@@ -190,7 +190,7 @@ pub struct TopApp {
     /// `global_search_input` at the next render (ADR 0084 task 030, D5).
     pending_toolbar_search: PendingToolbarSearchText,
     endpoint_input: Entity<InputState>,
-    node_override_inputs: [Entity<InputState>; 4],
+    node_override_inputs: [Entity<InputState>; 3],
     node_refresh: Option<tokio_util::sync::CancellationToken>,
     pending_node_refresh: Option<crate::node_services::StoredBases>,
     music_dir_input: Entity<InputState>,

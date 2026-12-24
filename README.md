@@ -96,7 +96,7 @@ Settings has four tabs:
 - `Audio`: `Show player` has `Show player`, `mpv status` and `Test sound`.
 - `Library` has the Music Index settings. `Node address` uses the
   `musicindex_endpoint` key. The optional `Index override`, `Image cache override`,
-  and `Lyrics override` replace their service bases.
+  and `Relay override` replace their service bases.
   `Files` has `Music directory` (`music_dir`) and `Audio converter` (`flac_path`).
   `Audio cache` has `Cached files`.
 - `Diagnostics`: the version line has `Copy`.

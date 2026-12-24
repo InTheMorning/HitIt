@@ -256,7 +256,6 @@ pub(crate) fn configuration_dependency(field: &str) -> Dependency {
         "musicindex_endpoint"
         | "musicindex_index_override"
         | "musicindex_image_cache_override"
-        | "musicindex_lyrics_override"
         | "musicindex_relay_override" => Dependency::MusicIndex,
         "playback" | "playback.driver" | "playback.mpv_path" => Dependency::Playback,
         "broadcast" | "broadcast.hosts" | "broadcast.selected_host" => Dependency::Publisher,

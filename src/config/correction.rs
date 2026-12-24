@@ -18,13 +18,12 @@ use crate::node_services;
 pub(crate) struct CorrectionField(pub(crate) &'static str);
 
 impl CorrectionField {
-    pub(crate) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self("music_dir"),
         Self("db_path"),
         Self("musicindex_endpoint"),
         Self("musicindex_index_override"),
         Self("musicindex_image_cache_override"),
-        Self("musicindex_lyrics_override"),
         Self("musicindex_relay_override"),
         Self("flac_path"),
         Self("ui_scale"),
@@ -57,7 +56,6 @@ impl CorrectionField {
                 | "musicindex_endpoint"
                 | "musicindex_index_override"
                 | "musicindex_image_cache_override"
-                | "musicindex_lyrics_override"
                 | "musicindex_relay_override"
                 | "flac_path"
                 | "ui_scale"

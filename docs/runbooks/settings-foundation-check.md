@@ -141,7 +141,7 @@ The fixture supplies local tracks. Close the normal app first.
                    music_dir=str(root / 'music'), theme_profile='dark', ui_scale='medium')
    assert all(after.get(key) == value for key, value in expected.items()), after
    assert 'flac_path' not in after, 'Defaults did not clear flac'
-   for key in ('musicindex_index_override', 'musicindex_image_cache_override', 'musicindex_lyrics_override'):
+   for key in ('musicindex_index_override', 'musicindex_image_cache_override', 'musicindex_relay_override'):
        assert key not in after, key
    for key in (*expected, 'flac_path', 'workspace', 'workspace_layout'):
        before.pop(key, None)
