@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use crate::view_models::format::fmt_duration;
 use crate::view_models::text_filter::{contains_normalized, normalize};
 use crate::view_models::workspace::FrameChromeButtonDisplay;
@@ -43,25 +44,25 @@ impl TransportState {
 
     /// Returns the visible play/pause command label.
     #[must_use]
-    pub(crate) const fn play_pause_label(self) -> &'static str {
+    pub(crate) fn play_pause_label(self) -> &'static str {
         match self {
-            Self::Playing => "Pause",
-            Self::Paused => "Resume",
-            Self::Stopped | Self::Empty => "Start",
-            Self::Failed => "Retry",
-            Self::Starting => "Starting",
+            Self::Playing => label("playlist-player-pause"),
+            Self::Paused => label("playlist-player-resume"),
+            Self::Stopped | Self::Empty => label("playlist-player-start"),
+            Self::Failed => label("playlist-player-retry"),
+            Self::Starting => label("playlist-player-starting"),
         }
     }
 
     /// Returns the play/pause command accessibility label.
     #[must_use]
-    pub(crate) const fn play_pause_a11y_label(self) -> &'static str {
+    pub(crate) fn play_pause_a11y_label(self) -> &'static str {
         match self {
-            Self::Playing => "Pause Show",
-            Self::Paused => "Resume Show",
-            Self::Stopped | Self::Failed => "Start Show",
-            Self::Empty => "No Show cue is loaded",
-            Self::Starting => "Starting Show",
+            Self::Playing => label("playlist-player-pause-accessible"),
+            Self::Paused => label("playlist-player-resume-accessible"),
+            Self::Stopped | Self::Failed => label("playlist-player-start-accessible"),
+            Self::Empty => label("playlist-player-no-cue-accessible"),
+            Self::Starting => label("playlist-player-starting-accessible"),
         }
     }
 }
@@ -116,36 +117,36 @@ impl ShowActionsDisplay {
         Self {
             start: ShowActionDisplay {
                 availability: available(start),
-                label: "Start",
-                a11y_label: "Start Show",
+                label: label("playlist-player-start"),
+                a11y_label: label("playlist-player-start-accessible"),
             },
             pause: ShowActionDisplay {
                 availability: available(pause),
-                label: "Pause",
-                a11y_label: "Pause Show",
+                label: label("playlist-player-pause"),
+                a11y_label: label("playlist-player-pause-accessible"),
             },
             resume: ShowActionDisplay {
                 availability: available(resume),
-                label: "Resume",
-                a11y_label: "Resume Show",
+                label: label("playlist-player-resume"),
+                a11y_label: label("playlist-player-resume-accessible"),
             },
             stop: ShowActionDisplay {
                 availability: available(stop),
-                label: "Stop",
-                a11y_label: "Stop Show",
+                label: label("playlist-player-stop"),
+                a11y_label: label("playlist-player-stop-accessible"),
             },
             select: ShowActionDisplay {
                 availability: available(select),
-                label: "Select",
-                a11y_label: "Select Show cue entry",
+                label: label("playlist-cue-select"),
+                a11y_label: label("playlist-cue-select-accessible"),
             },
             clear: ShowActionDisplay {
                 availability: available(
                     cue_can_clear
                         && matches!(state, TransportState::Stopped | TransportState::Failed),
                 ),
-                label: "Clear",
-                a11y_label: "Clear Show cue",
+                label: label("playlist-cue-clear"),
+                a11y_label: label("playlist-cue-clear-accessible"),
             },
         }
     }
@@ -189,11 +190,11 @@ pub(crate) enum QueueUnavailableReason {
 }
 
 impl QueueUnavailableReason {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::NotInLibrary => "Not in Library",
-            Self::NotDownloaded => "Not downloaded",
-            Self::MissingFile => "File missing",
+            Self::NotInLibrary => label("playlist-cue-outside-library"),
+            Self::NotDownloaded => label("playlist-cue-no-download"),
+            Self::MissingFile => label("playlist-cue-missing-file"),
         }
     }
 }
@@ -258,7 +259,10 @@ impl QueueRowDisplay {
     /// ADR 0080 R-LIST-2).
     #[must_use]
     pub(crate) fn drag_handle_a11y_label(&self) -> String {
-        format!("Drag \"{}\" to a new place in the cue", self.title)
+        message(
+            "playlist-cue-drag-accessible",
+            &[("title", self.title.as_str().into())],
+        )
     }
 
     /// Whether "Play next" shows on this row: a row after the next row,
@@ -274,7 +278,7 @@ impl QueueRowDisplay {
         let title = input
             .title
             .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "Untitled track".to_string());
+            .unwrap_or_else(|| label("playlist-download-track-untitled").to_string());
         let duration_label = input
             .duration_seconds
             .filter(|seconds| *seconds > 0)
@@ -286,9 +290,16 @@ impl QueueRowDisplay {
             input.now_playing,
         );
         let unavailable_label = input.unavailable_reason.map(QueueUnavailableReason::label);
-        let a11y_label = unavailable_label.map_or(a11y_label.clone(), |reason| {
-            format!("{a11y_label}. Unavailable: {reason}")
-        });
+        let a11y_label = match unavailable_label {
+            Some(reason) => message(
+                "playlist-cue-unavailable-accessible",
+                &[
+                    ("description", a11y_label.into()),
+                    ("reason", reason.into()),
+                ],
+            ),
+            None => a11y_label,
+        };
 
         Self {
             track_id: input.id,
@@ -315,8 +326,9 @@ impl QueueRowDisplay {
 
 /// The text below the cue while the Show plays or is paused (ADR 0106
 /// Decision 2).
-pub(crate) const CUE_MOVE_HINT: &str =
-    "Drag a row that did not play, or select \"Play next\". The playing track does not stop.";
+fn cue_move_hint() -> &'static str {
+    label("playlist-cue-move-hint")
+}
 
 /// Where a moved cue entry goes (ADR 0106 Decision 2).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -353,7 +365,7 @@ fn mark_cue_rows(rows: &mut [QueueRowDisplay], state: TransportState, position_m
             Some(_) => CueRowMove::MovableWithPlayNext,
         };
         if index < current {
-            row.state_label = Some("Played".to_owned());
+            row.state_label = Some(label("playlist-cue-played").to_owned());
         } else if index == current {
             row.state_label = Some(playing_label(row.duration_seconds, position_ms));
         }
@@ -364,9 +376,12 @@ fn playing_label(duration_seconds: Option<i64>, position_ms: Option<i64>) -> Str
     match (duration_seconds.filter(|seconds| *seconds > 0), position_ms) {
         (Some(duration), Some(position)) => {
             let left = (duration - position / 1000).max(0);
-            format!("Playing, {} left", fmt_duration(left))
+            message(
+                "playlist-cue-playing-time",
+                &[("duration", fmt_duration(left).into())],
+            )
         }
-        _ => "Playing".to_owned(),
+        _ => label("playlist-cue-playing").to_owned(),
     }
 }
 
@@ -410,17 +425,17 @@ impl TransportDisplay {
             play_pause_state: state,
             skip_previous: FrameChromeButtonDisplay::new(
                 "queue-transport-previous",
-                "Previous track",
+                label("playlist-player-previous"),
                 !can_skip_previous,
             ),
             skip_next: FrameChromeButtonDisplay::new(
                 "queue-transport-next",
-                "Next track",
+                label("playlist-player-next"),
                 !can_skip_next,
             ),
             stop: FrameChromeButtonDisplay::new(
                 "queue-transport-stop",
-                "Stop Show",
+                label("playlist-player-stop-accessible"),
                 !matches!(
                     state,
                     TransportState::Playing | TransportState::Paused | TransportState::Failed
@@ -560,12 +575,11 @@ impl QueueNowPlayingPageVm {
         availability: Result<(), crate::application::capability::ExecutionUnavailable>,
     ) {
         if availability.is_err() {
-            self.transport.play_pause_label = "Repair playback";
-            self.transport.play_pause_a11y_label = "Repair playback for the original track";
+            self.transport.play_pause_label = label("playlist-player-repair");
+            self.transport.play_pause_a11y_label = label("playlist-player-repair-accessible");
             self.transport.skip_previous.a11y_label =
-                "Repair playback before the original previous-track action";
-            self.transport.skip_next.a11y_label =
-                "Repair playback before the original next-track action";
+                label("playlist-player-repair-previous-accessible");
+            self.transport.skip_next.a11y_label = label("playlist-player-repair-next-accessible");
         }
     }
     /// Creates a queue page builder.
@@ -669,7 +683,7 @@ impl QueueNowPlayingPageVmBuilder {
                 self.transport_state,
                 TransportState::Playing | TransportState::Paused
             ))
-        .then_some(CUE_MOVE_HINT);
+        .then(cue_move_hint);
         let cue_can_clear = self.has_cue && matches!(self.transport_state, TransportState::Stopped);
         QueueNowPlayingPageVm {
             all_rows: rows.clone(),
@@ -685,7 +699,7 @@ impl QueueNowPlayingPageVmBuilder {
             actions: ShowActionsDisplay::for_state(self.transport_state, cue_can_clear),
             cue_can_clear,
             cue_move_hint,
-            empty_label: "Queue is empty",
+            empty_label: label("playlist-cue-empty"),
         }
     }
 }
@@ -709,25 +723,91 @@ fn queue_row_a11y_label(
     duration: Option<&str>,
     now_playing: bool,
 ) -> String {
-    let mut parts = Vec::new();
-    if now_playing {
-        parts.push("Now playing".to_string());
+    let title_only = [("title", title.into())];
+    match (
+        now_playing,
+        artist.filter(|artist| !artist.trim().is_empty()),
+        duration,
+    ) {
+        (false, None, None) => title.to_owned(),
+        (true, None, None) => message("playlist-cue-row-current", &title_only),
+        (false, Some(artist), None) => message(
+            "playlist-cue-row-with-artist",
+            &[("title", title.into()), ("artist", artist.into())],
+        ),
+        (false, None, Some(duration)) => message(
+            "playlist-cue-row-with-duration",
+            &[("title", title.into()), ("duration", duration.into())],
+        ),
+        (true, Some(artist), None) => message(
+            "playlist-cue-row-current-with-artist",
+            &[("title", title.into()), ("artist", artist.into())],
+        ),
+        (true, None, Some(duration)) => message(
+            "playlist-cue-row-current-with-duration",
+            &[("title", title.into()), ("duration", duration.into())],
+        ),
+        (false, Some(artist), Some(duration)) => message(
+            "playlist-cue-row-with-artist-and-duration",
+            &[
+                ("title", title.into()),
+                ("artist", artist.into()),
+                ("duration", duration.into()),
+            ],
+        ),
+        (true, Some(artist), Some(duration)) => message(
+            "playlist-cue-row-current-with-artist-and-duration",
+            &[
+                ("title", title.into()),
+                ("artist", artist.into()),
+                ("duration", duration.into()),
+            ],
+        ),
     }
-    parts.push(title.to_string());
-    if let Some(artist) = artist {
-        if !artist.trim().is_empty() {
-            parts.push(format!("by {artist}"));
-        }
-    }
-    if let Some(duration) = duration {
-        parts.push(duration.to_string());
-    }
-    parts.join(", ")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0162_cue_row_accessible_forms() {
+        let title = "Song";
+        let artist = Some("Ada");
+        let duration = Some("3:45");
+        for (current, artist, duration, expected) in [
+            (false, None, None, "Song"),
+            (false, artist, None, "Song, by Ada"),
+            (false, None, duration, "Song, 3:45"),
+            (false, artist, duration, "Song, by Ada, 3:45"),
+            (true, None, None, "Now playing, Song"),
+            (true, artist, None, "Now playing, Song, by Ada"),
+            (true, None, duration, "Now playing, Song, 3:45"),
+            (true, artist, duration, "Now playing, Song, by Ada, 3:45"),
+        ] {
+            assert_eq!(
+                queue_row_a11y_label(title, artist, duration, current),
+                expected
+            );
+        }
+        let row = QueueRowDisplay::from_track(QueueTrackInput {
+            title: Some(title.to_owned()),
+            unavailable_reason: Some(QueueUnavailableReason::MissingFile),
+            ..QueueTrackInput::default()
+        });
+        assert_eq!(row.a11y_label, "Song. Unavailable: File missing");
+        assert_eq!(
+            row.drag_handle_a11y_label(),
+            "Drag \"Song\" to a new place in the cue"
+        );
+    }
+
+    #[test]
+    fn adr_0162_cue_playing_time_forms() {
+        assert_eq!(playing_label(Some(225), Some(0)), "Playing, 3:45 left");
+        assert_eq!(playing_label(None, Some(0)), "Playing");
+        assert_eq!(playing_label(Some(225), None), "Playing");
+    }
 
     #[test]
     fn unavailable_reasons_have_distinct_labels() {
@@ -1034,7 +1114,7 @@ mod tests {
             .map(QueueRowDisplay::can_move)
             .collect::<Vec<_>>();
         assert_eq!(movable, [false, false, false, true, true]);
-        assert_eq!(vm.cue_move_hint, Some(CUE_MOVE_HINT));
+        assert_eq!(vm.cue_move_hint, Some("Drag a row that did not play, or select \"Play next\". The playing track does not stop."));
         assert_eq!(vm.key_move_index(103, true), None);
         assert_eq!(vm.key_move_index(103, false), Some(4));
         assert_eq!(vm.key_move_index(104, true), Some(3));

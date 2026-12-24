@@ -15,6 +15,7 @@ use musicindex_publisher::roles::{known_roles as agreed_known_roles, role_label,
 use musicindex_publisher::row_text::RowDot;
 
 use crate::api::{Feed, PlaylistPublisherRow, PublisherRelationship, RoleAgreement};
+use crate::localization::{label, message};
 use crate::view_models::artist_identity::UNKNOWN_ARTIST_TEXT;
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::role_words::{known_roles, KnownRole};
@@ -23,15 +24,17 @@ use crate::view_models::role_words::{known_roles, KnownRole};
 /// names (Stophammer ADR 0082 Decision 2).
 const MUSIC_TO_PUBLISHER: &str = "music_to_publisher";
 
-/// The label of the Curator row of a playlist page (R-CURATOR-4).
-pub(crate) const CURATOR_ROW_LABEL: &str = "Curator";
-/// The note after the author text of a playlist with a one-way link
-/// (R-CURATOR-4 item 2), and after a row of "Other playlists" with
-/// `unconfirmed_publisher` (musicindex ADR 0119 R-CURATOR-7).
-pub(crate) const CLAIM_NOTE: &str = "(claim)";
-/// The heading of the last group of the Public playlists list
-/// (musicindex ADR 0119 R-CURATOR-7).
-pub(crate) const OTHER_PLAYLISTS_HEADING: &str = "Other playlists";
+/// The author of a playlist with a one-way link.
+pub(crate) fn claim_author(author: &str) -> String {
+    if author.is_empty() {
+        label("playlist-curator-claim-note").to_owned()
+    } else {
+        message(
+            "playlist-curator-author-claim",
+            &[("author", author.into())],
+        )
+    }
+}
 
 /// The route state of playlist publishers (musicindex ADR 0119).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -146,16 +149,9 @@ impl PlaylistCurators {
                 let badge = CuratorBadgeVm::of(publisher.label);
                 let count = publisher.count_text;
                 let date = publisher.newest_playlist_at.and_then(fmt_date);
-                let secondary_text = std::iter::once(badge.word.clone())
-                    .chain(count.clone())
-                    .chain(date)
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                let description = std::iter::once(publisher.title.clone())
-                    .chain(Some(badge.word.clone()))
-                    .chain(count)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let secondary_text = curator_detail(&badge.word, count.as_deref(), date.as_deref());
+                let a11y_label =
+                    curator_row_accessible(&publisher.title, &badge.word, count.as_deref());
                 PublicPlaylistCuratorVm {
                     badge,
                     row: DestinationListRowVm {
@@ -165,7 +161,7 @@ impl PlaylistCurators {
                         ),
                         label: publisher.title.clone(),
                         secondary_text,
-                        a11y_label: format!("{description}. Open the feed page"),
+                        a11y_label,
                         thumbnail_href: None,
                         art: Some(CollectionArtVm::resolve(
                             image_url,
@@ -218,6 +214,49 @@ impl CuratorBadgeVm {
     }
 }
 
+pub(crate) fn curator_row_label() -> &'static str {
+    label("playlist-curator-row-label")
+}
+
+fn curator_detail(role: &str, count: Option<&str>, date: Option<&str>) -> String {
+    match (count, date) {
+        (Some(count), Some(date)) => message(
+            "playlist-curator-with-count-and-date",
+            &[
+                ("role", role.into()),
+                ("count", count.into()),
+                ("date", date.into()),
+            ],
+        ),
+        (Some(count), None) => message(
+            "playlist-curator-with-count",
+            &[("role", role.into()), ("count", count.into())],
+        ),
+        (None, Some(date)) => message(
+            "playlist-curator-with-date",
+            &[("role", role.into()), ("date", date.into())],
+        ),
+        (None, None) => role.to_owned(),
+    }
+}
+
+fn curator_row_accessible(title: &str, role: &str, count: Option<&str>) -> String {
+    match count {
+        Some(count) => message(
+            "playlist-curator-list-with-count-accessible",
+            &[
+                ("title", title.into()),
+                ("role", role.into()),
+                ("count", count.into()),
+            ],
+        ),
+        None => message(
+            "playlist-curator-list-accessible",
+            &[("title", title.into()), ("role", role.into())],
+        ),
+    }
+}
+
 /// The Curator row of a playlist page (R-CURATOR-4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PlaylistCuratorVm {
@@ -229,7 +268,7 @@ pub(crate) enum PlaylistCuratorVm {
         a11y_label: String,
     },
     /// No confirmed link: the author text of the playlist. It ends with
-    /// [`CLAIM_NOTE`] for a one-way link.
+    /// a claim note for a one-way link.
     Author { text: String },
 }
 
@@ -282,7 +321,10 @@ impl PlaylistCuratorFacts {
                 feed_guid: link.feed_guid.clone(),
                 title: link.title.clone(),
                 badge: CuratorBadgeVm::of(role_label(&roles)),
-                a11y_label: format!("Curator, {}. Open the feed page", link.title),
+                a11y_label: message(
+                    "playlist-curator-page-accessible",
+                    &[("title", link.title.as_str().into())],
+                ),
             });
         }
         let one_way = self.link.as_ref().is_some_and(|link| !link.two_way);
@@ -290,11 +332,7 @@ impl PlaylistCuratorFacts {
             .author
             .clone()
             .or_else(|| self.link.as_ref().map(|link| link.title.clone()))?;
-        let text = if one_way {
-            format!("{text} {CLAIM_NOTE}")
-        } else {
-            text
-        };
+        let text = if one_way { claim_author(&text) } else { text };
         Some(PlaylistCuratorVm::Author { text })
     }
 }
@@ -359,6 +397,30 @@ fn non_empty(value: Option<&str>) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0162_curator_row_detail_forms() {
+        let role = "Curator";
+        let count = Some("2 playlists");
+        let date = Some("Mar 1, 2026");
+        assert_eq!(curator_detail(role, None, None), "Curator");
+        assert_eq!(curator_detail(role, count, None), "Curator · 2 playlists");
+        assert_eq!(curator_detail(role, None, date), "Curator · Mar 1, 2026");
+        assert_eq!(
+            curator_detail(role, count, date),
+            "Curator · 2 playlists · Mar 1, 2026"
+        );
+        assert_eq!(
+            curator_row_accessible("Ada", role, None),
+            "Ada, Curator. Open the feed page"
+        );
+        assert_eq!(
+            curator_row_accessible("Ada", role, count),
+            "Ada, Curator, 2 playlists. Open the feed page"
+        );
+        assert_eq!(claim_author("Ada"), "Ada (claim)");
+        assert_eq!(claim_author(""), "(claim)");
+    }
 
     /// Musicindex ADR 0119 R-CURATOR-8 and ADR 0158 R-AGREED-2: a role that
     /// `HitIt` does not know shows its word with the neutral dot.

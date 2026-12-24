@@ -1,0 +1,103 @@
+# Musicindex ADR 0162 Task 007: The Show Labels
+
+Status: Ready - 2026-12-24.
+
+- Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
+- Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 007.
+- Rules: the section "Area Rules" of [task 002](musicindex-adr-0162-task-002-the-shell-labels.md#area-rules).
+
+## Goal
+
+Each shown text of the Show page, its cards, its panel, its dialogs, the Event report and the audition player comes from `src/assets/locales/en/show.ftl`.
+
+## Base components
+
+| Component | Status | Location | Reason |
+|---|---|---|---|
+| Label module | extend | `src/localization.rs` | `label` and `message` give each text. The list `ENGLISH_FILES` gets the new file |
+| English file of the area | new | `src/assets/locales/en/show.ftl` | Searched `src/assets/locales/en/`: it has no file for the Show page, and the first part of a key is the name of its file |
+| Player and playlist messages | reuse | `src/assets/locales/en/playlist.ftl` | A label with the same words and the same function has its key there |
+| Shell messages | reuse | `src/assets/locales/en/shell.ftl` | A label with the same words and the same function has its key there |
+| Library messages | reuse | `src/assets/locales/en/library.ftl` | A label with the same words and the same function has its key there |
+| Item messages | reuse | `src/assets/locales/en/item.ftl` | A label with the same words and the same function has its key there |
+| Key guards | reuse | `tests/architecture_tests.rs` | The `adr_0162_*` guards of task 001 check each key |
+| Example of a command text and a shown text | reuse | `src/app/playback_bar.rs` | `playback_command_status` keeps the English command message apart from the shown text |
+
+## Scope
+
+Run 1, the Show view model:
+
+- `src/view_models/show.rs`.
+
+Run 2, the Show commands, dialogs and panel:
+
+- `src/app/show.rs`, `src/app/show_mixxx.rs`, `src/app/show_instance.rs`.
+- `src/ui/composites/show_detail_panel.rs`, `src/ui/shells/show.rs`.
+
+Run 3, the Event report and the audition player:
+
+- `src/view_models/show/event_report.rs`.
+- `src/view_models/audition.rs`, `src/audition_owner.rs`, `src/application/commands/audition.rs`, `src/runtime/audition_polling.rs`.
+
+Not in this packet: the files `studio*.rs` (packet 008), and `src/view_models/audio_setup.rs` and the DJ grants panel (packet 009). The files in `src/broadcast/` give causes. Report a text of theirs that a view shows as a full sentence.
+
+## Special Cases
+
+- A state word can also be a key. Before you translate a word such as "Ready", "Failed", "Unknown", "Live", "Dead", "Producer" or "Relay sender", search each comparison, element ID, stored value and command argument that uses it. Keep the English key there, and translate only the shown text.
+- The names of units, instances, targets, hosts, events and files stay as they are. Each one is a named value.
+- A sentence with a service name, such as "Start {label} service" and "Stop the {} of station instance {}", needs one complete message for each service. Use a selector with a fixed English key, for example `relay-sender` and `producer`. Do not put a translated noun into a sentence.
+- "Repair before {}" puts an action into a sentence. Write one complete message for each action.
+- "{action} event {event_id} {direction} target {}" in the Event report is a part of three sentences. Write each sentence completely for attach and for detach.
+- The readiness summary joins parts such as "{no_route_tag} without payment routes". Each part is one message with a count. The separator between the parts is a message too.
+- "{count} Library {}", "{count} tracks", "{count} listeners" and "{} log lines" are messages with a plural selector.
+- Two sentences that a line break joins stay two messages.
+- "Listeners hear …" and each other text of the "Go on air" and "End show" dialogs is a full sentence. Keep each word: ADR 0105 owns the text.
+- A text that starts with "ADR 0111 Decision 4:" or "ADR 0112 Decision 3:" keeps its English words, with the reference.
+- A text in lower case in an error chain is a cause. It stays in English. "database lock poisoned" is an example.
+- A field name in a form, for example "Event ID", is a label. The commands and the file names in a form stay as they are.
+- Find out if HitIt stores, copies or compares the Event report. A stored or compared part stays in English. Report the result.
+- The log lines of a service stay as they are.
+- "No sound is selected. Select a player in Settings, Audio." belongs to packet 009.
+
+## Files To Change
+
+- The files of the run, `src/assets/locales/en/show.ftl`, `src/localization.rs` (only `ENGLISH_FILES`) and their unit tests.
+- A caller of a changed `const`, `const fn` or message type, only for the type change.
+- `tests/architecture_tests.rs`, only when a guard searches for a text that moved. Keep the meaning of the guard, and report it.
+
+Do not change `docs/`, `AGENTS.md`, `Cargo.toml`, `Cargo.lock` or `src/assets/tokens.json`. Do not commit. Do not run the app.
+
+## Acceptance Criteria
+
+Mechanical. Name each new test `adr_0162_*`:
+
+- M1: each existing test of the scope passes with the same English text, except for the reported changes.
+- M2: the tests give the full text of each message with a count, for 1 and 2, and for 0 when the code can give 0.
+- M3: the tests give the full text of each message that replaces joined parts, with one case for each form.
+- M4: the guards of task 001 pass.
+- M5: the main session searches the scope for shown literals and finds none, other than those that the report names.
+
+A count of 1,000 or more now has a separator, for example "1,000". This change is correct (R-LANG-5). Report each existing assertion that it changes.
+
+Checks, one Cargo run at a time:
+
+```bash
+cargo fmt -- --check
+cargo clippy --offline --locked --all-targets -- -D warnings
+cargo test --offline --locked --lib
+cargo test --offline --locked --test architecture_tests
+```
+
+Prose and comments use Simplified Technical English: `/home/citizen/.agents/skills/asd-ste100/SKILL.md`.
+
+## Report
+
+Give each changed English text and each location where you stopped. Give each text that stays in the code, with its cause.
+
+## Visual
+
+The main session walks each run on Xvfb. The texts are the same as before. An agent check does not start, stop or change the private units (ADR 0111 Decision 4).
+
+- V1, run 1: the Show page with an empty cue and with a cue, and each card with its open panel.
+- V2, run 2: the dialogs "Clear the Show cue?", "Make show instance" and "Add reserved event", each closed with its cancel button.
+- V3, run 3: the Event report in the panel of the Live Metadata card.

@@ -12,6 +12,7 @@ use gpui::{
     SharedString, Stateful, Styled, Window,
 };
 
+use crate::localization::label;
 use crate::ui::composites::track_drag::{
     attach_cue_row_drag, drag_handle, insertion_edge, insertion_line, CueRowDragPayload,
 };
@@ -417,28 +418,29 @@ fn row_text(
 /// The "Play next" button and the row menu with the same item (ADR 0106
 /// Decision 2).
 fn play_next_controls(entry_id: i64, handler: &QueueMoveHandler) -> impl IntoElement {
+    let play_next = label("playlist-cue-play-next");
     let button_handler = Rc::clone(handler);
     let menu_handler = Rc::clone(handler);
     let button = Button::styled(
         SharedString::from(format!("queue-play-next-{entry_id}")),
         ControlStyle::RowAction,
     )
-    .label("Play next")
-    .a11y_label("Play next")
+    .label(play_next)
+    .a11y_label(play_next)
     .on_click(move |_, window, cx| {
         button_handler(entry_id, CueMoveTarget::AfterCurrent, window, cx);
     });
     let menu = ContextMenu::new(
         SharedString::from(format!("queue-row-menu-{entry_id}")),
         ContextMenuScope::TrackList,
-        "Cue row actions",
+        label("playlist-cue-row-actions-accessible"),
     )
     .trigger_icon(IconName::More)
     .item(
         ContextMenuItem::new(ContextMenuItemDisplay {
             id: SharedString::from(format!("queue-row-menu-play-next-{entry_id}")),
-            label: "Play next".into(),
-            a11y_label: "Play next".into(),
+            label: play_next.into(),
+            a11y_label: play_next.into(),
             destructive: false,
             disabled: false,
         })

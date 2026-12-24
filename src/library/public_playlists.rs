@@ -57,10 +57,10 @@ use crate::view_models::playlist_curators::{
     PlaylistCuratorOrder, PlaylistCurators, PlaylistPublishersState,
 };
 use crate::view_models::public_playlists::{
-    public_playlist_copy_menu, public_playlist_copy_report, public_playlist_list_items,
-    PublicPlaylistCopyDialogVm, PublicPlaylistCopyName, PublicPlaylistCopyReport,
-    PublicPlaylistListItemVm, PublicPlaylistLoadState, PublicPlaylistPageVm, PublicPlaylistRowVm,
-    COPYING_TEXT, PUBLIC_PLAYLIST_NO_READABLE_TRACKS,
+    copying_text, public_playlist_copy_menu, public_playlist_copy_report,
+    public_playlist_list_items, public_playlist_no_readable_tracks, PublicPlaylistCopyDialogVm,
+    PublicPlaylistCopyName, PublicPlaylistCopyReport, PublicPlaylistListItemVm,
+    PublicPlaylistLoadState, PublicPlaylistPageVm, PublicPlaylistRowVm,
 };
 use crate::view_models::release_page::TrackRowMenuAction;
 
@@ -517,7 +517,7 @@ impl LibraryApp {
                             .unwrap_or_default()
                     }
                     CopyPublicPlaylistResult::NoReadableTracks => {
-                        PUBLIC_PLAYLIST_NO_READABLE_TRACKS.to_owned()
+                        public_playlist_no_readable_tracks().to_owned()
                     }
                 };
                 this.vm.set_status(text.clone());
@@ -828,7 +828,7 @@ impl LibraryApp {
                     .and_then(|report| report.text_on_page(Some(feed_guid)))
                     .map(str::to_owned);
                 let status = if copying {
-                    Some(COPYING_TEXT.to_owned())
+                    Some(copying_text().to_owned())
                 } else {
                     report
                 };

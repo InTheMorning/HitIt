@@ -16,6 +16,7 @@ use gpui_component::input::{Input, InputState};
 use gpui_component::WindowExt;
 
 use crate::library::LibraryApp;
+use crate::localization::label;
 use crate::ui::composites::content_tile::tile_text_line;
 use crate::ui::composites::list_row::RowMenu;
 use crate::ui::composites::page_scroll_content::page_scroll_content;
@@ -39,11 +40,12 @@ use crate::ui::tokens::{FontSize, SemanticColor};
 use crate::view_models::collection_art::CollectionKind;
 use crate::view_models::library::DestinationListRowVm;
 use crate::view_models::playlist_curators::{
-    CuratorBadgeVm, PlaylistCuratorVm, PlaylistGroupHeadingVm, CURATOR_ROW_LABEL,
+    curator_row_label, CuratorBadgeVm, PlaylistCuratorVm, PlaylistGroupHeadingVm,
 };
 use crate::view_models::public_playlists::{
+    copy_cancel_label, copy_confirm_label, copy_dialog_title, public_playlist_item_label,
     PublicPlaylistCopyDialogVm, PublicPlaylistItemVm, PublicPlaylistListItemVm,
-    PublicPlaylistPageVm, COPY_CANCEL_LABEL, COPY_CONFIRM_LABEL, COPY_DIALOG_TITLE,
+    PublicPlaylistPageVm,
 };
 use crate::view_models::workspace::NavigationPathStart;
 
@@ -67,7 +69,7 @@ pub(crate) fn public_playlist_copy_dialog(
         crate::ui::primitives::fit_probe::PanelBorder::Dialog,
     ));
     dialog
-        .title(COPY_DIALOG_TITLE)
+        .title(copy_dialog_title())
         .overlay_closable(false)
         .close_button(false)
         .on_cancel(move |_, _window, cx| {
@@ -107,8 +109,8 @@ pub(crate) fn public_playlist_copy_dialog(
                                 ControlStyle::Neutral,
                             )
                             .size(ButtonSize::Md)
-                            .label(COPY_CANCEL_LABEL)
-                            .a11y_label("Cancel the copy to My Playlists")
+                            .label(copy_cancel_label())
+                            .a11y_label(label("playlist-copy-cancel-accessible"))
                             .on_click(move |_, window, cx| {
                                 let _ = button_cancel_weak
                                     .update(cx, LibraryApp::cancel_public_playlist_copy);
@@ -121,8 +123,8 @@ pub(crate) fn public_playlist_copy_dialog(
                                 ControlStyle::Primary,
                             )
                             .size(ButtonSize::Md)
-                            .label(COPY_CONFIRM_LABEL)
-                            .a11y_label("Copy the public playlist to My Playlists")
+                            .label(copy_confirm_label())
+                            .a11y_label(label("playlist-copy-confirm-accessible"))
                             .on_click(move |_, window, cx| {
                                 let copied = confirm_weak
                                     .update(cx, LibraryApp::submit_public_playlist_copy)
@@ -283,7 +285,7 @@ pub(crate) fn render_public_playlist_item(
     art: CollectionArtImage,
     cx: &mut Context<LibraryApp>,
 ) -> AnyElement {
-    let label = format!("{}. {}", item.number, item.label);
+    let label = public_playlist_item_label(item.number, &item.label);
     let row =
         ListRow::new(SharedString::from(item.element_id.clone())).a11y_label(ListRowA11yLabel {
             label: SharedString::from(item.a11y_label.clone()),
@@ -328,7 +330,7 @@ pub(crate) fn render_public_playlist_loading() -> AnyElement {
         .justify_center()
         .p(spacing::LG)
         .child(
-            Label::new("Loading playlist")
+            Label::new(label("playlist-public-page-loading"))
                 .size(FontSize::Caption)
                 .color(SemanticColor::TertiaryLabel),
         )
@@ -348,12 +350,12 @@ pub(crate) fn render_public_playlist_not_indexed() -> AnyElement {
         .gap(spacing::XS)
         .p(spacing::LG)
         .child(
-            Label::new("Not indexed")
+            Label::new(label("playlist-public-not-indexed"))
                 .size(FontSize::Caption)
                 .color(SemanticColor::SecondaryLabel),
         )
         .child(
-            Label::new("Music Index does not hold this feed.")
+            Label::new(label("playlist-public-feed-missing"))
                 .size(FontSize::Micro)
                 .color(SemanticColor::TertiaryLabel),
         )
@@ -376,7 +378,7 @@ pub(crate) fn render_public_playlist_failed(
         .gap(spacing::XS)
         .p(spacing::LG)
         .child(
-            Label::new("Music Index did not answer the playlist request.")
+            Label::new(label("playlist-public-load-failed"))
                 .size(FontSize::Caption)
                 .color(SemanticColor::Danger),
         )
@@ -390,8 +392,8 @@ pub(crate) fn render_public_playlist_failed(
                 SharedString::from("music-public-playlist-retry"),
                 ControlStyle::Neutral,
             )
-            .label("Try again")
-            .a11y_label("Send the Music Index playlist request again")
+            .label(label("library-index-retry"))
+            .a11y_label(label("playlist-public-retry-accessible"))
             .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.retry_public_playlist(cx);
             })),
@@ -494,7 +496,7 @@ pub(crate) fn render_playlist_curator_row(
         .items_center()
         .gap(spacing::SM)
         .child(
-            Label::new(CURATOR_ROW_LABEL)
+            Label::new(curator_row_label())
                 .size(FontSize::Caption)
                 .color(SemanticColor::SecondaryLabel),
         );

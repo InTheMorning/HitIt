@@ -1148,7 +1148,7 @@ impl LibraryApp {
         );
         let public_playlist_copy_input = cx.new(|cx: &mut Context<InputState>| {
             InputState::new(window, cx)
-                .placeholder(crate::view_models::public_playlists::COPY_NAME_PLACEHOLDER)
+                .placeholder(crate::view_models::public_playlists::copy_name_placeholder())
         });
         let public_playlist_copy_sub = cx.subscribe_in(
             &public_playlist_copy_input,

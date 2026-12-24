@@ -11,6 +11,7 @@ use crate::application::commands::playback::{
     PreviousShowCueEntry, ResumeShow, SelectShowCueEntry, StartShow, StopShow,
 };
 use crate::application::{ApplicationCommand, CommandContext};
+use crate::localization::{label, message};
 use crate::presentation::present_command;
 use crate::view_models::queue_now_playing::{CueMoveTarget, ShowToggleIntent, TransportState};
 
@@ -52,13 +53,16 @@ impl TopApp {
             command,
             CommandContext::next(),
             cx,
-            |this, result, cx| {
+            |this, _result, cx| {
                 this.playback_presentation_override = None;
-                result.message().clone_into(&mut this.settings_status);
+                label("playlist-cue-entry-selected").clone_into(&mut this.settings_status);
                 this.refresh_show_page(cx);
             },
             |this, error, cx| {
-                this.settings_status = format!("Show selection error: {error:#}");
+                this.settings_status = message(
+                    "playlist-cue-selection-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 this.refresh_show_page(cx);
             },
         );
@@ -90,7 +94,10 @@ impl TopApp {
                 this.refresh_show_page(cx);
             },
             |this, error, cx| {
-                this.settings_status = format!("Show cue move error: {error:#}");
+                this.settings_status = message(
+                    "playlist-cue-move-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 this.refresh_show_page(cx);
             },
         );
@@ -209,8 +216,10 @@ impl TopApp {
             Ok(config) => config,
             Err(error) => {
                 self.test_sound.fail();
-                self.settings_status =
-                    format!("App could not read the player settings for the test sound: {error}");
+                self.settings_status = message(
+                    "playlist-player-test-settings-error",
+                    &[("cause", error.into())],
+                );
                 cx.notify();
                 return;
             }
@@ -219,7 +228,10 @@ impl TopApp {
             Ok(directory) => directory,
             Err(error) => {
                 self.test_sound.fail();
-                self.settings_status = format!("Test sound error: {error:#}");
+                self.settings_status = message(
+                    "playlist-player-test-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 cx.notify();
                 return;
             }
@@ -241,13 +253,16 @@ impl TopApp {
             cx,
             |this, config, cx| {
                 this.test_sound.record_played(config);
-                "The player played the test sound.".clone_into(&mut this.settings_status);
+                label("playlist-player-test-played").clone_into(&mut this.settings_status);
                 this.reproject_show_page_from_current_queue();
                 cx.notify();
             },
             |this, error, cx| {
                 this.test_sound.fail();
-                this.settings_status = format!("Test sound error: {error:#}");
+                this.settings_status = message(
+                    "playlist-player-test-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 cx.notify();
             },
         );
@@ -277,10 +292,9 @@ impl TopApp {
 
     pub(super) fn retry_playback(&mut self, intent: RecoveryIntent, cx: &mut Context<Self>) {
         let Some(owner) = self.playback_owner.clone() else {
-            self.capability_vm.pending.finish(
-                intent.id,
-                "App has no verified player. Check playback again.".into(),
-            );
+            self.capability_vm
+                .pending
+                .finish(intent.id, label("playlist-player-retry-no-player").into());
             return;
         };
         let RecoveryAction::Playback { operation, .. } = intent.action else {
@@ -389,13 +403,11 @@ impl TopApp {
             Output = crate::application::commands::playback::PlaybackCommandResult,
         >,
     {
-        let is_start = matches!(
-            action,
-            RecoveryAction::Playback {
-                operation: PlaybackOperation::Start,
-                ..
-            }
-        );
+        let operation = match &action {
+            RecoveryAction::Playback { operation, .. } => Some(*operation),
+            _ => None,
+        };
+        let is_start = operation == Some(PlaybackOperation::Start);
         // Only `start_on_air_cue` sets this flag. A playback command of the host
         // during a run does not advance the Go on air sequence.
         let on_air_play = self.on_air_play_pending.take();
@@ -414,13 +426,16 @@ impl TopApp {
                     this.advance_on_air(None, Ok(()), cx);
                 }
                 this.playback_presentation_override = presentation_after_command(is_start, true);
+                let status = playback_command_status(
+                    operation,
+                    result.update().map(|update| update.title.as_str()),
+                )
+                .unwrap_or_else(|| result.message().to_owned());
                 if let Some(id) = retry_id {
-                    this.capability_vm
-                        .pending
-                        .succeed(id, result.message().to_owned());
+                    this.capability_vm.pending.succeed(id, status.clone());
                 }
                 this.maybe_start_playback_polling(cx);
-                this.settings_status = result.message().to_string();
+                this.settings_status = status;
                 this.refresh_show_page(cx);
                 this.library.update(cx, |library, cx| {
                     library.reload_playlists(cx);
@@ -460,8 +475,9 @@ impl TopApp {
                 if let Some(id) = retry_id {
                     this.capability_vm.pending.finish(
                         id,
-                        crate::diagnostics::redact_endpoint_details(&format!(
-                            "App could not retry playback: {error}"
+                        crate::diagnostics::redact_endpoint_details(&message(
+                            "playlist-player-retry-error",
+                            &[("cause", error.to_string().into())],
                         )),
                     );
                 } else {
@@ -471,13 +487,47 @@ impl TopApp {
                     this.playback_presentation_override = presentation_after_command(true, false);
                     this.reproject_show_page_from_current_queue();
                 }
-                this.settings_status = format!("Playback error: {error:#}");
+                this.settings_status = message(
+                    "shell-settings-playback-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 this.library.update(cx, |library, cx| {
                     library.reload_playlists(cx);
                 });
             },
         );
     }
+}
+
+fn playback_command_status(
+    operation: Option<PlaybackOperation>,
+    title: Option<&str>,
+) -> Option<String> {
+    let text = match (operation?, title) {
+        (PlaybackOperation::Start, Some(title)) => message(
+            "playlist-player-command-started",
+            &[("title", title.into())],
+        ),
+        (PlaybackOperation::Pause, Some(title)) => {
+            message("playlist-player-command-paused", &[("title", title.into())])
+        }
+        (
+            PlaybackOperation::Resume | PlaybackOperation::Next | PlaybackOperation::Previous,
+            Some(title),
+        ) => message(
+            "playlist-player-command-playing",
+            &[("title", title.into())],
+        ),
+        (PlaybackOperation::Next, None) => {
+            label("playlist-player-command-selected-next").to_owned()
+        }
+        (PlaybackOperation::Previous, None) => {
+            label("playlist-player-command-selected-previous").to_owned()
+        }
+        (PlaybackOperation::Stop, _) => label("playlist-player-command-stopped").to_owned(),
+        _ => return None,
+    };
+    Some(text)
 }
 
 /// Gives the Show state that the page shows after a playback command (ADR 0068).
@@ -494,6 +544,26 @@ const fn presentation_after_command(is_start: bool, accepted: bool) -> Option<Tr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adr_0162_playback_status_forms() {
+        use PlaybackOperation::{Next, Pause, Previous, Resume, Start, Stop};
+        for (operation, title, expected) in [
+            (Start, Some("Song"), "Starting Song"),
+            (Pause, Some("Song"), "Paused Song"),
+            (Resume, Some("Song"), "Playing Song"),
+            (Next, Some("Song"), "Playing Song"),
+            (Previous, Some("Song"), "Playing Song"),
+            (Next, None, "Selected the next Show cue entry"),
+            (Previous, None, "Selected the previous Show cue entry"),
+            (Stop, None, "Playback stopped"),
+        ] {
+            assert_eq!(
+                playback_command_status(Some(operation), title).as_deref(),
+                Some(expected)
+            );
+        }
+    }
 
     #[test]
     fn an_accepted_start_is_starting_and_not_playing() {

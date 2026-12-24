@@ -11,21 +11,13 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::LiveItem;
+use crate::localization::{label, message};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::format::fmt_date_time_zone;
 use crate::view_models::index_name_list::{IndexListStatusRowVm, IndexNameList, IndexNameListPage};
 use crate::view_models::library::{DestinationListRowTarget, DestinationListRowVm};
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey};
-
-/// The type word of a live row. The type dot of the row has the live color.
-pub(crate) const LIVE_TYPE_WORD: &str = "Live";
-/// The empty state of the Live list (musicindex ADR 0026 R-EMPTY-1).
-pub(crate) const LIVE_EMPTY_TITLE: &str = "Nothing is live now.";
-/// The label of the link out of a live row.
-pub(crate) const LIVE_LINK_LABEL: &str = "Open link";
-/// The label of a live item with no title.
-const UNTITLED_LIVE_ITEM: &str = "Untitled live item";
 
 /// One item of the Live list (ADR 0089 packet 011). A row opens the release
 /// page of its feed. A status row is the loading row, the error row or
@@ -128,7 +120,7 @@ impl LivePageVm {
             .collect();
         let status = page.status_row(IndexNameList::Live);
         let empty = (!page.is_not_started() && page.rows().is_empty() && status.is_none())
-            .then_some(LIVE_EMPTY_TITLE);
+            .then(|| label("playlist-live-empty"));
         Self {
             items: LiveListItemVm::of(rows, status),
             empty,
@@ -139,13 +131,16 @@ impl LivePageVm {
 /// One live row of `item`, or `None` when the item names no feed.
 fn live_row(item: &LiveItem) -> Option<LiveRowVm> {
     let feed_guid = non_empty(item.feed_guid.as_deref())?;
-    let label = non_empty(item.title.as_deref()).unwrap_or(UNTITLED_LIVE_ITEM);
+    let title = non_empty(item.title.as_deref()).unwrap_or_else(|| label("playlist-live-untitled"));
     let feed_title = non_empty(item.feed_title.as_deref()).unwrap_or_default();
     let item_guid = non_empty(item.live_item_guid.as_deref()).unwrap_or_default();
     let a11y_label = if feed_title.is_empty() {
-        format!("{LIVE_TYPE_WORD}, {label}")
+        message("playlist-live-row-accessible", &[("title", title.into())])
     } else {
-        format!("{LIVE_TYPE_WORD}, {label}, from {feed_title}")
+        message(
+            "playlist-live-row-with-feed-accessible",
+            &[("title", title.into()), ("feed", feed_title.into())],
+        )
     };
     let art = CollectionArtVm::resolve(
         non_empty(item.feed_image_url.as_deref()),
@@ -154,7 +149,7 @@ fn live_row(item: &LiveItem) -> Option<LiveRowVm> {
     );
     let row = DestinationListRowVm {
         element_id: format!("music-live-{feed_guid}-{item_guid}"),
-        label: label.to_owned(),
+        label: title.to_owned(),
         secondary_text: feed_title.to_owned(),
         a11y_label,
         thumbnail_href: None,
@@ -171,12 +166,15 @@ fn live_row(item: &LiveItem) -> Option<LiveRowVm> {
     };
     let link = live_link_url(item.content_link.as_deref()).map(|url| LiveLinkVm {
         url,
-        label: LIVE_LINK_LABEL,
-        a11y_label: format!("Open the live link of {label} in the browser"),
+        label: label("playlist-live-open-link"),
+        a11y_label: message(
+            "playlist-live-open-link-accessible",
+            &[("title", title.into())],
+        ),
     });
     Some(LiveRowVm {
         row,
-        type_word: LIVE_TYPE_WORD,
+        type_word: label("item-badge-live"),
         when: live_schedule_text(item.scheduled_start, item.scheduled_end),
         link,
     })
@@ -210,9 +208,12 @@ fn schedule_text(
     let start = start.and_then(&format_time);
     let end = end.and_then(&format_time);
     match (start, end) {
-        (Some(start), Some(end)) => format!("Starts {start}, ends {end}"),
-        (Some(start), None) => format!("Starts {start}"),
-        (None, Some(end)) => format!("Ends {end}"),
+        (Some(start), Some(end)) => message(
+            "playlist-live-start-and-end",
+            &[("start", start.into()), ("end", end.into())],
+        ),
+        (Some(start), None) => message("playlist-live-start", &[("start", start.into())]),
+        (None, Some(end)) => message("playlist-live-end", &[("end", end.into())]),
         (None, None) => String::new(),
     }
 }
@@ -252,6 +253,17 @@ mod tests {
             intent.generation,
         ));
         page
+    }
+
+    #[test]
+    fn adr_0162_live_row_accessible_forms() {
+        let mut item = item(Some("feed"), Some("Set"), None);
+        assert_eq!(
+            live_row(&item).unwrap().row.a11y_label,
+            "Live, Set, from Late Night Feed"
+        );
+        item.feed_title = None;
+        assert_eq!(live_row(&item).unwrap().row.a11y_label, "Live, Set");
     }
 
     /// ADR 0089 packet 011: a live row shows its title, its feed title, the
@@ -299,7 +311,7 @@ mod tests {
         let LiveListItemVm::Row(row) = &items[0] else {
             panic!("a row");
         };
-        assert_eq!(row.row.label, UNTITLED_LIVE_ITEM);
+        assert_eq!(row.row.label, "Untitled live item");
     }
 
     /// ADR 0089 packet 011: the link out has the `http` or `https` scheme

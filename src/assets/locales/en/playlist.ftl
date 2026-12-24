@@ -174,3 +174,139 @@ playlist-download-track-missing = The track is no longer stored, so the app cann
 playlist-download-track-read-error = The app could not read the track from the database. { $cause }
 # The release and track values are GUIDs.
 playlist-download-index-track-missing = Music Index gave the release { $release } with no track { $track }.
+
+## Show player and cue
+
+playlist-player-pause = Pause
+playlist-player-resume = Resume
+playlist-player-start = Start
+playlist-player-retry = Retry
+playlist-player-starting = Starting
+playlist-player-pause-accessible = Pause Show
+playlist-player-resume-accessible = Resume Show
+playlist-player-start-accessible = Start Show
+playlist-player-no-cue-accessible = No Show cue is loaded
+playlist-player-starting-accessible = Starting Show
+playlist-player-stop = Stop
+playlist-player-stop-accessible = Stop Show
+playlist-cue-select = Select
+playlist-cue-select-accessible = Select Show cue entry
+playlist-cue-clear = Clear
+playlist-cue-clear-accessible = Clear Show cue
+playlist-cue-outside-library = Not in Library
+playlist-cue-no-download = Not downloaded
+playlist-cue-missing-file = File missing
+playlist-cue-played = Played
+playlist-cue-playing = Playing
+playlist-player-previous = Previous track
+playlist-player-next = Next track
+playlist-player-repair = Repair playback
+playlist-player-repair-accessible = Repair playback for the original track
+playlist-player-repair-previous-accessible = Repair playback before the original previous-track action
+playlist-player-repair-next-accessible = Repair playback before the original next-track action
+playlist-cue-empty = Queue is empty
+playlist-cue-play-next = Play next
+playlist-cue-row-actions-accessible = Cue row actions
+playlist-cue-drag-accessible = Drag "{ $title }" to a new place in the cue
+# The description names the cue entry. The cause states why the entry cannot play.
+playlist-cue-unavailable-accessible = { $description }. Unavailable: { $reason }
+# This value gives the time left in the current track.
+playlist-cue-playing-time = Playing, { $duration } left
+playlist-cue-move-hint = Drag a row that did not play, or select "Play next". The playing track does not stop.
+playlist-cue-row-current = Now playing, { $title }
+playlist-cue-row-with-artist = { $title }, by { $artist }
+playlist-cue-row-with-duration = { $title }, { $duration }
+playlist-cue-row-with-artist-and-duration = { $title }, by { $artist }, { $duration }
+playlist-cue-row-current-with-artist = Now playing, { $title }, by { $artist }
+playlist-cue-row-current-with-duration = Now playing, { $title }, { $duration }
+playlist-cue-row-current-with-artist-and-duration = Now playing, { $title }, by { $artist }, { $duration }
+
+## Live items
+
+playlist-live-empty = Nothing is live now.
+playlist-live-open-link = Open link
+playlist-live-untitled = Untitled live item
+playlist-live-row-accessible = { item-badge-live }, { $title }
+playlist-live-row-with-feed-accessible = { item-badge-live }, { $title }, from { $feed }
+playlist-live-open-link-accessible = Open the live link of { $title } in the browser
+playlist-live-start-and-end = Starts { $start }, ends { $end }
+playlist-live-start = Starts { $start }
+playlist-live-end = Ends { $end }
+
+## Public playlist pages and copy form
+
+playlist-public-untitled = Untitled playlist
+playlist-public-row-accessible = Public playlist, { $title }
+playlist-public-claim-accessible = Public playlist, { $title }, { -playlist-claim }
+playlist-public-item-untitled = Untitled item
+playlist-public-item-position = { $position }. { $title }
+playlist-public-item-with-detail = { $position }. { $title }, { $detail }
+# The feed title and the relation are values from RSS.
+playlist-public-item-feed-and-relation = { $feed }, { $relation }
+playlist-public-page-loading = Loading playlist
+playlist-public-not-indexed = Not indexed
+playlist-public-feed-missing = Music Index does not hold this feed.
+playlist-public-load-failed = Music Index did not answer the playlist request.
+playlist-public-retry-accessible = Send the Music Index playlist request again
+playlist-copy-title = Copy to My Playlists
+playlist-copy-confirm = Copy
+playlist-copy-confirm-accessible = Copy the public playlist to My Playlists
+playlist-copy-cancel = Cancel
+playlist-copy-cancel-accessible = Cancel the copy to My Playlists
+playlist-copy-name-placeholder = Name of the new playlist
+playlist-copy-name-empty = Enter a name for the playlist.
+playlist-copy-name-taken = A playlist named "{ $name }" already exists. Enter another name.
+playlist-copy-description = Copy { $title } to a new local playlist. The copy downloads no file.
+playlist-copy-in-progress = Copying to My Playlists…
+playlist-copy-service-empty-name = Playlist name cannot be empty
+playlist-copy-no-readable-tracks = The app could not read a track of this playlist, so it made no playlist.
+# The total gives the number of tracks in the public playlist. The skipped count gives the tracks that the copy did not include.
+playlist-copy-result =
+    { $total ->
+        [one] Copied { $copied } of { $total } track to { $name }. { $skipped } could not be read.
+       *[other] Copied { $copied } of { $total } tracks to { $name }. { $skipped } could not be read.
+    }
+
+# The feed on one side gives the link. The feed on the other side has no link.
+-playlist-claim = claim
+
+## My playlists
+
+playlist-curation-load-cue = Load into Show cue
+playlist-curation-drag-accessible = Drag the playlist "{ $name }" to a new place in the list
+playlist-curation-tile-detail = { $kind } · { $count }
+playlist-check-difference-heading = { $field }. { $subject }
+
+## Playlist curators
+
+playlist-curator-row-label = Curator
+playlist-curator-claim-note = ({ -playlist-claim })
+playlist-curator-author-claim = { $author } ({ -playlist-claim })
+playlist-curator-other-heading = Other playlists
+playlist-curator-loading = Loading playlist curators
+playlist-curator-load-failed = Music Index did not answer the playlist curator request.
+playlist-curator-retry-accessible = Read the playlist curators again
+playlist-curator-page-accessible = { playlist-curator-row-label }, { $title }. Open the feed page
+# The date is the date of the newest playlist.
+playlist-curator-with-count-and-date = { $role } · { $count } · { $date }
+playlist-curator-with-count = { $role } · { $count }
+playlist-curator-with-date = { $role } · { $date }
+playlist-curator-list-with-count-accessible = { $title }, { $role }, { $count }. Open the feed page
+playlist-curator-list-accessible = { $title }, { $role }. Open the feed page
+
+## Playback status
+
+playlist-cue-entry-selected = Show cue entry selected
+playlist-cue-selection-error = Show selection error: { $cause }
+playlist-cue-move-error = Show cue move error: { $cause }
+playlist-player-test-settings-error = App could not read the player settings for the test sound: { $cause }
+playlist-player-test-error = Test sound error: { $cause }
+playlist-player-test-played = The player played the test sound.
+playlist-player-retry-no-player = App has no verified player. Check playback again.
+playlist-player-retry-error = App could not retry playback: { $cause }
+playlist-player-command-started = Starting { $title }
+playlist-player-command-paused = Paused { $title }
+playlist-player-command-playing = Playing { $title }
+playlist-player-command-selected-next = Selected the next Show cue entry
+playlist-player-command-selected-previous = Selected the previous Show cue entry
+playlist-player-command-stopped = Playback stopped

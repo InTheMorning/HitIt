@@ -301,9 +301,6 @@ pub(crate) struct ShowEmptyStateDisplay {
     pub(crate) subtitle: Option<&'static str>,
 }
 
-/// The label of the row action that loads a playlist into the Show cue.
-pub(crate) const LOAD_INTO_SHOW_CUE_LABEL: &str = "Load into Show cue";
-
 /// The text of the Show page when the cue is empty (ADR 0106 Decision 4).
 pub(crate) const SELECT_PLAYLIST_TEXT: &str = "Select a playlist for your show.";
 
@@ -6029,7 +6026,7 @@ mod tests {
             element_id: format!("show-playlist-{id}"),
             name: name.to_owned(),
             track_count_label: "3 tracks".to_owned(),
-            action_label: LOAD_INTO_SHOW_CUE_LABEL,
+            action_label: crate::view_models::playlist_curation::load_into_show_cue_label(),
             action_a11y_label: format!("Load the playlist \"{name}\" into the Show cue"),
         }
     }

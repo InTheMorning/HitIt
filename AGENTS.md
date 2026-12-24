@@ -32,8 +32,8 @@ The app name is HitIt, with the machine name `hitit`
   the operator.
 - The [translations phase plan](docs/plans/musicindex-adr-0162-translations-phase-plan.md)
   applies musicindex ADR 0162. `src/localization.rs` gives the labels and
-  their language. Packets 001 to 005 are implemented. Packet 006, the
-  player and playlist labels, is next. A new label goes in `src/assets/locales/en/`.
+  their language. Packets 001 to 006 are implemented. Packet 007, the
+  Show labels, is next. A new label goes in `src/assets/locales/en/`.
 
 ### Documents And Checks
 

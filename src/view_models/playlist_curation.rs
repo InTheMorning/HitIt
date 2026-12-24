@@ -15,16 +15,14 @@
 #![warn(clippy::pedantic)]
 
 use crate::db;
+use crate::localization::{label, message, Value};
 use crate::view_models::collection_art::CollectionArtVm;
 use crate::view_models::library::{PlaylistSidebarRowVm, PlaylistSidebarVm, RowTypeTag};
 use crate::view_models::list_page::ListView;
 use crate::view_models::name_order::compare_names;
 use crate::view_models::row_keys::RowKeysVm;
-use crate::view_models::show::{ShowPlaylistRowDisplay, LOAD_INTO_SHOW_CUE_LABEL};
+use crate::view_models::show::ShowPlaylistRowDisplay;
 use crate::view_models::workspace::FrameNavigationEntry;
-
-/// The word between the first and the second part of a tile line.
-const SECOND_LINE_SEPARATOR: &str = " \u{b7} ";
 
 /// The playlists in the Curator Order, by `position` (ADR 0116 Decision 5).
 /// A tie falls to the name, then to the id, so the order is stable. My
@@ -53,14 +51,27 @@ pub(crate) fn show_playlist_rows(playlists: &[db::Playlist]) -> Vec<ShowPlaylist
             playlist_id: playlist.id,
             element_id: format!("show-playlist-{}", playlist.id),
             name: playlist.name.clone(),
-            track_count_label: match playlist.track_count {
-                1 => "1 track".to_owned(),
-                count => format!("{count} tracks"),
-            },
-            action_label: LOAD_INTO_SHOW_CUE_LABEL,
-            action_a11y_label: format!("Load the playlist \"{}\" into the Show cue", playlist.name),
+            track_count_label: message(
+                "library-playlist-track-count",
+                &[(
+                    "count",
+                    usize::try_from(playlist.track_count).map_or_else(
+                        |_| Value::from(playlist.track_count.to_string()),
+                        Value::from,
+                    ),
+                )],
+            ),
+            action_label: load_into_show_cue_label(),
+            action_a11y_label: message(
+                "library-playlist-load-show-cue-accessible",
+                &[("name", playlist.name.as_str().into())],
+            ),
         })
         .collect()
+}
+
+pub(crate) fn load_into_show_cue_label() -> &'static str {
+    label("playlist-curation-load-cue")
 }
 
 /// Whether a playlist row can be dragged or moved: only in the Rows view. A
@@ -148,7 +159,10 @@ impl PlaylistRowDragVm {
             playlist_id,
             from_index,
             label: name.to_owned(),
-            a11y_label: format!("Drag the playlist \"{name}\" to a new place in the list"),
+            a11y_label: message(
+                "playlist-curation-drag-accessible",
+                &[("name", name.into())],
+            ),
         }
     }
 }
@@ -185,9 +199,17 @@ impl PlaylistTileVm {
         Self {
             element_id: row.element_id.clone(),
             label: row.name.clone(),
-            second_line: [word.as_str(), row.track_count_label.as_str()]
-                .join(SECOND_LINE_SEPARATOR),
-            a11y_label: format!("Playlist: {}", row.name),
+            second_line: message(
+                "playlist-curation-tile-detail",
+                &[
+                    ("kind", word.as_str().into()),
+                    ("count", row.track_count_label.as_str().into()),
+                ],
+            ),
+            a11y_label: message(
+                "library-my-playlist-row-accessible",
+                &[("name", row.name.as_str().into())],
+            ),
             art: row.art.clone(),
             open: FrameNavigationEntry::PlaylistDetail(row.id),
             marked: row.marked,
@@ -235,6 +257,25 @@ mod tests {
         ]
     }
 
+    #[test]
+    fn adr_0162_show_playlist_track_counts() {
+        for (track_count, text) in [
+            (0, "0 tracks"),
+            (1, "1 track"),
+            (2, "2 tracks"),
+            (1_000, "1,000 tracks"),
+        ] {
+            let mut playlist = playlist(1, "Set", 0, 0);
+            playlist.track_count = track_count;
+            let rows = show_playlist_rows(&[playlist]);
+            assert_eq!(rows[0].track_count_label, text);
+            assert_eq!(
+                rows[0].action_a11y_label,
+                "Load the playlist \"Set\" into the Show cue"
+            );
+        }
+    }
+
     /// ADR 0106 Decision 4: the rows of the empty Show page follow the
     /// Curator Order, and each has "Load into Show cue".
     #[test]
@@ -273,7 +314,10 @@ mod tests {
         let drag = PlaylistRowDragVm::new(7, 0, "Focus");
         assert_eq!(drag.playlist_id, 7);
         assert_eq!(drag.label, "Focus");
-        assert!(drag.a11y_label.contains("Focus"));
+        assert_eq!(
+            drag.a11y_label,
+            "Drag the playlist \"Focus\" to a new place in the list"
+        );
     }
 
     /// ADR 0116 Decision 5: the sidebar gives the drag and the Move Up and

@@ -11,6 +11,7 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::{Feed, RemoteItem};
+use crate::localization::{label, message};
 use crate::view_models::artist_identity::UNKNOWN_ARTIST_TEXT;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::index_name_list::{
@@ -20,30 +21,33 @@ use crate::view_models::library::{DestinationListRowTarget, DestinationListRowVm
 use crate::view_models::list_page::{in_shown_order, ListPageKey, ListPageState, SectionHeadingVm};
 use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::playlist_curators::{
-    PlaylistCuratorFacts, PlaylistCuratorOrder, PlaylistCurators, PlaylistGroupHeadingVm,
-    PlaylistPublishersState, PublicPlaylistCuratorVm, CLAIM_NOTE,
+    claim_author, PlaylistCuratorFacts, PlaylistCuratorOrder, PlaylistCurators,
+    PlaylistGroupHeadingVm, PlaylistPublishersState, PublicPlaylistCuratorVm,
 };
 use crate::view_models::release_page::{public_playlist_copy_menu_vm, TrackRowMenuVm};
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey, TrackKey};
 
-/// The title of the copy dialog.
-pub(crate) const COPY_DIALOG_TITLE: &str = "Copy to My Playlists";
-/// The label of the confirm button of the copy dialog.
-pub(crate) const COPY_CONFIRM_LABEL: &str = "Copy";
-/// The label of the cancel button of the copy dialog.
-pub(crate) const COPY_CANCEL_LABEL: &str = "Cancel";
-/// The placeholder of the name field of the copy dialog.
-pub(crate) const COPY_NAME_PLACEHOLDER: &str = "Name of the new playlist";
-/// The text of a row, and of a page, while its copy runs.
-pub(crate) const COPYING_TEXT: &str = "Copying to My Playlists\u{2026}";
-/// The message of the copy dialog when the name is blank.
-const COPY_NAME_EMPTY_TEXT: &str = "Enter a name for the playlist.";
+pub(crate) fn copy_dialog_title() -> &'static str {
+    label("playlist-copy-title")
+}
 
-/// The label of a playlist with no title. The Index gives no title for
-/// it, so the row names the kind instead.
-const UNTITLED_PLAYLIST: &str = "Untitled playlist";
-/// The label of an entry with no track title and no feed title.
-const UNTITLED_ITEM: &str = "Untitled item";
+pub(crate) fn copy_confirm_label() -> &'static str {
+    label("playlist-copy-confirm")
+}
+
+pub(crate) fn copy_cancel_label() -> &'static str {
+    label("playlist-copy-cancel")
+}
+
+/// The placeholder of the name field of the copy dialog.
+pub(crate) fn copy_name_placeholder() -> &'static str {
+    label("playlist-copy-name-placeholder")
+}
+
+/// The text of a row and its page while the copy runs.
+pub(crate) fn copying_text() -> &'static str {
+    label("playlist-copy-in-progress")
+}
 
 /// One item of the Public playlists list (ADR 0089 packet 009). A row
 /// opens its playlist page. A status row is the loading row, the error row
@@ -107,12 +111,17 @@ pub(crate) fn public_playlist_rows(feeds: &[Feed]) -> Vec<DestinationListRowVm> 
 }
 
 /// The report of a copy with no readable track (walk of 2026-11-06).
-pub(crate) const PUBLIC_PLAYLIST_NO_READABLE_TRACKS: &str =
-    "The app could not read a track of this playlist, so it made no playlist.";
+pub(crate) fn public_playlist_no_readable_tracks() -> &'static str {
+    label("playlist-copy-no-readable-tracks")
+}
+
+fn public_playlist_title(feed: &Feed) -> &str {
+    non_empty(feed.title.as_deref()).unwrap_or_else(|| label("playlist-public-untitled"))
+}
 
 fn public_playlist_row(feed: &Feed) -> Option<DestinationListRowVm> {
     let feed_guid = non_empty(feed.feed_guid.as_deref())?;
-    let label = non_empty(feed.title.as_deref()).unwrap_or(UNTITLED_PLAYLIST);
+    let title = public_playlist_title(feed);
     // The Index gives the placeholder "Unknown Artist" for a playlist with no
     // named curator. A placeholder is not a name, so the row shows no name.
     let secondary_text = non_empty(feed.release_artist.as_deref())
@@ -126,9 +135,9 @@ fn public_playlist_row(feed: &Feed) -> Option<DestinationListRowVm> {
     );
     Some(DestinationListRowVm {
         element_id: format!("music-public-playlist-{feed_guid}"),
-        label: label.to_owned(),
+        label: title.to_owned(),
         secondary_text,
-        a11y_label: format!("Public playlist, {label}"),
+        a11y_label: message("playlist-public-row-accessible", &[("title", title.into())]),
         thumbnail_href: None,
         art: Some(art),
         open: DestinationListRowTarget::PublicPlaylist(feed_guid.to_owned()),
@@ -173,19 +182,17 @@ pub(crate) fn public_playlist_list_items(
         let busy = copying == Some(feed_guid.as_str());
         let menu = public_playlist_copy_menu(&feed_guid, &row.label, copying.is_some());
         let secondary_text = if busy {
-            COPYING_TEXT.to_owned()
+            copying_text().to_owned()
         } else if unverified {
-            [row.secondary_text.as_str(), CLAIM_NOTE]
-                .iter()
-                .filter(|text| !text.is_empty())
-                .copied()
-                .collect::<Vec<_>>()
-                .join(" ")
+            claim_author(&row.secondary_text)
         } else {
             row.secondary_text.clone()
         };
         let a11y_label = if unverified && !busy {
-            format!("{}, claim", row.a11y_label)
+            message(
+                "playlist-public-claim-accessible",
+                &[("title", row.label.as_str().into())],
+            )
         } else {
             row.a11y_label.clone()
         };
@@ -220,7 +227,7 @@ pub(crate) fn public_playlist_list_items(
             if !other.is_empty() || page.has_more() {
                 items.push(PublicPlaylistListItemVm::Heading(PlaylistGroupHeadingVm {
                     element_id: "music-public-playlist-group-other".to_owned(),
-                    title: crate::view_models::playlist_curators::OTHER_PLAYLISTS_HEADING,
+                    title: label("playlist-curator-other-heading"),
                 }));
             }
             items.extend(other);
@@ -244,18 +251,24 @@ fn curator_route_status(state: &PlaylistPublishersState) -> Option<IndexListStat
         PlaylistPublishersState::NotRequested | PlaylistPublishersState::Loading => {
             Some(IndexListStatusRowVm::Loading {
                 element_id: "music-public-playlist-curators-loading".to_owned(),
-                label: "Loading playlist curators",
+                label: label("playlist-curator-loading"),
             })
         }
         PlaylistPublishersState::Failed { detail } => Some(IndexListStatusRowVm::Failed {
             element_id: "music-public-playlist-curators-failed".to_owned(),
             first_page: true,
-            message: "Music Index did not answer the playlist curator request.".to_owned(),
-            detail: format!("GET /v1/feeds/playlist-publishers: {detail}"),
+            message: label("playlist-curator-load-failed").to_owned(),
+            detail: message(
+                "library-index-request-error",
+                &[
+                    ("request", "GET /v1/feeds/playlist-publishers".into()),
+                    ("error", detail.as_str().into()),
+                ],
+            ),
             retry: crate::view_models::index_name_list::IndexListActionDisplay {
                 id: "music-public-playlist-curators-retry".to_owned(),
-                label: "Try again",
-                a11y_label: "Read the playlist curators again".to_owned(),
+                label: label("library-index-retry"),
+                a11y_label: label("playlist-curator-retry-accessible").to_owned(),
                 available: true,
             },
         }),
@@ -292,10 +305,10 @@ impl PublicPlaylistCopyDialogVm {
     /// The dialog of the playlist `title`, with the message of the last
     /// rejected name.
     #[must_use]
-    pub(crate) fn new(title: &str, message: Option<String>) -> Self {
+    pub(crate) fn new(title: &str, rejection: Option<String>) -> Self {
         Self {
-            body: format!("Copy {title} to a new local playlist. The copy downloads no file."),
-            message,
+            body: message("playlist-copy-description", &[("title", title.into())]),
+            message: rejection,
         }
     }
 }
@@ -332,9 +345,10 @@ impl PublicPlaylistCopyName {
     pub(crate) fn message(&self) -> Option<String> {
         match self {
             Self::Ready(_) => None,
-            Self::Empty => Some(COPY_NAME_EMPTY_TEXT.to_owned()),
-            Self::Taken(name) => Some(format!(
-                "A playlist named \"{name}\" already exists. Enter another name."
+            Self::Empty => Some(label("playlist-copy-name-empty").to_owned()),
+            Self::Taken(name) => Some(message(
+                "playlist-copy-name-taken",
+                &[("name", name.as_str().into())],
             )),
         }
     }
@@ -344,10 +358,14 @@ impl PublicPlaylistCopyName {
 /// count: the tracks copied, the tracks offered, and the items skipped.
 #[must_use]
 pub(crate) fn public_playlist_copy_report(name: &str, copied: usize, total: usize) -> String {
-    let noun = if total == 1 { "track" } else { "tracks" };
-    format!(
-        "Copied {copied} of {total} {noun} to {name}. {} could not be read.",
-        total.saturating_sub(copied)
+    message(
+        "playlist-copy-result",
+        &[
+            ("name", name.into()),
+            ("copied", copied.into()),
+            ("total", total.into()),
+            ("skipped", total.saturating_sub(copied).into()),
+        ],
     )
 }
 
@@ -464,9 +482,7 @@ impl PublicPlaylistPageVm {
             CollectionKind::Playlist,
         );
         Self {
-            title: non_empty(feed.title.as_deref())
-                .unwrap_or(UNTITLED_PLAYLIST)
-                .to_owned(),
+            title: public_playlist_title(feed).to_owned(),
             art,
             items,
             heading: None,
@@ -493,6 +509,13 @@ impl PublicPlaylistPageVm {
     }
 }
 
+pub(crate) fn public_playlist_item_label(position: usize, title: &str) -> String {
+    message(
+        "playlist-public-item-position",
+        &[("position", position.into()), ("title", title.into())],
+    )
+}
+
 impl PublicPlaylistItemVm {
     fn from_remote_item(number: usize, item: &RemoteItem) -> Self {
         let feed_guid = non_empty(item.remote_feed_guid.as_deref());
@@ -511,22 +534,35 @@ impl PublicPlaylistItemVm {
         };
         let item_title = non_empty(item.remote_item_title.as_deref());
         let feed_title = non_empty(item.remote_feed_title.as_deref());
-        let label = item_title.or(feed_title).unwrap_or(UNTITLED_ITEM);
-        let mut parts: Vec<&str> = Vec::new();
-        if item_title.is_some() {
-            parts.extend(feed_title);
-        }
-        parts.extend(non_empty(item.rel.as_deref()));
-        let secondary_text = parts.join(", ");
+        let title = item_title
+            .or(feed_title)
+            .unwrap_or_else(|| label("playlist-public-item-untitled"));
+        let related_feed = item_title.and(feed_title);
+        let relation = non_empty(item.rel.as_deref());
+        let secondary_text = match (related_feed, relation) {
+            (Some(feed), Some(relation)) => message(
+                "playlist-public-item-feed-and-relation",
+                &[("feed", feed.into()), ("relation", relation.into())],
+            ),
+            (Some(text), None) | (None, Some(text)) => text.to_owned(),
+            (None, None) => String::new(),
+        };
         let a11y_label = if secondary_text.is_empty() {
-            format!("{number}. {label}")
+            public_playlist_item_label(number, title)
         } else {
-            format!("{number}. {label}, {secondary_text}")
+            message(
+                "playlist-public-item-with-detail",
+                &[
+                    ("position", number.into()),
+                    ("title", title.into()),
+                    ("detail", secondary_text.as_str().into()),
+                ],
+            )
         };
         Self {
             element_id: format!("music-public-playlist-item-{number}"),
             number,
-            label: label.to_owned(),
+            label: title.to_owned(),
             secondary_text,
             art: CollectionArtVm::resolve(
                 non_empty(item.remote_feed_image_url.as_deref()),
@@ -704,6 +740,44 @@ mod tests {
             title: title.map(str::to_owned),
             ..Feed::default()
         }
+    }
+
+    #[test]
+    fn adr_0162_copy_report_track_counts() {
+        for (copied, total, text) in [
+            (0, 0, "Copied 0 of 0 tracks to Set. 0 could not be read."),
+            (0, 1, "Copied 0 of 1 track to Set. 1 could not be read."),
+            (1, 1, "Copied 1 of 1 track to Set. 0 could not be read."),
+            (0, 2, "Copied 0 of 2 tracks to Set. 2 could not be read."),
+            (2, 2, "Copied 2 of 2 tracks to Set. 0 could not be read."),
+            (
+                1_000,
+                1_000,
+                "Copied 1,000 of 1,000 tracks to Set. 0 could not be read.",
+            ),
+        ] {
+            assert_eq!(public_playlist_copy_report("Set", copied, total), text);
+        }
+        assert_eq!(
+            PublicPlaylistCopyDialogVm::new("Set", None).body,
+            "Copy Set to a new local playlist. The copy downloads no file."
+        );
+    }
+
+    #[test]
+    fn adr_0162_public_playlist_item_label_forms() {
+        let mut remote = remote(Some(1), Some("album"), Some("track"), Some("Song"));
+        let row = PublicPlaylistItemVm::from_remote_item(1, &remote);
+        assert_eq!(row.secondary_text, "Album, artist");
+        assert_eq!(row.a11y_label, "1. Song, Album, artist");
+        remote.rel = None;
+        let row = PublicPlaylistItemVm::from_remote_item(2, &remote);
+        assert_eq!(row.secondary_text, "Album");
+        assert_eq!(row.a11y_label, "2. Song, Album");
+        remote.remote_feed_title = None;
+        let row = PublicPlaylistItemVm::from_remote_item(1_000, &remote);
+        assert_eq!(row.secondary_text, "");
+        assert_eq!(row.a11y_label, "1,000. Song");
     }
 
     /// ADR 0089 packet 009: a playlist page lists its entries in `position`
@@ -1022,7 +1096,7 @@ mod tests {
         };
         assert_eq!(other.row.label, "Third");
         assert_eq!(other.row.secondary_text, "(claim)");
-        assert!(other.row.a11y_label.ends_with(", claim"));
+        assert_eq!(other.row.a11y_label, "Public playlist, Third, claim");
         let PublicPlaylistListItemVm::Row(last) = &items[5] else {
             panic!("playlist row");
         };
@@ -1189,7 +1263,7 @@ mod tests {
             panic!("the first item is a row");
         };
         assert!(first.menu.is_some());
-        assert_ne!(first.row.secondary_text, COPYING_TEXT);
+        assert_ne!(first.row.secondary_text, "Copying to My Playlists…");
 
         let busy = public_playlist_list_items(
             &page,
@@ -1201,7 +1275,7 @@ mod tests {
         let PublicPlaylistListItemVm::Row(first) = &busy[0] else {
             panic!("the first item is a row");
         };
-        assert_eq!(first.row.secondary_text, COPYING_TEXT);
+        assert_eq!(first.row.secondary_text, "Copying to My Playlists…");
         assert!(first.menu.is_none());
         let PublicPlaylistListItemVm::Row(second) = &busy[1] else {
             panic!("the second item is a row");
@@ -1268,7 +1342,10 @@ mod tests {
         assert!(PublicPlaylistCopyName::Taken("Road Trip".to_owned())
             .message()
             .is_some_and(|text| text.contains("Road Trip")));
-        assert!(!PUBLIC_PLAYLIST_NO_READABLE_TRACKS.is_empty());
+        assert_eq!(
+            public_playlist_no_readable_tracks(),
+            "The app could not read a track of this playlist, so it made no playlist."
+        );
     }
 
     /// Musicindex ADR 0053 R-LIST-9 and R-LIST-11 item 3: a playlist page of

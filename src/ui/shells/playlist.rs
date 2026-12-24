@@ -23,6 +23,7 @@ use gpui::{
 use gpui_component::input::{Input, InputState};
 use gpui_component::Size;
 
+use crate::localization::message;
 use crate::ui::composites::destructive_button_space;
 use crate::ui::composites::list_row::{
     menu_cell, row_menu_parts, row_outline, RowMenu, RowMenuRoot, RowOutline,
@@ -541,7 +542,10 @@ fn render_rss_difference_row(
             div()
                 .text_size(row_text)
                 .text_color(color::text_primary())
-                .child(format!("{}. {}", row.field, row.subject)),
+                .child(message(
+                    "playlist-check-difference-heading",
+                    &[("field", row.field.into()), ("subject", row.subject.into())],
+                )),
         )
         .child(
             div()
@@ -1217,6 +1221,17 @@ mod tests {
 
     use super::{playlist_reorder_target, playlist_row_drop_index};
     use crate::ui::composites::track_drag::{insertion_edge, InsertionEdge};
+
+    #[test]
+    fn adr_0162_rss_difference_heading_names_the_field_and_subject() {
+        assert_eq!(
+            crate::localization::message(
+                "playlist-check-difference-heading",
+                &[("field", "Title".into()), ("subject", "Album: Song".into())],
+            ),
+            "Title. Album: Song",
+        );
+    }
 
     struct DragTest {
         drops: Vec<(i64, i64)>,

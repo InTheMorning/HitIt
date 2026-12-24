@@ -84,7 +84,9 @@ pub fn copy_public_playlist(
 ) -> Result<CopyOutcome, CopyError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(CopyError::Failed(anyhow!("Playlist name cannot be empty")));
+        return Err(CopyError::Failed(anyhow!(crate::localization::label(
+            "playlist-copy-service-empty-name"
+        ))));
     }
     if name_taken(conn, name).map_err(CopyError::Failed)? {
         return Err(CopyError::NameTaken(name.to_owned()));

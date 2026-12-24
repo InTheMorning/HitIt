@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 006: The Player And Playlist Labels
 
-Status: Ready - 2026-12-24.
+Status: Implemented - 2026-12-24.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 006.
@@ -96,7 +96,7 @@ Give each changed English text and each location where you stopped. Give each te
 
 ## Result Of Run 1
 
-Run 1 is implemented. Run 2 is open.
+Run 1 is implemented.
 
 Changed English texts:
 
@@ -114,3 +114,19 @@ Texts that stay in English, with their cause:
 The status bar also showed the constant "Untitled release" as the name of a download. `index_release_title` in `src/view_models/releases_everything.rs` now gives the label, and the constant is deleted.
 
 The checks are Green: 3,866 library tests and 437 guards. The main session walked V1 on 2026-12-24: the playlist page, "Check RSS", the report of a failed feed and the status bar line. The walk had no received document and no changed value. The tests cover those forms.
+
+## Result Of Run 2
+
+Run 2 is implemented.
+
+Changed English texts: a count of 1,000 or more has a separator, and the item number 1,000 of a public playlist is "1,000".
+
+Texts that stay in English, with their cause:
+
+- The role words, the word "Feed" of a curator badge and the count "4 playlists" come from the crate `musicindex-publisher`. Packet 012 owns them.
+- "No sound is selected. Select a player in Settings, Audio." and the two texts that refuse the test sound come from `src/view_models/audio_setup.rs`. Packet 009 owns them.
+- "Select a playlist for your show." is in `src/view_models/show.rs`. Packet 007 owns it.
+- "append copied track" and "database lock poisoned" are causes.
+- The message of a playback command stays in English for the command result. `playback_command_status` in `src/app/playback_bar.rs` gives the shown text.
+
+The checks are Green: 3,875 library tests and 437 guards. The main session walked V2 on 2026-12-24: the Show cue with the player bar, Public playlists, a public playlist page, the form "Copy to My Playlists" and the Live page. No show was live. The tests cover the rows of the Live page.
