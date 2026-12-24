@@ -14,6 +14,7 @@ use gpui::{
     IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
 };
 
+use crate::localization;
 use crate::ui::control_styles::ControlStyle;
 use crate::ui::icons::IconName;
 use crate::ui::primitives::{
@@ -543,11 +544,7 @@ fn render_card_detail(
         .card_status
         .filter(|card_status| card_status.kind == kind)
     {
-        let summary = [card_status.primary, card_status.secondary]
-            .into_iter()
-            .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>()
-            .join(" · ");
+        let summary = detail_status_summary(card_status.primary, card_status.secondary);
         detail = div()
             .flex()
             .flex_col()
@@ -557,7 +554,7 @@ fn render_card_detail(
                     .px(Spacing::MD.scaled(cx))
                     .pt(Spacing::MD.scaled(cx))
                     .child(render_detail_row(
-                        "Status",
+                        localization::label("show-detail-status"),
                         card_status.state_label,
                         Some(summary),
                         cx,
@@ -578,18 +575,31 @@ fn render_card_detail(
                         .variant(LabelVariant::Caption)
                         .color(SemanticColor::DangerLabel),
                 )
-                .child(Button::plain("show-try-again").label("Try again").on_click(
-                    move |event, window, app| {
-                        if let Some(handler) = &handler {
-                            handler(event, window, app);
-                        }
-                    },
-                ))
+                .child(
+                    Button::plain("show-try-again")
+                        .label(localization::label("show-go-retry"))
+                        .on_click(move |event, window, app| {
+                            if let Some(handler) = &handler {
+                                handler(event, window, app);
+                            }
+                        }),
+                )
                 .child(detail)
                 .into_any_element();
         }
     }
     detail
+}
+
+fn detail_status_summary(primary: String, secondary: String) -> String {
+    match (primary.is_empty(), secondary.is_empty()) {
+        (true, _) => secondary,
+        (false, true) => primary,
+        (false, false) => localization::message(
+            "show-detail-status-summary",
+            &[("primary", primary.into()), ("secondary", secondary.into())],
+        ),
+    }
 }
 
 fn render_source_detail(
@@ -599,13 +609,13 @@ fn render_source_detail(
 ) -> impl IntoElement {
     let mut detail = detail_stack(cx)
         .child(render_detail_row(
-            "Host",
+            localization::label("show-source-host"),
             section.host_name,
             Some(section.summary),
             cx,
         ))
         .child(render_detail_row(
-            "Reachability",
+            localization::label("show-source-reachability"),
             section.reachability.label,
             Some(section.reachability.detail.to_owned()),
             cx,
@@ -616,7 +626,7 @@ fn render_source_detail(
     let cuelist = slots.show_cuelist.clone();
     detail = detail.child(
         Button::plain("show-open-playlists")
-            .label("Open playlists")
+            .label(localization::label("show-source-open-playlists"))
             .on_click(move |event, window, app| {
                 if let Some(handler) = &cuelist {
                     handler(event, window, app);
@@ -627,7 +637,7 @@ fn render_source_detail(
     detail = if let Some(readiness) = section.readiness {
         detail
             .child(render_detail_row(
-                "Readiness",
+                localization::label("show-source-readiness"),
                 readiness.count_label,
                 Some(readiness.detail),
                 cx,
@@ -641,14 +651,30 @@ fn render_source_detail(
             ))
     } else {
         detail.child(render_detail_row(
-            "Readiness",
-            "Not checked",
-            Some("No readiness snapshot is available.".to_owned()),
+            localization::label("show-source-readiness"),
+            localization::label("show-page-unchecked"),
+            Some(localization::label("show-source-no-snapshot").to_owned()),
             cx,
         ))
     };
 
     detail
+}
+
+/// The visible label and the accessible name of one show instance choice.
+fn instance_menu_labels(name: &str, private: bool) -> (String, String) {
+    let args = [("instance", name.into())];
+    if private {
+        (
+            localization::message("show-instance-picker-private", &args),
+            localization::message("show-instance-picker-private-accessible", &args),
+        )
+    } else {
+        (
+            name.to_owned(),
+            localization::message("show-instance-picker-choice-accessible", &args),
+        )
+    }
 }
 
 /// The player setting and the show instance picker (ADR 0111 Decisions 4 and 6).
@@ -660,9 +686,12 @@ fn render_player_setting(
     let mut player_menu = ContextMenu::new(
         "show-player-picker",
         ContextMenuScope::WorkspaceFrame,
-        "Select the player of the show",
+        localization::label("show-player-picker-accessible"),
     )
-    .trigger_label(format!("Player: {}", player.player.label()))
+    .trigger_label(localization::message(
+        "show-player-picker",
+        &[("player", player.player.label().into())],
+    ))
     .trigger_icon(IconName::ChevronDown);
     for choice in [ShowPlayer::HitIt, ShowPlayer::Mixxx] {
         let handler = slots.select_player.clone();
@@ -670,7 +699,11 @@ fn render_player_setting(
             ContextMenuItem::new(ContextMenuItemDisplay {
                 id: SharedString::from(format!("show-player-{}", choice.label())),
                 label: choice.label().into(),
-                a11y_label: format!("Play the show with {}", choice.label()).into(),
+                a11y_label: localization::message(
+                    "show-player-choice-accessible",
+                    &[("player", choice.label().into())],
+                )
+                .into(),
                 destructive: false,
                 disabled: false,
             })
@@ -681,31 +714,32 @@ fn render_player_setting(
             }),
         );
     }
-    let selected_label = player
-        .options
-        .iter()
-        .find(|option| option.selected)
-        .map_or_else(|| "None".to_owned(), |option| option.name.clone());
+    let selected = player.options.iter().find(|option| option.selected);
+    let instance_label = selected.map_or_else(
+        || localization::label("show-instance-picker-empty").to_owned(),
+        |option| {
+            localization::message(
+                "show-instance-picker",
+                &[("instance", option.name.as_str().into())],
+            )
+        },
+    );
     let mut instance_menu = ContextMenu::new(
         "show-instance-picker",
         ContextMenuScope::WorkspaceFrame,
-        "Select the show instance",
+        localization::label("show-instance-picker-accessible"),
     )
-    .trigger_label(format!("Show instance: {selected_label}"))
+    .trigger_label(instance_label)
     .truncate_trigger_label()
     .trigger_icon(IconName::ChevronDown);
     for option in player.options {
         let handler = slots.select_instance.clone();
         let name = option.name.clone();
-        let label = if option.private {
-            format!("{} (private instance)", option.name)
-        } else {
-            option.name.clone()
-        };
+        let (label, a11y_label) = instance_menu_labels(&name, option.private);
         instance_menu = instance_menu.item(
             ContextMenuItem::new(ContextMenuItemDisplay {
                 id: SharedString::from(format!("show-instance-{}", option.name)),
-                a11y_label: format!("Select instance {label}").into(),
+                a11y_label: a11y_label.into(),
                 label: label.into(),
                 destructive: false,
                 disabled: false,
@@ -757,9 +791,9 @@ fn render_publisher_detail(
     detail = detail.child(
         Button::plain("show-information-switch")
             .label(if show_information_on {
-                "Show information: on. Turn off"
+                localization::label("show-information-turn-off")
             } else {
-                "Show information: off. Turn on"
+                localization::label("show-information-turn-on")
             })
             .on_click(move |event, window, app| {
                 if let Some(handler) = &handler {
@@ -771,7 +805,7 @@ fn render_publisher_detail(
         let make_instance = slots.make_instance.clone();
         detail = detail.child(
             Button::plain("show-make-instance")
-                .label("Make show instance")
+                .label(localization::label("show-instance-make"))
                 .on_click(move |event, window, app| {
                     if let Some(handler) = &make_instance {
                         handler(event, window, app);
@@ -1010,9 +1044,9 @@ pub(crate) fn render_event_detail(
     let overflow = ContextMenu::new(
         "show-event-actions",
         ContextMenuScope::WorkspaceFrame,
-        "More event actions",
+        localization::label("show-event-more-accessible"),
     )
-    .trigger_label("More")
+    .trigger_label(localization::label("show-event-more"))
     .items(
         section
             .overflow
@@ -1053,18 +1087,18 @@ pub(crate) fn render_event_detail(
         .min_w_0()
         .gap(Spacing::XS.scaled(cx))
         .child(render_item_header(
-            "Event",
+            localization::label("show-event-title"),
             section.badge,
             section.activity,
             cx,
         ))
         .child(picker)
-        .children(
-            section
-                .event
-                .kind
-                .map(|kind| compact_detail(format!("Kind: {}", kind.label()), cx)),
-        )
+        .children(section.event.kind.map(|kind| {
+            compact_detail(
+                localization::message("show-event-kind", &[("kind", kind.label().into())]),
+                cx,
+            )
+        }))
         .child(render_controls(controls, cx))
         .children(section.hint.map(|hint| compact_detail(hint, cx)))
         .children(section.instance_notice.map(|text| {
@@ -1080,46 +1114,71 @@ fn render_stream_detail(
     cx: &App,
 ) -> impl IntoElement {
     let mut detail = detail_stack(cx)
-        .child(render_detail_row("Server", section.server_label, None, cx))
         .child(render_detail_row(
-            "Connection",
+            localization::label("show-stream-server"),
+            section.server_label,
+            None,
+            cx,
+        ))
+        .child(render_detail_row(
+            localization::label("show-stream-connection"),
             section.connection.label,
             Some(section.connection.detail.to_owned()),
             cx,
         ))
         .child(render_detail_row(
-            "Signal",
+            localization::label("show-stream-signal"),
             section.signal.label,
             Some(section.signal.detail.to_owned()),
             cx,
         ))
         .child(render_detail_row(
-            "Recording",
+            localization::label("show-stream-recording-field"),
             section.recording.label,
             Some(section.recording.detail.to_owned()),
             cx,
         ))
         .child(render_detail_row(
-            "Listeners",
+            localization::label("show-stream-listeners"),
             section.listeners.label,
             Some(section.listeners.detail.to_owned()),
             cx,
         ));
 
     if let Some(elapsed) = section.recording.elapsed_label {
-        detail = detail.child(render_detail_row("Recording elapsed", elapsed, None, cx));
+        detail = detail.child(render_detail_row(
+            localization::label("show-stream-recording-elapsed"),
+            elapsed,
+            None,
+            cx,
+        ));
     }
     if let Some(path) = section.recording.path {
-        detail = detail.child(render_detail_row("Recording file", path, None, cx));
+        detail = detail.child(render_detail_row(
+            localization::label("show-stream-recording-file"),
+            path,
+            None,
+            cx,
+        ));
     }
     if let Some(song) = section.encoder_song {
-        detail = detail.child(render_detail_row("Encoder song", song, None, cx));
+        detail = detail.child(render_detail_row(
+            localization::label("show-stream-encoder-song"),
+            song,
+            None,
+            cx,
+        ));
     }
     if let Some(elapsed) = section.stream_elapsed_label {
-        detail = detail.child(render_detail_row("Stream elapsed", elapsed, None, cx));
+        detail = detail.child(render_detail_row(
+            localization::label("show-stream-elapsed"),
+            elapsed,
+            None,
+            cx,
+        ));
     }
     let mut controls = vec![Button::plain("show-stream-change")
-        .label("Change")
+        .label(localization::label("show-stream-change"))
         .on_click({
             let handler = slots.change_stream.clone();
             move |event, window, app| {
@@ -1147,8 +1206,8 @@ fn render_missing_detail(kind: ShowCardKind, cx: &App) -> AnyElement {
     detail_stack(cx)
         .child(render_detail_row(
             kind.title(),
-            "Detail unavailable",
-            Some("The selected card no longer has current data.".to_owned()),
+            localization::label("show-detail-missing"),
+            Some(localization::label("show-detail-no-data").to_owned()),
             cx,
         ))
         .into_any_element()
@@ -1552,4 +1611,39 @@ pub(crate) fn studio_all_dialog(
     #[cfg(test)]
     let body = crate::ui::primitives::fit_probe::overlay_layer("scope-dialog-studio-all", body);
     dialog.title(StudioShowDisplay::ALL_TITLE).child(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{detail_status_summary, instance_menu_labels};
+
+    #[test]
+    fn adr_0162_card_status_summary_formats_each_detail_form() {
+        for (primary, secondary, expected) in [
+            ("", "", ""),
+            ("Ready", "", "Ready"),
+            ("", "Active", "Active"),
+            ("Ready", "Active", "Ready · Active"),
+        ] {
+            assert_eq!(
+                detail_status_summary(primary.to_owned(), secondary.to_owned()),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_instance_options_name_each_kind() {
+        assert_eq!(
+            instance_menu_labels("main", false),
+            ("main".to_owned(), "Select instance main".to_owned()),
+        );
+        assert_eq!(
+            instance_menu_labels("mixxx", true),
+            (
+                "mixxx (private instance)".to_owned(),
+                "Select instance mixxx (private instance)".to_owned()
+            ),
+        );
+    }
 }

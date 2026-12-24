@@ -14,6 +14,7 @@ use gpui::{
     MouseUpEvent, ParentElement, RenderOnce, SharedString, Styled, Window,
 };
 
+use crate::localization;
 use crate::ui::composites::{ListRow, ListRowA11yLabel};
 use crate::ui::composites::{
     ShowCard, ShowDetailPanel, ShowDetailPanelDisplay, ShowDetailPanelSlots, ShowLogPane,
@@ -626,12 +627,12 @@ fn render_on_air_band(
             let keep_on_air = end_handler.clone();
             el.child(Label::new(end_band.message).variant(LabelVariant::Headline))
                 .child(
-                    Label::new(format!("{} seconds left", end_band.seconds_left))
+                    Label::new(end_countdown_text(end_band.seconds_left))
                         .variant(LabelVariant::Body),
                 )
                 .child(
                     Button::plain("show-end-show-now")
-                        .label("End show now")
+                        .label(localization::label("show-end-now"))
                         .on_click(move |_, window, app| {
                             if let Some(handler) = &end_now {
                                 handler(EndShowAction::EndNow, window, app);
@@ -640,7 +641,7 @@ fn render_on_air_band(
                 )
                 .child(
                     Button::plain("show-keep-on-air")
-                        .label("Keep on air")
+                        .label(localization::label("show-end-keep-on-air"))
                         .on_click(move |_, window, app| {
                             if let Some(handler) = &keep_on_air {
                                 handler(EndShowAction::KeepOnAir, window, app);
@@ -648,6 +649,16 @@ fn render_on_air_band(
                         }),
                 )
         })
+}
+
+fn end_countdown_text(seconds: u64) -> String {
+    localization::message(
+        "show-end-countdown-seconds",
+        &[(
+            "count",
+            usize::try_from(seconds).unwrap_or(usize::MAX).into(),
+        )],
+    )
 }
 
 /// The switch of the show information, "Go on air" and "End show" on one line.
@@ -688,7 +699,7 @@ fn render_on_air_buttons(
         .when(end_show_available, |el| {
             el.child(
                 Button::destructive("show-end-show")
-                    .label("End show")
+                    .label(localization::label("show-end-action"))
                     .on_click(move |_, window, app| {
                         if let Some(handler) = &end_show {
                             handler(EndShowAction::Confirm, window, app);
@@ -774,7 +785,11 @@ fn render_cue_playlists(
             let handler = load_playlist.clone();
             ListRow::new(SharedString::from(element_id.clone()))
                 .a11y_label(ListRowA11yLabel {
-                    label: format!("Playlist: {name}").into(),
+                    label: localization::message(
+                        "show-cue-playlist-accessible",
+                        &[("name", name.as_str().into())],
+                    )
+                    .into(),
                 })
                 .child(
                     div()
@@ -941,4 +956,17 @@ fn render_show_card_grid(
 
 fn show_card_selected(panel_mode: ShowPanelMode, panel_open: bool, kind: ShowCardKind) -> bool {
     matches!(panel_mode, ShowPanelMode::Detail(selected) if panel_open && selected == kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::end_countdown_text;
+
+    #[test]
+    fn adr_0162_end_countdown_formats_each_count() {
+        assert_eq!(end_countdown_text(0), "0 seconds left");
+        assert_eq!(end_countdown_text(1), "1 second left");
+        assert_eq!(end_countdown_text(2), "2 seconds left");
+        assert_eq!(end_countdown_text(1_000), "1,000 seconds left");
+    }
 }

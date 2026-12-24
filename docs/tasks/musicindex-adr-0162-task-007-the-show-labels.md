@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 007: The Show Labels
 
-Status: In progress - 2026-12-24. Run 1 is implemented. Runs 2 and 3 are open.
+Status: In progress - 2026-12-24. Runs 1 and 2 are implemented. Run 3 is open.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 007.
@@ -56,7 +56,7 @@ Not in this packet: the files `studio*.rs` (packet 008), and `src/view_models/au
 - A text that starts with "ADR 0111 Decision 4:" or "ADR 0112 Decision 3:" keeps its English words, with the reference.
 - A text in lower case in an error chain is a cause. It stays in English. "database lock poisoned" is an example.
 - A field name in a form, for example "Event ID", is a label. The commands and the file names in a form stay as they are.
-- Find out if HitIt stores, copies or compares the Event report. A stored or compared part stays in English. Report the result.
+- Session choice of 2026-12-24: the Event report is translated completely. It is text for the operator, and the status bar and the Inbox show its sentences. HitIt does not store it. The comparison in `src/view_models/app_events.rs` uses two texts of one session, and the language does not change in a session.
 - The log lines of a service stay as they are.
 - "No sound is selected. Select a player in Settings, Audio." belongs to packet 009.
 
@@ -124,3 +124,21 @@ Texts that stay in English, with their cause:
 - The causes from the services and the configuration.
 
 The checks are Green: 3,885 library tests and 437 guards. The main session walked V1 on 2026-12-24: the Show page with an empty cue and with a cue, and the open panel of the cards Source, Live Metadata and Stream. No service and no encoder was connected. The tests cover those states.
+
+## Result Of Run 2
+
+Run 2 is implemented.
+
+Changed English texts:
+
+- "1 seconds left" is "1 second left".
+- A count of 1,000 or more has a separator.
+
+Texts that stay in English, with their cause:
+
+- The causes in the technical detail of the Event report, for example "Event action is unavailable in the current state."
+- The two refusals that start with "ADR 0111 Decision 4:".
+- The causes from the services, the configuration and the database.
+- The texts of the DJ grants panel. Packet 009 owns them.
+
+The checks are Green: 3,891 library tests, 437 guards, format and Clippy. The main session walked V2 on 2026-12-24. The Cancel button closed "Clear the Show cue?", and the cue stayed. The Close button closed "Add reserved event". The Escape key closed "Make show instance", because the walk did not use its Close button. No service and no encoder was connected. The tests cover the service and encoder messages.

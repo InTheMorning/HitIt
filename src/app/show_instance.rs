@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use crate::localization;
 use crate::ui::primitives::CheckboxState;
 use gpui::{AppContext as _, Context, Entity};
 use gpui_component::input::{InputEvent, InputState};
@@ -52,13 +53,16 @@ pub(super) fn apply_drop_producer(
         Err(error) => (None, Some(error.to_string())),
     };
     if let Some(producer) = &producer {
-        producer
-            .prepare_directory()
-            .map_err(|error| format!("The drop folder is not ready: {error:#}"))?;
+        producer.prepare_directory().map_err(|error| {
+            localization::message(
+                "show-instance-drop-folder-error",
+                &[("cause", format!("{error:#}").into())],
+            )
+        })?;
     }
     owner
         .lock()
-        .map_err(|_| "The player is not available.".to_owned())?
+        .map_err(|_| localization::label("show-instance-player-unavailable").to_owned())?
         .replace_idle_producer(producer)
         .map_err(|error| error.to_string())?;
     problem.map_or(Ok(()), Err)
@@ -86,6 +90,36 @@ enum MakeOutcome {
     Failed(String),
 }
 
+impl MakeOutcome {
+    fn message(&self) -> Option<(String, bool)> {
+        match self {
+            Self::Idle => None,
+            Self::Working => Some((
+                localization::label("show-instance-setup-working").to_owned(),
+                false,
+            )),
+            Self::Made(name) => Some((
+                localization::message("show-instance-made", &[("instance", name.as_str().into())]),
+                false,
+            )),
+            Self::Exists(name) => Some((
+                localization::message(
+                    "show-instance-exists",
+                    &[("instance", name.as_str().into())],
+                ),
+                true,
+            )),
+            Self::Failed(error) => Some((
+                localization::message(
+                    "show-instance-setup-failed",
+                    &[("cause", error.as_str().into())],
+                ),
+                true,
+            )),
+        }
+    }
+}
+
 struct MakeDialogState {
     choices: Vec<ReservedChoice>,
     selected: Option<usize>,
@@ -107,8 +141,9 @@ pub(super) struct MakeInstanceDialog {
 /// The text of the second dialog. It names the instance and the event.
 #[must_use]
 pub(super) fn force_message(instance: &str, event_id: &str) -> String {
-    format!(
-        "Instance {instance} exists. Its configuration changes to the event {event_id}. The setup helper runs again with --force."
+    localization::message(
+        "show-instance-change-message",
+        &[("instance", instance.into()), ("event", event_id.into())],
     )
 }
 
@@ -139,7 +174,11 @@ fn make_display(
             title: choice_title(choice).into(),
             subtitle: Some(choice.endpoint.clone().into()),
             mark: None,
-            lines: vec![format!("Event ID {}", choice.event_id).into()],
+            lines: vec![localization::message(
+                "show-instance-choice-id",
+                &[("event", choice.event_id.as_str().into())],
+            )
+            .into()],
             check: Some(ConfirmationDialogCheck {
                 focus: (index == 0).then(|| state.selection_focus.clone()),
                 id: format!("{ROW_ID_PREFIX}{index}").into(),
@@ -148,39 +187,30 @@ fn make_display(
                 } else {
                     CheckboxState::NotChecked
                 },
-                a11y_label: format!("Use event {} for the show instance", choice.event_id).into(),
+                a11y_label: localization::message(
+                    "show-instance-choice-accessible",
+                    &[("event", choice.event_id.as_str().into())],
+                )
+                .into(),
             }),
             checked_lines: Vec::new(),
         })
         .collect::<Vec<_>>();
     let message = if state.choices.is_empty() {
-        "The registry has no reserved event. Add a reserved event first."
+        localization::label("show-instance-no-reserved-event")
     } else {
-        "Enter the name of the instance and the target. Select one reserved event. The setup helper writes the event into the instance configuration."
-    };
-    let result = match &state.outcome {
-        MakeOutcome::Idle => None,
-        MakeOutcome::Working => Some(("The setup helper runs.".to_owned(), false)),
-        MakeOutcome::Made(name) => Some((
-            format!("Instance {name} is made and selected. Close the dialog."),
-            false,
-        )),
-        MakeOutcome::Exists(name) => Some((
-            format!("Instance {name} exists. Click Make again to confirm the change."),
-            true,
-        )),
-        MakeOutcome::Failed(error) => Some((format!("The setup helper failed: {error}"), true)),
+        localization::label("show-instance-instructions")
     };
     let finished = matches!(state.outcome, MakeOutcome::Working | MakeOutcome::Made(_));
     ConfirmationDialogDisplay {
-        title: "Make show instance".into(),
+        title: localization::label("show-instance-make").into(),
         message: message.into(),
         cancel_button_id: "show-make-instance-close".into(),
-        cancel_label: "Close".into(),
-        cancel_a11y_label: "Close the dialog without a new show instance".into(),
+        cancel_label: localization::label("show-dialog-close").into(),
+        cancel_a11y_label: localization::label("show-instance-close-accessible").into(),
         confirm_button_id: "show-make-instance-make".into(),
-        confirm_label: "Make".into(),
-        confirm_a11y_label: "Make the show instance with the setup helper".into(),
+        confirm_label: localization::label("show-instance-make-confirm").into(),
+        confirm_a11y_label: localization::label("show-instance-make-confirm-accessible").into(),
         destructive: false,
         selection_error: crate::view_models::show::show_instance_selection_error(
             state.selection_touched,
@@ -214,7 +244,10 @@ fn make_display(
                 },
             ],
             copy_text: None,
-            result: result.map(|(text, failure)| (text.into(), failure)),
+            result: state
+                .outcome
+                .message()
+                .map(|(text, failure)| (text.into(), failure)),
             keeps_open: true,
             hide_confirm: false,
         }),
@@ -342,10 +375,11 @@ impl TopApp {
             })
             .unwrap_or_default();
         let instance = cx.new(|cx: &mut Context<InputState>| {
-            InputState::new(window, cx).placeholder("Instance name")
+            InputState::new(window, cx).placeholder(localization::label("show-instance-form-name"))
         });
         let target = cx.new(|cx: &mut Context<InputState>| {
-            InputState::new(window, cx).placeholder("Target name")
+            InputState::new(window, cx)
+                .placeholder(localization::label("show-instance-form-target"))
         });
         target.update(cx, |input, cx| input.set_value("default", window, cx));
         let selected = (choices.len() == 1).then_some(0);
@@ -529,14 +563,19 @@ impl TopApp {
                 confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
-                title: "Change the instance?".into(),
+                title: localization::label("show-instance-change-title").into(),
                 message: message.into(),
                 cancel_button_id: "show-make-instance-force-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Keep the instance as it is".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-instance-change-cancel-accessible")
+                    .into(),
                 confirm_button_id: "show-make-instance-force-confirm".into(),
-                confirm_label: "Change instance".into(),
-                confirm_a11y_label: format!("Change instance {instance} with --force").into(),
+                confirm_label: localization::label("show-instance-change-confirm").into(),
+                confirm_a11y_label: localization::message(
+                    "show-instance-change-accessible",
+                    &[("instance", instance.as_str().into())],
+                )
+                .into(),
                 destructive: true,
                 items: Vec::new(),
             },

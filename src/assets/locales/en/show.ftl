@@ -415,3 +415,190 @@ show-event-repair-attach = Repair before Attach selected event to relay sender t
 show-event-repair-attach-target = Repair before Attach selected event to relay sender target { $target }
 show-event-repair-detach-target = Repair before Detach selected event from relay sender target { $target }
 show-event-repair-detach = Repair before Detach selected event from relay sender target
+
+## Show confirmations
+show-dialog-cancel = Cancel
+show-go-cancel-accessible = Cancel going on air
+show-go-confirm-accessible = Start the show stream
+show-end-title = End show?
+show-end-cancel-accessible = Keep the show on air
+show-end-action = End show
+show-end-confirm-accessible = End the show
+show-cue-clear-title = Clear the Show cue?
+show-cue-clear-message = This removes the stored cue.
+show-cue-clear-cancel-accessible = Keep the Show cue
+show-cue-clear-confirm-accessible = Clear the Show cue
+show-instance-stop-cancel-accessible = Keep the station unit running
+show-go-information-off = Show information: off. Podcast apps do not show this show.
+# The instance is a station instance name.
+show-instance-stop-confirm-accessible =
+    { $role ->
+        [relay-sender] Stop the relay sender of station instance { $instance }
+       *[producer] Stop the producer of station instance { $instance }
+    }
+
+## Show command feedback
+show-playback-stop-failed = Show playback could not stop.
+show-sequence-step-unavailable = This step could not start.
+show-go-event-not-live = The event is not live.
+show-go-instance-required = Make or select a show instance.
+show-recording-no-target = The recording could not start: no encoder or show instance.
+show-playback-unavailable = Show playback is not available.
+show-cue-selection-empty = The Show cue has no selected entry.
+show-go-stream-not-connected = The stream did not connect.
+show-service-retry-busy = App is already running a command for this relay sender. Check again when it finishes.
+show-service-retry-complete = App completed the original service command. Check the service report for its observed state.
+show-stream-retry-busy = App is already running an encoder command.
+show-event-retry-refresh = Use the current event's Check action to refresh its report.
+show-event-retry-unavailable = App did not retry this event action because its current readiness no longer permits it. Check the original event.
+show-target-retry-unavailable = App did not retry this target mutation because current event readiness no longer permits it. Check the original event and target.
+show-target-retry-no-state = App did not retry the event target because its event state is not loaded. Check the original event again.
+show-target-no-state = Event target command error: event state is not loaded
+show-target-retry-selection-changed = App did not retry the event target because its original event is no longer selected.
+show-target-no-event = Event target command error: no broadcast event selected
+show-target-retry-target-unavailable = App did not retry the event target because its original relay sender or target is unavailable. Check it again.
+show-target-retry-no-instance = App did not retry the event target because no show instance is selected.
+show-target-no-instance = Event target command error: make or select a show instance
+show-target-retry-busy = App is already running a relay sender command. Check again after it finishes.
+show-source-readiness-unavailable = Broadcast readiness is not available yet
+show-event-retry-complete = App completed the original event command. See the Event report for the command and selection results.
+show-instance-service-no-selection = No show instance is selected. Make or select a show instance, then try again.
+show-cue-clear-error = Show cue clear error: { $cause }
+show-status-error = Show status error: { $cause }
+show-service-command-error = Relay sender command error: { $cause }
+show-logs-error = Relay sender log error: { $cause }
+show-target-command-error = Event target command error: { $cause }
+show-stream-command-error = Stream command error: { $cause }
+show-source-readiness-open-error = Error opening broadcast readiness: { $cause }
+show-service-retry-error = App could not complete the original service command: { $cause }
+show-event-retry-check-error = App could not check the original event: { $cause }
+show-instance-event-mismatch = The show instance { $instance } does not have the selected event. Select the event of { $instance }.
+
+## Encoder server names
+show-stream-default-server = Encoder default
+show-stream-configuration-unavailable = Configuration unavailable
+show-stream-configuration-absent = Not configured
+
+## Reserved event and target dialogs
+show-reserved-name-needed = Type a show name to see the relay command.
+show-reserved-no-token-folder = The token folder of HitIt is not known.
+show-reserved-invalid-name = Use only letters, digits, - and _ in the show name. Do not start it with a dot.
+show-reserved-instructions = Reserve the event with the relay command. Then enter its event ID and the token file here. HitIt does not copy or change the token file.
+show-dialog-close = Close
+show-reserved-close-accessible = Close the dialog without adding a reserved event
+show-reserved-add-confirm = Add
+show-reserved-add-confirm-accessible = Add the reserved event to the event list
+show-reserved-token-placeholder = Absolute path of the token file
+show-reserved-label-placeholder = Label
+show-reserved-relay-command = Relay command
+show-reserved-copy = Copy
+show-reserved-copy-accessible = Copy the relay command
+show-target-replace-title = Replace the event on the target?
+show-target-replace-cancel-accessible = Keep the event on the target
+show-target-replace-confirm = Replace event
+show-target-replace-existing = Event on the target
+show-target-replace-selected = Selected event
+show-target-replace-message = Target { $target } carries a different event. Attach replaces it with the selected event and restarts the relay sender.
+show-target-replace-accessible = Replace the event on target { $target } with the selected event
+show-go-target-refusal = Go on air stopped. Target { $target } carries event { $current }, and the selected event is { $selected }. Use Attach in the Live Metadata inspector to replace it.
+
+## Make and change show instance dialogs
+show-instance-player-unavailable = The player is not available.
+show-instance-no-reserved-event = The registry has no reserved event. Add a reserved event first.
+show-instance-instructions = Enter the name of the instance and the target. Select one reserved event. The setup helper writes the event into the instance configuration.
+show-instance-setup-working = The setup helper runs.
+show-instance-make = Make show instance
+show-instance-close-accessible = Close the dialog without a new show instance
+show-instance-make-confirm = Make
+show-instance-make-confirm-accessible = Make the show instance with the setup helper
+show-instance-change-title = Change the instance?
+show-instance-change-cancel-accessible = Keep the instance as it is
+show-instance-change-confirm = Change instance
+show-instance-drop-folder-error = The drop folder is not ready: { $cause }
+show-instance-change-message = Instance { $instance } exists. Its configuration changes to the event { $event }. The setup helper runs again with --force.
+# The value is the full ID from the registry.
+show-instance-choice-id = Event ID { $event }
+show-instance-choice-accessible = Use event { $event } for the show instance
+show-instance-made = Instance { $instance } is made and selected. Close the dialog.
+show-instance-exists = Instance { $instance } exists. Click Make again to confirm the change.
+show-instance-setup-failed = The setup helper failed: { $cause }
+show-instance-change-accessible = Change instance { $instance } with --force
+
+## Show shell and card details
+show-end-now = End show now
+show-end-keep-on-air = Keep on air
+show-cue-playlist-accessible = Playlist: { $name }
+show-end-countdown-seconds =
+    { $count ->
+        [one] { $count } second left
+       *[other] { $count } seconds left
+    }
+show-detail-status = Status
+show-detail-status-summary = { $primary } · { $secondary }
+show-source-host = Host
+show-source-reachability = Reachability
+show-source-open-playlists = Open playlists
+show-source-readiness = Readiness
+show-source-no-snapshot = No readiness snapshot is available.
+show-player-picker-accessible = Select the player of the show
+show-instance-picker-accessible = Select the show instance
+show-information-turn-off = Show information: on. Turn off
+show-information-turn-on = Show information: off. Turn on
+show-event-more-accessible = More event actions
+show-event-more = More
+show-stream-server = Server
+show-stream-connection = Connection
+show-stream-signal = Signal
+show-stream-recording-field = Recording
+show-stream-listeners = Listeners
+show-stream-recording-elapsed = Recording elapsed
+show-stream-recording-file = Recording file
+show-stream-encoder-song = Encoder song
+show-stream-elapsed = Stream elapsed
+show-stream-change = Change
+show-detail-missing = Detail unavailable
+show-detail-no-data = The selected card no longer has current data.
+show-player-picker = Player: { $player }
+show-player-choice-accessible = Play the show with { $player }
+show-event-kind = Kind: { $kind }
+show-instance-picker-empty = Show instance: None
+show-instance-picker = Show instance: { $instance }
+# The value is an instance name.
+show-instance-picker-private = { $instance } (private instance)
+show-instance-picker-private-accessible = Select instance { $instance } (private instance)
+show-instance-picker-choice-accessible = Select instance { $instance }
+
+## Mixxx and encoder command feedback
+# The holder and instance are names. The commands give the causes.
+show-mixxx-switch-holder = { $holder } holds Mixxx. { $cause }
+show-mixxx-switch-restart-failed = { $cause } The producer of { $instance } did not start again: { $restart_error }
+show-mixxx-switch-holder-and-restart-failed = { $holder } holds Mixxx. { $cause } The producer of { $instance } did not start again: { $restart_error }
+show-mixxx-start-private-error = Start the producer of { $instance }: { $cause }
+show-mixxx-stop-unit-error = Stop { $unit }: { $cause }
+show-recording-start-error = Start the recording: { $cause }
+show-recording-stop-error = Stop the recording: { $cause }
+show-stream-connect-error = connect stream encoder: { $cause }
+show-stream-disconnect-error = disconnect stream encoder: { $cause }
+
+## Publisher command failures
+# The service manager gives the cause.
+show-service-operation-failed =
+    { $operation ->
+        [start] { $role ->
+            [relay-sender] start relay sender: { $cause }
+           *[producer] start producer: { $cause }
+        }
+        [stop] { $role ->
+            [relay-sender] stop relay sender: { $cause }
+           *[producer] stop producer: { $cause }
+        }
+       *[reset] { $role ->
+            [relay-sender] reset relay sender: { $cause }
+           *[producer] reset producer: { $cause }
+        }
+    }
+show-logs-service-command-failed =
+    { $role ->
+        [relay-sender] read relay sender logs: { $cause }
+       *[producer] read producer logs: { $cause }
+    }

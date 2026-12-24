@@ -16,6 +16,7 @@ use crate::broadcast::producer_switch::{run_switch, ProducerSwitch, RestartResul
 use crate::broadcast::transport::Transport;
 use crate::config::ProducerKind;
 use crate::db::show_producer_switch as stored;
+use crate::localization;
 use crate::runtime::BroadcastServiceWatchSnapshot;
 use crate::view_models::show::StartedParts;
 
@@ -56,22 +57,52 @@ pub(super) fn switch_to_show<R: CommandRunner>(
     match run_switch(control, transport, &switch) {
         SwitchOutcome::Done => Ok(private_was_active),
         SwitchOutcome::Failed(failure) => {
-            let mut message = failure.error;
-            if let Some(holder) = failure.lock_holder {
-                message = format!("{holder} holds Mixxx. {message}");
-            }
-            match failure.restart {
+            let restart_error = match failure.restart {
                 RestartResult::Started | RestartResult::NotNeeded => {
                     stored::clear(conn).map_err(|error| format!("{error:#}"))?;
+                    None
                 }
-                RestartResult::Failed(error) => {
-                    message = format!(
-                        "{message} The producer of {private_instance} did not start again: {error}"
-                    );
-                }
-            }
-            Err(message)
+                RestartResult::Failed(error) => Some(error),
+            };
+            Err(switch_failure_text(
+                failure.lock_holder.as_deref(),
+                failure.error,
+                private_instance,
+                restart_error.as_deref(),
+            ))
         }
+    }
+}
+
+fn switch_failure_text(
+    holder: Option<&str>,
+    cause: String,
+    private_instance: &str,
+    restart_error: Option<&str>,
+) -> String {
+    match (holder, restart_error) {
+        (Some(holder), Some(error)) => localization::message(
+            "show-mixxx-switch-holder-and-restart-failed",
+            &[
+                ("holder", holder.into()),
+                ("cause", cause.into()),
+                ("instance", private_instance.into()),
+                ("restart_error", error.into()),
+            ],
+        ),
+        (Some(holder), None) => localization::message(
+            "show-mixxx-switch-holder",
+            &[("holder", holder.into()), ("cause", cause.into())],
+        ),
+        (None, Some(error)) => localization::message(
+            "show-mixxx-switch-restart-failed",
+            &[
+                ("cause", cause.into()),
+                ("instance", private_instance.into()),
+                ("restart_error", error.into()),
+            ],
+        ),
+        (None, None) => cause,
     }
 }
 
@@ -84,9 +115,15 @@ pub(super) fn start_private_producer<R: CommandRunner>(
 ) -> Result<(), String> {
     let unit = UnitRef::producer(ProducerKind::Mixxx, private_instance)
         .map_err(|error| format!("{error:#}"))?;
-    control
-        .start(transport, &unit)
-        .map_err(|error| format!("Start the producer of {private_instance}: {error:#}"))?;
+    control.start(transport, &unit).map_err(|error| {
+        localization::message(
+            "show-mixxx-start-private-error",
+            &[
+                ("instance", private_instance.into()),
+                ("cause", format!("{error:#}").into()),
+            ],
+        )
+    })?;
     stored::clear(conn).map_err(|error| format!("{error:#}"))
 }
 
@@ -117,9 +154,15 @@ pub(super) fn stop_show_unit<R: CommandRunner>(
         ShowUnit::Publisher => UnitRef::publisher(show_instance),
     }
     .map_err(|error| format!("{error:#}"))?;
-    control
-        .stop(transport, &unit_ref)
-        .map_err(|error| format!("Stop {}: {error:#}", unit_ref.unit()))
+    control.stop(transport, &unit_ref).map_err(|error| {
+        localization::message(
+            "show-mixxx-stop-unit-error",
+            &[
+                ("unit", unit_ref.unit().into()),
+                ("cause", format!("{error:#}").into()),
+            ],
+        )
+    })
 }
 
 /// Rebuild the started parts from the stored fact after a restart of `HitIt`.
@@ -234,12 +277,19 @@ impl ApplicationCommand for MixxxStepCommand {
                         ..MixxxStepDone::of(stored_result.map_err(|error| format!("{error:#}")))
                     }
                 }
-                Err(error) => MixxxStepDone::of(Err(format!("Start the recording: {error:#}"))),
+                Err(error) => MixxxStepDone::of(Err(localization::message(
+                    "show-recording-start-error",
+                    &[("cause", format!("{error:#}").into())],
+                ))),
             },
-            MixxxStep::StopRecording { target } => MixxxStepDone::of(
-                encoder::stop_recording(target)
-                    .map_err(|error| format!("Stop the recording: {error:#}")),
-            ),
+            MixxxStep::StopRecording { target } => {
+                MixxxStepDone::of(encoder::stop_recording(target).map_err(|error| {
+                    localization::message(
+                        "show-recording-stop-error",
+                        &[("cause", format!("{error:#}").into())],
+                    )
+                }))
+            }
             MixxxStep::StopShowUnit {
                 private_instance,
                 show_instance,
@@ -261,6 +311,18 @@ impl ApplicationCommand for MixxxStepCommand {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_mixxx_switch_failure_forms() {
+        for (holder, restart_error, expected) in [
+            (None, None, "start failed"),
+            (Some("other"), None, "other holds Mixxx. start failed"),
+            (None, Some("unit failed"), "start failed The producer of private did not start again: unit failed"),
+            (Some("other"), Some("unit failed"), "other holds Mixxx. start failed The producer of private did not start again: unit failed"),
+        ] {
+            assert_eq!(super::switch_failure_text(holder, "start failed".to_owned(), "private", restart_error), expected);
+        }
+    }
+
     use std::cell::RefCell;
     use std::rc::Rc;
 

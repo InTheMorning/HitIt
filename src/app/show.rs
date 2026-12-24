@@ -27,6 +27,7 @@ use crate::broadcast::publisher_targets::{
 use crate::broadcast::registry::BroadcastRegistry;
 use crate::broadcast::transport::Transport;
 use crate::config::BroadcastHostConfig;
+use crate::localization;
 use crate::presentation::present_command;
 use crate::presentation::{bridge_watch, bridge_watch_with_redraw, RuntimeHost};
 use crate::runtime::{
@@ -69,10 +70,11 @@ impl TopApp {
             return;
         }
         let message = if band.show_information_off {
-            format!(
-                "{}\nShow information: off. Podcast apps do not show this show.",
-                band.confirmation_message
-            )
+            [
+                band.confirmation_message.as_str(),
+                localization::label("show-go-information-off"),
+            ]
+            .join("\n")
         } else {
             band.confirmation_message.clone()
         };
@@ -88,11 +90,11 @@ impl TopApp {
                 title: band.confirmation_title.into(),
                 message: message.into(),
                 cancel_button_id: "show-go-on-air-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Cancel going on air".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-go-cancel-accessible").into(),
                 confirm_button_id: "show-go-on-air-confirm".into(),
-                confirm_label: "Go on air".into(),
-                confirm_a11y_label: "Start the show stream".into(),
+                confirm_label: localization::label("show-go-action").into(),
+                confirm_a11y_label: localization::label("show-go-confirm-accessible").into(),
                 destructive: false,
                 items: Vec::new(),
             },
@@ -157,14 +159,14 @@ impl TopApp {
                 confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
-                title: "End show?".into(),
+                title: localization::label("show-end-title").into(),
                 message: notes.into(),
                 cancel_button_id: "show-end-show-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Keep the show on air".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-end-cancel-accessible").into(),
                 confirm_button_id: "show-end-show-confirm".into(),
-                confirm_label: "End show".into(),
-                confirm_a11y_label: "End the show".into(),
+                confirm_label: localization::label("show-end-action").into(),
+                confirm_a11y_label: localization::label("show-end-confirm-accessible").into(),
                 destructive: false,
                 items: parts,
             },
@@ -247,7 +249,11 @@ impl TopApp {
                 self.stop_show(cx);
                 if !self.end_show_stop_started.get() {
                     self.end_show_stop_pending.set(false);
-                    self.advance_on_air(None, Err("Show playback could not stop.".into()), cx);
+                    self.advance_on_air(
+                        None,
+                        Err(localization::label("show-playback-stop-failed").into()),
+                        cx,
+                    );
                 }
             }
             EndShowStep::DisconnectStream => {
@@ -308,7 +314,7 @@ impl TopApp {
             && !waiting_for_command
         {
             let reason = if self.settings_status.is_empty() {
-                "This step could not start.".to_owned()
+                localization::label("show-sequence-step-unavailable").to_owned()
             } else {
                 self.settings_status.clone()
             };
@@ -437,7 +443,7 @@ impl TopApp {
             {
                 input.show_target_check(selected_show_target(&self.broadcast).as_ref())
             }
-            _ => Err("The event is not live.".to_owned()),
+            _ => Err(localization::label("show-go-event-not-live").to_owned()),
         };
         self.mixxx_step_pending = false;
         self.advance_on_air(None, result, cx);
@@ -559,7 +565,11 @@ impl TopApp {
                     selected_show_target(&self.broadcast),
                     self.private_instance_name(),
                 ) else {
-                    self.advance_on_air(None, Err("Make or select a show instance.".into()), cx);
+                    self.advance_on_air(
+                        None,
+                        Err(localization::label("show-go-instance-required").into()),
+                        cx,
+                    );
                     return;
                 };
                 let private_was_active = show_mixxx::private_producer_was_active(
@@ -593,7 +603,7 @@ impl TopApp {
                 ) else {
                     self.advance_on_air(
                         None,
-                        Err("The recording could not start: no encoder or show instance.".into()),
+                        Err(localization::label("show-recording-no-target").into()),
                         cx,
                     );
                     return;
@@ -619,7 +629,7 @@ impl TopApp {
             && !self.mixxx_step_pending;
         if still_waiting {
             let reason = if self.settings_status.is_empty() {
-                "This step could not start.".to_owned()
+                localization::label("show-sequence-step-unavailable").to_owned()
             } else {
                 self.settings_status.clone()
             };
@@ -634,7 +644,7 @@ impl TopApp {
         let Some(owner) = self.available_playback_owner(&action, cx) else {
             self.fail_on_air_play(
                 OnAirRow::Sound,
-                "Show playback is not available.".into(),
+                localization::label("show-playback-unavailable").into(),
                 cx,
             );
             return;
@@ -642,7 +652,7 @@ impl TopApp {
         let Some(entry_id) = self.show_page.queue.selected_entry_id() else {
             self.fail_on_air_play(
                 OnAirRow::ShowCue,
-                "The Show cue has no selected entry.".into(),
+                localization::label("show-cue-selection-empty").into(),
                 cx,
             );
             return;
@@ -782,7 +792,7 @@ impl TopApp {
                 .record_stream(false, std::time::Instant::now());
             self.advance_on_air(
                 Some(command_id),
-                Err("The stream did not connect.".into()),
+                Err(localization::label("show-go-stream-not-connected").into()),
                 cx,
             );
         }
@@ -807,14 +817,14 @@ impl TopApp {
                 confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
-                title: "Clear the Show cue?".into(),
-                message: "This removes the stored cue.".into(),
+                title: localization::label("show-cue-clear-title").into(),
+                message: localization::label("show-cue-clear-message").into(),
                 cancel_button_id: "show-clear-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Keep the Show cue".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-cue-clear-cancel-accessible").into(),
                 confirm_button_id: "show-clear-confirm".into(),
-                confirm_label: "Clear".into(),
-                confirm_a11y_label: "Clear the Show cue".into(),
+                confirm_label: localization::label("playlist-cue-clear").into(),
+                confirm_a11y_label: localization::label("show-cue-clear-confirm-accessible").into(),
                 destructive: true,
                 items: Vec::new(),
             },
@@ -849,7 +859,10 @@ impl TopApp {
                 this.refresh_show_page(cx);
             },
             |this, error, cx| {
-                this.settings_status = format!("Show cue clear error: {error:#}");
+                this.settings_status = localization::message(
+                    "show-cue-clear-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 this.refresh_show_page(cx);
             },
         );
@@ -1291,7 +1304,10 @@ impl TopApp {
                 }
             },
             |this, error, _cx| {
-                this.settings_status = format!("Show status error: {error:#}");
+                this.settings_status = localization::message(
+                    "show-status-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
             },
         );
     }
@@ -1536,16 +1552,12 @@ impl TopApp {
                 title: question.title.into(),
                 message: question.message.into(),
                 cancel_button_id: "show-station-stop-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Keep the station unit running".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-instance-stop-cancel-accessible")
+                    .into(),
                 confirm_button_id: "show-station-stop-confirm".into(),
-                confirm_label: "Stop".into(),
-                confirm_a11y_label: format!(
-                    "Stop the {} of station instance {}",
-                    role_label(role),
-                    question.instance
-                )
-                .into(),
+                confirm_label: localization::label("show-service-stop").into(),
+                confirm_a11y_label: station_stop_accessible(role, &question.instance).into(),
                 destructive: true,
                 items: Vec::new(),
             },
@@ -1589,7 +1601,10 @@ impl TopApp {
         let selected_host = match selected_broadcast_host(&self.broadcast) {
             Ok(host) => host,
             Err(error) => {
-                self.settings_status = format!("Relay sender command error: {error:#}");
+                self.settings_status = localization::message(
+                    "show-service-command-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 cx.notify();
                 return;
             }
@@ -1602,7 +1617,10 @@ impl TopApp {
         ) {
             Ok(command) => command,
             Err(error) => {
-                self.settings_status = format!("Relay sender command error: {error}");
+                self.settings_status = localization::message(
+                    "show-service-command-error",
+                    &[("cause", error.to_string().into())],
+                );
                 cx.notify();
                 return;
             }
@@ -1623,7 +1641,9 @@ impl TopApp {
     {
         let Some(command_id) = self.show_commands.begin_service(role, operation) else {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(id, "App is already running a command for this relay sender. Check again when it finishes.".into());
+                self.capability_vm
+                    .pending
+                    .finish(id, localization::label("show-service-retry-busy").into());
             }
             return;
         };
@@ -1687,8 +1707,17 @@ impl TopApp {
     ) {
         if let Some(id) = retry_id {
             match result {
-                Ok(()) => self.capability_vm.pending.succeed(id, "App completed the original service command. Check the service report for its observed state.".into()),
-                Err(error) => self.capability_vm.pending.finish(id, crate::diagnostics::redact_endpoint_details(&format!("App could not complete the original service command: {error}"))),
+                Ok(()) => self.capability_vm.pending.succeed(
+                    id,
+                    localization::label("show-service-retry-complete").into(),
+                ),
+                Err(error) => self.capability_vm.pending.finish(
+                    id,
+                    crate::diagnostics::redact_endpoint_details(&localization::message(
+                        "show-service-retry-error",
+                        &[("cause", error.to_string().into())],
+                    )),
+                ),
             }
         } else if result.is_err() {
             let dependency = action.dependency();
@@ -1735,7 +1764,7 @@ impl TopApp {
                         let Some(command_id) = self.show_commands.begin_stream(operation) else {
                             self.capability_vm
                                 .pending
-                                .finish(id, "App is already running an encoder command.".into());
+                                .finish(id, localization::label("show-stream-retry-busy").into());
                             return;
                         };
                         let action = intent.action.clone();
@@ -1776,10 +1805,10 @@ impl TopApp {
                     Some(intent),
                     cx,
                 ),
-                _ => self.capability_vm.pending.finish(
-                    id,
-                    "Use the current event's Check action to refresh its report.".into(),
-                ),
+                _ => self
+                    .capability_vm
+                    .pending
+                    .finish(id, localization::label("show-event-retry-refresh").into()),
             },
             _ => {}
         }
@@ -1863,10 +1892,8 @@ impl TopApp {
         let selected_host = match selected_broadcast_host(&self.broadcast) {
             Ok(host) => host,
             Err(error) => {
-                self.show_page.log_pane.apply_result(
-                    request_id,
-                    Err(format!("Relay sender log error: {error:#}")),
-                );
+                let result = Err(publisher_log_error(format!("{error:#}")));
+                self.show_page.log_pane.apply_result(request_id, result);
                 cx.notify();
                 return;
             }
@@ -1879,9 +1906,8 @@ impl TopApp {
         let command = match ReadPublisherLogs::new(&selected_host, role, request_id, &instance) {
             Ok(command) => command,
             Err(error) => {
-                self.show_page
-                    .log_pane
-                    .apply_result(request_id, Err(format!("Relay sender log error: {error}")));
+                let result = Err(publisher_log_error(error.to_string()));
+                self.show_page.log_pane.apply_result(request_id, result);
                 cx.notify();
                 return;
             }
@@ -1901,10 +1927,8 @@ impl TopApp {
                 }
             },
             move |this, error, cx| {
-                if this.show_page.log_pane.apply_result(
-                    request_id,
-                    Err(format!("Relay sender log error: {error:#}")),
-                ) {
+                let result = Err(publisher_log_error(format!("{error:#}")));
+                if this.show_page.log_pane.apply_result(request_id, result) {
                     cx.notify();
                 }
             },
@@ -1985,7 +2009,10 @@ impl TopApp {
             .is_some_and(|event| !event.actions.registry_action(action).disabled());
         if !available {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(id, "App did not retry this event action because its current readiness no longer permits it. Check the original event.".into());
+                self.capability_vm.pending.finish(
+                    id,
+                    localization::label("show-event-retry-unavailable").into(),
+                );
             }
             return;
         }
@@ -2118,25 +2145,31 @@ impl TopApp {
             });
         if !available {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(id, "App did not retry this target mutation because current event readiness no longer permits it. Check the original event and target.".into());
+                self.capability_vm.pending.finish(
+                    id,
+                    localization::label("show-target-retry-unavailable").into(),
+                );
             }
             return;
         }
         let Some(input) = self.event_section_input.clone() else {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(id, "App did not retry the event target because its event state is not loaded. Check the original event again.".into());
+                self.capability_vm
+                    .pending
+                    .finish(id, localization::label("show-target-retry-no-state").into());
             }
-            "Event target command error: event state is not loaded"
-                .clone_into(&mut self.settings_status);
+            localization::label("show-target-no-state").clone_into(&mut self.settings_status);
             cx.notify();
             return;
         };
         let Some(event) = input.selected_event.clone() else {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(id, "App did not retry the event target because its original event is no longer selected.".into());
+                self.capability_vm.pending.finish(
+                    id,
+                    localization::label("show-target-retry-selection-changed").into(),
+                );
             }
-            "Event target command error: no broadcast event selected"
-                .clone_into(&mut self.settings_status);
+            localization::label("show-target-no-event").clone_into(&mut self.settings_status);
             cx.notify();
             return;
         };
@@ -2144,9 +2177,15 @@ impl TopApp {
             Ok(host) => host,
             Err(error) => {
                 if let Some(id) = retry_id {
-                    self.capability_vm.pending.finish(id, "App did not retry the event target because its original relay sender or target is unavailable. Check it again.".into());
+                    self.capability_vm.pending.finish(
+                        id,
+                        localization::label("show-target-retry-target-unavailable").into(),
+                    );
                 }
-                self.settings_status = format!("Event target command error: {error:#}");
+                self.settings_status = localization::message(
+                    "show-target-command-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 cx.notify();
                 return;
             }
@@ -2155,12 +2194,10 @@ impl TopApp {
             if let Some(id) = retry_id {
                 self.capability_vm.pending.finish(
                     id,
-                    "App did not retry the event target because no show instance is selected."
-                        .into(),
+                    localization::label("show-target-retry-no-instance").into(),
                 );
             }
-            "Event target command error: make or select a show instance"
-                .clone_into(&mut self.settings_status);
+            localization::label("show-target-no-instance").clone_into(&mut self.settings_status);
             cx.notify();
             return;
         };
@@ -2175,9 +2212,15 @@ impl TopApp {
             Ok(name) => name,
             Err(error) => {
                 if let Some(id) = retry_id {
-                    self.capability_vm.pending.finish(id, "App did not retry the event target because its original relay sender or target is unavailable. Check it again.".into());
+                    self.capability_vm.pending.finish(
+                        id,
+                        localization::label("show-target-retry-target-unavailable").into(),
+                    );
                 }
-                self.settings_status = format!("Event target command error: {error}");
+                self.settings_status = localization::message(
+                    "show-target-command-error",
+                    &[("cause", error.to_string().into())],
+                );
                 cx.notify();
                 return;
             }
@@ -2187,11 +2230,9 @@ impl TopApp {
             PublisherServiceOperation::Start,
         ) else {
             if let Some(id) = retry_id {
-                self.capability_vm.pending.finish(
-                    id,
-                    "App is already running a relay sender command. Check again after it finishes."
-                        .into(),
-                );
+                self.capability_vm
+                    .pending
+                    .finish(id, localization::label("show-target-retry-busy").into());
             }
             return;
         };
@@ -2274,7 +2315,10 @@ impl TopApp {
         let command = match StreamEncoderCommand::new(&self.broadcast, operation) {
             Ok(command) => command,
             Err(error) => {
-                self.settings_status = format!("Stream command error: {error:#}");
+                self.settings_status = localization::message(
+                    "show-stream-command-error",
+                    &[("cause", format!("{error:#}").into())],
+                );
                 cx.notify();
                 return;
             }
@@ -2318,7 +2362,8 @@ impl TopApp {
             .as_ref()
             .and_then(|snapshot| snapshot.report.clone())
         else {
-            "Broadcast readiness is not available yet".clone_into(&mut self.settings_status);
+            localization::label("show-source-readiness-unavailable")
+                .clone_into(&mut self.settings_status);
             cx.notify();
             return;
         };
@@ -2333,7 +2378,10 @@ impl TopApp {
                 FrameNavigationEntry::Destination(MusicDestination::Inbox),
                 None,
             ) {
-                self.settings_status = format!("Error opening broadcast readiness: {error}");
+                self.settings_status = localization::message(
+                    "show-source-readiness-open-error",
+                    &[("cause", error.to_string().into())],
+                );
             }
         }
         self.library.update(cx, |library, cx| {
@@ -2538,8 +2586,16 @@ fn record_event_retry_result(
     result: &EventRegistryResult,
 ) {
     match result {
-        EventRegistryResult::Complete(_) => pending.succeed(id, "App completed the original event command. See the Event report for the command and selection results.".into()),
-        EventRegistryResult::CheckFailed { detail, .. } => pending.finish(id, crate::diagnostics::redact_endpoint_details(&format!("App could not check the original event: {detail}"))),
+        EventRegistryResult::Complete(_) => {
+            pending.succeed(id, localization::label("show-event-retry-complete").into());
+        }
+        EventRegistryResult::CheckFailed { detail, .. } => pending.finish(
+            id,
+            crate::diagnostics::redact_endpoint_details(&localization::message(
+                "show-event-retry-check-error",
+                &[("cause", detail.as_str().into())],
+            )),
+        ),
     }
 }
 
@@ -2781,10 +2837,10 @@ impl ApplicationCommand for PublisherServiceCommand {
             PublisherServiceOperation::Reset => control::reset(&self.transport, &self.unit),
         }
         .map_err(|error| {
-            publisher_command_error(format!(
-                "{} {}: {error:#}",
-                operation_label(self.operation),
-                role_label(self.role)
+            publisher_command_error(service_command_failure(
+                self.role,
+                self.operation,
+                &format!("{error:#}"),
             ))
         });
 
@@ -2792,6 +2848,10 @@ impl ApplicationCommand for PublisherServiceCommand {
             result,
         )))
     }
+}
+
+fn publisher_log_error(cause: String) -> String {
+    localization::message("show-logs-error", &[("cause", cause.into())])
 }
 
 struct ReadPublisherLogs {
@@ -2829,7 +2889,13 @@ impl ApplicationCommand for ReadPublisherLogs {
         }
         let text =
             control::logs(&self.transport, &self.unit, self.line_count).map_err(|error| {
-                publisher_command_error(format!("read {} logs: {error:#}", role_label(self.role)))
+                publisher_command_error(localization::message(
+                    "show-logs-service-command-failed",
+                    &[
+                        ("role", service_role_key(self.role).into()),
+                        ("cause", format!("{error:#}").into()),
+                    ],
+                ))
             })?;
         Ok(CommandOutcome::without_events(PublisherLogsResult {
             request_id: self.request_id,
@@ -2995,8 +3061,9 @@ impl EventSectionInput {
         {
             Ok(())
         } else {
-            Err(format!(
-                "The show instance {instance} does not have the selected event. Select the event of {instance}."
+            Err(localization::message(
+                "show-instance-event-mismatch",
+                &[("instance", instance.as_str().into())],
             ))
         }
     }
@@ -3076,9 +3143,9 @@ impl ApplicationCommand for StreamEncoderCommand {
             StreamEncoderOperation::Disconnect => encoder::disconnect(&self.target),
         }
         .map_err(|error| {
-            stream_command_error(format!(
-                "{} stream encoder: {error:#}",
-                stream_operation_label(self.operation)
+            stream_command_error(stream_command_failure(
+                self.operation,
+                &format!("{error:#}"),
             ))
         });
 
@@ -3308,7 +3375,10 @@ fn broadcast_encoder_watch_target(
             .as_deref()
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .map_or_else(|| "Encoder default".to_owned(), ToOwned::to_owned),
+            .map_or_else(
+                || localization::label("show-stream-default-server").to_owned(),
+                ToOwned::to_owned,
+            ),
         encoder.target()?,
     ))
 }
@@ -3373,9 +3443,9 @@ fn refuse_private_service_instance(
         return Ok(host.instance_name.clone());
     }
     match selected {
-        None => Err(publisher_command_error(
-            "No show instance is selected. Make or select a show instance, then try again.",
-        )),
+        None => Err(publisher_command_error(localization::label(
+            "show-instance-service-no-selection",
+        ))),
         Some(name) if name == host.instance_name => Err(publisher_command_error(format!(
             "ADR 0111 Decision 4: HitIt does not start, stop or reset a unit of the private \
              instance {name}. Select a show instance."
@@ -3396,25 +3466,51 @@ fn event_target_command_error(error: impl std::fmt::Display) -> CommandError {
     CommandError::Other(error.to_string())
 }
 
-const fn role_label(role: PublisherServiceRole) -> &'static str {
+fn station_stop_accessible(role: PublisherServiceRole, instance: &str) -> String {
+    localization::message(
+        "show-instance-stop-confirm-accessible",
+        &[
+            ("role", service_role_key(role).into()),
+            ("instance", instance.into()),
+        ],
+    )
+}
+
+const fn service_role_key(role: PublisherServiceRole) -> &'static str {
     match role {
-        PublisherServiceRole::Publisher => "relay sender",
+        PublisherServiceRole::Publisher => "relay-sender",
         PublisherServiceRole::Producer => "producer",
     }
 }
 
-const fn operation_label(operation: PublisherServiceOperation) -> &'static str {
-    match operation {
+fn service_command_failure(
+    role: PublisherServiceRole,
+    operation: PublisherServiceOperation,
+    cause: &str,
+) -> String {
+    let operation = match operation {
         PublisherServiceOperation::Start => "start",
         PublisherServiceOperation::Stop => "stop",
         PublisherServiceOperation::Reset => "reset",
-    }
+    };
+    localization::message(
+        "show-service-operation-failed",
+        &[
+            ("operation", operation.into()),
+            ("role", service_role_key(role).into()),
+            ("cause", cause.into()),
+        ],
+    )
 }
 
-const fn stream_operation_label(operation: StreamEncoderOperation) -> &'static str {
+fn stream_command_failure(operation: StreamEncoderOperation, cause: &str) -> String {
     match operation {
-        StreamEncoderOperation::Connect => "connect",
-        StreamEncoderOperation::Disconnect => "disconnect",
+        StreamEncoderOperation::Connect => {
+            localization::message("show-stream-connect-error", &[("cause", cause.into())])
+        }
+        StreamEncoderOperation::Disconnect => {
+            localization::message("show-stream-disconnect-error", &[("cause", cause.into())])
+        }
     }
 }
 
@@ -3991,6 +4087,55 @@ mod dj_grants {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_show_service_messages_cover_each_role_and_operation() {
+        use super::BroadcastServiceRole::{Producer, Publisher};
+        use super::PublisherServiceOperation::{Reset, Start, Stop};
+
+        for (role, confirmation, failures) in [
+            (
+                Publisher,
+                "Stop the relay sender of station instance main",
+                [
+                    "start relay sender: unit failed",
+                    "stop relay sender: unit failed",
+                    "reset relay sender: unit failed",
+                ],
+            ),
+            (
+                Producer,
+                "Stop the producer of station instance main",
+                [
+                    "start producer: unit failed",
+                    "stop producer: unit failed",
+                    "reset producer: unit failed",
+                ],
+            ),
+        ] {
+            assert_eq!(super::station_stop_accessible(role, "main"), confirmation);
+            for (operation, failure) in [Start, Stop, Reset].into_iter().zip(failures) {
+                assert_eq!(
+                    super::service_command_failure(role, operation, "unit failed"),
+                    failure
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_encoder_command_failure_covers_each_operation() {
+        use super::StreamEncoderOperation::{Connect, Disconnect};
+
+        assert_eq!(
+            super::stream_command_failure(Connect, "no reply"),
+            "connect stream encoder: no reply",
+        );
+        assert_eq!(
+            super::stream_command_failure(Disconnect, "no reply"),
+            "disconnect stream encoder: no reply",
+        );
+    }
+
     #[gpui::test]
     fn adr_0120_reserved_display_has_three_submit_states(cx: &mut gpui::TestAppContext) {
         use super::*;
@@ -5389,12 +5534,11 @@ fn add_reserved_display(
         .and_then(|path| crate::view_models::show::relay_command(&name, &path.to_string_lossy()));
     let command_text = command.clone().unwrap_or_else(|| {
         if name.is_empty() {
-            "Type a show name to see the relay command.".to_owned()
+            localization::label("show-reserved-name-needed").to_owned()
         } else if state.token_folder.is_none() {
-            "The token folder of HitIt is not known.".to_owned()
+            localization::label("show-reserved-no-token-folder").to_owned()
         } else {
-            "Use only letters, digits, - and _ in the show name. Do not start it with a dot."
-                .to_owned()
+            localization::label("show-reserved-invalid-name").to_owned()
         }
     });
     let event_id_value = event_id.read(cx).value().to_string();
@@ -5419,19 +5563,21 @@ fn add_reserved_display(
         ReservedAddOutcome::Working | ReservedAddOutcome::Added { .. }
     );
     ConfirmationDialogDisplay {
-        title: "Add reserved event".into(),
-        message: "Reserve the event with the relay command. Then enter its event ID and the token file here. HitIt does not copy or change the token file.".into(),
+        title: localization::label("show-event-add-reserved").into(),
+        message: localization::label("show-reserved-instructions").into(),
         cancel_button_id: "show-add-reserved-close".into(),
-        cancel_label: "Close".into(),
-        cancel_a11y_label: "Close the dialog without adding a reserved event".into(),
+        cancel_label: localization::label("show-dialog-close").into(),
+        cancel_a11y_label: localization::label("show-reserved-close-accessible").into(),
         confirm_button_id: "show-add-reserved-add".into(),
-        confirm_label: "Add".into(),
-        confirm_a11y_label: "Add the reserved event to the event list".into(),
+        confirm_label: localization::label("show-reserved-add-confirm").into(),
+        confirm_a11y_label: localization::label("show-reserved-add-confirm-accessible").into(),
         destructive: false,
         // ADR 0120 Decision 6 item 1: Add is off while a required field is
         // empty.
         selection_error: None,
-        confirm_state: crate::view_models::form_field::FormSubmitState::for_form(finished, can_submit),
+        confirm_state: crate::view_models::form_field::FormSubmitState::for_form(
+            finished, can_submit,
+        ),
         items: Vec::new(),
         section: None,
         form: Some(ConfirmationDialogForm {
@@ -5451,11 +5597,11 @@ fn add_reserved_display(
                 field(label_label, label, false),
             ],
             copy_text: Some(ConfirmationDialogCopyText {
-                label: "Relay command".into(),
+                label: localization::label("show-reserved-relay-command").into(),
                 text: command_text.into(),
                 button_id: "show-add-reserved-copy".into(),
-                button_label: "Copy".into(),
-                button_a11y_label: "Copy the relay command".into(),
+                button_label: localization::label("show-reserved-copy").into(),
+                button_a11y_label: localization::label("show-reserved-copy-accessible").into(),
                 enabled: command.is_some(),
             }),
             result: state
@@ -5490,10 +5636,18 @@ impl TopApp {
                     InputState::new(window, cx).placeholder(placeholder)
                 })
             };
-        let show_name = new_input("Show name", window, cx);
-        let event_id = new_input("Event ID", window, cx);
-        let token_path = new_input("Absolute path of the token file", window, cx);
-        let label = new_input("Label", window, cx);
+        let show_name = new_input(localization::label("show-event-form-show-name"), window, cx);
+        let event_id = new_input(localization::label("show-event-form-id"), window, cx);
+        let token_path = new_input(
+            localization::label("show-reserved-token-placeholder"),
+            window,
+            cx,
+        );
+        let label = new_input(
+            localization::label("show-reserved-label-placeholder"),
+            window,
+            cx,
+        );
         // A new dialog has new states, so no field is touched (ADR 0120
         // Decision 6 item 2).
         let state = cx.new(|_| ReservedDialogState {
@@ -5738,26 +5892,33 @@ impl TopApp {
                 confirm_state: crate::view_models::form_field::FormSubmitState::On,
                 form: None,
                 section: None,
-                title: "Replace the event on the target?".into(),
-                message: format!(
-                    "Target {} carries a different event. Attach replaces it with the selected event and restarts the relay sender.",
-                    question.target_name
+                title: localization::label("show-target-replace-title").into(),
+                message: localization::message(
+                    "show-target-replace-message",
+                    &[("target", question.target_name.as_str().into())],
                 )
                 .into(),
                 cancel_button_id: "show-attach-replace-cancel".into(),
-                cancel_label: "Cancel".into(),
-                cancel_a11y_label: "Keep the event on the target".into(),
+                cancel_label: localization::label("show-dialog-cancel").into(),
+                cancel_a11y_label: localization::label("show-target-replace-cancel-accessible")
+                    .into(),
                 confirm_button_id: "show-attach-replace-confirm".into(),
-                confirm_label: "Replace event".into(),
-                confirm_a11y_label: format!(
-                    "Replace the event on target {} with the selected event",
-                    question.target_name
+                confirm_label: localization::label("show-target-replace-confirm").into(),
+                confirm_a11y_label: localization::message(
+                    "show-target-replace-accessible",
+                    &[("target", question.target_name.as_str().into())],
                 )
                 .into(),
                 destructive: true,
                 items: vec![
-                    item("Event on the target", question.target_event_id),
-                    item("Selected event", question.selected_event_id),
+                    item(
+                        localization::label("show-target-replace-existing"),
+                        question.target_event_id,
+                    ),
+                    item(
+                        localization::label("show-target-replace-selected"),
+                        question.selected_event_id,
+                    ),
                 ],
             },
             ConfirmationDialogHandlers::new(
@@ -5777,9 +5938,13 @@ impl TopApp {
 /// runs when `HitIt` could not read the target list.
 fn on_air_attach_refusal(input: &EventSectionInput) -> Option<String> {
     let question = crate::view_models::show::attach_confirmation(input)?;
-    Some(format!(
-        "Go on air stopped. Target {} carries event {}, and the selected event is {}. Use Attach in the Live Metadata inspector to replace it.",
-        question.target_name, question.target_event_id, question.selected_event_id
+    Some(localization::message(
+        "show-go-target-refusal",
+        &[
+            ("target", question.target_name.as_str().into()),
+            ("current", question.target_event_id.as_str().into()),
+            ("selected", question.selected_event_id.as_str().into()),
+        ],
     ))
 }
 

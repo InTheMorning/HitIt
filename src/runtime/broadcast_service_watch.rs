@@ -160,7 +160,8 @@ impl BroadcastEncoderWatchTarget {
     #[must_use]
     pub fn unavailable() -> Self {
         Self {
-            server_name: "Configuration unavailable".to_owned(),
+            server_name: crate::localization::label("show-stream-configuration-unavailable")
+                .to_owned(),
             target: None,
         }
     }
@@ -177,7 +178,7 @@ impl BroadcastEncoderWatchTarget {
     #[must_use]
     pub fn not_configured() -> Self {
         Self {
-            server_name: "Not configured".to_owned(),
+            server_name: crate::localization::label("show-stream-configuration-absent").to_owned(),
             target: None,
         }
     }
