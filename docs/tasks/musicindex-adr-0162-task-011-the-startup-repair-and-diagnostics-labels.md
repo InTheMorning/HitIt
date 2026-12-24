@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 011: The Startup, Repair And Diagnostics Labels
 
-Status: Ready - 2026-12-24. Run 1 is implemented, and V1 is Green. Runs 2 to 5 and V2 to V4 are open.
+Status: Ready - 2026-12-24. Runs 1 and 2 are implemented, and V1 and V2 are Green. Runs 3 to 5, V3 and V4 are open.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 011.
@@ -162,3 +162,18 @@ These texts stay in the code:
 - Each `next_action`. It has no type of its own, and the recovery page shows it in English (rule 5 of "The Label And The Report").
 
 The main session walked V1 on Xvfb with a music folder that does not exist. The title, the menu, the summary, the buttons and the report are correct.
+
+## Result Of Run 2
+
+Run 2 is implemented. One English form changed: a count of 1,000 or more in the notice has a group separator.
+
+The guard `adr_0162_capability_report_uses_only_report_text` proves that the report of the background tools uses no message. A test compares the complete report with its English text.
+
+These texts stay in the code:
+
+- The report of the background tools, with its consequences and its recovery instructions. "Show report" and "Copy report" give this text.
+- The check lines that `src/app/capabilities.rs` records. Only the report shows them.
+- The causes, the configuration names, and the names of an operation and a role. They are values in the messages.
+- The result of a retry. Run 5 owns the conversion results.
+
+The main session walked V2 on Xvfb with a `playback.driver` value that is not valid. The page Background tools, the Setup row of the Inbox and the Source card show the correct texts.

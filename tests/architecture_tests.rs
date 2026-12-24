@@ -2205,6 +2205,49 @@ fn adr_0066_recorded_report_context() {
     }
 }
 
+/// Situational. Musicindex ADR 0162 task 011 keeps the tools report in English.
+#[test]
+fn adr_0162_capability_report_uses_only_report_text() {
+    let tools = read_source(&manifest_path("src/view_models/startup/capabilities.rs"));
+    for report in [
+        source_between(&tools, "fn feedback_report(", "fn dependency_title("),
+        source_between(
+            &tools,
+            "fn dependency_title_report(",
+            "#[cfg(test)]\nmod tests",
+        ),
+    ] {
+        // The stored result is an input to the report.
+        let report = compact_source(report).replace("result.message()", "");
+        for view_call in [
+            "localization",
+            "label(",
+            "message(",
+            ".feedback(",
+            "Self::title(",
+            "dependency_title(",
+            "observation_text(",
+            "recovery_summary(",
+            "recovery_title(",
+            "recovery_host(",
+            "failure_title(",
+        ] {
+            assert!(
+                !report.contains(view_call),
+                "ADR 0162: {view_call} in the tools report"
+            );
+        }
+    }
+    let adapter = read_source(&manifest_path("src/app/capabilities.rs"));
+    assert!(adapter.contains("ClipboardItem::new_string(self.capability_vm.report())"));
+    assert!(adapter.contains("dependency_title_report(dependency)"));
+    assert!(!adapter.contains("dependency_title(dependency)"));
+    let composite = read_source(&manifest_path("src/ui/composites/startup_report.rs"));
+    assert!(composite.contains("LogFrame::new(logs, LogSource::Background, vm.report())"));
+    let show = read_source(&manifest_path("src/view_models/show.rs"));
+    assert!(show.contains("capabilities::observation_text(observation)"));
+}
+
 #[test]
 fn adr_0066_search_failure_report_stays_readable_and_vm_owned() {
     // Situational: ADR 0066 operator correction during task 003. The reported

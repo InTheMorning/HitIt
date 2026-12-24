@@ -73,3 +73,176 @@ startup-maintenance-open-selected-accessible = Open { $page }, selected
 
 startup-audition-config-invalid = Audition configuration is invalid: { $cause }
 startup-audition-player-unavailable = Audition player is unavailable: { $cause }
+
+## Background tools notice counts
+
+startup-tools-notice-issues =
+    { $issues ->
+        [one] { $issues } setup issue
+       *[other] { $issues } setup issues
+    }
+startup-tools-notice-actions =
+    { $actions ->
+        [one] { $actions } retained action
+       *[other] { $actions } retained actions
+    }
+startup-tools-notice-issues-and-actions =
+    { $issues ->
+        [one] { $issues } setup issue
+       *[other] { $issues } setup issues
+    }; { $actions ->
+        [one] { $actions } retained action
+       *[other] { $actions } retained actions
+    }
+
+## Background tools help
+
+startup-tools-review-help = This button opens the original action's controls in Settings. It does not run the action.
+startup-tools-repair-help = It does not run the original action.
+startup-tools-help-edit-node = Edit node settings opens Configuration repair.
+startup-tools-help-edit-player = Edit player settings opens the player configuration in Settings.
+startup-tools-help-edit-relay-sender = Edit relay sender settings opens the host configuration in Settings.
+startup-tools-help-edit-publication = Edit publication settings opens the drop-file configuration in Settings.
+startup-tools-help-edit-encoder = Edit encoder settings opens the encoder configuration in Settings.
+startup-tools-help-edit-converter = Edit converter setting opens flac_path in Settings.
+startup-tools-help-edit-display = Edit display settings opens the configuration editor in Settings.
+startup-tools-help-edit-report = Open report in Settings shows the problem and its available checks.
+startup-tools-help-check-endpoint = Check endpoint validates the saved URL without sending a search.
+startup-tools-help-check-player = Check player prepares the saved player setup without playing a track.
+startup-tools-help-check-relay-sender = Check relay sender reads service state without starting or stopping a service.
+startup-tools-help-check-publication = Check publication folder tests directory access without publishing metadata.
+startup-tools-help-check-encoder = Check encoder reads encoder status without connecting or disconnecting the stream.
+startup-tools-help-check-converter = Check converter setting freshly tests the saved executables without converting a file.
+startup-tools-help-check-display = Check display settings validates and applies the saved display configuration.
+startup-tools-help-check-runtime = Check again starts the app's background runtime without repeating a previous action.
+startup-tools-help-check-thumbnails = Check again retries the thumbnail cleanup scan.
+startup-tools-help-check-report = The report explains which resource needs a check.
+
+## Background tools buttons and accessible names
+
+startup-tools-open-settings = Open Settings
+startup-tools-open-report = View tools in Settings
+startup-tools-open-report-accessible = Open Background tools in Settings without checking or retrying an action
+startup-tools-review = View action in Settings
+startup-tools-verify = Check setup
+startup-tools-retry = Run original action
+startup-tools-dismiss = Dismiss
+startup-tools-copy-report-accessible = Copy the complete background tools report
+startup-tools-action-unavailable-accessible = { $action }: Unavailable original action
+startup-tools-action-accessible = { $action }: { $original }
+startup-tools-edit-node-settings = Edit node settings
+startup-tools-edit-player-settings = Edit player settings
+startup-tools-edit-relay-sender-settings = Edit relay sender settings
+startup-tools-edit-publication-settings = Edit publication settings
+startup-tools-edit-encoder-settings = Edit encoder settings
+startup-tools-edit-converter-setting = Edit converter setting
+startup-tools-edit-display-settings = Edit display settings
+startup-tools-open-report-in-settings = Open report in Settings
+startup-tools-check-endpoint = Check endpoint
+startup-tools-check-player = Check player
+startup-tools-check-relay-sender = Check relay sender
+startup-tools-check-publication-folder = Check publication folder
+startup-tools-check-encoder = Check encoder
+startup-tools-check-converter-setting = Check converter setting
+startup-tools-check-display-settings = Check display settings
+startup-tools-view-conversion-actions = View conversion actions
+startup-tools-view-download-actions = View download actions
+startup-tools-view-storage-actions = View storage actions
+startup-tools-view-search-actions = View search actions
+startup-tools-view-playback-actions = View playback actions
+startup-tools-view-service-actions = View service actions
+startup-tools-view-event-actions = View event actions
+startup-tools-view-stream-actions = View stream actions
+startup-tools-redownload-original-track = Redownload original track
+startup-tools-retry-original-conversion = Retry original conversion
+startup-tools-retry-original-track = Retry original track
+startup-tools-run-search-again = Run search again
+startup-tools-start-selected-show-cue-entry = Start selected Show cue entry
+startup-tools-pause-original-track = Pause original track
+startup-tools-resume-original-track = Resume original track
+startup-tools-play-next-track = Play next track
+startup-tools-play-previous-track = Play previous track
+startup-tools-start-relay-sender = Start relay sender
+startup-tools-stop-relay-sender = Stop relay sender
+startup-tools-clear-relay-sender-failure = Clear relay sender failure
+startup-tools-start-producer = Start producer
+startup-tools-stop-producer = Stop producer
+startup-tools-clear-producer-failure = Clear producer failure
+startup-tools-create-event = Create event
+startup-tools-replace-event = Replace event
+startup-tools-attach-event = Attach event
+startup-tools-detach-event = Detach event
+startup-tools-check-event = Check event
+startup-tools-read-event-targets = Read event targets
+startup-tools-refresh-event = Refresh event
+startup-tools-connect-stream = Connect stream
+startup-tools-disconnect-stream = Disconnect stream
+
+## Background tools feedback
+## The check number is an identifier. The time is the recorded time in UTC.
+
+startup-tools-check-finished = App finished check { $request } for { $tool } at { $time }.
+
+## Background tools names
+
+startup-tools-name-background-runtime = Background runtime
+startup-tools-name-thumbnail-maintenance = Thumbnail maintenance
+startup-tools-name-built-in-playback = Built-in playback
+startup-tools-name-relay-sender-host = Relay sender host
+startup-tools-name-drop-file-publication = Drop-file publication
+startup-tools-name-stream-encoder = Stream encoder
+startup-tools-name-presentation-settings = Presentation settings
+startup-tools-name-local-file-bindings = Local file bindings
+
+## Background tools observations
+## The cause is the recorded operating system or configuration error.
+
+startup-tools-runtime-failed = App could not start its background runtime. Operating system error: { $cause }.
+startup-tools-cache-worker-failed = App could not start its thumbnail cleanup worker. Operating system error: { $cause }.
+startup-tools-cache-prune-failed = App could not finish scanning or removing old thumbnail files. Operating system error: { $cause }.
+startup-tools-worker-unavailable = App could not run this check on its independent maintenance worker.
+startup-tools-configuration-failed = { $cause }. App did not change this setting. Ordinary configuration saves remain paused.
+startup-tools-preparation-failed = App could not prepare { $tool } from its configured resource.
+startup-tools-mpv-missing = mpv is not installed. Install mpv, then choose Check player in Settings.
+startup-tools-paths-failed = App could not finish repairing local file paths. App rechecked music storage and SQLite and kept the library open.
+
+## Background tools retry help
+## This value is the name on the retry button.
+
+startup-tools-run-help-redownload = { $action } downloads the same original enclosure again because retained input could not be reused; it preserves the original edits and library entry.
+startup-tools-run-help-redownload-checked = { $action } downloads the same original enclosure again because retained input could not be reused; it preserves the original edits and library entry after a successful setup check.
+startup-tools-run-help-reuse-input = { $action } validates and reuses the original track's input, preserves its edits, and updates its existing library entry.
+startup-tools-run-help-reuse-input-checked = { $action } validates and reuses the original track's input, preserves its edits, and updates its existing library entry after a successful setup check.
+startup-tools-run-help-search-checked = { $action } sends this original query after a successful setup check.
+startup-tools-run-help-playback-checked = { $action } runs the original playback command after a successful setup check.
+startup-tools-run-help-service-checked = { $action } sends the original service command after a successful setup check.
+startup-tools-run-help-event-checked = { $action } runs the original event command after a successful setup check.
+startup-tools-run-help-stream-checked = { $action } sends the original stream command after a successful setup check.
+
+## Retained action titles
+## The operation and role are recorded identifiers. The track number is an identifier.
+
+startup-tools-retained-conversion = { $failure }: { $title } (track { $track })
+startup-tools-retained-search = Index search: { $query }
+startup-tools-retained-playback = Playback { $operation }, original track { $track }
+startup-tools-retained-service = { $operation } { $role } on { $host }, original event { $event }
+startup-tools-retained-event = { $operation } original event { $event }, relay sender { $host }, target { $target }
+startup-tools-retained-stream = { $operation } stream encoder, original server { $server }
+startup-tools-retained-kind-download = Download
+startup-tools-retained-kind-conversion = Conversion
+startup-tools-retained-kind-storage = Storage
+startup-tools-original-track-unavailable = unavailable
+startup-tools-original-event-none = none
+startup-tools-original-event-new = new event
+startup-tools-original-target-none = not applicable
+startup-tools-original-server-selected = encoder's selected server
+startup-tools-original-host-unavailable = unavailable original host
+startup-tools-original-host = { $name } ({ $instance })
+
+## Retained action summaries
+## The time is the recorded time in UTC. The result is the recorded operation result.
+
+startup-tools-retained-result = [{ $time }] { $title }. { $result }
+startup-tools-retained-running = [{ $time }] { $title }. App is running the original action.
+startup-tools-retained-checked = [{ $time }] { $title }. Setup check passed. { $action } is available in Settings.
+startup-tools-retained-waiting = [{ $time }] { $title }. App retained the original action. Its setup needs a successful check before it can run.

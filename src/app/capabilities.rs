@@ -198,7 +198,7 @@ impl TopApp {
             self.capability_vm.check_message = Some(format!(
                 "[{}] App could not check {} while another operation is running or the checker is unavailable. App kept the loaded tool unchanged. Use Check again when the operation finishes.",
                 chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC"),
-                crate::view_models::startup::capabilities::dependency_title(dependency)
+                crate::view_models::startup::capabilities::dependency_title_report(dependency)
             ));
             self.capability_observations
                 .record(CapabilityObservation::new(
@@ -410,7 +410,7 @@ impl TopApp {
         self.capability_vm.check_message = Some(format!(
             "[{}] {}: {} App refreshed that tool; no original action was retried.",
             chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC"),
-            crate::view_models::startup::capabilities::dependency_title(dependency),
+            crate::view_models::startup::capabilities::dependency_title_report(dependency),
             check.observation
         ));
     }

@@ -109,7 +109,7 @@ pub(crate) fn capability_report(
         );
         return Some(
             MaintenancePage::new(
-                CapabilityReportVm::TITLE,
+                CapabilityReportVm::title(),
                 navigation,
                 commands,
                 body.into_any_element(),
