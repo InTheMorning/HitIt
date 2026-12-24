@@ -11,6 +11,7 @@ const ENGLISH_FILES: &[&str] = &[
     include_str!("assets/locales/en/shell.ftl"),
     include_str!("assets/locales/en/library.ftl"),
     include_str!("assets/locales/en/item.ftl"),
+    include_str!("assets/locales/en/search.ftl"),
 ];
 const LANGUAGE_FILES: &[(&str, &[&str])] = &[("en", ENGLISH_FILES)];
 const UNAVAILABLE: &str = "Text not available";

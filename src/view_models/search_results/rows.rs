@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use musicindex_publisher::roles::RoleLabel;
 
 use crate::view_models::artists_everything::FeedLinkClass;
@@ -150,10 +151,10 @@ impl SearchRowBadge {
     pub(crate) fn label(&self) -> &str {
         match self {
             Self::Release(kind) => kind.label(),
-            Self::Playlist => PLAYLIST_WORD,
-            Self::Artist => "Artist",
+            Self::Playlist => localization::label("library-row-kind-playlist"),
+            Self::Artist => localization::label("library-row-kind-artist"),
             Self::Roles(label) => &label.text,
-            Self::Feed => "Feed",
+            Self::Feed => localization::label("search-feed-badge"),
         }
     }
 
@@ -255,8 +256,6 @@ pub(crate) struct SearchRowArtVm {
     pub(crate) art: CollectionArtVm,
 }
 
-const PLAYLIST_WORD: &str = "Playlist";
-
 /// The visible row of a release result.
 /// `placement` puts the kind in the second line or in the badge.
 pub(super) fn release_row_vm(
@@ -278,7 +277,7 @@ pub(super) fn release_row_vm(
                     RowTypeKind::Release
                 },
                 word: if row.playlist {
-                    PLAYLIST_WORD
+                    localization::label("library-row-kind-playlist")
                 } else {
                     kind.label()
                 }
@@ -407,7 +406,7 @@ pub(super) fn track_row_vm(
         type_tag: Some(RowTypeTag {
             hollow: false,
             kind: RowTypeKind::Track,
-            word: "Track".to_owned(),
+            word: localization::label("library-row-kind-track").to_owned(),
         }),
         secondary_text: row.secondary_text.clone(),
         thumbnail_href: row.thumbnail_href.clone(),
@@ -454,11 +453,22 @@ pub(super) fn artist_row_vm(
         _ => None,
     };
     let a11y_label = match &badge {
-        Some(badge) => format!("{}, {}", row.a11y_label, badge.label()),
-        None if inferred => format!(
-            "{}, {}",
-            row.a11y_label,
-            crate::view_models::library::artist_from_release_word()
+        Some(badge) => localization::message(
+            "search-artist-row-badge-accessible",
+            &[
+                ("row", row.a11y_label.as_str().into()),
+                ("badge", badge.label().into()),
+            ],
+        ),
+        None if inferred => localization::message(
+            "search-artist-row-badge-accessible",
+            &[
+                ("row", row.a11y_label.as_str().into()),
+                (
+                    "badge",
+                    crate::view_models::library::artist_from_release_word().into(),
+                ),
+            ],
         ),
         None => row.a11y_label.clone(),
     };
@@ -474,7 +484,7 @@ pub(super) fn artist_row_vm(
             word: if inferred {
                 crate::view_models::library::artist_from_release_word()
             } else {
-                "Artist"
+                localization::label("library-row-kind-artist")
             }
             .to_owned(),
         }),

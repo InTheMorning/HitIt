@@ -6,6 +6,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -25,8 +26,8 @@ use crate::runtime::saved_search_counts::{
     self, count_run_due, SavedSearchCountJob, SavedSearchCountRequest, SavedSearchCountsSnapshot,
 };
 use crate::view_models::search_results::{
-    is_query_saved, NewResultCount, SavedSearch, SavedSearchId, SavedSearchQueryKeep,
-    SearchResultsTab, SAVED_SEARCH_MISSING_TEXT, SAVED_SEARCH_NAME_TAKEN_TEXT,
+    is_query_saved, saved_search_missing_text, saved_search_name_taken_text, NewResultCount,
+    SavedSearch, SavedSearchId, SavedSearchQueryKeep, SearchResultsTab,
 };
 use crate::view_models::workspace::{FrameNavigationEntry, NavigationPathStart};
 
@@ -47,8 +48,9 @@ impl LibraryApp {
             Ok(stored) => {
                 self.saved_searches = stored.into_iter().map(SavedSearch::from_stored).collect();
             }
-            Err(error) => self.vm.set_error_status(format!(
-                "The app could not read the saved searches: {error:#}"
+            Err(error) => self.vm.set_error_status(localization::message(
+                "search-saved-read-error",
+                &[("error", format!("{error:#}").into())],
             )),
         }
     }
@@ -144,16 +146,17 @@ impl LibraryApp {
             }
             Ok(SavedSearchWrite::Missing) => {
                 self.saved_search_renaming = None;
-                self.saved_search_message = Some(SAVED_SEARCH_MISSING_TEXT.to_owned());
+                self.saved_search_message = Some(saved_search_missing_text().to_owned());
                 self.reload_saved_searches();
             }
             Ok(SavedSearchWrite::NameTaken) => {
                 // The input stays open, so the curator can choose another name.
-                self.saved_search_message = Some(SAVED_SEARCH_NAME_TAKEN_TEXT.to_owned());
+                self.saved_search_message = Some(saved_search_name_taken_text().to_owned());
             }
             Err(error) => {
-                self.saved_search_message = Some(format!(
-                    "The app could not rename the saved search: {error:#}"
+                self.saved_search_message = Some(localization::message(
+                    "search-saved-rename-error",
+                    &[("error", format!("{error:#}").into())],
                 ));
             }
         }
@@ -199,12 +202,13 @@ impl LibraryApp {
                 Some(SavedSearchId(copy_id))
             }
             Ok(SavedSearchCopy::Missing) => {
-                self.saved_search_message = Some(SAVED_SEARCH_MISSING_TEXT.to_owned());
+                self.saved_search_message = Some(saved_search_missing_text().to_owned());
                 None
             }
             Err(error) => {
-                self.saved_search_message = Some(format!(
-                    "The app could not duplicate the saved search: {error:#}"
+                self.saved_search_message = Some(localization::message(
+                    "search-saved-duplicate-error",
+                    &[("error", format!("{error:#}").into())],
                 ));
                 None
             }
@@ -266,9 +270,9 @@ impl LibraryApp {
             let conn = match crate::db::startup::open_existing(&db_path) {
                 Ok(conn) => conn,
                 Err(error) => {
-                    self.vm.set_error_status(format!(
-                        "The app could not open the database for the saved search counts: {}",
-                        error.reason
+                    self.vm.set_error_status(localization::message(
+                        "search-saved-count-open-error",
+                        &[("error", error.reason.into())],
                     ));
                     return;
                 }
@@ -333,8 +337,9 @@ impl LibraryApp {
                 self.saved_search_counts
                     .insert(id, NewResultCount::Count(0));
             }
-            Err(error) => self.vm.set_error_status(format!(
-                "The app could not mark the results of the saved search as seen: {error:#}"
+            Err(error) => self.vm.set_error_status(localization::message(
+                "search-saved-mark-seen-error",
+                &[("error", format!("{error:#}").into())],
             )),
         }
         cx.notify();

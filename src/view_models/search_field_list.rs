@@ -18,6 +18,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::ops::Range;
 
 use musicindex_search::field_list::{field_list_rows_with, FieldListRow, Library};
@@ -32,30 +33,44 @@ use crate::view_models::search_query::{
 };
 
 /// The note of a row that `in:index` makes unavailable.
-const NOTE_INDEX_SCOPE: &str = "Not available with in:index";
+fn note_index_scope() -> &'static str {
+    localization::label("search-field-index-scope")
+}
 
 /// The note of the `in:index` row in a Library-only query.
-const NOTE_LIBRARY_SCOPE: &str = "Not available with a Library-only field or in:library";
+fn note_library_scope() -> &'static str {
+    localization::label("search-field-library-scope")
+}
 
 /// The label of the row that waits for the `MusicIndex` names.
-const LOADING_LABEL: &str = "Loading names from Music Index";
+fn loading_label() -> &'static str {
+    localization::label("search-field-loading")
+}
 
 /// The accessibility label of the loading row.
-const LOADING_A11Y_LABEL: &str = "Loading artist names from Music Index";
+fn loading_a11y_label() -> &'static str {
+    localization::label("search-field-loading-accessible")
+}
 
 /// The label of the row of a failed `MusicIndex` name request.
-const INDEX_ERROR_LABEL: &str = "Names from Music Index did not load";
+fn index_error_label() -> &'static str {
+    localization::label("search-field-index-error")
+}
 
 /// The note of the error row.
-const INDEX_ERROR_NOTE: &str = "The Library names show. The next change of the text tries again.";
+fn index_error_note() -> &'static str {
+    localization::label("search-field-index-error-note")
+}
 
 /// The accessibility label of the error row.
-const INDEX_ERROR_A11Y_LABEL: &str =
-    "Artist names from Music Index did not load. The Library names show.";
+fn index_error_a11y_label() -> &'static str {
+    localization::label("search-field-index-error-accessible")
+}
 
 /// The text of the scope conflict notice.
-const SCOPE_CONFLICT_TEXT: &str =
-    "This query asks for the Library only and for Music Index only. It shows no rows.";
+fn scope_conflict_text() -> &'static str {
+    localization::label("search-field-conflict")
+}
 
 /// The open state of the field list.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -264,7 +279,7 @@ impl FieldListMark {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::LibraryOnly => "Library only",
+            Self::LibraryOnly => localization::label("search-field-library-only"),
             Self::Source(source) => source.label(),
         }
     }
@@ -547,21 +562,51 @@ fn field_row(
     let mark = info.library_only.then_some(FieldListMark::LibraryOnly);
     let element_id = format!("search-field-list-field-{}", bare_token(info.token));
     let examples = field_examples(info, &element_id, &edit_range, values, seed);
-    let mut a11y_label = format!("Field {}, {}", info.token, info.values_text);
-    for example in &examples {
-        match example.kind {
-            FieldExampleKind::Fixed | FieldExampleKind::Runnable => {
-                a11y_label.push_str(", for example ");
-            }
-            FieldExampleKind::Placeholder => a11y_label.push_str(", placeholder "),
-        }
-        a11y_label.push_str(&example.text);
-    }
-    if let Some(mark) = mark {
-        a11y_label.push_str(", ");
-        a11y_label.push_str(mark.label());
-    }
-    push_note(&mut a11y_label, note.as_deref());
+    let status = if !availability.is_available() {
+        "unavailable"
+    } else if info.library_only {
+        "library"
+    } else {
+        "available"
+    };
+    let a11y_label = match examples.as_slice() {
+        [placeholder, runnable] => localization::message(
+            "search-field-example-available-accessible",
+            &[
+                ("token", info.token.into()),
+                ("description", info.values_text.into()),
+                ("example", placeholder.text.as_str().into()),
+                ("runnable", runnable.text.as_str().into()),
+                ("status", status.into()),
+            ],
+        ),
+        [example] if example.kind == FieldExampleKind::Placeholder => localization::message(
+            "search-field-placeholder-accessible",
+            &[
+                ("token", info.token.into()),
+                ("description", info.values_text.into()),
+                ("example", example.text.as_str().into()),
+                ("status", status.into()),
+            ],
+        ),
+        [example] => localization::message(
+            "search-field-example-accessible",
+            &[
+                ("token", info.token.into()),
+                ("description", info.values_text.into()),
+                ("example", example.text.as_str().into()),
+                ("status", status.into()),
+            ],
+        ),
+        _ => localization::message(
+            "search-field-accessible",
+            &[
+                ("token", info.token.into()),
+                ("description", info.values_text.into()),
+                ("status", status.into()),
+            ],
+        ),
+    };
     let cursor = edit_range.start + info.token.len();
     FieldListRowVm {
         element_id,
@@ -690,8 +735,16 @@ fn value_row(
         FieldListRowAvailability::Available
     };
     let note = unavailable_note(availability, scope);
-    let mut a11y_label = format!("Value {} for {token}, {}", value.word, value.description);
-    push_note(&mut a11y_label, note.as_deref());
+    let status = unavailable_status(availability, scope);
+    let a11y_label = localization::message(
+        "search-field-fixed-value-accessible",
+        &[
+            ("token", token.into()),
+            ("value", value.word.into()),
+            ("description", value.description.into()),
+            ("status", status.into()),
+        ],
+    );
     FieldListRowVm {
         element_id: format!(
             "search-field-list-value-{}-{}",
@@ -738,21 +791,32 @@ fn text_value_row(
     let (availability, note) = if conflict {
         (
             FieldListRowAvailability::Unavailable(FieldListRowUnavailable::ScopeConflict),
-            Some(NOTE_INDEX_SCOPE.to_owned()),
+            Some(note_index_scope().to_owned()),
         )
     } else {
         (FieldListRowAvailability::Available, None)
-    };
-    let source_words = match source {
-        FieldValueSource::Library => "from the Library",
-        FieldValueSource::Index => "from Music Index",
     };
     let source_id = match source {
         FieldValueSource::Library => "library",
         FieldValueSource::Index => "index",
     };
-    let mut a11y_label = format!("Value {text} for {token}, {source_words}");
-    push_note(&mut a11y_label, note.as_deref());
+    let a11y_label = match source {
+        FieldValueSource::Library => localization::message(
+            "search-field-library-value-accessible",
+            &[
+                ("token", token.into()),
+                ("value", text.into()),
+                (
+                    "status",
+                    unavailable_status(availability, QueryScope::IndexOnly).into(),
+                ),
+            ],
+        ),
+        FieldValueSource::Index => localization::message(
+            "search-field-index-value-accessible",
+            &[("token", token.into()), ("value", text.into())],
+        ),
+    };
     FieldListRowVm {
         element_id: format!(
             "search-field-list-value-{}-{source_id}-{position}",
@@ -815,12 +879,12 @@ fn index_rows(
         IndexFieldValues::Loading { .. } => vec![FieldListRowVm {
             element_id: format!("search-field-list-loading-{token}"),
             kind: FieldListRowKind::Loading { field },
-            label: LOADING_LABEL.to_owned(),
+            label: loading_label().to_owned(),
             values_text: None,
             examples: Vec::new(),
             mark: None,
             note: None,
-            a11y_label: LOADING_A11Y_LABEL.to_owned(),
+            a11y_label: loading_a11y_label().to_owned(),
             action: FieldListRowAction::Inert,
             availability: FieldListRowAvailability::Unavailable(FieldListRowUnavailable::Loading),
             edit: empty_edit,
@@ -829,19 +893,19 @@ fn index_rows(
         IndexFieldValues::Failed { .. } => vec![FieldListRowVm {
             element_id: format!("search-field-list-index-error-{token}"),
             kind: FieldListRowKind::IndexError { field },
-            label: INDEX_ERROR_LABEL.to_owned(),
+            label: index_error_label().to_owned(),
             values_text: None,
             examples: Vec::new(),
             mark: None,
             note: Some(
                 if field == QueryFieldName::Host {
-                    "The next change of the text tries again."
+                    localization::label("search-field-index-error-retry")
                 } else {
-                    INDEX_ERROR_NOTE
+                    index_error_note()
                 }
                 .to_owned(),
             ),
-            a11y_label: INDEX_ERROR_A11Y_LABEL.to_owned(),
+            a11y_label: index_error_a11y_label().to_owned(),
             action: FieldListRowAction::Inert,
             availability: FieldListRowAvailability::Unavailable(
                 FieldListRowUnavailable::IndexError,
@@ -866,20 +930,22 @@ fn unavailable_note(availability: FieldListRowAvailability, scope: QueryScope) -
         ) => None,
         FieldListRowAvailability::Unavailable(FieldListRowUnavailable::ScopeConflict) => {
             let note = if scope == QueryScope::IndexOnly {
-                NOTE_INDEX_SCOPE
+                note_index_scope()
             } else {
-                NOTE_LIBRARY_SCOPE
+                note_library_scope()
             };
             Some(note.to_owned())
         }
     }
 }
 
-/// Adds the note to an accessibility label.
-fn push_note(label: &mut String, note: Option<&str>) {
-    if let Some(note) = note {
-        label.push_str(", ");
-        label.push_str(note);
+fn unavailable_status(availability: FieldListRowAvailability, scope: QueryScope) -> &'static str {
+    if availability.is_available() {
+        "available"
+    } else if scope == QueryScope::IndexOnly {
+        "index"
+    } else {
+        "library"
     }
 }
 
@@ -890,15 +956,18 @@ fn notices(error: Option<String>, scope: QueryScope) -> Vec<FieldListNoticeVm> {
     if let Some(text) = error {
         notices.push(FieldListNoticeVm {
             kind: FieldListNoticeKind::FieldError,
-            a11y_label: format!("Field error, {text}"),
+            a11y_label: localization::message(
+                "search-field-error-accessible",
+                &[("error", text.as_str().into())],
+            ),
             text,
         });
     }
     if scope == QueryScope::Conflict {
         notices.push(FieldListNoticeVm {
             kind: FieldListNoticeKind::ScopeConflict,
-            text: SCOPE_CONFLICT_TEXT.to_owned(),
-            a11y_label: format!("Scope conflict, {SCOPE_CONFLICT_TEXT}"),
+            text: scope_conflict_text().to_owned(),
+            a11y_label: localization::label("search-field-conflict-accessible").to_owned(),
         });
     }
     notices
@@ -906,11 +975,10 @@ fn notices(error: Option<String>, scope: QueryScope) -> Vec<FieldListNoticeVm> {
 
 /// The accessibility label of the list.
 fn list_a11y_label(row_count: usize) -> String {
-    if row_count == 1 {
-        "Search field list, 1 row".to_owned()
-    } else {
-        format!("Search field list, {row_count} rows")
-    }
+    localization::message(
+        "search-field-list-accessible",
+        &[("count", row_count.into())],
+    )
 }
 
 impl FieldListEdit {

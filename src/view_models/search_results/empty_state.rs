@@ -4,6 +4,7 @@
 
 use super::failure::SearchFailureDisplay;
 use super::SearchResultsTab;
+use crate::localization;
 
 /// Display contract for a content-unavailable state.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -32,9 +33,26 @@ impl EmptyStateDisplay {
 /// and the query, for example `No releases matched "bluegrass".` It has
 /// no clear-filter action, because no filter stays.
 pub(super) fn empty_state_for(tab: SearchResultsTab, query: &str) -> EmptyStateDisplay {
-    let noun = tab.plural_noun();
-    EmptyStateDisplay::new(
-        format!("No {noun}"),
-        format!("No {noun} matched \"{query}\"."),
-    )
+    match tab {
+        SearchResultsTab::All => EmptyStateDisplay::new(
+            localization::label("search-empty-results-title"),
+            localization::message("search-empty-results-query", &[("query", query.into())]),
+        ),
+        SearchResultsTab::Releases => EmptyStateDisplay::new(
+            localization::label("search-empty-releases-title"),
+            localization::message("search-empty-releases-query", &[("query", query.into())]),
+        ),
+        SearchResultsTab::Tracks => EmptyStateDisplay::new(
+            localization::label("search-empty-tracks-title"),
+            localization::message("search-empty-tracks-query", &[("query", query.into())]),
+        ),
+        SearchResultsTab::Artists => EmptyStateDisplay::new(
+            localization::label("search-empty-artists-title"),
+            localization::message("search-empty-artists-query", &[("query", query.into())]),
+        ),
+        SearchResultsTab::Backstage => EmptyStateDisplay::new(
+            localization::label("search-empty-backstage-title"),
+            localization::message("search-empty-backstage-query", &[("query", query.into())]),
+        ),
+    }
 }

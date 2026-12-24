@@ -2,6 +2,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::{BTreeMap, BTreeSet};
 
 use musicindex_publisher::kind::{is_backstage, PublisherRow};
@@ -13,7 +14,6 @@ use crate::view_models::artist_identity::{
 };
 use crate::view_models::artists_everything::FeedLinkClass;
 use crate::view_models::collection_art::CollectionArtVm;
-use crate::view_models::format::plural;
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::library::LibraryTrackRowVm;
 use crate::view_models::name_level_page::NameLevelPageVm;
@@ -87,7 +87,10 @@ impl SearchRowMergeKey for ArtistResultDisplay {
             self.backstage = other.backstage;
             self.playlist_feed = false;
             if matches!(self.link_class, Some(FeedLinkClass::OtherRoles(_))) {
-                self.a11y_label = format!("Open the feed page {}", self.label);
+                self.a11y_label = localization::message(
+                    "search-feed-open-accessible",
+                    &[("title", self.label.as_str().into())],
+                );
             }
         }
     }
@@ -119,7 +122,10 @@ impl ArtistResultDisplay {
         let label = label.into();
         Self {
             id: id.into(),
-            a11y_label: format!("Artist: {label}"),
+            a11y_label: localization::message(
+                "library-artist-row-accessible",
+                &[("name", label.as_str().into())],
+            ),
             label,
             secondary_text: String::new(),
             thumbnail_href: None,
@@ -223,7 +229,10 @@ impl FeedResultDisplay {
         let label = label.into();
         Self {
             id: id.into(),
-            a11y_label: format!("Feed: {label}"),
+            a11y_label: localization::message(
+                "search-feed-row-accessible",
+                &[("title", label.as_str().into())],
+            ),
             label,
             secondary_text: String::new(),
             secondary_parts: Vec::new(),
@@ -243,7 +252,10 @@ impl FeedResultDisplay {
     /// release (ADR 0084 Decision 5).
     #[must_use]
     pub(crate) fn with_release_key(mut self, key: ReleaseKey, kind: ReleaseKind) -> Self {
-        self.a11y_label = format!("Release: {}", self.label);
+        self.a11y_label = localization::message(
+            "library-release-row-accessible",
+            &[("title", self.label.as_str().into())],
+        );
         self.key = Some(key);
         self.kind = kind;
         self
@@ -254,7 +266,10 @@ impl FeedResultDisplay {
     #[must_use]
     pub(crate) fn playlist_row(mut self) -> Self {
         self.playlist = true;
-        self.a11y_label = format!("Playlist: {}", self.label);
+        self.a11y_label = localization::message(
+            "library-my-playlist-row-accessible",
+            &[("name", self.label.as_str().into())],
+        );
         self
     }
 
@@ -355,7 +370,10 @@ impl TrackResultDisplay {
         let label = label.into();
         Self {
             id: id.into(),
-            a11y_label: format!("Track: {label}"),
+            a11y_label: localization::message(
+                "search-track-row-accessible",
+                &[("title", label.as_str().into())],
+            ),
             label,
             secondary_text: String::new(),
             thumbnail_href: None,
@@ -398,7 +416,8 @@ pub(crate) const ARTIST_FEED_RESULT_PREFIX: &str = "artist-feed:";
 pub(crate) fn artist_feed_result_display(feed_guid: &str, title: &str) -> ArtistResultDisplay {
     let mut display =
         ArtistResultDisplay::new(format!("{ARTIST_FEED_RESULT_PREFIX}{feed_guid}"), title);
-    display.a11y_label = format!("Open the artist page {title}");
+    display.a11y_label =
+        localization::message("search-artist-open-accessible", &[("title", title.into())]);
     display
 }
 
@@ -732,7 +751,10 @@ impl LocalFeedResult {
     fn into_display(self) -> (SearchResultItemId, FeedResultDisplay) {
         let secondary = vec![
             self.artist_name,
-            format!("{} track{}", self.track_count, plural(self.track_count)),
+            localization::message(
+                "search-release-track-count",
+                &[("count", self.track_count.into())],
+            ),
         ];
         let thumbnail_href = self.album_image_href.or(self.track_image_href);
         let mut display = FeedResultDisplay::new(
@@ -750,12 +772,16 @@ impl LocalFeedResult {
     }
 }
 
+pub(crate) fn untitled_feed_title() -> &'static str {
+    localization::label("search-release-untitled")
+}
+
 fn feed_result_title(track: &TrackRow) -> String {
     track
         .feed_title
         .clone()
         .or_else(|| track.album_title.clone())
-        .unwrap_or_else(|| "Untitled Feed".to_string())
+        .unwrap_or_else(|| untitled_feed_title().to_owned())
 }
 
 /// The thumbnail of a Library track row: the track's own image, else the

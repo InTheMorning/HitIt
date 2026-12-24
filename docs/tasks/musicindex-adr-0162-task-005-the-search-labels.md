@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 005: The Search Labels
 
-Status: Ready - 2026-12-24.
+Status: Implemented - 2026-12-24.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 005.
@@ -84,3 +84,12 @@ Give each changed English text and each location where you stopped. Give each te
 ## Visual
 
 - V1: the main session walks these screens on Xvfb: each result tab, the field list, a search with no result, and a saved search with its menu and its rename. The texts are the same as before.
+
+## Result - 2026-12-24
+
+- M1 to M4 and M6 are Green: 3,856 library tests, 437 guards, Clippy and the format check. No English text changed, other than the separator in a count of 1,000 or more.
+- M5: the search found no shown literal in the scope. These texts stay: the copied failure report, the stored fallback "Untitled Feed" of a download, the names of saved searches, and each text of the crate `musicindex-search` (packet 012).
+- The main session also moved two track counts and one accessible name of `src/application/queries/search.rs`. The search page shows them, and the counts had a plural made by hand.
+- `display_title()` had no user that compares its text. Thus the packet deleted the English function and gave its name to `page_title()`.
+- One guard changed its search text: `adr_0024_index_track_detail_uses_rich_track_view_path` now searches for the keys of "Source" and "ID".
+- V1, agent walk on Xvfb: each result tab, the field list, a search with no result, and a saved search with its menu and its rename show the same words as before. No walk opened a failed search.

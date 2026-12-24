@@ -6478,11 +6478,6 @@ impl<'a> LibraryTrackRowVm<'a> {
 
     #[must_use]
     pub(crate) fn display_title(&self) -> String {
-        self.stated_title().unwrap_or("Untitled").to_owned()
-    }
-
-    #[must_use]
-    pub(crate) fn page_title(&self) -> String {
         self.stated_title()
             .unwrap_or_else(|| label("library-track-untitled"))
             .to_owned()

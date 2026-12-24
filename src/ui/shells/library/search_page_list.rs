@@ -9,6 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use gpui::{
     div, prelude::*, AnyElement, ClickEvent, Context, Entity, FontWeight, SharedString, Styled,
 };
@@ -31,8 +32,8 @@ use crate::ui::sizable_bridge::SizableScaled;
 use crate::ui::style::spacing;
 use crate::ui::tokens::{FontSize, SemanticColor};
 use crate::view_models::search_page::{
-    ExampleSearchesDisclosure, SearchPageAction, SearchPageRowVm, SearchPageVm,
-    EXAMPLE_SEARCHES_TITLE,
+    example_searches_title, ExampleSearchesDisclosure, SearchPageAction, SearchPageRowVm,
+    SearchPageVm,
 };
 use crate::view_models::search_results::{SavedSearch, SavedSearchId, SavedSearchMenuItem};
 
@@ -257,9 +258,9 @@ fn example_searches_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> 
     ListRow::new(SharedString::from("music-search-how-to-search"))
         .a11y_label(ListRowA11yLabel {
             label: SharedString::from(if open {
-                "Example searches. Hides the examples."
+                localization::label("search-examples-hide-accessible")
             } else {
-                "Example searches. Shows the examples."
+                localization::label("search-examples-show-accessible")
             }),
         })
         .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| {
@@ -272,7 +273,7 @@ fn example_searches_disclosure_row(open: bool, cx: &mut Context<LibraryApp>) -> 
                 .overflow_hidden()
                 .pl(spacing::MD)
                 .child(
-                    Label::new(EXAMPLE_SEARCHES_TITLE)
+                    Label::new(example_searches_title())
                         .color(SemanticColor::Label)
                         .weight(FontWeight::MEDIUM),
                 ),
@@ -312,7 +313,7 @@ fn render_example_searches(vm: &SearchPageVm, cx: &mut Context<LibraryApp>) -> A
         .flex_col()
         .gap(spacing::XS)
         .when(vm.examples_show_first(), |body| {
-            body.child(SectionHeader::new(EXAMPLE_SEARCHES_TITLE))
+            body.child(SectionHeader::new(example_searches_title()))
         })
         .children(examples)
         .into_any_element()

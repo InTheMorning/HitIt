@@ -5,22 +5,27 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::BTreeMap;
 
 use crate::view_models::search_results::{
-    new_results_text, new_saved_search_action, saved_search_label, saved_search_menu,
-    saved_search_rename_display, NewResultCount, NewResultsText, SavedSearch, SavedSearchId,
-    SavedSearchMenuEntry, SavedSearchRenameDisplay, SearchPageActionDisplay,
+    new_results_text, new_saved_search_action, saved_search_menu, saved_search_rename_display,
+    NewResultCount, NewResultsText, SavedSearch, SavedSearchId, SavedSearchMenuEntry,
+    SavedSearchRenameDisplay, SearchPageActionDisplay,
 };
 use crate::view_models::workspace::FrameNavigationEntry;
 use musicindex_search::{examples::example_queries, plan::PlanOptions};
 
 /// The heading of the example queries, so they do not look like saved searches.
-pub(crate) const EXAMPLE_SEARCHES_TITLE: &str = "Example searches";
+pub(crate) fn example_searches_title() -> &'static str {
+    localization::label("search-examples-title")
+}
 
 /// The hover help of the item menu trigger of a saved search row (R-TOOLTIP-1
 /// item 1). It matches the menu of the track and release rows.
-pub(crate) const SAVED_SEARCH_MENU_TOOLTIP: &str = "More actions";
+fn saved_search_menu_tooltip() -> &'static str {
+    localization::label("library-release-menu-more")
+}
 
 /// A request of the Search page to the top app (ADR 0089 Decision 4). The
 /// top app owns the toolbar field, so the page sends the request and the
@@ -120,8 +125,11 @@ impl SearchPageVm {
                 selected: open == Some(search.id),
                 marked: false,
                 menu: saved_search_menu(search),
-                menu_tooltip: SAVED_SEARCH_MENU_TOOLTIP,
-                menu_a11y_label: format!("Actions for {}", search.name),
+                menu_tooltip: saved_search_menu_tooltip(),
+                menu_a11y_label: localization::message(
+                    "search-saved-menu-accessible",
+                    &[("name", search.name.as_str().into())],
+                ),
                 rename: saved_search_rename_display(search),
                 new_results: None,
             })
@@ -143,7 +151,10 @@ impl SearchPageVm {
             .map(|query| SearchExampleVm {
                 element_id: format!("music-search-example-{query}"),
                 query,
-                a11y_label: format!("Run the example search {query}"),
+                a11y_label: localization::message(
+                    "search-example-accessible",
+                    &[("query", query.into())],
+                ),
             })
             .collect();
         self
@@ -226,14 +237,21 @@ impl SearchPageVm {
 /// The accessibility label of a saved search row. A row with new results
 /// adds their sentence.
 fn row_a11y_label(search: &SavedSearch, new_results: Option<&NewResultsText>) -> String {
-    let base = format!(
-        "{}, {}",
-        saved_search_label(&search.name),
-        search.subtitle()
-    );
+    let name = search.name.as_str();
+    let subtitle = search.subtitle();
     match new_results {
-        Some(text) => format!("{base}, {}", text.sentence),
-        None => base,
+        Some(text) => localization::message(
+            "search-saved-row-new-accessible",
+            &[
+                ("name", name.into()),
+                ("subtitle", subtitle.into()),
+                ("results", text.sentence.as_str().into()),
+            ],
+        ),
+        None => localization::message(
+            "search-saved-row-accessible",
+            &[("name", name.into()), ("subtitle", subtitle.into())],
+        ),
     }
 }
 
@@ -379,5 +397,24 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn adr_0162_saved_search_row_reads_the_name_scope_and_new_results() {
+    let search = SavedSearch {
+        id: SavedSearchId(1),
+        query: "jazz in:library".into(),
+        name: "jazz in:library".into(),
+    };
+
+    for (count, expected) in [
+        (0, "Saved: jazz in:library, Library"),
+        (1, "Saved: jazz in:library, Library, 1 new result"),
+        (2, "Saved: jazz in:library, Library, 2 new results"),
+    ] {
+        let results = new_results_text(NewResultCount::Count(count));
+        assert_eq!(row_a11y_label(&search, results.as_ref()), expected);
     }
 }

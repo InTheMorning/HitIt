@@ -18,7 +18,6 @@ use crate::view_models::search_query::{QueryScope, SearchQuery};
 use crate::view_models::workspace::{FrameNavigationEntry, MusicDestination};
 
 use super::saved_search_query::{saved_search_query_controls, SavedSearchQueryEdit};
-use super::search_run::SCOPE_CONFLICT_TITLE;
 use super::{EmptyStateDisplay, SearchResultsInspectorPageVm, SearchResultsTab};
 
 /// The identity of one saved search: its `saved_searches` row id.
@@ -42,17 +41,6 @@ impl SavedSearch {
         localization::label("shell-page-saved-search")
     }
 
-    /// The subtitle of a saved-search row of the Search page, when the name
-    /// is the query and the query has no scope. Such a search runs against the
-    /// Library and the Index (ADR 0084 Decision 3).
-    pub(crate) const SUBTITLE: &'static str = "Library and Index";
-
-    /// The subtitle when the query reads only the Library (ADR 0087 Decision 4).
-    pub(crate) const SUBTITLE_LIBRARY: &'static str = "Library";
-
-    /// The subtitle when the query reads only the Index (ADR 0087 Decision 4).
-    pub(crate) const SUBTITLE_INDEX: &'static str = "Index";
-
     /// A saved search from its stored row.
     #[must_use]
     pub(crate) fn from_stored(stored: StoredSavedSearch) -> Self {
@@ -72,10 +60,10 @@ impl SavedSearch {
             return &self.query;
         }
         match SearchQuery::parse(&self.query).scope() {
-            QueryScope::Everything => Self::SUBTITLE,
-            QueryScope::LibraryOnly => Self::SUBTITLE_LIBRARY,
-            QueryScope::IndexOnly => Self::SUBTITLE_INDEX,
-            QueryScope::Conflict => SCOPE_CONFLICT_TITLE,
+            QueryScope::Everything => localization::label("search-saved-scope-all"),
+            QueryScope::LibraryOnly => localization::label("search-saved-scope-library"),
+            QueryScope::IndexOnly => localization::label("search-result-origin-index"),
+            QueryScope::Conflict => localization::label("search-empty-results-title"),
         }
     }
 
@@ -89,11 +77,15 @@ impl SavedSearch {
     }
 }
 
+pub(crate) fn saved_search_name_placeholder() -> &'static str {
+    localization::label("search-saved-name-placeholder")
+}
+
 /// The label of a saved search, in the Search page and in the toolbar title, for
 /// example "Saved: bluegrass".
 #[must_use]
 pub(crate) fn saved_search_label(query: &str) -> String {
-    format!("Saved: {query}")
+    localization::message("search-saved-title", &[("name", query.into())])
 }
 
 /// The stored start tab of a new saved search. The column keeps its three
@@ -149,16 +141,19 @@ pub(crate) fn save_search_action(query: &str, saved: &[SavedSearch]) -> SearchPa
     if is_query_saved(saved, query) {
         SearchPageActionDisplay {
             id: "music-search-list-save-search",
-            label: "Saved",
-            a11y_label: "This search is saved in Search".to_owned(),
+            label: localization::label("search-saved-status"),
+            a11y_label: localization::label("search-saved-status-accessible").to_owned(),
             available: false,
             style: SearchPageActionStyle::Plain,
         }
     } else {
         SearchPageActionDisplay {
             id: "music-search-list-save-search",
-            label: "Save search",
-            a11y_label: format!("Save the search \"{}\" in Search", query.trim()),
+            label: localization::label("search-save"),
+            a11y_label: localization::message(
+                "search-save-accessible",
+                &[("query", query.trim().into())],
+            ),
             available: true,
             style: SearchPageActionStyle::Action,
         }
@@ -170,8 +165,11 @@ pub(crate) fn save_search_action(query: &str, saved: &[SavedSearch]) -> SearchPa
 pub(crate) fn delete_saved_search_action(query: &str) -> SearchPageActionDisplay {
     SearchPageActionDisplay {
         id: "music-saved-search-delete",
-        label: "Delete",
-        a11y_label: format!("Delete the saved search \"{query}\""),
+        label: localization::label("search-delete-button"),
+        a11y_label: localization::message(
+            "search-saved-delete-accessible",
+            &[("name", query.into())],
+        ),
         available: true,
         style: SearchPageActionStyle::Destructive,
     }
@@ -223,10 +221,14 @@ pub(crate) enum SavedSearchHeaderAction {
 
 impl SavedSearchPage {
     /// The title of the empty state of a deleted saved search.
-    pub(crate) const DELETED_TITLE: &'static str = "Saved search deleted";
+    pub(crate) fn deleted_title() -> &'static str {
+        localization::label("search-saved-deleted-title")
+    }
 
     /// The text of the empty state of a deleted saved search.
-    pub(crate) const DELETED_TEXT: &'static str = "This saved search was deleted.";
+    pub(crate) fn deleted_text() -> &'static str {
+        localization::label("search-saved-deleted-text")
+    }
 
     /// A page with the results of `search`: the Library rows of `results`
     /// and the tab of the save.
@@ -269,7 +271,10 @@ impl SavedSearchPage {
     #[must_use]
     pub(crate) fn header_title(&self) -> String {
         match &self.edit {
-            Some(_) => format!("Editing: {}", self.label),
+            Some(_) => localization::message(
+                "search-saved-editing-title",
+                &[("name", self.label.as_str().into())],
+            ),
             None => self.query.clone(),
         }
     }
@@ -358,7 +363,7 @@ impl SavedSearchPage {
     /// The empty state of a deleted saved search.
     #[must_use]
     pub(crate) fn deleted_empty_state() -> EmptyStateDisplay {
-        EmptyStateDisplay::new(Self::DELETED_TITLE, Self::DELETED_TEXT)
+        EmptyStateDisplay::new(Self::deleted_title(), Self::deleted_text())
     }
 
     /// The empty state while the page of the current saved search is not
@@ -367,7 +372,7 @@ impl SavedSearchPage {
     pub(crate) fn loading_empty_state() -> EmptyStateDisplay {
         EmptyStateDisplay::new(
             SavedSearch::frame_title(),
-            "The app is loading the results of the saved search.",
+            localization::label("search-saved-loading"),
         )
     }
 
@@ -455,12 +460,15 @@ pub(crate) fn saved_search_result_is_current(
 
 /// The text that shows when a saved search no longer exists (ADR 0089
 /// Decision 4).
-pub(crate) const SAVED_SEARCH_MISSING_TEXT: &str = "This saved search no longer exists.";
+pub(crate) fn saved_search_missing_text() -> &'static str {
+    localization::label("search-saved-missing")
+}
 
 /// The text that shows when a rename gives a name that another saved search
 /// holds, without case (operator decision of 2026-11-06).
-pub(crate) const SAVED_SEARCH_NAME_TAKEN_TEXT: &str =
-    "Another saved search has this name. Choose another name.";
+pub(crate) fn saved_search_name_taken_text() -> &'static str {
+    localization::label("search-saved-name-taken")
+}
 
 /// One item of the item menu of a saved search (ADR 0089 Decision 4).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -496,32 +504,44 @@ pub(crate) fn saved_search_menu(search: &SavedSearch) -> [SavedSearchMenuEntry; 
         SavedSearchMenuEntry {
             item: SavedSearchMenuItem::EditQuery,
             id: "music-saved-search-menu-edit-query",
-            label: "Edit Query",
-            a11y_label: format!("Edit the query of the saved search \"{name}\""),
+            label: localization::label("search-saved-edit-query"),
+            a11y_label: localization::message(
+                "search-saved-edit-query-accessible",
+                &[("name", name.into())],
+            ),
             available: true,
             destructive: false,
         },
         SavedSearchMenuEntry {
             item: SavedSearchMenuItem::Rename,
             id: "music-saved-search-menu-rename",
-            label: "Rename\u{2026}",
-            a11y_label: format!("Rename the saved search \"{name}\""),
+            label: localization::label("search-saved-rename"),
+            a11y_label: localization::message(
+                "search-saved-rename-accessible",
+                &[("name", name.into())],
+            ),
             available: true,
             destructive: false,
         },
         SavedSearchMenuEntry {
             item: SavedSearchMenuItem::Duplicate,
             id: "music-saved-search-menu-duplicate",
-            label: "Duplicate",
-            a11y_label: format!("Duplicate the saved search \"{name}\""),
+            label: localization::label("search-saved-duplicate"),
+            a11y_label: localization::message(
+                "search-saved-duplicate-accessible",
+                &[("name", name.into())],
+            ),
             available: true,
             destructive: false,
         },
         SavedSearchMenuEntry {
             item: SavedSearchMenuItem::Delete,
             id: "music-saved-search-menu-delete",
-            label: "Delete Saved Search",
-            a11y_label: format!("Delete the saved search \"{name}\""),
+            label: localization::label("search-saved-delete"),
+            a11y_label: localization::message(
+                "search-saved-delete-accessible",
+                &[("name", name.into())],
+            ),
             available: true,
             destructive: true,
         },
@@ -545,13 +565,19 @@ pub(crate) struct SavedSearchRenameDisplay {
 pub(crate) fn saved_search_rename_display(search: &SavedSearch) -> SavedSearchRenameDisplay {
     let name = search.name.as_str();
     SavedSearchRenameDisplay {
-        input_placeholder: "Saved search name",
+        input_placeholder: saved_search_name_placeholder(),
         save_id: "music-saved-search-rename-save",
-        save_label: "Save",
-        save_a11y_label: format!("Save the name of the saved search \"{name}\""),
+        save_label: localization::label("library-playlist-rename-save"),
+        save_a11y_label: localization::message(
+            "search-saved-rename-save-accessible",
+            &[("name", name.into())],
+        ),
         cancel_id: "music-saved-search-rename-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: format!("Cancel the rename of the saved search \"{name}\""),
+        cancel_label: localization::label("library-playlist-rename-cancel"),
+        cancel_a11y_label: localization::message(
+            "search-saved-rename-cancel-accessible",
+            &[("name", name.into())],
+        ),
     }
 }
 
@@ -561,8 +587,8 @@ pub(crate) fn saved_search_rename_display(search: &SavedSearch) -> SavedSearchRe
 pub(crate) fn new_saved_search_action() -> SearchPageActionDisplay {
     SearchPageActionDisplay {
         id: "music-search-new-saved-search",
-        label: "New Saved Search",
-        a11y_label: "New Saved Search. Puts the focus in the search field.".to_owned(),
+        label: localization::label("search-saved-new"),
+        a11y_label: localization::label("search-saved-new-accessible").to_owned(),
         available: true,
         style: SearchPageActionStyle::Plain,
     }
@@ -576,7 +602,7 @@ mod tests {
         SavedSearchPage, SavedSearchRestore, SearchPageActionStyle,
     };
     use crate::view_models::search_results::saved_search_query::{
-        SavedSearchQueryKeep, SAVED_SEARCH_QUERY_BLANK_TEXT,
+        saved_search_query_blank_text, SavedSearchQueryKeep,
     };
     use crate::view_models::search_results::tests::{index_release, index_track, RecordedLibrary};
     use crate::view_models::search_results::{
@@ -742,7 +768,7 @@ mod tests {
         assert!(deleted.results().is_none());
         assert!(deleted.delete_action().is_none());
         assert_eq!(
-            SavedSearchPage::DELETED_TEXT,
+            SavedSearchPage::deleted_text(),
             "This saved search was deleted."
         );
 
@@ -1078,7 +1104,7 @@ mod tests {
             .as_mut()
             .expect("the edit is open")
             .apply_keep(SavedSearchQueryKeep::Blank);
-        assert_eq!(page.header_status(), Some(SAVED_SEARCH_QUERY_BLANK_TEXT));
+        assert_eq!(page.header_status(), Some(saved_search_query_blank_text()));
     }
 
     /// ADR 0089 Decision 4: leaving the page ends an open edit. A move to

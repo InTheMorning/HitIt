@@ -10,6 +10,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use gpui::{
     div, prelude::*, AnyElement, Context, Modifiers, Point, ScrollHandle, SharedString, Window,
 };
@@ -340,9 +341,15 @@ impl TopApp {
         let choices = rows.add_to_playlist_choices(self.library.read(cx).playlists());
         let playlists = SelectionActionBarPlaylists {
             playlists: playlist_options(&choices),
-            new_playlist_a11y_label: SharedString::from("Create a new playlist"),
-            back_a11y_label: SharedString::from("Back to playlist choices"),
-            create_a11y_label: SharedString::from("Create playlist and add the selection"),
+            new_playlist_a11y_label: SharedString::from(localization::label(
+                "library-playlist-create-accessible",
+            )),
+            back_a11y_label: SharedString::from(localization::label(
+                "library-playlist-choices-back-accessible",
+            )),
+            create_a11y_label: SharedString::from(localization::label(
+                "library-selection-create-playlist-accessible",
+            )),
         };
         let download = cx.listener(move |this, (): &(), window, cx| {
             this.run_search_selection_action(slot, SelectionActionKind::Download, window, cx);

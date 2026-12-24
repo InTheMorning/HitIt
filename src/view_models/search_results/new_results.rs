@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::BTreeSet;
 
 use crate::view_models::workspace::{ReleaseKey, TrackKey};
@@ -93,10 +94,13 @@ pub(crate) struct NewResultsText {
 pub(crate) fn new_results_text(count: NewResultCount) -> Option<NewResultsText> {
     match count {
         NewResultCount::Count(number) if number > 0 => Some(NewResultsText {
-            count_text: format!("{number} new"),
-            sentence: format!(
-                "{number} new {}",
-                if number == 1 { "result" } else { "results" }
+            count_text: localization::message(
+                "search-saved-new-count",
+                &[("count", number.into())],
+            ),
+            sentence: localization::message(
+                "search-saved-new-results",
+                &[("count", number.into())],
             ),
         }),
         NewResultCount::Count(_) | NewResultCount::Unavailable => None,

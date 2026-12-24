@@ -8,6 +8,7 @@
 //! window.
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use crate::view_models::artist_groups::ArtistGroup;
 use crate::view_models::detail_selection::{
     detail_header_action, search_header_action, search_release_rows, search_track_rows,
@@ -50,8 +51,9 @@ pub(crate) use musicindex_search::plan::IndexSkip;
 pub(crate) use new_results::{new_result_count, new_results_text, NewResultCount, NewResultsText};
 pub(crate) use paged_tab::SearchResultsPagedTab;
 pub(crate) use results::{
-    artist_feed_result_display, index_track_row_id, ArtistResultDisplay, ArtistSearchFacts,
-    FeedResultDisplay, SearchResultTarget, TrackResultDisplay, INDEX_FEED_PAGE_RESULT_PREFIX,
+    artist_feed_result_display, index_track_row_id, untitled_feed_title, ArtistResultDisplay,
+    ArtistSearchFacts, FeedResultDisplay, SearchResultTarget, TrackResultDisplay,
+    INDEX_FEED_PAGE_RESULT_PREFIX,
 };
 pub(crate) use rows::{
     ReleaseKindPlacement, SearchLibraryCommand, SearchLibraryLookup, SearchLibraryRelease,
@@ -59,11 +61,11 @@ pub(crate) use rows::{
 };
 pub(crate) use saved_search::{
     is_query_saved, location_after_saved_search_delete, new_saved_search_action,
-    save_search_action, saved_search_label, saved_search_menu, saved_search_rename_display,
+    save_search_action, saved_search_label, saved_search_menu, saved_search_missing_text,
+    saved_search_name_placeholder, saved_search_name_taken_text, saved_search_rename_display,
     saved_search_restore, saved_search_result_is_current, SavedSearch, SavedSearchHeaderAction,
     SavedSearchId, SavedSearchMenuEntry, SavedSearchMenuItem, SavedSearchPage,
     SavedSearchRenameDisplay, SavedSearchRestore, SearchPageActionDisplay, SearchPageActionStyle,
-    SAVED_SEARCH_MISSING_TEXT, SAVED_SEARCH_NAME_TAKEN_TEXT,
 };
 pub(crate) use saved_search_groups::{saved_search_window_page, SearchResultItemVm};
 pub(crate) use saved_search_query::{SavedSearchQueryEdit, SavedSearchQueryKeep};
@@ -72,7 +74,6 @@ pub(crate) use search_run::live_run_step;
 pub(crate) use search_run::{
     library_part_runs, live_run_step_with, IndexEntity, IndexOrder, IndexSearchPlan,
     IndexSearchRequest, LibrarySearchRows, LiveRunStep, SearchRun, SearchRunTrigger,
-    INDEX_SKIP_ROWS_TEXT,
 };
 pub(crate) use tabs::{SearchResultItemId, SearchResultOrigin, SearchResultsTab, SearchTabCount};
 
@@ -490,18 +491,24 @@ impl SearchResultsInspectorPageVm {
     /// Records the failure of "Save search" (packet 012). The status text
     /// names the query and the database error.
     pub(crate) fn set_save_failure(&mut self, error: &str) {
-        self.status_text = Some(format!(
-            "The app could not save the search \"{}\". Database error: {error}",
-            self.query
+        self.status_text = Some(localization::message(
+            "search-save-error",
+            &[
+                ("query", self.query.as_str().into()),
+                ("error", error.into()),
+            ],
         ));
     }
 
     /// Records the error when a saved search deletion fails. The
     /// status text names the query and the database error.
     pub(crate) fn set_delete_failure(&mut self, error: &str) {
-        self.status_text = Some(format!(
-            "The app could not delete the saved search \"{}\". Database error: {error}",
-            self.query
+        self.status_text = Some(localization::message(
+            "search-saved-delete-error",
+            &[
+                ("query", self.query.as_str().into()),
+                ("error", error.into()),
+            ],
         ));
     }
 
@@ -626,7 +633,7 @@ impl SearchResultsInspectorPageVm {
         let (title, failure) =
             if matches!(error, crate::application::CommandError::QueryRejected(_)) {
                 (
-                    failure::QUERY_REJECTED_TITLE,
+                    localization::label("search-failure-query-rejected-title"),
                     failure::SearchFailureDisplay::query_rejected(
                         &self.query,
                         error,
@@ -636,7 +643,7 @@ impl SearchResultsInspectorPageVm {
                 )
             } else {
                 (
-                    "Music Index search unavailable",
+                    localization::label("search-failure-unavailable"),
                     failure::SearchFailureDisplay::new(error, endpoint, observed_at),
                 )
             };
@@ -889,7 +896,10 @@ impl SearchResultsInspectorPageVm {
             self.tab_index_note().map(|note| {
                 EmptyStateDisplay::new(
                     note.title.clone(),
-                    format!("{} {INDEX_SKIP_ROWS_TEXT}", note.text),
+                    localization::message(
+                        "search-index-skip-with-library",
+                        &[("note", note.text.as_str().into())],
+                    ),
                 )
             })
         })

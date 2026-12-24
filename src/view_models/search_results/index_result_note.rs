@@ -9,6 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use crate::view_models::live_run::RunGeneration;
 
 use super::EmptyStateDisplay;
@@ -49,17 +50,26 @@ impl IndexResultDiagnostic {
             reason,
         } = self;
         let secondary = match reason {
-            IndexResultStopReason::OlderRun => format!(
-                "The result came from search run {run_generation}, but a newer search run \
-                 started. The page shows run {page_generation}."
+            IndexResultStopReason::OlderRun => localization::message(
+                "search-index-stop-older-run",
+                &[
+                    ("run", run_generation.to_string().into()),
+                    ("page", page_generation.to_string().into()),
+                ],
             ),
-            IndexResultStopReason::PageGeneration => format!(
-                "The result came from search run {run_generation}, and the page shows run \
-                 {page_generation}."
+            IndexResultStopReason::PageGeneration => localization::message(
+                "search-index-stop-page-run",
+                &[
+                    ("run", run_generation.to_string().into()),
+                    ("page", page_generation.to_string().into()),
+                ],
             ),
         };
         EmptyStateDisplay::new(
-            format!("Music Index rows for \"{query}\" did not show"),
+            localization::message(
+                "search-index-stop-title",
+                &[("query", query.as_str().into())],
+            ),
             secondary,
         )
     }

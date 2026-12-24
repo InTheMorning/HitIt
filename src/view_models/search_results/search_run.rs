@@ -32,15 +32,6 @@ use crate::db::TrackRow;
 use crate::view_models::live_run::RunGeneration;
 use crate::view_models::search_query::{QueryScope, QueryTerm, SearchQuery};
 
-/// The sentence of the app about its Library rows. It follows the text of a
-/// note of the crate under the rows (musicindex ADR 0052 R-QUERY-8 item 2,
-/// ADR 0091).
-pub(crate) const INDEX_SKIP_ROWS_TEXT: &str = "The Library rows show.";
-
-/// The title of the empty state of a query whose scopes cannot apply
-/// together.
-pub(crate) const SCOPE_CONFLICT_TITLE: &str = "No results";
-
 /// What started a search run (ADR 0087 Decision 4, packet 009).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum SearchRunTrigger {

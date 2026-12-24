@@ -14,10 +14,12 @@
 #![warn(clippy::pedantic)]
 
 use super::{SavedSearchId, SearchPageActionDisplay, SearchPageActionStyle};
+use crate::localization;
 
 /// The text that shows when the typed text is blank.
-pub(crate) const SAVED_SEARCH_QUERY_BLANK_TEXT: &str =
-    "A saved search needs a query. Type a word, a phrase or a field.";
+pub(crate) fn saved_search_query_blank_text() -> &'static str {
+    localization::label("search-saved-query-blank")
+}
 
 /// The open query field of a saved search.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -115,11 +117,14 @@ impl SavedSearchQueryEdit {
                 true
             }
             SavedSearchQueryKeep::Blank => {
-                self.message = Some(SAVED_SEARCH_QUERY_BLANK_TEXT.to_owned());
+                self.message = Some(saved_search_query_blank_text().to_owned());
                 false
             }
             SavedSearchQueryKeep::Failed(error) => {
-                self.message = Some(format!("The app could not save the query: {error}"));
+                self.message = Some(localization::message(
+                    "search-saved-query-error",
+                    &[("error", error.into())],
+                ));
                 false
             }
         }
@@ -144,15 +149,21 @@ pub(crate) fn saved_search_query_controls(edit: &SavedSearchQueryEdit) -> SavedS
     SavedSearchQueryControls {
         save: SearchPageActionDisplay {
             id: "music-saved-search-query-save",
-            label: "Save Query",
-            a11y_label: format!("Save the query \"{typed}\" of this saved search"),
+            label: localization::label("search-saved-query-save"),
+            a11y_label: localization::message(
+                "search-saved-query-save-accessible",
+                &[("query", typed.into())],
+            ),
             available,
             style: SearchPageActionStyle::Action,
         },
         cancel: SearchPageActionDisplay {
             id: "music-saved-search-query-cancel",
-            label: "Cancel",
-            a11y_label: format!("Cancel the query change, and keep \"{}\"", edit.stored()),
+            label: localization::label("library-playlist-rename-cancel"),
+            a11y_label: localization::message(
+                "search-saved-query-cancel-accessible",
+                &[("query", edit.stored().into())],
+            ),
             available: true,
             style: SearchPageActionStyle::Plain,
         },
@@ -209,7 +220,7 @@ mod tests {
         let mut edit = SavedSearchQueryEdit::open(id(), "bluegrass");
         edit.set_typed("   ");
         assert!(!edit.apply_keep(SavedSearchQueryKeep::Blank));
-        assert_eq!(edit.message(), Some(SAVED_SEARCH_QUERY_BLANK_TEXT));
+        assert_eq!(edit.message(), Some(saved_search_query_blank_text()));
         assert!(!edit.apply_keep(SavedSearchQueryKeep::Failed("disk full".to_owned())));
         assert_eq!(
             edit.message(),
@@ -258,7 +269,7 @@ mod tests {
         edit.apply_keep(SavedSearchQueryKeep::Blank);
         assert_eq!(
             saved_search_query_controls(&edit).message.as_deref(),
-            Some(SAVED_SEARCH_QUERY_BLANK_TEXT)
+            Some(saved_search_query_blank_text())
         );
     }
 

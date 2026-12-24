@@ -13,6 +13,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::BTreeSet;
 
 use crate::view_models::artist_groups::ArtistGroup;
@@ -57,7 +58,9 @@ pub(crate) enum SearchResultItemVm {
 
 impl SearchResultItemVm {
     /// The words of [`Self::FeedsHeading`].
-    pub(crate) const FEEDS_HEADING: &'static str = "Feeds";
+    pub(crate) fn feeds_heading() -> &'static str {
+        localization::label("search-group-feeds")
+    }
 }
 
 impl SearchResultItemVm {

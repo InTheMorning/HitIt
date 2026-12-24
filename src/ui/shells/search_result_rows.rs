@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -311,12 +312,12 @@ pub(crate) fn render_pending_result_row(tab: SearchResultsTab, index: usize) -> 
         tab_id(tab)
     )))
     .a11y_label(ListRowA11yLabel {
-        label: SharedString::from("Loading search result"),
+        label: SharedString::from(localization::label("search-result-loading-accessible")),
     })
     .child(Thumbnail::new(kind, ThumbnailSize::Sm))
     .child(
         div().flex_1().min_w_0().overflow_hidden().child(
-            Label::new("Loading result")
+            Label::new(localization::label("search-result-loading"))
                 .size(FontSize::Micro)
                 .color(SemanticColor::TertiaryLabel),
         ),
@@ -395,10 +396,10 @@ fn checkbox_state_for(check_state: RowCheckState) -> CheckboxState {
     }
 }
 
-const fn origin_label_text(origin: SearchResultOrigin) -> &'static str {
+fn origin_label_text(origin: SearchResultOrigin) -> &'static str {
     match origin {
-        SearchResultOrigin::Library => "In Library",
-        SearchResultOrigin::Index => "Index",
+        SearchResultOrigin::Library => localization::label("library-list-scope-library"),
+        SearchResultOrigin::Index => localization::label("search-result-origin-index"),
     }
 }
 

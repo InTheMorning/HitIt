@@ -3614,8 +3614,12 @@ fn adr_0024_index_track_detail_uses_rich_track_view_path() {
         }
     }
 
-    if !search_results_shell_source.contains("detail_metadata_row(\"Source\", \"Index\", cx)")
-        || !search_results_shell_source.contains("detail_metadata_row(\"ID\", &display.id, cx)")
+    let sparse_detail = compact_source(&code_only(&search_results_shell_source)).replace(",)", ")");
+    if !sparse_detail.contains(
+        r#"detail_metadata_row(localization::label("search-index-detail-source"),localization::label("search-result-origin-index"),cx)"#,
+    ) || !sparse_detail.contains(
+        r#"detail_metadata_row(localization::label("search-index-detail-id"),&display.id,cx)"#,
+    )
     {
         violations.push(
             "src/ui/shells/search_results_inspector.rs: ADR 0024 sparse Index Source/ID fallback must remain for missing remote track detail"

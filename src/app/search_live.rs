@@ -18,6 +18,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use gpui::Context;
 
 use crate::application::CancellationToken;
@@ -256,7 +257,10 @@ impl TopApp {
                 self.start_index_search_for_run(SearchPageSlot::ToolbarSearch, run, cx);
             }
             Err(e) => {
-                self.settings_status = format!("Error opening search results: {e}");
+                self.settings_status = localization::message(
+                    "search-results-open-error",
+                    &[("error", e.to_string().into())],
+                );
                 cx.notify();
             }
         }

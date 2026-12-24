@@ -182,7 +182,7 @@ use rusqlite::Connection;
 
 impl InspectorFrame {
     fn for_track(track: TrackRow) -> Self {
-        let title = LibraryTrackRowVm::new(&track, None).page_title();
+        let title = LibraryTrackRowVm::new(&track, None).display_title();
         let local_subscription = track.is_in_library && track.local_path.is_some();
         Self {
             entity_id: track.id,
@@ -1139,7 +1139,8 @@ impl LibraryApp {
         let rename_playlist_sub =
             cx.subscribe(&rename_playlist_input, Self::on_rename_playlist_event);
         let saved_search_rename_input = cx.new(|cx: &mut Context<InputState>| {
-            InputState::new(window, cx).placeholder("Saved search name")
+            InputState::new(window, cx)
+                .placeholder(crate::view_models::search_results::saved_search_name_placeholder())
         });
         let saved_search_rename_sub = cx.subscribe(
             &saved_search_rename_input,
@@ -1934,7 +1935,7 @@ impl LibraryApp {
         if frame.entity_id != track_id {
             return;
         }
-        frame.title = LibraryTrackRowVm::new(&track, None).page_title();
+        frame.title = LibraryTrackRowVm::new(&track, None).display_title();
         frame.local_subscription = track.is_in_library && track.local_path.is_some();
         frame.track = track.clone();
         frame.source_context = None;
@@ -2792,8 +2793,16 @@ impl LibraryApp {
     }
 
     pub(crate) fn album_for_detail_by_feed_id(&self, feed_id: i64) -> Option<AlbumNode> {
+        let (mut album, uses_fallback_title) = self.album_by_feed_id(feed_id)?;
+        if uses_fallback_title {
+            crate::view_models::search_results::untitled_feed_title().clone_into(&mut album.name);
+        }
+        Some(album)
+    }
+
+    fn album_by_feed_id(&self, feed_id: i64) -> Option<(AlbumNode, bool)> {
         if let Some(album) = self.find_album_by_feed_id(feed_id) {
-            return Some(album.clone());
+            return Some((album.clone(), false));
         }
 
         let conn = self.conn.lock().ok()?;
@@ -2802,12 +2811,10 @@ impl LibraryApp {
         let language = db::feed_language_by_id(&conn, feed_id).ok().flatten();
         let named_feeds =
             db::publisher_relationships::named_feeds(&conn, feed_id).unwrap_or_default();
-        Some(AlbumNode {
-            name: first
-                .feed_title
-                .clone()
-                .or_else(|| first.album_title.clone())
-                .unwrap_or_else(|| "Untitled Feed".to_string()),
+        let title = first.feed_title.as_ref().or(first.album_title.as_ref());
+        let uses_fallback_title = title.is_none();
+        let album = AlbumNode {
+            name: title.map_or_else(|| "Untitled Feed".to_owned(), String::clone),
             feed_id: Some(feed_id),
             feed_guid: first.feed_guid.clone(),
             feed_url: db::feed_url_by_id(&conn, feed_id).ok().flatten(),
@@ -2826,7 +2833,8 @@ impl LibraryApp {
                 .ok()
                 .map(Box::new),
             tracks,
-        })
+        };
+        Some((album, uses_fallback_title))
     }
 
     /// Sends `HydrateAlbumIdentity` for one feed through the ADR 0040
@@ -3530,7 +3538,7 @@ impl LibraryApp {
         feed_id: i64,
         cx: &mut Context<Self>,
     ) {
-        let Some(feed) = self.api_feed_for_album(feed_id) else {
+        let Some((feed, title)) = self.api_feed_for_album(feed_id) else {
             let outcome = DownloadOutcome::Failed {
                 error: label("item-release-download-no-tracks").to_owned(),
             };
@@ -3552,7 +3560,6 @@ impl LibraryApp {
         // after the download succeeds, so it joins its feed group with
         // no page view.
         let hydrate_feed_guid = feed.feed_guid.clone();
-        let title = feed.title.clone();
         let failed_identity = identity.clone();
         let command = SubscribeFeed::new(
             Arc::clone(&self.conn),
@@ -3568,7 +3575,7 @@ impl LibraryApp {
             self.download_context(&identity),
             cx,
             move |this, result, cx| {
-                this.report_incomplete_release(title.as_deref(), &result, cx);
+                this.report_incomplete_release(Some(&title), &result, cx);
                 if let Some(feed_guid) = hydrate_feed_guid {
                     this.hydrate_album_identity(
                         feed_id,
@@ -3737,9 +3744,14 @@ impl LibraryApp {
         self.execute_library_removal_target(target, cx);
     }
 
-    fn api_feed_for_album(&self, feed_id: i64) -> Option<crate::api::Feed> {
-        let album = self.album_for_detail_by_feed_id(feed_id)?;
-        Some(api_feed_from_album(&album))
+    fn api_feed_for_album(&self, feed_id: i64) -> Option<(crate::api::Feed, String)> {
+        let (album, uses_fallback_title) = self.album_by_feed_id(feed_id)?;
+        let title = if uses_fallback_title {
+            crate::view_models::search_results::untitled_feed_title().to_owned()
+        } else {
+            album.name.clone()
+        };
+        Some((api_feed_from_album(&album), title))
     }
 
     /// Runs one Library track job of the download queue (ADR 0084

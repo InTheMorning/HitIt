@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 004 are implemented. They use musicindex-lib `d4f48c3`. Packet 005 is next.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 005 are implemented. They use musicindex-lib `d4f48c3`. Packet 006 is next.
 
 ## Goal
 
@@ -50,8 +50,8 @@ The first packets contain the screens that a person uses in each session. The st
 | [002](../tasks/musicindex-adr-0162-task-002-the-shell-labels.md) | Shell: sidebar, toolbar, status bar, menus, keys, page titles, events | `src/app.rs`, `src/app/keyboard.rs`, `src/app/menu.rs`, `src/view_models/workspace/`, `src/view_models/app_events.rs`, `src/view_models/download_progress.rs` | 184 | Implemented |
 | [003](../tasks/musicindex-adr-0162-task-003-the-library-and-list-labels.md) | Library and lists: rows, selection, removal, groups, artist lists | `src/view_models/library.rs`, `list_page.rs`, `library_removal.rs`, `singles_group.rs`, `selection_action_bar.rs` and the other list files | 350 | Implemented |
 | [004](../tasks/musicindex-adr-0162-task-004-the-item-page-labels.md) | Item pages: release, track, artist, publisher, payments | `src/view_models/entity_detail.rs`, `track_detail.rs`, `publisher_page.rs`, `release_page.rs`, `value_routes.rs`, `src/ui/composites/tag_badge.rs` | 283 | Implemented. The packet also gave a type to the message of `ActionStatusMessageDisplay::subscription` |
-| [005](../tasks/musicindex-adr-0162-task-005-the-search-labels.md) | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Ready. It also divides the two uses of "Untitled" in `LibraryTrackRowVm::display_title` |
-| 006 | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Waits for the packet before it |
+| [005](../tasks/musicindex-adr-0162-task-005-the-search-labels.md) | Search and saved searches | `src/view_models/search_results/`, `search_field_list.rs`, `src/app/search_dispatch.rs` | 159 | Implemented |
+| [006](../tasks/musicindex-adr-0162-task-006-the-player-and-playlist-labels.md) | Player, playlists and Live | `src/view_models/queue_now_playing.rs`, `playlist_rss_check.rs`, `public_playlists.rs`, `live_page.rs`, `src/app/playback_bar.rs` | 194 | Ready. The task file divides it into two runs |
 | 007 | Show cards, cue and event report | `src/view_models/show.rs`, `show/event_report.rs`, `audition.rs`, `src/app/show.rs`, `show_instance.rs`, `src/ui/composites/show_detail_panel.rs` | 577 | Waits for the packet before it |
 | 008 | Studio live items | `src/view_models/show/studio.rs`, `show/studio_edit.rs`, `src/app/studio_*.rs` | 150 | Waits for the packet before it |
 | 009 | Settings, sound setup, DJ grants, cached files | `src/view_models/settings.rs`, `cached_files.rs`, `audio_setup.rs`, `src/app/settings.rs`, `src/ui/composites/dj_grants.rs` | 160 | Waits for the packet before it |
@@ -126,3 +126,4 @@ Visual, by an agent on Xvfb and then by the operator: the screens of the packet 
 
 1. The service layer has about 2,010 literals. Some screens can show one of them as a full sentence, not as a cause. Each area packet lists these texts, and the main session decides each one. These files have such sentences: `src/library/saved_searches.rs` (005), `src/library/downloads.rs`, `src/library/download_queue.rs` and `src/runtime/playlist_rss_check.rs` (006), `src/runtime/studio_live_items.rs` (008), and `src/runtime/tag_update.rs` (010).
 2. Fluent files and `src/assets/tokens.json` are in the same folder. `tokens.json` stays a copy of musicindex-assets, and no packet changes it.
+3. The RSS check stores the result sentence of each feed in `rss_check_feed_results.message`. The sentence stays in English, and the page shows it as a cause. A translated sentence needs a stored type for each result, which is a schema change. The operator can ask for it after packet 013.

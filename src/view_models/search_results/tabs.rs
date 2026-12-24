@@ -2,6 +2,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 /// Stable numeric identity for one search-result row.
 pub(crate) type SearchResultItemId = u64;
 
@@ -42,25 +43,13 @@ impl SearchResultsTab {
 
     /// Returns the visible label for this tab.
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Releases => "Releases",
-            Self::Tracks => "Tracks",
-            Self::Artists => "Artists",
-            Self::Backstage => "Backstage",
-        }
-    }
-
-    /// The noun of the empty state of this tab, for example "releases".
-    #[must_use]
-    pub(crate) const fn plural_noun(self) -> &'static str {
-        match self {
-            Self::All => "results",
-            Self::Releases => "releases",
-            Self::Tracks => "tracks",
-            Self::Artists => "artists",
-            Self::Backstage => "Backstage feeds",
+            Self::All => localization::label("library-list-scope-all"),
+            Self::Releases => localization::label("search-tab-releases"),
+            Self::Tracks => localization::label("search-tab-tracks"),
+            Self::Artists => localization::label("search-tab-artists"),
+            Self::Backstage => localization::label("search-tab-backstage"),
         }
     }
 }
@@ -87,20 +76,50 @@ pub(crate) struct SearchTabCount {
 }
 
 impl SearchTabCount {
-    /// The count text, for example "12", or "20+" when `has_more` is true.
+    /// The label of the tab with its count.
     #[must_use]
-    pub(crate) fn text(&self) -> String {
-        if self.has_more {
-            format!("{}+", self.count)
-        } else {
-            self.count.to_string()
+    pub(crate) fn segment_label(&self) -> String {
+        let completeness = if self.has_more { "partial" } else { "complete" };
+        let values = [
+            ("count", self.count.into()),
+            ("completeness", completeness.into()),
+        ];
+        match self.tab {
+            SearchResultsTab::All => localization::message("search-tab-all-count", &values),
+            SearchResultsTab::Releases => {
+                localization::message("search-tab-releases-count", &values)
+            }
+            SearchResultsTab::Tracks => localization::message("search-tab-tracks-count", &values),
+            SearchResultsTab::Artists => localization::message("search-tab-artists-count", &values),
+            SearchResultsTab::Backstage => {
+                localization::message("search-tab-backstage-count", &values)
+            }
         }
     }
 
-    /// The label of the tab with its count, for example "Releases 20+".
+    /// The accessibility label of the tab with its count.
     #[must_use]
-    pub(crate) fn segment_label(&self) -> String {
-        format!("{} {}", self.tab.label(), self.text())
+    pub(crate) fn segment_accessible_label(&self) -> String {
+        let completeness = if self.has_more { "partial" } else { "complete" };
+        let values = [
+            ("count", self.count.into()),
+            ("completeness", completeness.into()),
+        ];
+        match self.tab {
+            SearchResultsTab::All => localization::message("search-tab-all-accessible", &values),
+            SearchResultsTab::Releases => {
+                localization::message("search-tab-releases-accessible", &values)
+            }
+            SearchResultsTab::Tracks => {
+                localization::message("search-tab-tracks-accessible", &values)
+            }
+            SearchResultsTab::Artists => {
+                localization::message("search-tab-artists-accessible", &values)
+            }
+            SearchResultsTab::Backstage => {
+                localization::message("search-tab-backstage-accessible", &values)
+            }
+        }
     }
 }
 
@@ -119,8 +138,7 @@ mod tests {
             has_more: true,
             ..full
         };
-        assert_eq!(full.text(), "20");
-        assert_eq!(partial.text(), "20+");
+        assert_eq!(full.segment_label(), "Tracks 20");
         assert_eq!(partial.segment_label(), "Tracks 20+");
     }
 }

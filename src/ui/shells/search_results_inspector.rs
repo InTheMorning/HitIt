@@ -7,6 +7,7 @@
 //! `frame_shell`.
 
 #![warn(clippy::pedantic)]
+use crate::localization;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -375,8 +376,16 @@ pub(crate) fn render_index_detail_display(
                         .flex()
                         .flex_col()
                         .gap(Spacing::XS.scaled(cx))
-                        .child(detail_metadata_row("Source", "Index", cx))
-                        .child(detail_metadata_row("ID", &display.id, cx)),
+                        .child(detail_metadata_row(
+                            localization::label("search-index-detail-source"),
+                            localization::label("search-result-origin-index"),
+                            cx,
+                        ))
+                        .child(detail_metadata_row(
+                            localization::label("search-index-detail-id"),
+                            &display.id,
+                            cx,
+                        )),
                 ),
         );
     music_column_tracked_scrollbar(container, scroll, None)
@@ -503,11 +512,7 @@ fn tab_segment_display(count: &SearchTabCount) -> SegmentDisplay<SearchResultsTa
         id: SharedString::from(format!("search-results-tab-{}", tab_id(tab))).into(),
         key: tab,
         label: SharedString::from(count.segment_label()),
-        a11y_label: SharedString::from(format!(
-            "Show {} search results, {} found",
-            tab.label(),
-            count.text()
-        )),
+        a11y_label: SharedString::from(count.segment_accessible_label()),
     }
 }
 
@@ -538,7 +543,7 @@ fn render_feeds_heading(cx: &App) -> AnyElement {
         .w_full()
         .pt(Spacing::SM.scaled(cx))
         .child(
-            Label::new(SearchResultItemVm::FEEDS_HEADING)
+            Label::new(SearchResultItemVm::feeds_heading())
                 .size(FontSize::Caption)
                 .weight(FontWeight::MEDIUM)
                 .color(SemanticColor::SecondaryLabel),

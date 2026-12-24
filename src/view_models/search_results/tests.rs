@@ -2417,16 +2417,16 @@ fn adr_0126_each_tab_counts_its_rows() {
     });
     let counts = |vm: &SearchResultsInspectorPageVm| {
         vm.tab_counts()
-            .map(|count| (count.tab, count.count, count.text()))
+            .map(|count| (count.tab, count.count, count.segment_label()))
     };
     assert_eq!(
         counts(&vm),
         [
-            (SearchResultsTab::All, 5, "5".to_owned()),
-            (SearchResultsTab::Releases, 1, "1".to_owned()),
-            (SearchResultsTab::Tracks, 1, "1".to_owned()),
-            (SearchResultsTab::Artists, 2, "2".to_owned()),
-            (SearchResultsTab::Backstage, 1, "1".to_owned()),
+            (SearchResultsTab::All, 5, "All 5".to_owned()),
+            (SearchResultsTab::Releases, 1, "Releases 1".to_owned()),
+            (SearchResultsTab::Tracks, 1, "Tracks 1".to_owned()),
+            (SearchResultsTab::Artists, 2, "Artists 2".to_owned()),
+            (SearchResultsTab::Backstage, 1, "Backstage 1".to_owned()),
         ]
     );
 
@@ -2437,25 +2437,33 @@ fn adr_0126_each_tab_counts_its_rows() {
         ..no_index_rows()
     });
     let partial = vm.tab_counts();
-    assert_eq!(partial[0].text(), "2+", "All is partial when a group is");
     assert_eq!(
-        partial[1].text(),
-        "1+",
+        partial[0].segment_label(),
+        "All 2+",
+        "All is partial when a group is"
+    );
+    assert_eq!(
+        partial[1].segment_label(),
+        "Releases 1+",
         "a partial feed count gives a floor"
     );
     assert_eq!(
-        partial[3].text(),
-        "1+",
+        partial[3].segment_label(),
+        "Artists 1+",
         "the Artists tab reads the feed rows"
     );
-    assert_eq!(partial[4].text(), "0", "a tab with no row shows no floor");
+    assert_eq!(
+        partial[4].segment_label(),
+        "Backstage 0",
+        "a tab with no row shows no floor"
+    );
 }
 
 #[test]
 fn adr_0130_backstage_count_uses_only_publisher_pagination() {
     let mut vm = SearchResultsInspectorPageVm::new("q");
     for (feed_rows_partial, publisher_rows_partial, backstage_count) in
-        [(false, true, "1+"), (true, false, "1")]
+        [(false, true, "Backstage 1+"), (true, false, "Backstage 1")]
     {
         vm.replace_index_results(IndexSearchResultRows {
             artists: vec![
@@ -2473,10 +2481,13 @@ fn adr_0130_backstage_count_uses_only_publisher_pagination() {
             ..no_index_rows()
         });
         assert_eq!(
-            vm.tab_count(SearchResultsTab::Backstage).text(),
+            vm.tab_count(SearchResultsTab::Backstage).segment_label(),
             backstage_count
         );
-        assert_eq!(vm.tab_count(SearchResultsTab::Artists).text(), "1+");
+        assert_eq!(
+            vm.tab_count(SearchResultsTab::Artists).segment_label(),
+            "Artists 1+"
+        );
         assert_eq!(vm.release_rows_complete(), !feed_rows_partial);
     }
 }
@@ -3045,7 +3056,7 @@ fn musicindex_adr_0081_curator_3_playlist_feed_is_in_the_feeds_group_of_all_only
                 super::SearchResultItemVm::Heading(tab) => tab.label().to_owned(),
                 super::SearchResultItemVm::ArtistGroupHeading(group) => group.heading().to_owned(),
                 super::SearchResultItemVm::FeedsHeading => {
-                    super::SearchResultItemVm::FEEDS_HEADING.to_owned()
+                    super::SearchResultItemVm::feeds_heading().to_owned()
                 }
                 super::SearchResultItemVm::Row(row) => format!(
                     "{} | {} | {}",
@@ -3182,4 +3193,177 @@ fn adr_0126_a_result_row_with_no_key_shows_no_library_icon() {
     display.key = None;
     let track = track_row_vm(&display, &lookup, &selection);
     assert!(track.key.is_none() && track.download_state.is_none());
+}
+
+#[cfg(test)]
+mod localized_text {
+    use super::IndexDetailKind;
+    use super::SearchResultsTab;
+
+    #[test]
+    fn adr_0162_search_tab_counts_have_complete_english_text() {
+        for (tab, name) in [
+            (SearchResultsTab::All, "All"),
+            (SearchResultsTab::Releases, "Releases"),
+            (SearchResultsTab::Tracks, "Tracks"),
+            (SearchResultsTab::Artists, "Artists"),
+            (SearchResultsTab::Backstage, "Backstage"),
+        ] {
+            for (count, english_count) in [(0, "0"), (1, "1"), (2, "2"), (1_000, "1,000")] {
+                for (has_more, suffix) in [(false, ""), (true, "+")] {
+                    let display = super::super::SearchTabCount {
+                        tab,
+                        count,
+                        has_more,
+                    };
+                    assert_eq!(
+                        display.segment_label(),
+                        format!("{name} {english_count}{suffix}")
+                    );
+                    assert_eq!(
+                        display.segment_accessible_label(),
+                        format!("Show {name} search results, {english_count}{suffix} found")
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_search_count_messages_have_complete_english_text() {
+        use crate::localization::message;
+
+        for (key, cases) in [
+            (
+                "search-release-track-count",
+                ["0 tracks", "1 track", "2 tracks", "1,000 tracks"],
+            ),
+            (
+                "search-field-list-accessible",
+                [
+                    "Search field list, 0 rows",
+                    "Search field list, 1 row",
+                    "Search field list, 2 rows",
+                    "Search field list, 1,000 rows",
+                ],
+            ),
+        ] {
+            for (count, expected) in [0_usize, 1, 2, 1_000].into_iter().zip(cases) {
+                assert_eq!(message(key, &[("count", count.into())]), expected, "{key}");
+            }
+        }
+        assert!(super::super::new_results_text(super::super::NewResultCount::Count(0)).is_none());
+        for (count, badge, accessible) in [
+            (1, "1 new", "1 new result"),
+            (2, "2 new", "2 new results"),
+            (1_000, "1,000 new", "1,000 new results"),
+        ] {
+            let text =
+                super::super::new_results_text(super::super::NewResultCount::Count(count)).unwrap();
+            assert_eq!(text.count_text, badge);
+            assert_eq!(text.sentence, accessible);
+        }
+        for (added, downloaded, expected) in [
+            (0_usize, 0_usize, "Added 0 tracks, downloaded 0"),
+            (1, 2, "Added 1 track, downloaded 2"),
+            (2, 1, "Added 2 tracks, downloaded 1"),
+            (1_000, 2_000, "Added 1,000 tracks, downloaded 2,000"),
+        ] {
+            assert_eq!(
+                message(
+                    "search-playlist-add-result",
+                    &[("added", added.into()), ("downloaded", downloaded.into())]
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_search_empty_and_detail_messages_have_complete_english_text() {
+        for (tab, title, text) in [
+            (
+                SearchResultsTab::All,
+                "No results",
+                "No results matched \"in:library jazz\".",
+            ),
+            (
+                SearchResultsTab::Releases,
+                "No releases",
+                "No releases matched \"in:library jazz\".",
+            ),
+            (
+                SearchResultsTab::Tracks,
+                "No tracks",
+                "No tracks matched \"in:library jazz\".",
+            ),
+            (
+                SearchResultsTab::Artists,
+                "No artists",
+                "No artists matched \"in:library jazz\".",
+            ),
+            (
+                SearchResultsTab::Backstage,
+                "No Backstage feeds",
+                "No Backstage feeds matched \"in:library jazz\".",
+            ),
+        ] {
+            let display = super::super::empty_state_for(tab, "in:library jazz");
+            assert_eq!(display.title, title);
+            assert_eq!(display.secondary, text);
+        }
+        for (kind, loading, failed) in [
+            (
+                IndexDetailKind::Release,
+                "Loading this release from Music Index.",
+                "The app could not load this release from Music Index. Connection refused",
+            ),
+            (
+                IndexDetailKind::Track,
+                "Loading this track from Music Index.",
+                "The app could not load this track from Music Index. Connection refused",
+            ),
+        ] {
+            assert_eq!(
+                super::super::IndexDetailDisplay::loading(kind, "1", "Jazz").secondary_text,
+                loading
+            );
+            assert_eq!(
+                super::super::IndexDetailDisplay::failed(kind, "1", "Jazz", "Connection refused")
+                    .secondary_text,
+                failed
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_field_messages_include_the_complete_example_and_scope() {
+        use crate::localization::message;
+
+        let values = [
+            ("token", "playlist:".into()),
+            ("description", "playlist name".into()),
+            ("example", "playlist:NAME".into()),
+            ("runnable", "playlist:Jazz".into()),
+            ("status", "unavailable".into()),
+        ];
+        for (key, expected) in [
+        ("search-field-accessible", "Field playlist:, playlist name, Library only, Not available with in:index"),
+        ("search-field-example-accessible", "Field playlist:, playlist name, for example playlist:NAME, Library only, Not available with in:index"),
+        ("search-field-placeholder-accessible", "Field playlist:, playlist name, placeholder playlist:NAME, Library only, Not available with in:index"),
+        ("search-field-example-available-accessible", "Field playlist:, playlist name, placeholder playlist:NAME, for example playlist:Jazz, Library only, Not available with in:index"),
+    ] {
+        assert_eq!(message(key, &values), expected, "{key}");
+    }
+        for (key, expected) in [
+        ("search-field-fixed-value-accessible", "Value index for in:, Music Index only, Not available with a Library-only field or in:library"),
+        ("search-field-library-value-accessible", "Value index for in:, from the Library"),
+        ("search-field-index-value-accessible", "Value index for in:, from Music Index"),
+    ] {
+        assert_eq!(
+            message(key, &[("value", "index".into()), ("token", "in:".into()), ("description", "Music Index only".into()), ("status", "library".into())]),
+            expected
+        );
+    }
+    }
 }

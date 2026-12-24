@@ -14,6 +14,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,8 +48,8 @@ impl FieldValueSource {
     #[must_use]
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Library => "Library",
-            Self::Index => "Music Index",
+            Self::Library => localization::label("search-field-value-source-library"),
+            Self::Index => localization::label("search-field-value-source-index"),
         }
     }
 }

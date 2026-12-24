@@ -4,6 +4,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use std::time::SystemTime;
 
 use crate::application::capability::Dependency;
@@ -33,14 +34,11 @@ pub(crate) struct SearchFailureActionDisplay {
     pub fold_open: Option<bool>,
 }
 
-/// The title of the Index part when `MusicIndex` did not accept the query
-/// text (walk of 2026-10-21).
-pub(super) const QUERY_REJECTED_TITLE: &str = "Music Index did not accept the query";
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SearchFailureDisplay {
     pub summary: String,
     report: String,
+    display_report: String,
     expanded: bool,
 }
 
@@ -55,41 +53,50 @@ impl SearchFailureDisplay {
         endpoint: &str,
         observed_at: SystemTime,
     ) -> Self {
+        let display_summary =
+            localization::message("search-failure-query-rejected", &[("query", query.into())]);
         let summary = format!(
             "Music Index did not accept the query \"{query}\". Change the query, then search again."
         );
-        Self::with_summary(summary, error, endpoint, observed_at)
+        Self::with_summary(display_summary, &summary, error, endpoint, observed_at)
     }
 
     pub(super) fn new(error: &CommandError, endpoint: &str, observed_at: SystemTime) -> Self {
-        let (summary, next) = match error {
+        let (display_summary, summary, next) = match error {
             CommandError::Unavailable(reason) if reason.dependency == Dependency::BackgroundRuntime => (
+                localization::label("search-failure-runtime-summary"),
                 "App could not start the Music Index search because its background runtime is unavailable. No search request was sent.",
                 "Open Background tools in Settings and choose Check again, then repeat your search.",
             ),
             CommandError::Unavailable(reason) if matches!(reason.dependency, Dependency::MusicIndex | Dependency::Configuration("musicindex_endpoint")) => (
+                localization::label("search-failure-endpoint-summary"),
                 "App could not start the Music Index search because its endpoint configuration or setup is unavailable. No search request was sent.",
                 "Choose Edit endpoint to open musicindex_endpoint in Settings. Save the correction. Check endpoint validates the saved URL. Run search again sends the original query.",
             ),
             CommandError::Unavailable(_) => (
+                localization::label("search-failure-tool-summary"),
                 "App could not start the Music Index search because a required tool is unavailable. No search request was sent.",
                 "Open Background tools in Settings, resolve the reported dependency and check it again before Retry.",
             ),
             CommandError::Cancelled => (
+                localization::label("search-failure-cancelled-summary"),
                 "App cancelled the Music Index search before it completed.",
                 "Run the search again when you are ready.",
             ),
             _ => (
+                localization::label("search-failure-request-summary"),
                 "App could not get search results from Music Index.",
                 "Check your connection and the node address in Settings, then run the search again.",
             ),
         };
+        let display_summary = display_summary.to_owned();
         let summary = format!("{summary}\nYour local library remains available.\n{next}");
-        Self::with_summary(summary, error, endpoint, observed_at)
+        Self::with_summary(display_summary, &summary, error, endpoint, observed_at)
     }
 
     fn with_summary(
-        summary: String,
+        display_summary: String,
+        summary: &str,
         error: &CommandError,
         endpoint: &str,
         observed_at: SystemTime,
@@ -98,25 +105,41 @@ impl SearchFailureDisplay {
         // contain secrets. All report URLs share startup's redaction policy.
         let endpoint = endpoint_for_report(endpoint);
         let at: chrono::DateTime<chrono::Utc> = observed_at.into();
+        let time = at.format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let error = redact_endpoint_details(&error.to_string());
         let report = format!(
-            "[{}] {summary}\nResolved index base: {endpoint}\n\nTechnical details\n{}",
-            at.format("%Y-%m-%d %H:%M:%S UTC"),
-            redact_endpoint_details(&error.to_string()),
+            "[{time}] {summary}\nResolved index base: {endpoint}\n\nTechnical details\n{error}"
+        );
+        let display_report = localization::message(
+            "search-failure-report-display",
+            &[
+                ("time", time.into()),
+                ("summary", display_summary.as_str().into()),
+                ("endpoint", endpoint.into()),
+                ("error", error.into()),
+            ],
         );
         Self {
-            summary,
+            summary: display_summary,
             report,
+            display_report,
             expanded: false,
         }
     }
 
     pub(crate) fn action(&self, action: SearchFailureAction) -> SearchFailureActionDisplay {
         let (label, a11y_label) = match action {
-            SearchFailureAction::ToggleDetails if self.expanded => ("Details", "Details, open"),
-            SearchFailureAction::ToggleDetails => ("Details", "Details, closed"),
+            SearchFailureAction::ToggleDetails if self.expanded => (
+                localization::label("search-failure-details"),
+                localization::label("search-failure-details-open"),
+            ),
+            SearchFailureAction::ToggleDetails => (
+                localization::label("search-failure-details"),
+                localization::label("search-failure-details-closed"),
+            ),
             SearchFailureAction::CopyReport => (
-                "Copy report",
-                "Copy the complete Music Index search failure report",
+                localization::label("search-failure-copy-report"),
+                localization::label("search-failure-copy-report-accessible"),
             ),
         };
         SearchFailureActionDisplay {
@@ -133,7 +156,7 @@ impl SearchFailureDisplay {
     }
 
     pub(crate) fn visible_report(&self) -> Option<&str> {
-        self.expanded.then_some(self.report.as_str())
+        self.expanded.then_some(self.display_report.as_str())
     }
 
     pub(super) fn activate(&mut self, action: SearchFailureAction) -> Option<String> {
@@ -283,4 +306,50 @@ mod tests {
             None
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn adr_0162_copied_search_report_keeps_the_complete_english_text() {
+    let mut failure = SearchFailureDisplay::new(
+        &CommandError::Query("connection refused".into()),
+        "https://index.test",
+        SystemTime::UNIX_EPOCH,
+    );
+    let expected = concat!(
+        "[1970-01-01 00:00:00 UTC] App could not get search results from Music Index.\n",
+        "Your local library remains available.\n",
+        "Check your connection and the node address in Settings, then run the search again.\n",
+        "Resolved index base: https://index.test/\n\n",
+        "Technical details\n",
+        "query refresh failed: connection refused",
+    );
+    failure.activate(SearchFailureAction::ToggleDetails);
+    assert_eq!(failure.visible_report(), Some(expected));
+    assert_eq!(
+        failure.activate(SearchFailureAction::CopyReport).as_deref(),
+        Some(expected)
+    );
+
+    let mut failure = SearchFailureDisplay::with_summary(
+        "Localized summary".into(),
+        "English summary",
+        &CommandError::Query("connection refused".into()),
+        "https://index.test",
+        SystemTime::UNIX_EPOCH,
+    );
+    failure.activate(SearchFailureAction::ToggleDetails);
+    assert!(failure
+        .visible_report()
+        .unwrap()
+        .contains("Localized summary"));
+    assert_eq!(
+        failure.activate(SearchFailureAction::CopyReport).as_deref(),
+        Some(concat!(
+            "[1970-01-01 00:00:00 UTC] English summary\n",
+            "Resolved index base: https://index.test/\n\n",
+            "Technical details\n",
+            "query refresh failed: connection refused",
+        ))
+    );
 }

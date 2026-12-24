@@ -16,6 +16,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use gpui::{div, prelude::*, AnyElement, ClickEvent, Context, FontWeight, SharedString, Window};
 
 use crate::ui::composites::{ListRow, ListRowA11yLabel};
@@ -304,8 +305,9 @@ impl TopApp {
         Some(
             ListRow::new(SharedString::from("music-saved-search-query"))
                 .a11y_label(ListRowA11yLabel {
-                    label: SharedString::from(format!(
-                        "Edit the query \"{query}\" of this saved search"
+                    label: SharedString::from(localization::message(
+                        "search-saved-query-edit-accessible",
+                        &[("query", query.as_str().into())],
                     )),
                 })
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {

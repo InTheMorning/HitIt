@@ -1,5 +1,6 @@
 //! Search dispatch, Index async wiring, and drill-down helpers.
 
+use crate::localization;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -467,8 +468,7 @@ impl TopApp {
         let IndexSearchPlan::Send(request) = run.index_plan() else {
             self.capability_vm.pending.finish(
                 intent.id,
-                "App did not send the Music Index search again. The search has no Music Index part."
-                    .into(),
+                localization::label("search-retry-no-index").into(),
             );
             return;
         };
@@ -479,7 +479,7 @@ impl TopApp {
         {
             self.capability_vm.pending.finish(
                 intent.id,
-                "App could not reopen the original search.".into(),
+                localization::label("search-retry-open-failed").into(),
             );
             return;
         }
@@ -612,7 +612,7 @@ impl TopApp {
                 if let Some(id) = retry_id {
                     this.capability_vm
                         .pending
-                        .succeed(id, "App completed the original Index search.".into());
+                        .succeed(id, localization::label("search-retry-complete").into());
                 }
                 // ADR 0087 Decision 4: a result of an older run changes
                 // no rows (packet 007 decision D4).
@@ -645,11 +645,9 @@ impl TopApp {
                 // this request. It retains no action and changes no page.
                 if !index_search_error_shows(&error) {
                     if let Some(id) = retry_id {
-                        this.capability_vm.pending.finish(
-                            id,
-                            "App stopped the original Index search, because a newer search started."
-                                .into(),
-                        );
+                        this.capability_vm
+                            .pending
+                            .finish(id, localization::label("search-retry-superseded").into());
                     }
                     return;
                 }
@@ -664,12 +662,12 @@ impl TopApp {
                     &error_query,
                 );
                 if let Some(id) = retry_id {
-                    this.capability_vm.pending.finish(
-                        id,
-                        crate::diagnostics::redact_endpoint_details(&format!(
-                            "App could not complete the original Index search: {error}"
-                        )),
+                    let cause = crate::diagnostics::redact_endpoint_details(&error.to_string());
+                    let message = localization::message(
+                        "search-retry-request-failed",
+                        &[("error", cause.into())],
                     );
+                    this.capability_vm.pending.finish(id, message);
                 } else if slot == SearchPageSlot::ToolbarSearch
                     && index_failure_retains_action(trigger, step, &error)
                 {
@@ -766,12 +764,14 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let Some(content_frame_id) = self.content_list_frame_id() else {
-            self.settings_status = "ContentList frame not found".to_string();
+            self.settings_status =
+                localization::label("item-feed-content-frame-missing").to_string();
             cx.notify();
             return;
         };
         let Some(target) = SearchResultTarget::from_row_id(tab, result_id) else {
-            self.settings_status = format!("Unexpected search result id format: {result_id}");
+            self.settings_status =
+                localization::message("search-result-id-invalid", &[("id", result_id.into())]);
             cx.notify();
             return;
         };
@@ -784,7 +784,8 @@ impl TopApp {
                 self.open_library_release_in_frame(feed_id, content_frame_id, cx);
             }
             SearchResultTarget::Release(key @ ReleaseKey::FeedGuid(_)) => {
-                let label = label.unwrap_or_else(|| "Release".to_owned());
+                let label =
+                    label.unwrap_or_else(|| localization::label("shell-page-release").to_owned());
                 self.open_release_in_frame(content_frame_id, &key, label, cx);
             }
             SearchResultTarget::PublicPlaylist(feed_guid) => {
@@ -850,7 +851,10 @@ impl TopApp {
             let label = LibraryTrackRowVm::new(&track_row, None).display_title();
             self.open_track_in_frame(content_frame_id, &key, label, cx);
         } else {
-            self.settings_status = format!("Track {track_id} not found");
+            self.settings_status = localization::message(
+                "search-track-missing",
+                &[("id", track_id.to_string().into())],
+            );
             cx.notify();
         }
     }
@@ -862,7 +866,8 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let Some(content_frame_id) = self.content_list_frame_id() else {
-            self.settings_status = "ContentList frame not found".to_string();
+            self.settings_status =
+                localization::label("item-feed-content-frame-missing").to_string();
             cx.notify();
             return;
         };
@@ -895,7 +900,10 @@ impl TopApp {
             .workspace_layout
             .push_nav(content_frame_id, FrameNavigationEntry::Release(key.clone()))
         {
-            self.settings_status = format!("Failed to navigate to release: {error}");
+            self.settings_status = localization::message(
+                "search-release-navigation-error",
+                &[("error", error.to_string().into())],
+            );
         }
         self.sync_search_results_detail_with_nav(content_frame_id, cx);
         self.apply_release_page_source(key, cx);
@@ -911,7 +919,8 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let Some(album) = self.library.read(cx).album_for_detail_by_feed_id(feed_id) else {
-            self.settings_status = format!("Feed {feed_id} not found");
+            self.settings_status =
+                localization::message("search-feed-missing", &[("id", feed_id.to_string().into())]);
             cx.notify();
             return;
         };
@@ -1010,7 +1019,7 @@ impl TopApp {
         self.release_page_labels
             .get(feed_guid)
             .cloned()
-            .unwrap_or_else(|| "Release".to_string())
+            .unwrap_or_else(|| localization::label("shell-page-release").to_string())
     }
 
     /// Opens a track page by its key, from any origin (ADR 0084
@@ -1034,7 +1043,10 @@ impl TopApp {
             .workspace_layout
             .push_nav(content_frame_id, FrameNavigationEntry::Track(key.clone()))
         {
-            self.settings_status = format!("Failed to navigate to track: {error}");
+            self.settings_status = localization::message(
+                "search-track-navigation-error",
+                &[("error", error.to_string().into())],
+            );
         }
         self.sync_search_results_detail_with_nav(content_frame_id, cx);
         self.apply_track_page_source(key, cx);
@@ -1144,7 +1156,7 @@ impl TopApp {
         self.track_page_labels
             .get(target)
             .cloned()
-            .unwrap_or_else(|| "Track".to_string())
+            .unwrap_or_else(|| localization::label("shell-page-track").to_string())
     }
 
     /// Starts the Index feed detail-on-open fetch, and records the loading
@@ -1297,8 +1309,12 @@ impl TopApp {
                 ) {
                     return;
                 }
-                this.settings_status = format!(
-                    "App could not read the feed {failure_guid} of this track from Music Index: {error:#}"
+                this.settings_status = localization::message(
+                    "search-track-feed-read-failed",
+                    &[
+                        ("guid", failure_guid.as_str().into()),
+                        ("error", format!("{error:#}").into()),
+                    ],
                 );
                 this.index_track_feed_state = Some(IndexFeedDetailState::Failed {
                     feed_guid: failure_guid,
@@ -1408,7 +1424,8 @@ impl TopApp {
     /// The album name link of a track page uses it (ADR 0101 Decision 5).
     pub(super) fn open_library_album_page(&mut self, feed_id: i64, cx: &mut Context<Self>) {
         let Some(content_frame_id) = self.content_list_frame_id() else {
-            self.settings_status = "ContentList frame not found".to_string();
+            self.settings_status =
+                localization::label("item-feed-content-frame-missing").to_string();
             cx.notify();
             return;
         };
@@ -2102,7 +2119,8 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let Some(feed_guid) = feed_guid_from_view(feed) else {
-            self.settings_status = "Cannot add track without a Music Index feed id".to_string();
+            self.settings_status =
+                localization::label("search-playlist-missing-feed-id").to_string();
             cx.notify();
             return;
         };
@@ -2112,7 +2130,10 @@ impl TopApp {
             feed.feed_url.as_deref(),
             &self.musicindex_endpoint,
         ) {
-            self.settings_status = format!("Error preparing feed: {error:#}");
+            self.settings_status = localization::message(
+                "search-playlist-feed-error",
+                &[("error", format!("{error:#}").into())],
+            );
             cx.notify();
             return;
         }
@@ -2130,7 +2151,8 @@ impl TopApp {
             .flatten()
         };
         let Some(track_id) = track_id else {
-            self.settings_status = "Cannot add track until the feed is indexed locally".to_string();
+            self.settings_status =
+                localization::label("search-playlist-feed-not-indexed").to_string();
             cx.notify();
             return;
         };
@@ -2154,7 +2176,10 @@ impl TopApp {
                 this.add_index_track_to_playlist(&feed, &track, result.playlist_id(), cx);
             },
             |this, error, _cx| {
-                this.settings_status = format!("Error creating playlist: {error:#}");
+                this.settings_status = localization::message(
+                    "library-playlist-create-error",
+                    &[("error", format!("{error:#}").into())],
+                );
             },
         );
     }
@@ -2166,7 +2191,8 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         if track_ids.is_empty() {
-            self.settings_status = "Feed has no tracks to add".to_string();
+            self.settings_status =
+                localization::label("search-playlist-feed-no-tracks").to_string();
             cx.notify();
             return;
         }
@@ -2182,18 +2208,22 @@ impl TopApp {
             CommandContext::next(),
             cx,
             |this, result, cx| {
-                this.settings_status = format!(
-                    "Added {} track{}, downloaded {}",
-                    result.appended(),
-                    if result.appended() == 1 { "" } else { "s" },
-                    result.downloaded()
+                this.settings_status = localization::message(
+                    "search-playlist-add-result",
+                    &[
+                        ("added", result.appended().into()),
+                        ("downloaded", result.downloaded().into()),
+                    ],
                 );
                 this.reload_cached(cx);
                 this.library.update(cx, LibraryApp::refresh);
                 this.scan_tags_after_search_download(cx);
             },
             |this, error, _cx| {
-                this.settings_status = format!("Error adding to playlist: {error:#}");
+                this.settings_status = localization::message(
+                    "library-playlist-append-error",
+                    &[("error", format!("{error:#}").into())],
+                );
             },
         );
     }

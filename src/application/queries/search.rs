@@ -16,6 +16,7 @@ use crate::application::application_query_service::ApplicationQueryService;
 use crate::application::command_bus::{ApplicationCommand, CommandOutcome, CommandResult};
 use crate::application::command_context::{CancellationToken, CommandContext};
 use crate::application::errors::command::CommandError;
+use crate::localization;
 use crate::view_models::artist_identity::{NameFeedMatch, NameFeedMatches, UNKNOWN_ARTIST_TEXT};
 use crate::view_models::artists_everything::FeedLinkClass;
 use crate::view_models::index_name_list::name_sort_key;
@@ -682,7 +683,8 @@ fn index_feed_page_result_display(hit: &SearchResult) -> Option<ArtistResultDisp
     let label = non_empty_str(hit.title.as_deref()).unwrap_or(feed_guid);
     let mut display =
         ArtistResultDisplay::new(format!("{INDEX_FEED_PAGE_RESULT_PREFIX}{feed_guid}"), label);
-    display.a11y_label = format!("Open the feed page {label}");
+    display.a11y_label =
+        localization::message("search-feed-open-accessible", &[("title", label.into())]);
     if let Some(total) = hit.two_way_link_count {
         display.secondary_text = with_link_count(
             &[],
@@ -1000,7 +1002,7 @@ fn index_feed_result_display(hit: &SearchResult) -> FeedResultDisplay {
         // Walk of 2026-10-21: the search list joins the parts after the kind.
         let secondary = present_parts([
             hit.release_artist.clone(),
-            hit.episode_count.map(|count| count_label(count, "track")),
+            hit.episode_count.map(track_count_text),
         ]);
         if !secondary.is_empty() {
             display = display.with_secondary_parts(secondary);
@@ -1261,7 +1263,7 @@ pub(super) fn index_feed_display(
 
         let secondary = count_parts([
             feed.release_artist,
-            feed.episode_count.map(|count| count_label(count, "track")),
+            feed.episode_count.map(track_count_text),
             feed.publisher_text,
         ]);
         if !secondary.is_empty() {
@@ -1281,12 +1283,9 @@ pub(super) fn index_feed_display(
     display
 }
 
-fn count_label(count: i32, singular: &str) -> String {
-    if count == 1 {
-        format!("1 {singular}")
-    } else {
-        format!("{count} {singular}s")
-    }
+fn track_count_text(count: i32) -> String {
+    let count = usize::try_from(count).unwrap_or_default();
+    localization::message("search-release-track-count", &[("count", count.into())])
 }
 
 fn count_parts<const N: usize>(parts: [Option<String>; N]) -> String {
@@ -3686,5 +3685,18 @@ mod adr_0087_library_fields_tests {
             recent_release_row(display.key.as_ref().unwrap(), &display, None, false).open,
             DestinationListRowTarget::Release(_)
         ));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn adr_0162_index_track_counts_have_complete_english_text() {
+    for (count, expected) in [
+        (0, "0 tracks"),
+        (1, "1 track"),
+        (2, "2 tracks"),
+        (1_000, "1,000 tracks"),
+    ] {
+        assert_eq!(track_count_text(count), expected);
     }
 }

@@ -2,6 +2,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization;
 use crate::views::{FeedView, TrackView};
 
 use super::{FeedResultDisplay, TrackResultDisplay};
@@ -36,10 +37,10 @@ pub(crate) enum IndexDetailKind {
 impl IndexDetailKind {
     /// Returns the visible entity label for this detail kind.
     #[must_use]
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Release => "release",
-            Self::Track => "track",
+            Self::Release => localization::label("search-index-release-kind"),
+            Self::Track => localization::label("search-index-track-kind"),
         }
     }
 }
@@ -100,7 +101,7 @@ impl IndexDetailDisplay {
                     IndexDetailKind::Release,
                     fallback_id,
                     fallback_label,
-                    "Music Index feed",
+                    localization::label("search-index-feed-fallback"),
                 )
             },
             |row| Self::feed(row, fallback_id),
@@ -121,7 +122,10 @@ impl IndexDetailDisplay {
             kind,
             id,
             label,
-            format!("Loading this {} from Music Index.", kind.label()),
+            match kind {
+                IndexDetailKind::Release => localization::label("search-index-release-loading"),
+                IndexDetailKind::Track => localization::label("search-index-track-loading"),
+            },
         )
     }
 
@@ -137,15 +141,20 @@ impl IndexDetailDisplay {
         detail: impl Into<String>,
     ) -> Self {
         let label = label.into();
+        let detail: String = detail.into();
         Self::new(
             kind,
             id,
             label,
-            format!(
-                "The app could not load this {} from Music Index. {}",
-                kind.label(),
-                detail.into()
-            ),
+            match kind {
+                IndexDetailKind::Release => localization::message(
+                    "search-index-release-failed",
+                    &[("error", detail.into())],
+                ),
+                IndexDetailKind::Track => {
+                    localization::message("search-index-track-failed", &[("error", detail.into())])
+                }
+            },
         )
     }
 
