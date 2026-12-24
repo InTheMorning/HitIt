@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -35,7 +36,7 @@ use crate::ui::shells::entity::{
     render_named_feed_rows, render_release_detail_shell, ContributorRowSlot,
     ReleaseDetailBehaviorSlots,
 };
-use crate::view_models::album_page::{AlbumPageAction, ALBUM_PAGE_MENU_A11Y_LABEL};
+use crate::view_models::album_page::{album_page_menu_a11y_label, AlbumPageAction};
 use crate::view_models::entity_detail::{
     ContributorIdentityActionDisplay, ContributorIdentityActionKind, ContributorRowVm,
 };
@@ -232,7 +233,7 @@ fn render_release_page_actions(
         ));
     }
     ActionRow::new(ActionRowDisplay {
-        a11y_label: SharedString::from("Album actions"),
+        a11y_label: SharedString::from(label("item-album-actions-accessible")),
     })
     .control_group(controls)
     .into_any_element()
@@ -279,9 +280,13 @@ fn render_release_page_button(
             playlists: playlist_choices(playlists),
             trigger_label: SharedString::from(action.label.clone()),
             trigger_a11y_label: SharedString::from(action.a11y_label.clone()),
-            new_playlist_a11y_label: SharedString::from("Create a new playlist"),
-            back_a11y_label: SharedString::from("Back to playlist choices"),
-            create_a11y_label: SharedString::from("Create playlist and add album"),
+            new_playlist_a11y_label: SharedString::from(label(
+                "library-playlist-create-accessible",
+            )),
+            back_a11y_label: SharedString::from(label("library-playlist-choices-back-accessible")),
+            create_a11y_label: SharedString::from(label(
+                "item-playlist-create-and-add-album-accessible",
+            )),
         })
         .trigger_style(style)
         .disabled(!action.available)
@@ -360,7 +365,7 @@ fn release_page_menu_with_trigger(
     ContextMenu::new(
         SharedString::from(menu_id.to_owned()),
         ContextMenuScope::TrackList,
-        SharedString::from(ALBUM_PAGE_MENU_A11Y_LABEL),
+        SharedString::from(album_page_menu_a11y_label()),
     )
     .trigger_label("")
     .items(menu_items)
@@ -384,8 +389,8 @@ fn render_release_page_description(
     let dispatch = Rc::clone(dispatch);
     DisclosureTextPanel::new(DisclosureTextPanelDisplay {
         id,
-        label: SharedString::from("Description"),
-        a11y_label: SharedString::from("Toggle feed description"),
+        label: SharedString::from(label("item-metadata-description")),
+        a11y_label: SharedString::from(label("item-feed-toggle-description-accessible")),
         collapsed: display.collapsed,
         body: display.body.map(SharedString::from),
         show_more: display.show_more.map(|show_more| {

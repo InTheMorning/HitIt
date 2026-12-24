@@ -1417,8 +1417,8 @@ fn matched_by_name_rows(
 /// "Matched by name" (ADR 0084 Decision 7, amendment of 2026-10-20).
 fn matched_by_name_heading(rows: &[SinglesGroupPageEntryVm]) -> Option<MatchedByNameHeadingVm> {
     (!rows.is_empty()).then_some(MatchedByNameHeadingVm {
-        heading: PublisherPageVm::MATCHED_BY_NAME_HEADING,
-        note: PublisherPageVm::MATCHED_BY_NAME_NOTE,
+        heading: PublisherPageVm::matched_by_name_label(),
+        note: PublisherPageVm::matched_by_name_note(),
         count: rows.len(),
     })
 }
@@ -1834,8 +1834,8 @@ mod tests {
         let groups = singles_groups(&tree);
         let page = SinglesGroupPageVm::new(&groups[0], &BusyItems::default());
         let heading = page.matched_by_name.expect("one matched row");
-        assert_eq!(heading.heading, PublisherPageVm::MATCHED_BY_NAME_HEADING);
-        assert_eq!(heading.note, PublisherPageVm::MATCHED_BY_NAME_NOTE);
+        assert_eq!(heading.heading, PublisherPageVm::matched_by_name_label());
+        assert_eq!(heading.note, PublisherPageVm::matched_by_name_note());
         assert_eq!(heading.count, 1);
         assert_eq!(page.rows.len(), 2);
         assert_eq!(
@@ -3581,8 +3581,8 @@ mod tests {
 
     fn matched_heading() -> MatchedByNameHeadingVm {
         MatchedByNameHeadingVm {
-            heading: PublisherPageVm::MATCHED_BY_NAME_HEADING,
-            note: PublisherPageVm::MATCHED_BY_NAME_NOTE,
+            heading: PublisherPageVm::matched_by_name_label(),
+            note: PublisherPageVm::matched_by_name_note(),
             count: 2,
         }
     }

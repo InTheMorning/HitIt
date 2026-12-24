@@ -8,6 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use std::collections::BTreeMap;
 
 use crate::db::{self, TrackRow};
@@ -40,28 +41,6 @@ use crate::views::{FeedRef, FeedView, TrackView};
 const LIBRARY_ACTION_ID_PREFIX: &str = "album-page";
 /// The action id prefix of an Index release page.
 const INDEX_ACTION_ID_PREFIX: &str = "index-album-page";
-/// The menu item labels of a track row (ADR 0083 task 006, decision D2).
-const TRACK_MENU_ADD_TO_PLAYLIST_LABEL: &str = "Add to Playlist";
-const TRACK_MENU_DOWNLOAD_LABEL: &str = "Download";
-const TRACK_MENU_INSPECT_SOURCES_LABEL: &str = "Inspect Sources";
-const TRACK_MENU_REMOVE_LABEL: &str = "Remove\u{2026}";
-/// The menu item labels of a playlist row and of an Inbox row
-/// (ADR 0083 task 007, decisions D5 to D7).
-const TRACK_MENU_MOVE_UP_LABEL: &str = "Move Up";
-const TRACK_MENU_MOVE_DOWN_LABEL: &str = "Move Down";
-const TRACK_MENU_REMOVE_FROM_PLAYLIST_LABEL: &str = "Remove from Playlist";
-const TRACK_MENU_REMOVE_FROM_LIBRARY_LABEL: &str = "Remove from Library\u{2026}";
-/// The tooltip of the "⋯" button of a track row.
-const TRACK_MENU_TRIGGER_TOOLTIP: &str = "More actions";
-/// The labels of the "Add to playlist" level of the track row menu.
-const TRACK_MENU_BACK_LABEL: &str = "Back";
-const TRACK_MENU_BACK_A11Y_LABEL: &str = "Back to track actions";
-const TRACK_MENU_NEW_PLAYLIST_A11Y_LABEL: &str = "Create a new playlist";
-const TRACK_MENU_BACK_TO_CHOICES_A11Y_LABEL: &str = "Back to playlist choices";
-const TRACK_MENU_CREATE_A11Y_LABEL: &str = "Create playlist and add track";
-/// The badge words of a track row (decision D11).
-const TRACK_BADGE_NEW_LABEL: &str = "New";
-const TRACK_BADGE_REMOVING_LABEL: &str = "Removing";
 
 /// The origin of a release page, with the facts that select its commands.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -123,7 +102,9 @@ pub(crate) struct ReleasePageFacts {
 /// The title of the podroll section: the shown word of `podcast:podroll`
 /// in the musicindex glossary (musicindex ADR 0087 R-WORD-12, ADR 0117
 /// Decision 6).
-pub(crate) const PODROLL_HEADING: &str = "Recommended music";
+pub(crate) fn podroll_heading() -> &'static str {
+    label("item-podroll-heading")
+}
 
 /// A feed recommended by a podroll, ready to display.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -657,16 +638,28 @@ pub(crate) struct TrackRowMbStatusVm {
 impl TrackRowMbStatusVm {
     /// The icon and the word of `status`.
     #[must_use]
-    pub(crate) const fn of(status: &MbTrackStatus) -> Self {
+    pub(crate) fn of(status: &MbTrackStatus) -> Self {
         let (icon, label) = match status {
-            MbTrackStatus::Pending => (MbStatusIcon::Pending, "MusicBrainz: pending"),
-            MbTrackStatus::Processing => (MbStatusIcon::Processing, "MusicBrainz: looking up"),
+            MbTrackStatus::Pending => (
+                MbStatusIcon::Pending,
+                label("item-release-track-musicbrainz-pending"),
+            ),
+            MbTrackStatus::Processing => (
+                MbStatusIcon::Processing,
+                label("item-release-track-musicbrainz-working"),
+            ),
             MbTrackStatus::Done(0) => (
                 MbStatusIcon::NoMissingFields,
-                "MusicBrainz: no missing fields",
+                label("item-release-track-musicbrainz-complete"),
             ),
-            MbTrackStatus::Done(_) => (MbStatusIcon::Done, "MusicBrainz: done"),
-            MbTrackStatus::Skipped => (MbStatusIcon::Skipped, "MusicBrainz: skipped"),
+            MbTrackStatus::Done(_) => (
+                MbStatusIcon::Done,
+                label("item-release-track-musicbrainz-done"),
+            ),
+            MbTrackStatus::Skipped => (
+                MbStatusIcon::Skipped,
+                label("item-release-track-musicbrainz-skipped"),
+            ),
         };
         Self { icon, label }
     }
@@ -836,13 +829,15 @@ pub(crate) struct TrackRowPlaylistLevelVm {
     pub(crate) create_a11y_label: &'static str,
 }
 
-pub(crate) const TRACK_ROW_PLAYLIST_LEVEL: TrackRowPlaylistLevelVm = TrackRowPlaylistLevelVm {
-    back_text: TRACK_MENU_BACK_LABEL,
-    back_a11y_label: TRACK_MENU_BACK_A11Y_LABEL,
-    new_playlist_a11y_label: TRACK_MENU_NEW_PLAYLIST_A11Y_LABEL,
-    back_to_choices_a11y_label: TRACK_MENU_BACK_TO_CHOICES_A11Y_LABEL,
-    create_a11y_label: TRACK_MENU_CREATE_A11Y_LABEL,
-};
+pub(crate) fn track_row_playlist_level() -> TrackRowPlaylistLevelVm {
+    TrackRowPlaylistLevelVm {
+        back_text: label("item-playlist-choices-back"),
+        back_a11y_label: label("item-release-track-menu-back-accessible"),
+        new_playlist_a11y_label: label("library-playlist-create-accessible"),
+        back_to_choices_a11y_label: label("library-playlist-choices-back-accessible"),
+        create_a11y_label: label("item-playlist-create-and-add-track-accessible"),
+    }
+}
 
 /// The "⋯" menu and the right-click menu of a track row (ADR 0101
 /// Decision 6). Both menus show these items.
@@ -863,17 +858,23 @@ pub(crate) struct TrackRowMenuVm {
 pub(crate) fn public_playlist_copy_menu_vm(id: String, title: &str) -> TrackRowMenuVm {
     let action = TrackRowMenuAction::CopyToMyPlaylists;
     TrackRowMenuVm {
-        trigger_tooltip: "More actions",
-        trigger_a11y_label: format!("More actions for {title}"),
+        trigger_tooltip: label("library-release-menu-more"),
+        trigger_a11y_label: message(
+            "library-release-menu-more-accessible",
+            &[("title", title.into())],
+        ),
         items: vec![TrackRowMenuItemVm {
             action,
             id: format!("{id}:{action:?}"),
-            label: "Copy to My Playlists\u{2026}".to_owned(),
-            a11y_label: format!("Copy the public playlist {title} to My Playlists"),
+            label: label("item-public-playlist-copy").to_owned(),
+            a11y_label: message(
+                "item-public-playlist-copy-accessible",
+                &[("title", title.into())],
+            ),
             destructive: false,
             disabled: false,
         }],
-        playlist_level: TRACK_ROW_PLAYLIST_LEVEL,
+        playlist_level: track_row_playlist_level(),
         id,
     }
 }
@@ -890,10 +891,10 @@ pub(crate) enum TrackRowRemoveLabel {
 }
 
 impl TrackRowRemoveLabel {
-    const fn label(self) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
-            Self::Remove => TRACK_MENU_REMOVE_LABEL,
-            Self::RemoveFromLibrary => TRACK_MENU_REMOVE_FROM_LIBRARY_LABEL,
+            Self::Remove => label("item-release-track-remove"),
+            Self::RemoveFromLibrary => label("library-selection-playlist-remove-library"),
         }
     }
 }
@@ -989,57 +990,81 @@ impl TrackRowMenuVm {
         if facts.add_to_playlist {
             items.push(item(
                 TrackRowMenuAction::AddToPlaylist,
-                TRACK_MENU_ADD_TO_PLAYLIST_LABEL,
-                format!("Add {title} to a playlist"),
+                label("library-group-add-to-playlist"),
+                message(
+                    "item-release-track-add-playlist-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if facts.download {
             items.push(item(
                 TrackRowMenuAction::Download,
-                TRACK_MENU_DOWNLOAD_LABEL,
-                format!("Download {title}"),
+                label("item-track-download"),
+                message(
+                    "item-release-track-download-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if facts.inspect_sources {
             items.push(item(
                 TrackRowMenuAction::InspectSources,
-                TRACK_MENU_INSPECT_SOURCES_LABEL,
-                format!("Inspect the sources of {title}"),
+                label("item-inspect-sources"),
+                message(
+                    "item-release-track-inspect-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if facts.move_up {
             items.push(item(
                 TrackRowMenuAction::MoveUp,
-                TRACK_MENU_MOVE_UP_LABEL,
-                format!("Move {title} up"),
+                label("library-playlist-move-up"),
+                message(
+                    "item-playlist-track-move-up-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if facts.move_down {
             items.push(item(
                 TrackRowMenuAction::MoveDown,
-                TRACK_MENU_MOVE_DOWN_LABEL,
-                format!("Move {title} down"),
+                label("library-playlist-move-down"),
+                message(
+                    "item-playlist-track-move-down-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if facts.remove_from_playlist {
             items.push(item(
                 TrackRowMenuAction::RemoveFromPlaylist,
-                TRACK_MENU_REMOVE_FROM_PLAYLIST_LABEL,
-                format!("Remove {title} from this playlist"),
+                label("item-release-track-remove-playlist"),
+                message(
+                    "item-playlist-track-remove-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         if let Some(remove) = facts.remove {
             items.push(item(
                 TrackRowMenuAction::Remove,
                 remove.label(),
-                format!("Remove {title} from the Library\u{2026}"),
+                message(
+                    "item-release-track-remove-accessible",
+                    &[("title", title.into())],
+                ),
             ));
         }
         Some(Self {
-            trigger_a11y_label: format!("More actions for {title}"),
-            trigger_tooltip: TRACK_MENU_TRIGGER_TOOLTIP,
+            trigger_a11y_label: message(
+                "library-release-menu-more-accessible",
+                &[("title", title.into())],
+            ),
+            trigger_tooltip: label("library-release-menu-more"),
             items,
-            playlist_level: TRACK_ROW_PLAYLIST_LEVEL,
+            playlist_level: track_row_playlist_level(),
             id,
         })
     }
@@ -1140,13 +1165,13 @@ impl ReleaseTrackRowVm {
         if display.state_label.is_some() {
             badges.push(TrackRowBadgeVm {
                 badge: TrackRowBadge::New,
-                label: TRACK_BADGE_NEW_LABEL,
+                label: label("library-window-status-new"),
             });
         }
         if work == TrackRowWork::Removing {
             badges.push(TrackRowBadgeVm {
                 badge: TrackRowBadge::Removing,
-                label: TRACK_BADGE_REMOVING_LABEL,
+                label: label("item-release-track-removing"),
             });
         }
         // ADR 0083 task 006, decision D5: "Remove…" is absent while a job
@@ -1419,7 +1444,7 @@ pub(crate) fn release_page_vm(input: &ReleasePageFacts) -> ReleasePageVm<'_> {
         podroll: {
             let rows = podroll_rows(&input.feed.podroll);
             (!rows.is_empty()).then_some(PodrollSectionVm {
-                heading: PODROLL_HEADING,
+                heading: podroll_heading(),
                 rows,
             })
         },
@@ -2210,6 +2235,43 @@ mod tests {
         assert_eq!(menu.trigger_a11y_label, "More actions for Song");
         let labels: Vec<_> = menu.items.iter().map(|item| item.label.as_str()).collect();
         assert_eq!(labels, vec!["Add to Playlist", "Download"]);
+    }
+
+    #[test]
+    fn adr_0162_release_track_menu_names_the_track_in_each_action() {
+        let mut facts = TrackRowMenuFacts::new("song", "Face Pale", false);
+        facts.add_to_playlist = true;
+        facts.download = true;
+        facts.inspect_sources = true;
+        facts.move_up = true;
+        facts.move_down = true;
+        facts.remove_from_playlist = true;
+        facts.remove = Some(TrackRowRemoveLabel::RemoveFromLibrary);
+        let menu = TrackRowMenuVm::project(&facts).expect("track menu");
+        let labels: Vec<_> = menu
+            .items
+            .iter()
+            .map(|item| item.a11y_label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Add Face Pale to a playlist",
+                "Download Face Pale",
+                "Inspect the sources of Face Pale",
+                "Move Face Pale up",
+                "Move Face Pale down",
+                "Remove Face Pale from this playlist",
+                "Remove Face Pale from the Library…",
+            ]
+        );
+
+        let playlist = public_playlist_copy_menu_vm("playlist".to_owned(), "Late Show");
+        assert_eq!(playlist.trigger_a11y_label, "More actions for Late Show");
+        assert_eq!(
+            playlist.items[0].a11y_label,
+            "Copy the public playlist Late Show to My Playlists"
+        );
     }
 
     /// R83-6-02 (ADR 0101 Decision 5): "Remove…" is last and destructive,

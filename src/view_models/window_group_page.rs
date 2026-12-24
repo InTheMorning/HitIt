@@ -242,8 +242,8 @@ impl WindowGroupPageVm {
             .filter_map(|member| member.row(busy))
             .collect();
         let matched_by_name = (!joined_rows.is_empty()).then_some(MatchedByNameHeadingVm {
-            heading: PublisherPageVm::MATCHED_BY_NAME_HEADING,
-            note: PublisherPageVm::MATCHED_BY_NAME_NOTE,
+            heading: PublisherPageVm::matched_by_name_label(),
+            note: PublisherPageVm::matched_by_name_note(),
             count: joined_rows.len(),
         });
         page_rows.extend(joined_rows);

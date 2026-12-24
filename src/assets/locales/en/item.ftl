@@ -178,3 +178,131 @@ item-track-download-error = Download error: { $error }
 item-track-remove-error = Remove error: { $error }
 item-track-removed = Removed track
 item-track-parent-removed = Removed feed
+
+## Release, feed and name pages
+
+item-feed-title-missing = No title
+item-feed-release-not-listed = Not listed by this feed
+item-feed-other-releases-failed = The app could not load the other releases of this feed from Music Index. The releases in the Library stay on this page.
+item-feed-page-failed = The app could not load this feed page from Music Index.
+item-feed-page-empty = No feed page is open.
+item-feed-title-fact = Title
+item-feed-confirmation = Confirmation
+item-feed-roles = Roles
+item-feed-confirmed-artist-count = Artists that name this feed
+item-feed-unconfirmed-artist-count = Artists this feed lists without a link back
+item-feed-shared-releases-label-heading = Artists on these releases
+item-feed-shared-releases-artist-heading = Labels and other feeds
+item-feed-shared-releases-heading = Shares releases with
+item-feed-shared-releases-note = The same release names each feed here and this feed. The two feeds of each link confirm it.
+item-feed-matched-by-name-note = These releases name no artist feed. The app relates them to this artist by the name only.
+item-feed-role-conflict-note = The two feeds give different roles. These links do not count.
+item-feed-page-publisher = Publisher
+# The GUID identifies the feed.
+item-feed-page-loading-library = Loading the Library feed page { $guid }...
+# The GUID identifies the feed.
+item-feed-page-loading-index = Loading the Index feed page { $guid }...
+# The source is the owner of the artist name.
+item-feed-album-artist-source = { $name } ({ $source })
+# The count includes all release types.
+item-feed-shared-release-count =
+    { $count ->
+        [one] { $count } shared release
+       *[other] { $count } shared releases
+    }
+item-feed-shared-release-count-roles = { item-feed-shared-release-count } · { item-feed-shared-release-roles }
+# The roles are the values of the RSS rel attribute.
+item-feed-shared-release-roles = releases give rel="{ $roles }"
+item-feed-shared-release-no-roles = No stated role
+item-feed-derived-artist-count = { $count } — Derived from album credits
+item-feed-derived-artist-count-names = { $count } — Derived from album credits ({ $names })
+item-feed-open-release-accessible = Open the release { $title }
+item-feed-open-playlist-accessible = Open the playlist { $title }
+item-feed-open-accessible = Open the feed page of { $title }
+item-feed-albums-and-eps-heading = Albums and EPs
+item-feed-matched-by-name-heading = Matched by name
+item-feed-role-conflict-heading = Links that disagree on the role
+item-feed-claims-heading = Claims
+# The roles are an English list from musicindex-lib until packet 012.
+item-feed-as-roles-heading = As { $roles }
+item-name-confirmation = Name only
+item-name-about-label = About this page
+item-name-about-note = A name is not an identity. These releases state this artist text and name no artist feed.
+item-name-library-count-label = In Library
+item-name-release-count-label = Releases
+item-name-loading = Loading the releases of this name from Music Index.
+item-name-load-failed = The app could not load the releases of this name from Music Index. The releases in the Library stay on this page.
+item-name-more-releases = Music Index has more releases for this name. This page shows the first 1,000.
+item-name-open-artist = Open the artist page
+# The artist value is the name that the release states.
+item-name-release-credit = names "{ $artist }", no feed
+item-name-page-title = Releases that name { $name }
+item-name-empty = No release in the Library or in Music Index names { $artist } as its artist and names no artist feed.
+item-name-matched-feed = The releases of this name now show on the artist page { $artist }.
+item-name-matched-feed-accessible = Open the artist page { $artist }
+item-name-release-count = { $count }
+# The feed value is its title. The roles are the values that each side gives.
+item-feed-roles-album-first = The album: { $albumRoles } · { $feed }: { $feedRoles }
+# The feed value is its title. The roles are the values that each side gives.
+item-feed-roles-feed-first = { $feed }: { $feedRoles } · the album: { $albumRoles }
+item-feed-role-unstated = no role
+item-release-track-remove = Remove…
+item-release-track-remove-playlist = Remove from Playlist
+item-release-track-menu-back-accessible = Back to track actions
+item-release-track-removing = Removing
+item-release-track-musicbrainz-pending = MusicBrainz: pending
+item-release-track-musicbrainz-working = MusicBrainz: looking up
+item-release-track-musicbrainz-complete = MusicBrainz: no missing fields
+item-release-track-musicbrainz-done = MusicBrainz: done
+item-release-track-musicbrainz-skipped = MusicBrainz: skipped
+item-podroll-heading = Recommended music
+item-public-playlist-copy = Copy to My Playlists…
+item-public-playlist-copy-accessible = Copy the public playlist { $title } to My Playlists
+item-release-track-add-playlist-accessible = Add { $title } to a playlist
+item-release-track-download-accessible = Download { $title }
+item-release-track-inspect-accessible = Inspect the sources of { $title }
+item-playlist-track-move-up-accessible = Move { $title } up
+item-playlist-track-move-down-accessible = Move { $title } down
+item-playlist-track-remove-accessible = Remove { $title } from this playlist
+item-release-track-remove-accessible = Remove { $title } from the Library…
+item-album-menu-accessible = More actions for this album
+item-album-add-playlist-accessible = Add this album to a playlist
+item-album-copy-feed-accessible = Copy the feed URL of this album
+item-album-musicbrainz-accessible = Look up missing MusicBrainz fields for this album
+item-release-remove-album = Remove Album…
+item-release-download-accessible-album = Download this album
+item-release-remove-accessible-album = Remove this album from the Library
+item-release-remove-ep = Remove EP…
+item-release-download-accessible-ep = Download this EP
+item-release-remove-accessible-ep = Remove this EP from the Library
+item-release-remove-single = Remove Single…
+item-release-download-accessible-single = Download this single
+item-release-remove-accessible-single = Remove this single from the Library
+item-album-actions-accessible = Album actions
+item-playlist-create-and-add-album-accessible = Create playlist and add album
+item-feed-toggle-description-accessible = Toggle feed description
+item-list-select-singles-accessible = Select singles
+item-list-done-singles-accessible = Done selecting singles
+item-badge-release = Release
+item-badge-recording = Recording
+item-badge-live = Live
+item-badge-person = Person
+item-badge-role = Role
+item-badge-generic = Item
+item-badge-diff-match = matches
+item-badge-diff-different = different
+item-badge-diff-missing = missing
+item-feed-content-frame-missing = ContentList frame not found
+# The error comes from the app.
+item-feed-open-failed = The app could not open the feed page: { $error }
+# The error comes from the image store.
+item-feed-image-store-failed = The app could not store the image of the artist feed: { $error }
+item-recent-music-unavailable = Recent music unavailable
+item-release-download-no-tracks = the release has no tracks.
+item-track-download-no-longer-stored = the track is no longer stored.
+item-playlist-create-and-add-selection-accessible = Create playlist and add the selection
+item-playlist-rss-check-unavailable = The background runtime is not available.
+# The error comes from the app.
+item-playlist-database-open-failed = App could not open the playlist database: { $error }
+# The error comes from the app.
+item-track-download-read-failed = the app could not read the track from the database. { $error }

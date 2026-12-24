@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::localization;
+use crate::localization::{label, message};
 use crate::view_models::artist_identity::{name_label, ArtistNameKey};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::header_glow::{GlowEntity, HeaderGlowVm};
@@ -134,15 +134,15 @@ impl NameLevelIndexState {
                 more_available: false,
                 ..
             } => None,
-            Self::Loading => Some(ReleaseListStatus::Loading(NameLevelPageVm::LOADING_TEXT)),
+            Self::Loading => Some(ReleaseListStatus::Loading(NameLevelPageVm::loading_text())),
             Self::Loaded {
                 more_available: true,
                 ..
             } => Some(ReleaseListStatus::MoreAvailable(
-                NameLevelPageVm::MORE_RELEASES_TEXT,
+                NameLevelPageVm::more_releases_text(),
             )),
             Self::Failed { detail } => Some(ReleaseListStatus::Failed {
-                report: NameLevelPageVm::FAILURE_REPORT,
+                report: NameLevelPageVm::failure_report(),
                 detail: detail.clone(),
             }),
         }
@@ -178,7 +178,10 @@ pub(crate) struct NameLevelRow {
 /// inferred from the name.
 #[must_use]
 pub(crate) fn matched_by_name_line(artist_text: &str) -> String {
-    format!("names \"{artist_text}\", no feed")
+    message(
+        "item-name-release-credit",
+        &[("artist", artist_text.into())],
+    )
 }
 
 /// The rows of a name level list, newest first (packet 017 "The sections",
@@ -275,7 +278,10 @@ fn row_vm(
 ) -> PublisherPageAlbumVm {
     let open = key.map(|key| ReleaseRowOpenAction {
         key,
-        a11y_label: format!("Open the release {}", title.text()),
+        a11y_label: message(
+            "item-feed-open-release-accessible",
+            &[("title", title.text().into())],
+        ),
     });
     PublisherPageAlbumVm {
         feed_guid,
@@ -355,32 +361,45 @@ impl NameLevelPageVm {
 
     /// The frame title (packet 017 decision D5).
     pub(crate) fn frame_title() -> &'static str {
-        localization::label("shell-page-artist-name")
+        label("shell-page-artist-name")
     }
-    /// The label of the confirmation level fact (ADR 0085 Decision 2).
-    pub(crate) const LEVEL_LABEL: &'static str = PublisherPageVm::LEVEL_LABEL;
     /// The level word of the name level (ADR 0085 Decision 2).
-    pub(crate) const LEVEL_TEXT: &'static str = "Name only";
+    pub(crate) fn level_text() -> &'static str {
+        label("item-name-confirmation")
+    }
     /// The label of the note fact.
-    pub(crate) const NOTE_LABEL: &'static str = "About this page";
+    pub(crate) fn note_label() -> &'static str {
+        label("item-name-about-label")
+    }
     /// The note that a name is not an identity (packet 017 decision D4).
-    pub(crate) const NOTE_TEXT: &'static str =
-        "A name is not an identity. These releases state this artist text and name no artist feed.";
+    pub(crate) fn note_text() -> &'static str {
+        label("item-name-about-note")
+    }
     /// The label of the Library count fact.
-    pub(crate) const IN_LIBRARY_LABEL: &'static str = "In Library";
+    pub(crate) fn in_library_label() -> &'static str {
+        label("item-name-library-count-label")
+    }
     /// The label of the count of all rows.
-    pub(crate) const RELEASES_LABEL: &'static str = "Releases";
+    pub(crate) fn releases_label() -> &'static str {
+        label("item-name-release-count-label")
+    }
     /// The loading text of the `MusicIndex` part.
-    pub(crate) const LOADING_TEXT: &'static str =
-        "Loading the releases of this name from Music Index.";
+    pub(crate) fn loading_text() -> &'static str {
+        label("item-name-loading")
+    }
     /// The report of a failed `MusicIndex` request.
-    pub(crate) const FAILURE_REPORT: &'static str = "The app could not load the releases of this name from Music Index. The releases in the Library stay on this page.";
+    pub(crate) fn failure_report() -> &'static str {
+        label("item-name-load-failed")
+    }
     /// The text that tells that `MusicIndex` has more releases (decision
     /// D10).
-    pub(crate) const MORE_RELEASES_TEXT: &'static str =
-        "Music Index has more releases for this name. This page shows the first 1,000.";
+    pub(crate) fn more_releases_text() -> &'static str {
+        label("item-name-more-releases")
+    }
     /// The label of the open action of the notice of decision D16.
-    pub(crate) const OPEN_ARTIST_PAGE_LABEL: &'static str = "Open the artist page";
+    pub(crate) fn open_artist_page_label() -> &'static str {
+        label("item-name-open-artist")
+    }
 
     #[must_use]
     pub(crate) const fn new(facts: NameLevelPageFacts) -> Self {
@@ -390,7 +409,7 @@ impl NameLevelPageVm {
     /// The page title of a name, for a search row before a page loads.
     #[must_use]
     pub(crate) fn title_text_for_name(name: &str) -> String {
-        format!("Releases that name {name}")
+        message("item-name-page-title", &[("name", name.into())])
     }
 
     /// The label of the name: the raw text that the most rows state, over
@@ -443,22 +462,28 @@ impl NameLevelPageVm {
     pub(crate) fn header_facts(&self) -> Vec<PublisherPageHeaderFact> {
         let mut facts = vec![
             PublisherPageHeaderFact {
-                label: Self::LEVEL_LABEL,
-                value: Self::LEVEL_TEXT.to_owned(),
+                label: PublisherPageVm::level_label(),
+                value: Self::level_text().to_owned(),
             },
             PublisherPageHeaderFact {
-                label: Self::NOTE_LABEL,
-                value: Self::NOTE_TEXT.to_owned(),
+                label: Self::note_label(),
+                value: Self::note_text().to_owned(),
             },
             PublisherPageHeaderFact {
-                label: Self::IN_LIBRARY_LABEL,
-                value: self.facts.library.len().to_string(),
+                label: Self::in_library_label(),
+                value: message(
+                    "item-name-release-count",
+                    &[("count", self.facts.library.len().into())],
+                ),
             },
         ];
         if matches!(self.facts.index, NameLevelIndexState::Loaded { .. }) {
             facts.push(PublisherPageHeaderFact {
-                label: Self::RELEASES_LABEL,
-                value: self.rows().len().to_string(),
+                label: Self::releases_label(),
+                value: message(
+                    "item-name-release-count",
+                    &[("count", self.rows().len().into())],
+                ),
             });
         }
         facts
@@ -551,12 +576,8 @@ impl NameLevelPageVm {
     #[must_use]
     pub(crate) fn empty_message(&self) -> Option<String> {
         let loaded = matches!(self.facts.index, NameLevelIndexState::Loaded { .. });
-        (loaded && self.facts.matched_feed.is_none() && self.rows().is_empty()).then(|| {
-            format!(
-                "No release in the Library or in Music Index names {} as its artist and names no artist feed.",
-                self.label()
-            )
-        })
+        (loaded && self.facts.matched_feed.is_none() && self.rows().is_empty())
+            .then(|| message("item-name-empty", &[("artist", self.label().into())]))
     }
 
     /// The notice of a name that now matches exactly one artist feed
@@ -565,13 +586,16 @@ impl NameLevelPageVm {
     pub(crate) fn matched_feed_notice(&self) -> Option<MatchedFeedNoticeVm> {
         let feed = self.facts.matched_feed.as_ref()?;
         Some(MatchedFeedNoticeVm {
-            text: format!(
-                "The releases of this name now show on the artist page {}.",
-                feed.title
+            text: message(
+                "item-name-matched-feed",
+                &[("artist", feed.title.as_str().into())],
             ),
             feed_guid: feed.feed_guid.clone(),
-            action_label: Self::OPEN_ARTIST_PAGE_LABEL.to_owned(),
-            a11y_label: format!("Open the artist page {}", feed.title),
+            action_label: Self::open_artist_page_label().to_owned(),
+            a11y_label: message(
+                "item-name-matched-feed-accessible",
+                &[("artist", feed.title.as_str().into())],
+            ),
         })
     }
 }
@@ -742,7 +766,7 @@ mod tests {
             pairs,
             [
                 ("Confirmation", "Name only".to_owned()),
-                ("About this page", NameLevelPageVm::NOTE_TEXT.to_owned()),
+                ("About this page", NameLevelPageVm::note_text().to_owned()),
                 ("In Library", "1".to_owned()),
             ],
             "\"Releases\" shows only when MusicIndex loaded"
@@ -766,6 +790,36 @@ mod tests {
         assert_eq!(empty.title_text(), "Releases that name Haleen");
     }
 
+    #[test]
+    fn adr_0162_name_page_facts_format_each_count() {
+        for (count, expected) in [(0, "0"), (1, "1"), (2, "2"), (1_000, "1,000")] {
+            let library = (0..count)
+                .map(|id| library_release(&id.to_string(), "Release", ReleaseKind::Album, None))
+                .collect();
+            let vm = NameLevelPageVm::new(facts(
+                library,
+                NameLevelIndexState::Loaded {
+                    releases: vec![],
+                    more_available: false,
+                },
+            ));
+            let counts: Vec<_> = vm.header_facts().into_iter().skip(2).collect();
+            assert_eq!(
+                counts,
+                [
+                    PublisherPageHeaderFact {
+                        label: "In Library",
+                        value: expected.to_owned()
+                    },
+                    PublisherPageHeaderFact {
+                        label: "Releases",
+                        value: expected.to_owned()
+                    },
+                ],
+            );
+        }
+    }
+
     /// R17-09: the loading text, the failure report before the detail
     /// with the Library rows kept, the "more releases" text and the empty
     /// text.
@@ -775,7 +829,7 @@ mod tests {
         let loading = NameLevelPageVm::new(facts(library.clone(), NameLevelIndexState::Loading));
         assert_eq!(
             loading.index_status(),
-            Some(ReleaseListStatus::Loading(NameLevelPageVm::LOADING_TEXT))
+            Some(ReleaseListStatus::Loading(NameLevelPageVm::loading_text()))
         );
 
         let failed = NameLevelPageVm::new(facts(
@@ -787,7 +841,7 @@ mod tests {
         assert_eq!(
             failed.index_status(),
             Some(ReleaseListStatus::Failed {
-                report: NameLevelPageVm::FAILURE_REPORT,
+                report: NameLevelPageVm::failure_report(),
                 detail: "connection refused".to_owned(),
             })
         );
@@ -804,7 +858,7 @@ mod tests {
         assert_eq!(
             more.index_status(),
             Some(ReleaseListStatus::MoreAvailable(
-                NameLevelPageVm::MORE_RELEASES_TEXT
+                NameLevelPageVm::more_releases_text()
             ))
         );
 

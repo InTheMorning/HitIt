@@ -43,7 +43,7 @@ use crate::application::{ApplicationServices, AsyncCommandRunner, CommandContext
 use crate::db::{self, TrackRow};
 use crate::feed_service::track_row_to_track_context;
 use crate::library_path::LibraryRelativePath;
-use crate::localization::label;
+use crate::localization::{label, message};
 use crate::media::ImageCache;
 use crate::metadata::{
     auto_populated_pending_id3_edits, pending_id3_conflict_descriptions,
@@ -179,10 +179,6 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use rusqlite::Connection;
-
-/// The message of a failed Recent music page (ADR 0086 Decision 5). The
-/// Releases list shows it with the detail of the failure.
-const RECENT_MUSIC_FAILED: &str = "Recent music unavailable";
 
 impl InspectorFrame {
     fn for_track(track: TrackRow) -> Self {
@@ -550,10 +546,8 @@ impl LibraryApp {
             },
             move |this, error, cx| {
                 let detail = command_error_detail(error);
-                if this
-                    .recent_music_page
-                    .fail_page(generation, RECENT_MUSIC_FAILED, detail)
-                {
+                let report = label("item-recent-music-unavailable");
+                if this.recent_music_page.fail_page(generation, report, detail) {
                     cx.notify();
                 }
             },
@@ -1619,7 +1613,7 @@ impl LibraryApp {
         let Some(checker) = self.playlist_rss_check.clone() else {
             if trigger == crate::runtime::RssCheckTrigger::Button {
                 self.vm
-                    .fail_playlist_rss_check("The background runtime is not available.");
+                    .fail_playlist_rss_check(label("item-playlist-rss-check-unavailable"));
                 cx.notify();
             }
             return;
@@ -2038,9 +2032,9 @@ impl LibraryApp {
         let conn = match crate::db::startup::open_existing(&db_path) {
             Ok(conn) => conn,
             Err(error) => {
-                self.vm.set_error_status(format!(
-                    "App could not open the playlist database: {}",
-                    error.reason
+                self.vm.set_error_status(message(
+                    "item-playlist-database-open-failed",
+                    &[("error", error.reason.to_string().into())],
                 ));
                 return;
             }
@@ -3363,13 +3357,15 @@ impl LibraryApp {
     /// top app owns the page title. The Library gives only the names it has.
     pub(crate) fn navigation_label(&self, entry: &FrameNavigationEntry) -> String {
         match entry {
-            FrameNavigationEntry::PlaylistDetail(playlist_id) => self
-                .vm
-                .playlist_by_id(*playlist_id)
-                .map_or_else(|| "Playlist".to_string(), |playlist| playlist.name),
+            FrameNavigationEntry::PlaylistDetail(playlist_id) => {
+                self.vm.playlist_by_id(*playlist_id).map_or_else(
+                    || label("shell-page-playlist").to_string(),
+                    |playlist| playlist.name,
+                )
+            }
             FrameNavigationEntry::Release(key) => self
                 .release_label(key)
-                .unwrap_or_else(|| "Release".to_string()),
+                .unwrap_or_else(|| label("shell-page-release").to_string()),
             // ADR 0084 Decision 6: the page title is the label.
             FrameNavigationEntry::SinglesGroup(key) => {
                 let page = self.singles_group_page(key);
@@ -3536,7 +3532,7 @@ impl LibraryApp {
     ) {
         let Some(feed) = self.api_feed_for_album(feed_id) else {
             let outcome = DownloadOutcome::Failed {
-                error: "the release has no tracks.".to_owned(),
+                error: label("item-release-download-no-tracks").to_owned(),
             };
             self.finish_download(&identity, outcome, cx);
             return;
@@ -3762,13 +3758,15 @@ impl LibraryApp {
         let track = match track {
             Ok(Some(track)) => track,
             Ok(None) => {
-                let error = "the track is no longer stored.".to_owned();
+                let error = label("item-track-download-no-longer-stored").to_owned();
                 self.fail_library_track_job(&identity, track_id, error, cx);
                 return;
             }
             Err(error) => {
-                let error =
-                    format!("the app could not read the track from the database. {error:#}");
+                let error = message(
+                    "item-track-download-read-failed",
+                    &[("error", format!("{error:#}").into())],
+                );
                 self.fail_library_track_job(&identity, track_id, error, cx);
                 return;
             }
@@ -6857,9 +6855,13 @@ impl LibraryApp {
 
         let playlists = SelectionActionBarPlaylists {
             playlists: playlist_options(self.vm.playlists()),
-            new_playlist_a11y_label: SharedString::from("Create a new playlist"),
-            back_a11y_label: SharedString::from("Back to playlist choices"),
-            create_a11y_label: SharedString::from("Create playlist and add the selection"),
+            new_playlist_a11y_label: SharedString::from(label(
+                "library-playlist-create-accessible",
+            )),
+            back_a11y_label: SharedString::from(label("library-playlist-choices-back-accessible")),
+            create_a11y_label: SharedString::from(label(
+                "item-playlist-create-and-add-selection-accessible",
+            )),
         };
         // `cx.listener` always gives a handler that reads an event by
         // reference. Download, Remove and Clear act on no event, so

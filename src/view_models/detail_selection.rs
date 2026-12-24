@@ -15,6 +15,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use std::collections::BTreeSet;
 
 use crate::db::{Playlist, PlaylistEdge, PlaylistEntryKey, TrackRow};
@@ -1127,16 +1128,31 @@ fn header_action_with_id_prefix(
     mode: SelectionMode,
 ) -> Option<FrameHeaderActionDisplay> {
     let rows = rows.filter(|rows| rows.has_selectable_rows())?;
-    let noun = rows.kind().plural_noun();
-    let element_id = format!("{id_prefix}-{noun}");
-    Some(match mode {
-        SelectionMode::Normal => {
-            FrameHeaderActionDisplay::new(element_id, "Select", format!("Select {noun}"))
-        }
-        SelectionMode::Selecting => {
-            FrameHeaderActionDisplay::new(element_id, "Done", format!("Done selecting {noun}"))
-        }
-    })
+    let kind = rows.kind();
+    let element_id = format!("{id_prefix}-{}", kind.plural_noun());
+    let (text, accessible) = match mode {
+        SelectionMode::Normal => (
+            label("library-list-select"),
+            match kind {
+                DetailListKind::Tracks | DetailListKind::PlaylistEntries => {
+                    label("library-list-select-tracks-accessible")
+                }
+                DetailListKind::Releases => label("library-list-select-releases-accessible"),
+                DetailListKind::Singles => label("item-list-select-singles-accessible"),
+            },
+        ),
+        SelectionMode::Selecting => (
+            label("library-list-done"),
+            match kind {
+                DetailListKind::Tracks | DetailListKind::PlaylistEntries => {
+                    label("library-list-done-tracks-accessible")
+                }
+                DetailListKind::Releases => label("library-list-done-releases-accessible"),
+                DetailListKind::Singles => label("item-list-done-singles-accessible"),
+            },
+        ),
+    };
+    Some(FrameHeaderActionDisplay::new(element_id, text, accessible))
 }
 
 /// The title of a track row: its title, else its GUID, else "Untitled".
@@ -1146,7 +1162,7 @@ fn header_action_with_id_prefix(
 fn track_row_title(title: Option<&str>, guid: Option<&str>) -> String {
     title
         .or(guid)
-        .map_or_else(|| "Untitled".to_owned(), str::to_owned)
+        .map_or_else(|| label("library-track-untitled").to_owned(), str::to_owned)
 }
 
 /// The track GUID of an Index track: its stated GUID, else its `MusicIndex`

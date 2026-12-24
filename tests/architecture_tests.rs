@@ -9665,9 +9665,9 @@ fn playlist_reorder_display_contract_uses_drag_handle_and_menu_fallbacks() {
 
     let release_page_source = read_source(&manifest_path("src/view_models/release_page.rs"));
     for required in [
-        "const TRACK_MENU_MOVE_UP_LABEL: &str = \"Move Up\";",
-        "const TRACK_MENU_MOVE_DOWN_LABEL: &str = \"Move Down\";",
-        "const TRACK_MENU_REMOVE_FROM_PLAYLIST_LABEL: &str = \"Remove from Playlist\";",
+        r#"label("library-playlist-move-up")"#,
+        r#"label("library-playlist-move-down")"#,
+        r#"label("item-release-track-remove-playlist")"#,
         "destructive: action == TrackRowMenuAction::Remove,",
     ] {
         assert!(
@@ -15339,7 +15339,8 @@ fn adr_0062_music_default_content_reuses_recent_feeds_pager() {
         "self.recent_music_page.begin_load(append)",
         "this.recent_music_page.receive_page(generation, batch)",
         "this.recent_music_page.next_step(windows_open)",
-        ".fail_page(generation, RECENT_MUSIC_FAILED, detail)",
+        ".fail_page(generation, report, detail)",
+        r#"let report = label("item-recent-music-unavailable");"#,
         "intent.resume_after()",
     ] {
         if !library_source.contains(required) && !library_app_source.contains(required) {

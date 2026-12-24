@@ -17,6 +17,7 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::{AlbumNamesAs, PublisherLinkResolution, RoleAgreement};
+use crate::localization::{label, message, Value};
 use crate::view_models::artist_identity::ArtistNameKey;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::header_glow::{GlowEntity, HeaderGlowVm};
@@ -27,7 +28,7 @@ use crate::view_models::name_level_page::{
 };
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
-use crate::view_models::release_page::{PodrollRowVm, PodrollSectionVm, PODROLL_HEADING};
+use crate::view_models::release_page::{podroll_heading, PodrollRowVm, PodrollSectionVm};
 use crate::view_models::release_row_actions::ReleaseRowMenuVm;
 use crate::view_models::release_section_order::ReleaseSectionControlsVm;
 use crate::view_models::role_words::{
@@ -48,17 +49,6 @@ pub(crate) enum PublisherPageContext {
     Library,
     /// Reached from the Index.
     Index,
-}
-
-impl PublisherPageContext {
-    /// The route name for a status report (packet 004).
-    #[must_use]
-    pub(crate) const fn route_name(self) -> &'static str {
-        match self {
-            Self::Library => "Library",
-            Self::Index => "Index",
-        }
-    }
 }
 
 /// One album row on a feed page, gathered by the owning query.
@@ -184,7 +174,9 @@ pub(crate) enum TitleDisplay {
 
 impl TitleDisplay {
     /// The label the page shows next to a missing title.
-    pub(crate) const MISSING_LABEL: &'static str = "No title";
+    pub(crate) fn missing_label() -> &'static str {
+        label("item-feed-title-missing")
+    }
 
     pub(crate) fn from_stated(title: Option<&str>, guid: &str) -> Self {
         match title.map(str::trim).filter(|title| !title.is_empty()) {
@@ -219,7 +211,15 @@ impl AlbumArtistDisplay {
     pub(crate) fn display_text(&self) -> String {
         self.source.as_deref().map_or_else(
             || self.name.clone(),
-            |source| format!("{} ({source})", self.name),
+            |source| {
+                message(
+                    "item-feed-album-artist-source",
+                    &[
+                        ("name", self.name.as_str().into()),
+                        ("source", source.into()),
+                    ],
+                )
+            },
         )
     }
 }
@@ -331,7 +331,9 @@ impl PublisherPageAlbumVm {
 
     /// The mark on an owned album that this feed does not list (ADR 0077
     /// Accepted Refinements R3-09, ADR 0085 Decision 3 V3 carry-over).
-    pub(crate) const NOT_LISTED_LABEL: &'static str = "Not listed by this feed";
+    pub(crate) fn not_listed_label() -> &'static str {
+        label("item-feed-release-not-listed")
+    }
 
     /// The element id of the row in the section with the heading
     /// `section_heading`. The id of its menu starts with it. A release can
@@ -360,6 +362,7 @@ fn album_track_count(album: &PublisherPageAlbumFact) -> usize {
 /// [`PublisherPageVm::sections`] never builds one with no row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PublisherPageSectionVm {
+    /// The fixed English key for section controls and element IDs.
     pub(crate) heading: String,
     pub(crate) rows: Vec<PublisherPageAlbumVm>,
     /// The optional note under the heading (ADR 0126 Decision 11.3).
@@ -375,6 +378,32 @@ pub(crate) struct PublisherPageSectionVm {
     /// The view of the rows. The view model gives `Rows`, and
     /// `order_release_sections` sets the view of a section that has controls.
     pub(crate) view: ListView,
+}
+
+impl PublisherPageSectionVm {
+    /// The heading shown above the rows.
+    pub(crate) fn display_heading(&self) -> String {
+        let text = match self.heading.as_str() {
+            PublisherPageVm::ALBUMS_AND_EPS_HEADING => label("item-feed-albums-and-eps-heading"),
+            PublisherPageVm::SINGLES_HEADING => label("library-row-kind-singles"),
+            PublisherPageVm::MATCHED_BY_NAME_HEADING => PublisherPageVm::matched_by_name_label(),
+            PublisherPageVm::PLAYLISTS_HEADING => label("library-playlists-heading"),
+            PublisherPageVm::ROLE_FROM_RELEASE_HEADING => {
+                label("item-named-feed-role-from-release")
+            }
+            PublisherPageVm::CONFLICT_HEADING => label("item-feed-role-conflict-heading"),
+            PublisherPageVm::CLAIMS_HEADING => label("item-feed-claims-heading"),
+            heading => {
+                return heading
+                    .strip_prefix(PublisherPageVm::AS_ROLES_PREFIX)
+                    .map_or_else(
+                        || heading.to_owned(),
+                        |roles| message("item-feed-as-roles-heading", &[("roles", roles.into())]),
+                    );
+            }
+        };
+        text.to_owned()
+    }
 }
 
 /// One shared releases entry, ready to view (ADR 0082 Decision 5).
@@ -395,44 +424,21 @@ pub(crate) struct CoCreditedFeedVm {
 }
 
 impl CoCreditedFeedVm {
-    /// The text of a row that states no count and no role.
-    const NO_ROLES_LABEL: &'static str = "No stated role";
-    /// The word after the count when it is exactly one. The count holds
-    /// releases of each kind, and the response gives no track counts, so
-    /// the text gives the total (musicindex ADR 0085 R-WORD-9 item 5,
-    /// R-SCOPE-1 item 2).
-    const SHARED_RELEASE_LABEL: &'static str = "shared release";
-    /// The word after the count when it is zero or more than one.
-    const SHARED_RELEASES_LABEL: &'static str = "shared releases";
-    /// The text before the roles of the shared releases (musicindex ADR
-    /// 0085 R-WORD-10 item 3).
-    const ROLES_PREFIX: &'static str = "releases give rel=";
-    /// The text between the count and the roles (musicindex ADR 0085
-    /// R-WORD-10 item 3). It is a middle dot with a space on each side.
-    const PART_SEPARATOR: &'static str = " \u{b7} ";
-
-    /// The count and the roles of the shared releases, ready to view
-    /// (musicindex ADR 0085 R-WORD-10 item 3). The screen composes no text
-    /// of its own. An absent count shows the roles alone: this method
-    /// invents no count. A row with no count and no role shows the
-    /// "No stated role" text.
+    /// The count and the roles of the shared releases (musicindex ADR 0085 R-WORD-10).
     #[must_use]
     pub(crate) fn count_and_roles_text(&self) -> String {
-        let count = self.album_count.map(|count| {
-            let release_word = if count == 1 {
-                Self::SHARED_RELEASE_LABEL
-            } else {
-                Self::SHARED_RELEASES_LABEL
-            };
-            format!("{count} {release_word}")
-        });
-        let roles = (!self.roles.is_empty())
-            .then(|| format!("{}\"{}\"", Self::ROLES_PREFIX, self.roles.join(" ")));
-        let parts: Vec<String> = count.into_iter().chain(roles).collect();
-        if parts.is_empty() {
-            Self::NO_ROLES_LABEL.to_owned()
-        } else {
-            parts.join(Self::PART_SEPARATOR)
+        let count = self.album_count.map(display_count);
+        match (count, self.roles.is_empty()) {
+            (Some(count), true) => message("item-feed-shared-release-count", &[("count", count)]),
+            (Some(count), false) => message(
+                "item-feed-shared-release-count-roles",
+                &[("count", count), ("roles", self.roles.join(" ").into())],
+            ),
+            (None, false) => message(
+                "item-feed-shared-release-roles",
+                &[("roles", self.roles.join(" ").into())],
+            ),
+            (None, true) => label("item-feed-shared-release-no-roles").to_owned(),
         }
     }
 }
@@ -454,7 +460,9 @@ pub(crate) enum OtherAlbumsStatus {
 
 impl OtherAlbumsStatus {
     /// The report for a failed request for the other releases of a feed.
-    pub(crate) const UNAVAILABLE_REPORT: &'static str = "The app could not load the other releases of this feed from Music Index. The releases in the Library stay on this page.";
+    pub(crate) fn unavailable_report() -> &'static str {
+        label("item-feed-other-releases-failed")
+    }
 }
 
 /// Display state of the mounted feed page while it loads, when its fetch
@@ -480,20 +488,28 @@ pub(crate) enum PublisherPageLoadDisplay {
 
 impl PublisherPageLoadDisplay {
     /// The report for a feed page that failed to load.
-    pub(crate) const FAILED_REPORT: &'static str =
-        "The app could not load this feed page from Music Index.";
+    pub(crate) fn failed_report() -> &'static str {
+        label("item-feed-page-failed")
+    }
 
     /// The message shown when no feed page is open.
-    pub(crate) const EMPTY_MESSAGE: &'static str = "No feed page is open.";
+    pub(crate) fn empty_message() -> &'static str {
+        label("item-feed-page-empty")
+    }
 
     /// The display for a feed page in flight (packet 004).
     #[must_use]
     pub(crate) fn loading(context: PublisherPageContext, publisher_feed_guid: &str) -> Self {
         Self::Loading {
-            message: format!(
-                "Loading the {} feed page {publisher_feed_guid}...",
-                context.route_name()
-            ),
+            message: {
+                let args = [("guid", publisher_feed_guid.into())];
+                match context {
+                    PublisherPageContext::Library => {
+                        message("item-feed-page-loading-library", &args)
+                    }
+                    PublisherPageContext::Index => message("item-feed-page-loading-index", &args),
+                }
+            },
         }
     }
 
@@ -502,7 +518,7 @@ impl PublisherPageLoadDisplay {
     #[must_use]
     pub(crate) fn failed(detail: impl Into<String>) -> Self {
         Self::Failed {
-            report: Self::FAILED_REPORT,
+            report: Self::failed_report(),
             detail: detail.into(),
         }
     }
@@ -511,7 +527,7 @@ impl PublisherPageLoadDisplay {
     #[must_use]
     pub(crate) fn empty() -> Self {
         Self::Empty {
-            message: Self::EMPTY_MESSAGE.to_owned(),
+            message: Self::empty_message().to_owned(),
         }
     }
 }
@@ -579,16 +595,20 @@ pub(crate) enum FeedLevel {
 impl FeedLevel {
     /// The header text of the `Artist` level, and the frame title of the
     /// `Artist` and `UnverifiedArtist` levels (ADR 0085 Decision 7).
-    pub(crate) const ARTIST_LABEL: &'static str = "Artist";
+    pub(crate) fn artist_label() -> &'static str {
+        label("library-row-kind-artist")
+    }
     /// The header text of the `UnverifiedArtist` level.
-    pub(crate) const ROLE_FROM_RELEASE_LABEL: &'static str = "Artist \u{b7} role from the release";
+    pub(crate) fn role_from_release_label() -> &'static str {
+        label("library-artist-row-inferred")
+    }
 
     /// The header fact value of this level. `None` adds no header fact.
     #[must_use]
-    pub(crate) const fn header_text(self) -> Option<&'static str> {
+    pub(crate) fn header_text(self) -> Option<&'static str> {
         match self {
-            Self::Artist => Some(Self::ARTIST_LABEL),
-            Self::UnverifiedArtist => Some(Self::ROLE_FROM_RELEASE_LABEL),
+            Self::Artist => Some(Self::artist_label()),
+            Self::UnverifiedArtist => Some(Self::role_from_release_label()),
             Self::None => None,
         }
     }
@@ -603,25 +623,23 @@ pub(crate) struct DerivedArtistCount {
 }
 
 impl DerivedArtistCount {
-    /// The label the page shows next to the count, naming it as derived,
-    /// not stated (ADR 0075 Decision I).
-    pub(crate) const LABEL: &'static str = "Derived from album credits";
-
-    /// The count, its derived label, and its artist names, ready to view
-    /// (packet 004). The screen composes no text of its own.
+    /// The derived count and the artist names (ADR 0075 Decision I).
     #[must_use]
     pub(crate) fn display_text(&self) -> String {
+        let count = display_count(self.count);
         if self.names.is_empty() {
-            format!("{} \u{2014} {}", self.count, Self::LABEL)
+            message("item-feed-derived-artist-count", &[("count", count)])
         } else {
-            format!(
-                "{} \u{2014} {} ({})",
-                self.count,
-                Self::LABEL,
-                self.names.join(", ")
+            message(
+                "item-feed-derived-artist-count-names",
+                &[("count", count), ("names", self.names.join(", ").into())],
             )
         }
     }
+}
+
+fn display_count(count: i64) -> Value<'static> {
+    usize::try_from(count).map_or_else(|_| count.to_string().into(), Value::Count)
 }
 
 /// One header fact of a feed page, ready to view (packet 004). The screen
@@ -707,37 +725,54 @@ impl PublisherPageVm {
     #[must_use]
     pub(crate) fn podroll(&self) -> Option<PodrollSectionVm> {
         (!self.facts.podroll_rows.is_empty()).then(|| PodrollSectionVm {
-            heading: PODROLL_HEADING,
+            heading: podroll_heading(),
             rows: self.facts.podroll_rows.clone(),
         })
     }
 
     /// Row label for the "No title" fact, shown only when the feed states
     /// no title.
-    pub(crate) const TITLE_LABEL: &'static str = "Title";
+    pub(crate) fn title_label() -> &'static str {
+        label("item-feed-title-fact")
+    }
     /// Row label for the confirmation level fact (ADR 0085 Decision 2).
-    pub(crate) const LEVEL_LABEL: &'static str = "Confirmation";
+    pub(crate) fn level_label() -> &'static str {
+        label("item-feed-confirmation")
+    }
     /// Row label for the agreed roles fact (ADR 0082 Decision 4).
-    pub(crate) const ROLES_LABEL: &'static str = "Roles";
+    pub(crate) fn roles_label() -> &'static str {
+        label("item-feed-roles")
+    }
     /// Row label for the confirmed artist count fact (ADR 0077 Task 007):
     /// the artists of the albums that name this feed.
-    pub(crate) const CONFIRMED_ARTISTS_LABEL: &'static str = "Artists that name this feed";
+    pub(crate) fn confirmed_artists_label() -> &'static str {
+        label("item-feed-confirmed-artist-count")
+    }
     /// Row label for the unconfirmed artist count fact (ADR 0077 Task 007):
     /// the artists of the albums that this feed lists without a link back.
-    pub(crate) const UNCONFIRMED_ARTISTS_LABEL: &'static str =
-        "Artists this feed lists without a link back";
+    pub(crate) fn unconfirmed_artists_label() -> &'static str {
+        label("item-feed-unconfirmed-artist-count")
+    }
     /// Heading of the shared releases section on a label page (musicindex
     /// ADR 0085 R-WORD-10 item 1).
-    pub(crate) const SHARED_RELEASES_HEADING_LABEL: &'static str = "Artists on these releases";
+    pub(crate) fn shared_releases_heading_label() -> &'static str {
+        label("item-feed-shared-releases-label-heading")
+    }
     /// Heading of the shared releases section on an artist page (musicindex
     /// ADR 0085 R-WORD-10 item 1).
-    pub(crate) const SHARED_RELEASES_HEADING_ARTIST: &'static str = "Labels and other feeds";
+    pub(crate) fn shared_releases_heading_artist() -> &'static str {
+        label("item-feed-shared-releases-artist-heading")
+    }
     /// Heading of the shared releases section on a page of each other kind
     /// (musicindex ADR 0085 R-WORD-10 item 1).
-    pub(crate) const SHARED_RELEASES_HEADING_OTHER: &'static str = "Shares releases with";
+    pub(crate) fn shared_releases_heading_other() -> &'static str {
+        label("item-feed-shared-releases-heading")
+    }
     /// The note below the shared releases heading (musicindex ADR 0085
     /// R-WORD-10 item 2).
-    pub(crate) const SHARED_RELEASES_NOTE: &'static str = "The same release names each feed here and this feed. The two feeds of each link confirm it.";
+    pub(crate) fn shared_releases_note() -> &'static str {
+        label("item-feed-shared-releases-note")
+    }
 
     /// The heading of the shared releases section. It follows the kind of
     /// the page, which the header badge gives (musicindex ADR 0085
@@ -745,9 +780,9 @@ impl PublisherPageVm {
     #[must_use]
     pub(crate) fn shared_releases_heading(&self) -> &'static str {
         match self.header_badge().role {
-            HeaderRole::Label => Self::SHARED_RELEASES_HEADING_LABEL,
-            HeaderRole::Artist => Self::SHARED_RELEASES_HEADING_ARTIST,
-            _ => Self::SHARED_RELEASES_HEADING_OTHER,
+            HeaderRole::Label => Self::shared_releases_heading_label(),
+            HeaderRole::Artist => Self::shared_releases_heading_artist(),
+            _ => Self::shared_releases_heading_other(),
         }
     }
 
@@ -756,32 +791,42 @@ impl PublisherPageVm {
     pub(crate) const ALBUMS_AND_EPS_HEADING: &'static str = "Albums and EPs";
     /// Heading of the discography section for a Single.
     pub(crate) const SINGLES_HEADING: &'static str = "Singles";
-    /// Heading of the section of the releases of a matched name (ADR 0084
+    /// Section key of the releases of a matched name (ADR 0084
     /// Decision 7, amendment of 2026-10-20).
     pub(crate) const MATCHED_BY_NAME_HEADING: &'static str = "Matched by name";
+    /// The shown heading of the section "Matched by name".
+    pub(crate) fn matched_by_name_label() -> &'static str {
+        label("item-feed-matched-by-name-heading")
+    }
     /// The note of the section "Matched by name".
-    pub(crate) const MATCHED_BY_NAME_NOTE: &'static str =
-        "These releases name no artist feed. The app relates them to this artist by the name only.";
+    pub(crate) fn matched_by_name_note() -> &'static str {
+        label("item-feed-matched-by-name-note")
+    }
     /// Heading of the section of the confirmed playlists (musicindex ADR
     /// 0081 R-CURATOR-3).
     pub(crate) const PLAYLISTS_HEADING: &'static str = "Playlists";
-    /// Heading of the section for a stated role that is not confirmed.
+    /// Section key for a stated role that has no confirmation.
     pub(crate) const ROLE_FROM_RELEASE_HEADING: &'static str = "Role from the release";
-    pub(crate) const CONFLICT_NOTE: &'static str =
-        "The two feeds give different roles. These links do not count.";
+    pub(crate) fn conflict_note() -> &'static str {
+        label("item-feed-role-conflict-note")
+    }
     pub(crate) const CONFLICT_HEADING: &'static str = "Links that disagree on the role";
     /// Heading of the section for one-way links.
     pub(crate) const CLAIMS_HEADING: &'static str = "Claims";
+    const AS_ROLES_PREFIX: &'static str = "As ";
 
     /// The frame title of a feed that is never the first named feed of an
     /// album, with no agreed role and no side that states `artist` (ADR
     /// 0085 Decision 7). This is the one place that names a feed
-    /// "publisher": the ADR 0085 Decision 1 guard permits this one
-    /// constant, by its name, `FRAME_TITLE_PUBLISHER`.
-    pub(crate) const FRAME_TITLE_PUBLISHER: &'static str = "Publisher";
+    /// "publisher" (ADR 0085 Decision 1).
+    pub(crate) fn frame_title_publisher() -> &'static str {
+        label("item-feed-page-publisher")
+    }
     /// The frame title of each other page, including one that has not
     /// loaded (ADR 0085 Decision 7).
-    pub(crate) const FRAME_TITLE_FEED: &'static str = "Feed";
+    pub(crate) fn frame_title_feed() -> &'static str {
+        label("shell-page-feed")
+    }
 
     #[must_use]
     pub(crate) const fn new(facts: PublisherPageFacts) -> Self {
@@ -918,13 +963,13 @@ impl PublisherPageVm {
             return if self.is_definitely_not_artist() {
                 HeaderBadge {
                     role: HeaderRole::Publisher,
-                    word: Self::FRAME_TITLE_PUBLISHER.to_owned(),
+                    word: Self::frame_title_publisher().to_owned(),
                     confirmed: false,
                 }
             } else {
                 HeaderBadge {
                     role: HeaderRole::Feed,
-                    word: Self::FRAME_TITLE_FEED.to_owned(),
+                    word: Self::frame_title_feed().to_owned(),
                     confirmed: false,
                 }
             };
@@ -968,7 +1013,7 @@ impl PublisherPageVm {
         let mut facts = Vec::new();
         if let Some(level_text) = self.level().header_text() {
             facts.push(PublisherPageHeaderFact {
-                label: Self::LEVEL_LABEL,
+                label: Self::level_label(),
                 value: level_text.to_owned(),
             });
         }
@@ -978,7 +1023,7 @@ impl PublisherPageVm {
         let agreed_roles = self.agreed_known_roles();
         if !agreed_roles.is_empty() {
             facts.push(PublisherPageHeaderFact {
-                label: Self::ROLES_LABEL,
+                label: Self::roles_label(),
                 value: agreed_roles
                     .iter()
                     .map(|role| role.screen_word())
@@ -988,19 +1033,19 @@ impl PublisherPageVm {
         }
         if matches!(self.title(), TitleDisplay::Missing(_)) {
             facts.push(PublisherPageHeaderFact {
-                label: Self::TITLE_LABEL,
-                value: TitleDisplay::MISSING_LABEL.to_owned(),
+                label: Self::title_label(),
+                value: TitleDisplay::missing_label().to_owned(),
             });
         }
         if let Some(count) = self.confirmed_artist_count() {
             facts.push(PublisherPageHeaderFact {
-                label: Self::CONFIRMED_ARTISTS_LABEL,
+                label: Self::confirmed_artists_label(),
                 value: count.display_text(),
             });
         }
         if let Some(count) = self.unconfirmed_artist_count() {
             facts.push(PublisherPageHeaderFact {
-                label: Self::UNCONFIRMED_ARTISTS_LABEL,
+                label: Self::unconfirmed_artists_label(),
                 value: count.display_text(),
             });
         }
@@ -1065,7 +1110,7 @@ impl PublisherPageVm {
                         .into_iter()
                         .map(|role| role.screen_word().to_lowercase())
                         .collect();
-                    let heading = format!("As {}", role_list_text(&words));
+                    let heading = format!("{}{}", Self::AS_ROLES_PREFIX, role_list_text(&words));
                     as_roles
                         .entry(heading)
                         .or_default()
@@ -1121,7 +1166,7 @@ impl PublisherPageVm {
         ])
         .filter(|(_, rows)| !rows.is_empty())
         .map(|(heading, rows)| PublisherPageSectionVm {
-            note: (heading == Self::CONFLICT_HEADING).then_some(Self::CONFLICT_NOTE),
+            note: (heading == Self::CONFLICT_HEADING).then_some(Self::conflict_note()),
             heading,
             rows,
             status: None,
@@ -1176,7 +1221,7 @@ impl PublisherPageVm {
         (!rows.is_empty() || index_in_progress).then(|| PublisherPageSectionVm {
             heading: Self::MATCHED_BY_NAME_HEADING.to_owned(),
             rows,
-            note: Some(Self::MATCHED_BY_NAME_NOTE),
+            note: Some(Self::matched_by_name_note()),
             status,
             controls: None,
             view: ListView::Rows,
@@ -1246,7 +1291,10 @@ impl PublisherPageVm {
             .clone()
             .map(|feed_guid| ReleaseRowOpenAction {
                 key: ReleaseKey::from_index_feed_guid(feed_guid),
-                a11y_label: format!("Open the release {}", title.text()),
+                a11y_label: message(
+                    "item-feed-open-release-accessible",
+                    &[("title", title.text().into())],
+                ),
             });
         PublisherPageAlbumVm {
             feed_guid: album.feed_guid.clone(),
@@ -1282,7 +1330,10 @@ impl PublisherPageVm {
             .clone()
             .filter(|guid| !guid.trim().is_empty())
             .map(|feed_guid| PlaylistRowOpenAction {
-                a11y_label: format!("Open the playlist {}", vm.title.text()),
+                a11y_label: message(
+                    "item-feed-open-playlist-accessible",
+                    &[("title", vm.title.text().into())],
+                ),
                 feed_guid,
             });
         vm
@@ -1318,7 +1369,7 @@ impl PublisherPageVm {
         match &self.facts.other_albums_failure {
             None => OtherAlbumsStatus::Loaded,
             Some(detail) => OtherAlbumsStatus::Unavailable {
-                report: OtherAlbumsStatus::UNAVAILABLE_REPORT,
+                report: OtherAlbumsStatus::unavailable_report(),
                 detail: detail.clone(),
             },
         }
@@ -1363,7 +1414,10 @@ impl PublisherPageVm {
             roles: entry.roles.clone(),
             album_count: entry.album_count,
             publisher_feed_guid: guid,
-            a11y_label: format!("Open the feed page of {title_text}"),
+            a11y_label: message(
+                "item-feed-open-accessible",
+                &[("title", title_text.as_str().into())],
+            ),
         })
     }
 }
@@ -1473,7 +1527,10 @@ mod tests {
         assert_eq!(vm.sections()[0].rows.len(), 2);
         assert_eq!(vm.sections()[0].rows[1].feed_guid.as_deref(), Some("itdv"));
         assert_eq!(vm.sections()[1].rows[0].feed_guid.as_deref(), Some("clash"));
-        assert_eq!(vm.sections()[1].note, Some(PublisherPageVm::CONFLICT_NOTE));
+        assert_eq!(
+            vm.sections()[1].note,
+            Some(PublisherPageVm::conflict_note())
+        );
         assert_eq!(vm.header_badge().word, "Curator");
         assert_eq!(vm.header_badge().role, HeaderRole::Curator);
     }
@@ -1933,7 +1990,7 @@ mod tests {
             (
                 "record label, zine",
                 HeaderRole::Publisher,
-                PublisherPageVm::FRAME_TITLE_PUBLISHER,
+                PublisherPageVm::frame_title_publisher(),
             ),
         ] {
             let mut one_side = album_with_guid(
@@ -2056,7 +2113,7 @@ mod tests {
         assert!(vm
             .header_facts()
             .iter()
-            .all(|fact| fact.label != PublisherPageVm::LEVEL_LABEL));
+            .all(|fact| fact.label != PublisherPageVm::level_label()));
     }
 
     /// R85-8-04: agreed sets `label` and `label, producer` give two
@@ -2133,7 +2190,7 @@ mod tests {
         let roles_fact = vm
             .header_facts()
             .into_iter()
-            .find(|fact| fact.label == PublisherPageVm::ROLES_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::roles_label())
             .map(|fact| fact.value);
         assert_eq!(
             roles_fact.as_deref(),
@@ -2157,7 +2214,7 @@ mod tests {
         assert!(
             vm.header_facts()
                 .iter()
-                .all(|fact| fact.label != PublisherPageVm::ROLES_LABEL),
+                .all(|fact| fact.label != PublisherPageVm::roles_label()),
             "musicindex ADR 0097 R-ROLE-6 item 2: no Roles fact without a known role"
         );
     }
@@ -2221,7 +2278,7 @@ mod tests {
                 PublisherPageVm::CONFLICT_HEADING
             ]
         );
-        assert_eq!(sections[2].note, Some(PublisherPageVm::CONFLICT_NOTE));
+        assert_eq!(sections[2].note, Some(PublisherPageVm::conflict_note()));
         assert_eq!(sections[2].rows.len(), 2);
         assert_eq!(sections[2].rows[0].feed_guid.as_deref(), Some("conflict"));
         assert!(sections[2].rows.iter().all(|row| row.detail_line.is_some()));
@@ -2295,7 +2352,7 @@ mod tests {
         assert_eq!(
             vm.other_albums_status(),
             OtherAlbumsStatus::Unavailable {
-                report: OtherAlbumsStatus::UNAVAILABLE_REPORT,
+                report: OtherAlbumsStatus::unavailable_report(),
                 detail: "HTTP 503 from /v1/feeds/p".into(),
             },
             "the report comes first, and the transport detail follows it"
@@ -2476,7 +2533,7 @@ mod tests {
             vm.title(),
             TitleDisplay::Missing("publisher-guid".to_owned())
         );
-        assert_eq!(TitleDisplay::MISSING_LABEL, "No title");
+        assert_eq!(TitleDisplay::missing_label(), "No title");
     }
 
     /// R3-14: an album entry with a null `remote_feed_title` exposes its
@@ -2524,9 +2581,9 @@ mod tests {
 
         let title_row = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::TITLE_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::title_label())
             .expect("a missing title adds a Title row");
-        assert_eq!(title_row.value, TitleDisplay::MISSING_LABEL);
+        assert_eq!(title_row.value, TitleDisplay::missing_label());
     }
 
     /// Packet 004: the confirmed artist count header fact names the count
@@ -2542,10 +2599,10 @@ mod tests {
 
         let artists_row = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::CONFIRMED_ARTISTS_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::confirmed_artists_label())
             .expect("a confirmed count adds an artist row");
         assert!(artists_row.value.contains('2'));
-        assert!(artists_row.value.contains(DerivedArtistCount::LABEL));
+        assert!(artists_row.value.contains("Derived from album credits"));
         assert!(artists_row.value.contains("A, B"));
     }
 
@@ -2575,7 +2632,7 @@ mod tests {
         assert_eq!(
             display,
             PublisherPageLoadDisplay::Failed {
-                report: PublisherPageLoadDisplay::FAILED_REPORT,
+                report: PublisherPageLoadDisplay::failed_report(),
                 detail: "HTTP 503 from /v1/feeds/p".into(),
             },
             "the report comes first, and the transport detail follows it, apart from it"
@@ -2597,7 +2654,7 @@ mod tests {
         assert_eq!(
             PublisherPageLoadDisplay::empty(),
             PublisherPageLoadDisplay::Empty {
-                message: PublisherPageLoadDisplay::EMPTY_MESSAGE.to_owned(),
+                message: PublisherPageLoadDisplay::empty_message().to_owned(),
             }
         );
     }
@@ -2744,7 +2801,7 @@ mod tests {
     #[test]
     fn musicindex_adr_0085_r_word_10_note_text() {
         assert_eq!(
-            PublisherPageVm::SHARED_RELEASES_NOTE,
+            PublisherPageVm::shared_releases_note(),
             "The same release names each feed here and this feed. The two feeds of each link confirm it.",
             "musicindex ADR 0085 R-WORD-10 item 2"
         );
@@ -2773,6 +2830,84 @@ mod tests {
             "No stated role",
             "musicindex ADR 0085 R-WORD-10 item 3: neither keeps the old text"
         );
+    }
+
+    #[test]
+    fn adr_0162_shared_release_messages_format_each_count() {
+        for (count, expected) in [
+            (0, "0 shared releases"),
+            (1, "1 shared release"),
+            (2, "2 shared releases"),
+            (1_000, "1,000 shared releases"),
+        ] {
+            assert_eq!(
+                co_credited(&[], Some(count)).count_and_roles_text(),
+                expected
+            );
+        }
+        for (count, expected) in [
+            (0, "0 shared releases · releases give rel=\"artist label\""),
+            (1, "1 shared release · releases give rel=\"artist label\""),
+            (2, "2 shared releases · releases give rel=\"artist label\""),
+        ] {
+            assert_eq!(
+                co_credited(&["artist", "label"], Some(count)).count_and_roles_text(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn adr_0162_derived_artist_messages_format_each_count() {
+        for (count, count_only, with_names) in [
+            (
+                0,
+                "0 — Derived from album credits",
+                "0 — Derived from album credits (Ada, Bea)",
+            ),
+            (
+                1,
+                "1 — Derived from album credits",
+                "1 — Derived from album credits (Ada, Bea)",
+            ),
+            (
+                2,
+                "2 — Derived from album credits",
+                "2 — Derived from album credits (Ada, Bea)",
+            ),
+        ] {
+            let mut fact = DerivedArtistCount {
+                count,
+                names: vec![],
+            };
+            assert_eq!(fact.display_text(), count_only);
+            fact.names = vec!["Ada".into(), "Bea".into()];
+            assert_eq!(fact.display_text(), with_names);
+        }
+    }
+
+    #[test]
+    fn adr_0162_section_keys_keep_the_english_headings() {
+        for expected in [
+            "Albums and EPs",
+            "Singles",
+            "Matched by name",
+            "Playlists",
+            "Role from the release",
+            "Links that disagree on the role",
+            "Claims",
+            "As label and producer",
+        ] {
+            let section = PublisherPageSectionVm {
+                heading: expected.to_owned(),
+                note: None,
+                rows: vec![],
+                status: None,
+                controls: None,
+                view: ListView::Rows,
+            };
+            assert_eq!(section.display_heading(), expected);
+        }
     }
 
     /// R82-2-07: the section is absent (the view model gives an empty
@@ -2811,14 +2946,14 @@ mod tests {
         let header_facts = vm.header_facts();
         let confirmed = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::CONFIRMED_ARTISTS_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::confirmed_artists_label())
             .expect("a confirmed count adds a header fact");
         assert!(confirmed.value.contains('1'));
         assert!(confirmed.value.contains("Official DETOX Music"));
 
         let unconfirmed = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::UNCONFIRMED_ARTISTS_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::unconfirmed_artists_label())
             .expect("an unconfirmed count of 0 still adds a header fact");
         assert!(unconfirmed.value.contains('0'));
     }
@@ -2836,13 +2971,13 @@ mod tests {
         let header_facts = vm.header_facts();
         let confirmed = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::CONFIRMED_ARTISTS_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::confirmed_artists_label())
             .expect("a confirmed count of 0 still adds a header fact");
         assert!(confirmed.value.contains('0'));
 
         let unconfirmed = header_facts
             .iter()
-            .find(|fact| fact.label == PublisherPageVm::UNCONFIRMED_ARTISTS_LABEL)
+            .find(|fact| fact.label == PublisherPageVm::unconfirmed_artists_label())
             .expect("an unconfirmed count adds a header fact");
         assert!(unconfirmed.value.contains("33"));
         assert!(unconfirmed.value.contains("Artist One"));
@@ -2859,10 +2994,9 @@ mod tests {
 
         let header_facts = vm.header_facts();
         assert!(
-            header_facts.iter().all(
-                |fact| fact.label != PublisherPageVm::CONFIRMED_ARTISTS_LABEL
-                    && fact.label != PublisherPageVm::UNCONFIRMED_ARTISTS_LABEL
-            ),
+            header_facts.iter().all(|fact| fact.label
+                != PublisherPageVm::confirmed_artists_label()
+                && fact.label != PublisherPageVm::unconfirmed_artists_label()),
             "an absent confirmed and unconfirmed count must add no artist fact"
         );
     }

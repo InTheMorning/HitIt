@@ -293,7 +293,7 @@ fn render_shares_albums_with(
             .gap(Spacing::SM.scaled(cx))
             .child(SectionHeader::new(vm.shared_releases_heading()))
             .child(
-                Label::new(PublisherPageVm::SHARED_RELEASES_NOTE)
+                Label::new(PublisherPageVm::shared_releases_note())
                     .variant(LabelVariant::Caption)
                     .color(SemanticColor::SecondaryLabel),
             )

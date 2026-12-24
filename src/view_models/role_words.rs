@@ -14,16 +14,10 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::{label, message};
 use musicindex_publisher::roles::{normalized_role_values, rel_roles, rel_set};
 
 pub(crate) use musicindex_publisher::roles::KnownRole;
-
-/// The separator between the two sides of a stated-sides text.
-pub(crate) const SIDE_SEPARATOR: &str = " \u{b7} ";
-/// The label of the album side of a stated-sides text.
-pub(crate) const ALBUM_SIDE_LABEL: &str = "the album";
-/// The word a stated-sides side shows when it states no role.
-const NO_ROLE_LABEL: &str = "no role";
 
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
@@ -102,17 +96,15 @@ pub(crate) fn stated_sides_text(
     feed_rel: Option<&str>,
     album_rel: Option<&str>,
 ) -> String {
-    let feed_part = format!("{feed_title}: {}", side_text(feed_rel));
-    let album_part = format!("{ALBUM_SIDE_LABEL}: {}", side_text(album_rel));
-    // Only the album label gets a capital letter when it comes first. The
-    // feed title keeps the case that the feed states.
+    let args = [
+        ("feed", feed_title.into()),
+        ("feedRoles", side_text(feed_rel).into()),
+        ("albumRoles", side_text(album_rel).into()),
+    ];
     if nonempty(feed_rel).is_none() && nonempty(album_rel).is_some() {
-        format!(
-            "{}{SIDE_SEPARATOR}{feed_part}",
-            capitalize_first(&album_part)
-        )
+        message("item-feed-roles-album-first", &args)
     } else {
-        format!("{feed_part}{SIDE_SEPARATOR}{album_part}")
+        message("item-feed-roles-feed-first", &args)
     }
 }
 
@@ -134,7 +126,7 @@ fn side_text(rel: Option<&str>) -> String {
         parts.push(format!("rel=\"{}\"", unknown.join(separator)));
     }
     if parts.is_empty() {
-        NO_ROLE_LABEL.to_owned()
+        label("item-feed-role-unstated").to_owned()
     } else {
         parts.join(", ")
     }

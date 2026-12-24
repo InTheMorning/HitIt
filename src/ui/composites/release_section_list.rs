@@ -102,14 +102,12 @@ pub(crate) fn render_release_section(
     rows: &ReleaseSectionRows,
     cx: &App,
 ) -> AnyElement {
+    let text = section.display_heading();
     let heading = match section.controls.clone() {
-        Some(controls) => render_section_heading_with_controls(
-            &section.heading,
-            controls,
-            &rows.on_section_command,
-            cx,
-        ),
-        None => SectionHeader::new(section.heading.clone()).into_any_element(),
+        Some(controls) => {
+            render_section_heading_with_controls(&text, controls, &rows.on_section_command, cx)
+        }
+        None => SectionHeader::new(text).into_any_element(),
     };
     let mut body = div()
         .flex()
@@ -347,7 +345,7 @@ fn render_release_row(
     if row.not_listed {
         list_row = list_row.child(TagBadge::new(TagBadgeDisplay {
             kind: EntityKind::Generic,
-            label: Some(SharedString::from(PublisherPageAlbumVm::NOT_LISTED_LABEL)),
+            label: Some(SharedString::from(PublisherPageAlbumVm::not_listed_label())),
         }));
     }
     // A playlist row has no download state.
@@ -423,6 +421,6 @@ pub(crate) fn checkbox_state_for(check_state: RowCheckState) -> CheckboxState {
 pub(crate) fn title_display_text(title: &TitleDisplay) -> (String, Option<&'static str>) {
     match title {
         TitleDisplay::Stated(text) => (text.clone(), None),
-        TitleDisplay::Missing(guid) => (guid.clone(), Some(TitleDisplay::MISSING_LABEL)),
+        TitleDisplay::Missing(guid) => (guid.clone(), Some(TitleDisplay::missing_label())),
     }
 }

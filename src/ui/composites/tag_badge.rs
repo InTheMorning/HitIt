@@ -9,6 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use gpui::{
     div, App, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba, SharedString, Styled,
     Window,
@@ -125,28 +126,28 @@ impl EntityKind {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Artist => "Artist",
-            Self::Feed => "Feed",
-            Self::Track => "Track",
-            Self::Release => "Release",
-            Self::Recording => "Recording",
-            Self::Playlist => "Playlist",
-            Self::Live => "Live",
-            Self::Host => "Host",
-            Self::Author => "Author",
-            Self::Curator => "Curator",
-            Self::Person => "Person",
-            Self::Label => "Label",
+            Self::Artist => label("library-row-kind-artist"),
+            Self::Feed => label("shell-page-feed"),
+            Self::Track => label("library-row-kind-track"),
+            Self::Release => label("item-badge-release"),
+            Self::Recording => label("item-badge-recording"),
+            Self::Playlist => label("library-row-kind-playlist"),
+            Self::Live => label("item-badge-live"),
+            Self::Host => KnownRole::Host.screen_word(),
+            Self::Author => KnownRole::Author.screen_word(),
+            Self::Curator => KnownRole::Curator.screen_word(),
+            Self::Person => label("item-badge-person"),
+            Self::Label => KnownRole::Label.screen_word(),
             // ADR 0102 R-WORD-3 item 3: the word of a feed that is definitely
-            // not an artist. It is the frame title constant of ADR 0085 Decision 7.
-            Self::Publisher => PublisherPageVm::FRAME_TITLE_PUBLISHER,
-            Self::Producer => "Producer",
-            Self::Network => "Network",
+            // not an artist. It is the frame title of ADR 0085 Decision 7.
+            Self::Publisher => PublisherPageVm::frame_title_publisher(),
+            Self::Producer => KnownRole::Producer.screen_word(),
+            Self::Network => KnownRole::Network.screen_word(),
             // Musicindex ADR 0097 R-WORD-15: the role hosting shows as "Publisher".
             Self::Hosting => KnownRole::Hosting.screen_word(),
-            Self::Sponsor => "Sponsor",
-            Self::NeutralRole => "Role",
-            Self::Generic => "Item",
+            Self::Sponsor => KnownRole::Sponsor.screen_word(),
+            Self::NeutralRole => label("item-badge-role"),
+            Self::Generic => label("item-badge-generic"),
         }
     }
 
@@ -230,9 +231,9 @@ impl ProvenanceRole {
     #[must_use]
     pub fn accessibility_label(self) -> &'static str {
         match self {
-            Self::Match => "matches",
-            Self::Different => "different",
-            Self::Missing => "missing",
+            Self::Match => label("item-badge-diff-match"),
+            Self::Different => label("item-badge-diff-different"),
+            Self::Missing => label("item-badge-diff-missing"),
         }
     }
 }

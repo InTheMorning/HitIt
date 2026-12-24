@@ -86,8 +86,8 @@ use crate::view_models::recent_feeds::{RecentFeedResultRow, RecentFeedsPageVm};
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::release_page::{
-    LibraryTrackMenuAvailability, TrackRowMenuAction, TrackRowMenuFacts, TrackRowMenuItemVm,
-    TrackRowMenuVm, TrackRowRemoveLabel, TRACK_ROW_PLAYLIST_LEVEL,
+    track_row_playlist_level, LibraryTrackMenuAvailability, TrackRowMenuAction, TrackRowMenuFacts,
+    TrackRowMenuItemVm, TrackRowMenuVm, TrackRowRemoveLabel,
 };
 use crate::view_models::release_row_actions::{
     release_row_menu, ReleaseActionCounts, ReleaseRowActionFacts, ReleaseRowMenuVm, ReleaseRowState,
@@ -765,7 +765,7 @@ pub(crate) fn playlist_row_menu_with_moves(
         .into_iter()
         .flatten()
         .collect(),
-        playlist_level: TRACK_ROW_PLAYLIST_LEVEL,
+        playlist_level: track_row_playlist_level(),
     }
 }
 
@@ -12443,7 +12443,7 @@ mod tests {
         assert_eq!(headings, ["Albums and EPs", "Singles", "Matched by name"]);
         assert_eq!(sections[0].rows.len() + sections[1].rows.len(), 3);
         let matched = &sections[2];
-        assert_eq!(matched.note, Some(PublisherPageVm::MATCHED_BY_NAME_NOTE));
+        assert_eq!(matched.note, Some(PublisherPageVm::matched_by_name_note()));
         let titles: Vec<&str> = matched.rows.iter().map(|row| row.title.text()).collect();
         assert_eq!(
             titles,
@@ -12508,7 +12508,7 @@ mod tests {
         assert_eq!(
             loading.status,
             Some(ReleaseListStatus::Loading(
-                crate::view_models::name_level_page::NameLevelPageVm::LOADING_TEXT
+                crate::view_models::name_level_page::NameLevelPageVm::loading_text()
             ))
         );
         assert_eq!(loading.rows.len(), 3);

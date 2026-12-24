@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 004: The Item Page Labels
 
-Status: Ready - 2026-12-24. Run 1 is implemented. Run 2 is next.
+Status: Implemented - 2026-12-24.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 004.
@@ -101,3 +101,12 @@ Give each changed English text, each text that stays in the code with its reason
 - M5: the search found no shown literal in the files of run 1. These English texts stay as keys: "Not in the index yet" (action payload), "Unknown", "Contributor" and "Credit" (element IDs and comparisons), "Unknown Artist" (comparison), "Untitled" (job names, packet 005) and "Downloaded track" (command text).
 - One guard changed its search text: `local_track_pubdate_and_explicit_projection_path_is_guarded` now searches for the two "Explicit" keys.
 - V1, agent walk on Xvfb: the release page, the Library and index track pages, the track menu, the Inspect Sources sheet with "Compare ID3", and the payments show the same words as before. The artist page and the name page belong to run 2.
+
+## Result Of Run 2 - 2026-12-24
+
+- M1 to M4 are Green: 3,849 library tests, 437 guards, Clippy and the format check. No English text changed, other than the separator in a count of 1,000 or more.
+- M5: the search found no shown literal in the files of run 2. These English texts stay: the section headings of `publisher_page.rs` (sort keys and element IDs) and the list with "and" in `role_words.rs` (packet 012). `display_heading()` shows the label of a section.
+- The main session corrected the heading "Matched by name" on the singles and window group pages, which showed the key. It also moved three messages of `src/library/app_impl.rs`.
+- "Untitled Feed" in `src/library/app_impl.rs` is a page title and a job name. Packet 005 divides the two uses.
+- Two guards changed their search text: `playlist_reorder_display_contract_uses_drag_handle_and_menu_fallbacks` and `adr_0062_music_default_content_reuses_recent_feeds_pager`.
+- V1, agent walk on Xvfb: the release page with its menu, two artist pages and a name page show the same words as before. No walk opened a group page with the heading "Matched by name".

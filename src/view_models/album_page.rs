@@ -6,12 +6,15 @@
 
 #![warn(clippy::pedantic)]
 
+use crate::localization::label;
 use crate::view_models::entity_detail::ReleaseMembershipState;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::singles_group::SinglesGroupKey;
 
 /// The accessibility label of the "⋯" menu of an album page.
-pub const ALBUM_PAGE_MENU_A11Y_LABEL: &str = "More actions for this album";
+pub(crate) fn album_page_menu_a11y_label() -> &'static str {
+    label("item-album-menu-accessible")
+}
 
 /// One action of an album page.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -28,17 +31,13 @@ pub enum AlbumPageAction {
     RemoveAlbum,
 }
 
-/// The result that a copy action shows on the "⋯" button of a page header
-/// (musicindex ADR 0028 R-PAGE-2 item 4).
-pub(crate) const COPIED_LABEL: &str = "Copied";
-
 impl AlbumPageAction {
     /// The result that the "⋯" button shows after the action. Only a copy
     /// action has one.
     #[must_use]
-    pub(crate) const fn result_label(self) -> Option<&'static str> {
+    pub(crate) fn result_label(self) -> Option<&'static str> {
         match self {
-            Self::CopyFeedUrl => Some(COPIED_LABEL),
+            Self::CopyFeedUrl => Some(label("item-copy-feed-result")),
             Self::DownloadAlbum
             | Self::AddToPlaylist
             | Self::MusicBrainzLookup
@@ -52,12 +51,24 @@ impl AlbumPageAction {
     /// case (musicindex ADR 0085 R-CASE-1).
     #[must_use]
     pub(crate) fn label(self, kind: ReleaseKind) -> String {
+        use ReleaseKind::{Album, Ep, Single};
+
         match self {
-            Self::DownloadAlbum => format!("Download {}", kind.label()),
-            Self::AddToPlaylist => "Add to Playlist".to_string(),
-            Self::CopyFeedUrl => "Copy Feed URL".to_string(),
-            Self::MusicBrainzLookup => "MusicBrainz Lookup".to_string(),
-            Self::RemoveAlbum => format!("Remove {}…", kind.label()),
+            Self::DownloadAlbum => match kind {
+                Album => label("item-track-download-album"),
+                Ep => label("item-track-download-ep"),
+                Single => label("item-track-download-single"),
+            }
+            .to_owned(),
+            Self::AddToPlaylist => label("library-group-add-to-playlist").to_string(),
+            Self::CopyFeedUrl => label("item-track-copy-feed").to_string(),
+            Self::MusicBrainzLookup => label("item-track-musicbrainz-lookup").to_string(),
+            Self::RemoveAlbum => match kind {
+                Album => label("item-release-remove-album"),
+                Ep => label("item-release-remove-ep"),
+                Single => label("item-release-remove-single"),
+            }
+            .to_owned(),
         }
     }
 
@@ -65,14 +76,24 @@ impl AlbumPageAction {
     /// Decision 5), the same way as [`Self::label`].
     #[must_use]
     pub(crate) fn a11y_label(self, kind: ReleaseKind) -> String {
+        use ReleaseKind::{Album, Ep, Single};
+
         match self {
-            Self::DownloadAlbum => format!("Download this {}", kind.noun()),
-            Self::AddToPlaylist => "Add this album to a playlist".to_string(),
-            Self::CopyFeedUrl => "Copy the feed URL of this album".to_string(),
-            Self::MusicBrainzLookup => {
-                "Look up missing MusicBrainz fields for this album".to_string()
+            Self::DownloadAlbum => match kind {
+                Album => label("item-release-download-accessible-album"),
+                Ep => label("item-release-download-accessible-ep"),
+                Single => label("item-release-download-accessible-single"),
             }
-            Self::RemoveAlbum => format!("Remove this {} from the Library", kind.noun()),
+            .to_owned(),
+            Self::AddToPlaylist => label("item-album-add-playlist-accessible").to_string(),
+            Self::CopyFeedUrl => label("item-album-copy-feed-accessible").to_string(),
+            Self::MusicBrainzLookup => label("item-album-musicbrainz-accessible").to_string(),
+            Self::RemoveAlbum => match kind {
+                Album => label("item-release-remove-accessible-album"),
+                Ep => label("item-release-remove-accessible-ep"),
+                Single => label("item-release-remove-accessible-single"),
+            }
+            .to_owned(),
         }
     }
 

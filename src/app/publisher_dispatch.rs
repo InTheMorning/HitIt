@@ -13,6 +13,7 @@
 //! `LibraryApp::name_level_members` at each render. This module sends one
 //! `MusicIndex` name level request for each matched key.
 
+use crate::localization::{label, message};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -109,7 +110,7 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         let Some(content_frame_id) = self.content_list_frame_id() else {
-            self.settings_status = "ContentList frame not found".to_string();
+            self.settings_status = label("item-feed-content-frame-missing").to_string();
             cx.notify();
             return;
         };
@@ -117,7 +118,10 @@ impl TopApp {
             content_frame_id,
             FrameNavigationEntry::PublisherDetail(publisher_feed_guid.clone()),
         ) {
-            self.settings_status = format!("The app could not open the feed page: {error}");
+            self.settings_status = message(
+                "item-feed-open-failed",
+                &[("error", error.to_string().into())],
+            );
         }
         self.fetch_publisher_page(publisher_feed_guid, context, cx);
     }
@@ -368,8 +372,10 @@ impl TopApp {
                 }
             },
             |this, error, cx| {
-                this.settings_status =
-                    format!("The app could not store the image of the artist feed: {error}");
+                this.settings_status = message(
+                    "item-feed-image-store-failed",
+                    &[("error", error.to_string().into())],
+                );
                 cx.notify();
             },
         );
