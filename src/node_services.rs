@@ -205,14 +205,14 @@ impl fmt::Display for NodeError {
             Self::ListIndex(node) => write!(f, "The service list of {node} has no index address."),
             Self::ListBase { node, service } => {
                 let service = match service {
-                    Service::Index => "index",
-                    Service::ImageCache => "image cache",
-                    Service::Lyrics => "lyrics",
-                    Service::Relay => "relay",
+                    Service::Index => "an index",
+                    Service::ImageCache => "an image cache",
+                    Service::Lyrics => "a lyrics",
+                    Service::Relay => "a relay",
                 };
                 write!(
                     f,
-                    "The service list of {node} has a {service} address that is not valid."
+                    "The service list of {node} has {service} address that is not valid."
                 )
             }
             Self::CapabilitiesRequest { index, detail, .. } => {
@@ -436,14 +436,34 @@ pub(crate) fn invalidate_matching_store(path: &Path, settings: &NodeSettings) ->
 }
 
 pub(crate) fn write_default_store(bases: &StoredBases) -> Result<()> {
-    write_stored(&stored_path()?, bases).context("HitIt could not save the service bases.")
+    write_stored(&stored_path()?, bases)
+}
+
+/// A node problem that goes to the Inbox.
+pub(crate) enum NodeNotice {
+    /// The app could not read the service list.
+    Read(NodeError),
+    /// The app could not save the service bases. The error is the cause.
+    Store(anyhow::Error),
+}
+
+/// The English text for the command line. The app uses `node_notice_message`.
+impl fmt::Display for NodeNotice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(error) => fmt::Display::fmt(error, f),
+            Self::Store(error) => {
+                write!(f, "HitIt could not save the service bases: {error:#}")
+            }
+        }
+    }
 }
 
 pub(crate) struct NodeStartup {
     pub(crate) endpoint: MusicIndexEndpoint,
     pub(crate) relay_base: ConfigField<String>,
     pub(crate) stored: Option<StoredBases>,
-    pub(crate) notice: Option<String>,
+    pub(crate) notice: Option<NodeNotice>,
 }
 
 impl NodeStartup {
@@ -479,12 +499,11 @@ impl NodeStartup {
             defer_refresh,
             |bases| {
                 let path = path?;
-                let result = if defer_refresh {
+                if defer_refresh {
                     write_stored(&path, bases)
                 } else {
                     write_stored_if_current(&path, stored.as_ref(), bases)
-                };
-                result.context("HitIt could not save the service bases.")
+                }
             },
         )
     }
@@ -508,12 +527,12 @@ impl NodeStartup {
         ) {
             Resolution::Updated(mut bases) => {
                 bases.read_at = Utc::now();
-                let notice = write(&bases).err().map(|error| format!("{error:#}"));
+                let notice = write(&bases).err().map(NodeNotice::Store);
                 Self::from_stored(Some(bases), settings, notice)
             }
             Resolution::Cached(bases) => Self::from_stored(Some(bases), settings, None),
             Resolution::Failed { retained, error } => {
-                let notice = retained.is_none().then(|| error.to_string());
+                let notice = retained.is_none().then_some(NodeNotice::Read(error));
                 Self::from_stored(retained, settings, notice)
             }
         }
@@ -522,7 +541,7 @@ impl NodeStartup {
     fn from_stored(
         stored: Option<StoredBases>,
         settings: &NodeSettings,
-        notice: Option<String>,
+        notice: Option<NodeNotice>,
     ) -> Self {
         let (endpoint, relay_base) = stored.as_ref().map_or_else(
             || {
@@ -828,7 +847,7 @@ pub(crate) mod tests {
         assert_eq!(startup.endpoint.require().unwrap(), settings.node);
         assert!(startup.stored.is_none());
         assert_eq!(
-            startup.notice.unwrap(),
+            startup.notice.unwrap().to_string(),
             format!(
                 "HitIt could not read the service list of {}: HTTP 503.",
                 settings.node

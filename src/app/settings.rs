@@ -10,6 +10,7 @@ use gpui::{
 use gpui_component::input::InputState;
 
 use crate::config;
+use crate::localization::{label, message};
 use crate::ui::composites::confirmation_dialog::{
     open_confirmation_dialog, ConfirmationDialogDisplay, ConfirmationDialogHandlers,
 };
@@ -32,9 +33,6 @@ use crate::view_models::settings::{
     SettingsAction, SettingsContent, SettingsEffect, SettingsRowControl, SettingsVm,
 };
 use crate::view_models::startup::StartupAvailability;
-
-/// The mpv state text when the background worker cannot run the check.
-const MPV_CHECK_WORKER_ERROR: &str = "the background worker is not available.";
 
 use super::TopApp;
 
@@ -149,7 +147,7 @@ impl TopApp {
     ) {
         let path = self.cfg_path.clone();
         let Some(worker) = self.maintenance_worker.clone() else {
-            self.settings_status = "App could not save the player settings.".into();
+            self.settings_status = label("settings-audio-save-failed").into();
             self.audio_save_error = Some(self.settings_status.clone());
             cx.notify();
             return;
@@ -159,7 +157,10 @@ impl TopApp {
                 Ok(source) => source,
                 Err(error) => {
                     return crate::application::commands::maintenance::CorrectionResult::Failed(
-                        format!("App could not load the player settings: {error:#}"),
+                        message(
+                            "settings-audio-load-failed",
+                            &[("cause", format!("{error:#}").into())],
+                        ),
                     );
                 }
             };
@@ -208,7 +209,7 @@ impl TopApp {
                             this.settings_status = error;
                         }
                         _ => {
-                            this.settings_status = "App could not save the player settings.".into();
+                            this.settings_status = label("settings-audio-save-failed").into();
                             this.audio_save_error = Some(this.settings_status.clone());
                         }
                     }
@@ -216,7 +217,7 @@ impl TopApp {
                 },
             );
         } else {
-            self.settings_status = "App could not save the player settings. Try again.".into();
+            self.settings_status = label("settings-audio-save-retry").into();
             self.audio_save_error = Some(self.settings_status.clone());
             cx.notify();
         }
@@ -224,9 +225,7 @@ impl TopApp {
 
     pub(super) fn check_mpv(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(worker) = self.maintenance_worker.clone() else {
-            self.mpv_status = crate::view_models::audio_setup::MpvStatus::DidNotStart(
-                MPV_CHECK_WORKER_ERROR.into(),
-            );
+            self.mpv_status = crate::view_models::audio_setup::MpvStatus::WorkerUnavailable;
             cx.notify();
             return;
         };
@@ -259,9 +258,7 @@ impl TopApp {
                 },
             );
         } else {
-            self.mpv_status = crate::view_models::audio_setup::MpvStatus::DidNotStart(
-                MPV_CHECK_WORKER_ERROR.into(),
-            );
+            self.mpv_status = crate::view_models::audio_setup::MpvStatus::WorkerUnavailable;
             cx.notify();
         }
     }
@@ -321,10 +318,12 @@ impl TopApp {
         }
     }
 
-    pub(super) fn record_node_notice(&mut self, notice: String) {
+    pub(super) fn record_node_notice(&mut self, notice: crate::node_services::NodeNotice) {
         use crate::view_models::app_events::{AppEvent, AppEventOwner};
-        self.app_events
-            .record(AppEvent::now(AppEventOwner::NodeServices, notice));
+        self.app_events.record(AppEvent::now(
+            AppEventOwner::NodeServices,
+            crate::view_models::settings::node_notice_message(notice),
+        ));
     }
 
     pub(super) fn apply_service_bases(
@@ -333,7 +332,7 @@ impl TopApp {
         cx: &mut Context<Self>,
     ) {
         if let Err(error) = crate::node_services::write_default_store(bases) {
-            self.record_node_notice(format!("{error:#}"));
+            self.record_node_notice(crate::node_services::NodeNotice::Store(error));
         }
         self.set_service_bases(bases.endpoint(), Ok(bases.services.relay.clone()), cx);
     }
@@ -437,7 +436,7 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
         navigation.push(
             crate::ui::composites::maintenance_page::PageMenu::new(
                 "diagnostics-page-menu",
-                SettingsVm::DIAGNOSTIC_MENU,
+                SettingsVm::diagnostic_menu(),
                 app.settings.diagnostic_navigation(),
                 callback.clone(),
             )
@@ -487,7 +486,7 @@ pub(super) fn render_settings(app: &mut TopApp, cx: &mut Context<TopApp>) -> Any
         }
     }
     if app.settings.editable() {
-        content.push(settings_message(SettingsVm::SAVE_SCOPE, cx));
+        content.push(settings_message(SettingsVm::save_scope(), cx));
         content.push(settings_actions(
             app.settings
                 .edit_actions(correction_idle, &app.endpoint_input.read(cx).value()),
@@ -588,7 +587,7 @@ fn settings_content_row(
         SettingsContent::FlacPath => {
             let path = app.flac_path_input.read(cx).value().to_string();
             let path = if path.is_empty() {
-                "Not set".to_owned()
+                label("settings-converter-path-unset").to_owned()
             } else {
                 path
             };
@@ -635,8 +634,8 @@ fn settings_top_rows(
         return vec![settings_heading(app.settings.selected().label(), cx)];
     }
     vec![
-        settings_heading(crate::view_models::audio_setup::FIRST_START_TITLE, cx),
-        settings_message(crate::view_models::audio_setup::FIRST_START_TEXT, cx),
+        settings_heading(crate::view_models::audio_setup::first_start_title(), cx),
+        settings_message(crate::view_models::audio_setup::first_start_text(), cx),
         settings_actions(SettingsVm::first_start_continue(), callback, cx),
     ]
 }
@@ -669,8 +668,8 @@ fn audio_settings_control(
                     vec![crate::view_models::settings::SettingsActionDisplay {
                         action: SettingsAction::CheckMpv,
                         id: "audio-check-mpv".into(),
-                        label: "Check again".into(),
-                        a11y_label: "Check again whether mpv is installed".into(),
+                        label: label("settings-mpv-check-again").into(),
+                        a11y_label: label("settings-mpv-check-accessible").into(),
                         availability: StartupAvailability::Available,
                         selected: false,
                     }],
@@ -698,8 +697,8 @@ fn audio_test_sound_control(
             vec![crate::view_models::settings::SettingsActionDisplay {
                 action: SettingsAction::PlayTestSound,
                 id: "audio-test-sound".into(),
-                label: "Play test sound".into(),
-                a11y_label: "Play test sound".into(),
+                label: label("settings-test-play").into(),
+                a11y_label: label("settings-test-play").into(),
                 availability: StartupAvailability::Available,
                 selected: false,
             }],
@@ -721,11 +720,16 @@ fn audio_test_sound_control(
                             "audio-test-no"
                         }
                         .into(),
-                        label: if heard { "Yes" } else { "No" }.into(),
-                        a11y_label: if heard {
-                            "Yes, I heard the test sound"
+                        label: if heard {
+                            label("settings-test-yes")
                         } else {
-                            "No, I did not hear the test sound"
+                            label("settings-test-no")
+                        }
+                        .into(),
+                        a11y_label: if heard {
+                            label("settings-test-yes-accessible")
+                        } else {
+                            label("settings-test-no-accessible")
                         }
                         .into(),
                         availability: StartupAvailability::Available,
@@ -735,7 +739,7 @@ fn audio_test_sound_control(
             return gpui::div()
                 .flex()
                 .flex_col()
-                .child(settings_message("Did you hear the test sound?", cx))
+                .child(settings_message(label("settings-test-question"), cx))
                 .child(settings_actions(answers.to_vec(), callback, cx))
                 .into_any_element();
         }

@@ -579,7 +579,7 @@ impl Host {
                 match page {
                     Page::Diagnostics => PageMenu::new(
                         "fit-page",
-                        SettingsVm::DIAGNOSTIC_MENU,
+                        SettingsVm::diagnostic_menu(),
                         self.app.read(cx).settings.diagnostic_navigation(),
                         Rc::new(|_, _, _| {}),
                     )

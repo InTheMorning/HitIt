@@ -16,7 +16,7 @@ use crate::db;
 use crate::playback::NowPlayingUpdate;
 use crate::playback_driver::{test_sound, tone, PlaybackDriver};
 use crate::playback_owner::PlaybackOwner;
-use crate::view_models::audio_setup::NO_SOUND_REASON;
+use crate::view_models::audio_setup::no_sound_reason;
 
 type SharedConnection = Arc<Mutex<Connection>>;
 type SharedPlaybackOwner<D> = Arc<Mutex<PlaybackOwner<D>>>;
@@ -555,7 +555,7 @@ where
     fn execute(self, context: &CommandContext) -> CommandResult<Self::Output> {
         ensure_not_cancelled(context)?;
         if self.config.driver == PlaybackDriverConfig::Null {
-            return Err(playback_error(NO_SOUND_REASON));
+            return Err(playback_error(no_sound_reason()));
         }
         let tone = tone::write_test_tone(&self.tone_directory).map_err(playback_error)?;
         let driver = (self.make_driver)(&self.config).map_err(playback_error)?;
@@ -776,7 +776,7 @@ mod tests {
             &CommandContext::next(),
         );
         assert!(
-            matches!(result, Err(CommandError::Playback(message)) if message == NO_SOUND_REASON)
+            matches!(result, Err(CommandError::Playback(message)) if message == "No sound is selected. Select a player in Settings, Audio.")
         );
     }
 

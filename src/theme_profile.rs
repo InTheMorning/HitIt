@@ -44,15 +44,4 @@ impl ThemeProfile {
             Self::HighContrastLight => "high-contrast-light",
         }
     }
-
-    #[must_use]
-    pub const fn settings_label(self) -> &'static str {
-        match self {
-            Self::System => "System",
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-            Self::HighContrastDark => "High Contrast Dark",
-            Self::HighContrastLight => "High Contrast Light",
-        }
-    }
 }

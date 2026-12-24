@@ -4,31 +4,23 @@
 //! A change of `playback.driver` or `playback.mpv_path` clears the result.
 
 use crate::config::PlaybackConfig;
+use crate::localization::{label, message};
 use crate::view_models::queue_now_playing::TransportState;
 
 /// The reason that a Show Play and the test sound give with the `null` driver.
-pub(crate) const NO_SOUND_REASON: &str =
-    "No sound is selected. Select a player in Settings, Audio.";
-
-/// The reason that the test sound gives while the Show plays or is paused.
-pub(crate) const TEST_SOUND_SHOW_ACTIVE_REASON: &str =
-    "The test sound is not available while the Show plays or is paused. Stop the Show first.";
-
-/// The reason that the test sound gives while an earlier test sound runs.
-pub(crate) const TEST_SOUND_RUNNING_REASON: &str = "The test sound is already playing.";
-/// The help of ADR 0104 Decision 3 item 4 when mpv is not installed.
-pub(crate) const MPV_MISSING_HELP: &str = "mpv is a free program that plays audio. HitIt needs it for sound. Install mpv with the software tool of your system, then select Check again.";
-
-/// The help of ADR 0104 Decision 4 item 4 after the answer "No".
-pub(crate) const NOT_HEARD_HELP: &str =
-    "Check the volume, the system output device and the mpv state.";
+pub(crate) fn no_sound_reason() -> &'static str {
+    label("settings-audio-no-sound-reason")
+}
 
 /// The title of the group "Audio" at the first start (ADR 0104 Decision 5).
-pub(crate) const FIRST_START_TITLE: &str = "Set up sound";
+pub(crate) fn first_start_title() -> &'static str {
+    label("settings-audio-first-start-title")
+}
 
 /// The text of the group "Audio" at the first start (ADR 0104 Decision 5).
-pub(crate) const FIRST_START_TEXT: &str =
-    "HitIt plays your show through a player program on this computer.";
+pub(crate) fn first_start_text() -> &'static str {
+    label("settings-audio-first-start-text")
+}
 
 /// The state of mpv in the group "Audio" (ADR 0104 Decision 3 item 3).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -42,6 +34,8 @@ pub(crate) enum MpvStatus {
     Missing,
     /// mpv did not start or did not answer `ping`. The text is the error.
     DidNotStart(String),
+    /// The background worker is unavailable.
+    WorkerUnavailable,
 }
 
 impl MpvStatus {
@@ -62,16 +56,26 @@ impl MpvStatus {
     /// The text of the state row.
     pub(crate) fn label(&self) -> String {
         match self {
-            Self::Unchecked => "The app checks mpv.".into(),
-            Self::Installed(version) => format!("mpv is installed: {version}"),
-            Self::Missing => format!("mpv is not installed. {MPV_MISSING_HELP}"),
-            Self::DidNotStart(error) => format!("mpv did not start: {error}"),
+            Self::Unchecked => label("settings-mpv-unchecked").into(),
+            Self::Installed(version) => message(
+                "settings-mpv-installed",
+                &[("version", version.as_str().into())],
+            ),
+            Self::Missing => label("settings-mpv-missing").into(),
+            Self::DidNotStart(error) => message(
+                "settings-mpv-start-failed",
+                &[("cause", error.as_str().into())],
+            ),
+            Self::WorkerUnavailable => label("settings-mpv-worker-unavailable").into(),
         }
     }
 
     /// True when the row shows "Check again".
     pub(crate) const fn offers_check_again(&self) -> bool {
-        matches!(self, Self::Missing | Self::DidNotStart(_))
+        matches!(
+            self,
+            Self::Missing | Self::DidNotStart(_) | Self::WorkerUnavailable
+        )
     }
 }
 
@@ -123,12 +127,12 @@ pub(crate) enum TestSoundDisplay {
 impl TestSoundOutcome {
     /// Gives what the test sound row shows for this result.
     #[must_use]
-    pub(crate) const fn display(self) -> TestSoundDisplay {
+    pub(crate) fn display(self) -> TestSoundDisplay {
         match self {
             Self::NotTested => TestSoundDisplay::Play,
             Self::Played => TestSoundDisplay::Question,
-            Self::Heard => TestSoundDisplay::ResultAndPlay("You heard the test sound."),
-            Self::NotHeard => TestSoundDisplay::ResultAndPlay(NOT_HEARD_HELP),
+            Self::Heard => TestSoundDisplay::ResultAndPlay(label("settings-test-heard")),
+            Self::NotHeard => TestSoundDisplay::ResultAndPlay(label("settings-test-not-heard")),
         }
     }
 }
@@ -152,10 +156,10 @@ impl TestSoundState {
     /// or while another test sound runs.
     pub(crate) fn begin(&mut self, show: TransportState) -> Result<(), &'static str> {
         if show.is_active() {
-            return Err(TEST_SOUND_SHOW_ACTIVE_REASON);
+            return Err(label("settings-test-active-refusal"));
         }
         if self.running {
-            return Err(TEST_SOUND_RUNNING_REASON);
+            return Err(label("settings-test-running-refusal"));
         }
         self.running = true;
         Ok(())
@@ -225,7 +229,9 @@ mod tests {
         );
         assert_eq!(
             TestSoundOutcome::NotHeard.display(),
-            TestSoundDisplay::ResultAndPlay(NOT_HEARD_HELP)
+            TestSoundDisplay::ResultAndPlay(
+                "Check the volume, the system output device and the mpv state."
+            )
         );
     }
 
@@ -237,7 +243,7 @@ mod tests {
         )));
         assert_eq!(status, MpvStatus::Missing);
         assert!(status.label().starts_with("mpv is not installed. "));
-        assert!(status.label().contains(MPV_MISSING_HELP));
+        assert_eq!(status.label(), "mpv is not installed. mpv is a free program that plays audio. HitIt needs it for sound. Install mpv with the software tool of your system, then select Check again.");
         assert!(status.offers_check_again());
         let found = MpvStatus::from_ping(Ok(Some("mpv 0.40.0".into())));
         assert_eq!(found.label(), "mpv is installed: mpv 0.40.0");
@@ -256,6 +262,16 @@ mod tests {
     }
 
     #[test]
+    fn adr_0162_mpv_worker_error_gives_the_complete_message() {
+        let status = MpvStatus::WorkerUnavailable;
+        assert_eq!(
+            status.label(),
+            "mpv did not start: the background worker is not available."
+        );
+        assert!(status.offers_check_again());
+    }
+
+    #[test]
     fn only_a_start_that_wrote_the_configuration_opens_set_up_sound() {
         assert_eq!(StartPage::for_start(true), StartPage::SetUpSound);
         assert_eq!(StartPage::for_start(false), StartPage::Music);
@@ -269,7 +285,7 @@ mod tests {
             TransportState::Paused,
         ] {
             let mut sound = TestSoundState::default();
-            assert_eq!(sound.begin(state), Err(TEST_SOUND_SHOW_ACTIVE_REASON));
+            assert_eq!(sound.begin(state), Err("The test sound is not available while the Show plays or is paused. Stop the Show first."));
             assert!(!sound.running);
         }
         for state in [
@@ -287,7 +303,7 @@ mod tests {
         sound.begin(TransportState::Stopped).unwrap();
         assert_eq!(
             sound.begin(TransportState::Stopped),
-            Err(TEST_SOUND_RUNNING_REASON)
+            Err("The test sound is already playing.")
         );
         sound.fail();
         assert_eq!(sound.begin(TransportState::Stopped), Ok(()));

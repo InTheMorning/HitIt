@@ -163,7 +163,7 @@ impl RenderOnce for SettingsBars {
                     .pt(Spacing::MD.scaled(cx))
                     .child(
                         div()
-                            .child(settings_heading(SettingsVm::TITLE, cx))
+                            .child(settings_heading(SettingsVm::title(), cx))
                             .debug_selector(|| "settings-title".to_owned()),
                     )
                     .children(page_status.map(|status| settings_message(status, cx)))
@@ -458,7 +458,7 @@ mod tests {
                     settings_tab_row(vm.group_control(), &callback),
                     vec![PageMenu::new(
                         "test-diagnostics-menu",
-                        SettingsVm::DIAGNOSTIC_MENU,
+                        SettingsVm::diagnostic_menu(),
                         vm.diagnostic_navigation(),
                         callback,
                     )

@@ -42,11 +42,11 @@ pub(crate) use crate::application::capability_recovery::{
 /// The `null` driver plays no sound, so the Show does not start with it (ADR 0104
 /// Decision 2). The Show state does not become "Starting" in that case.
 #[must_use]
-pub(crate) const fn show_play_refusal(driver_is_live: bool) -> Option<&'static str> {
+pub(crate) fn show_play_refusal(driver_is_live: bool) -> Option<&'static str> {
     if driver_is_live {
         None
     } else {
-        Some(crate::view_models::audio_setup::NO_SOUND_REASON)
+        Some(crate::view_models::audio_setup::no_sound_reason())
     }
 }
 

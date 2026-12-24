@@ -4,6 +4,7 @@
 
 use crate::application::capability::ExecutionUnavailable;
 use crate::application::errors::command::CommandError;
+use crate::localization::{label, message};
 
 use super::library::{LibraryTrackRowVm, LibraryTree};
 use super::startup::StartupAvailability;
@@ -93,8 +94,11 @@ impl CachedFilesVm {
                                 title: title.clone(),
                             },
                             id: format!("del-cached-{}", track.id),
-                            label: "Delete…",
-                            a11y_label: format!("Delete cached file for {title}"),
+                            label: label("settings-cache-delete-open"),
+                            a11y_label: message(
+                                "settings-cache-delete-open-accessible",
+                                &[("title", title.as_str().into())],
+                            ),
                             availability: if execution.is_ok() && path.is_some() {
                                 StartupAvailability::Available
                             } else {
@@ -116,8 +120,8 @@ impl CachedFilesVm {
         self.has_files().then(|| CachedFileActionDisplay {
             action: CachedFileAction::DeleteAll,
             id: "delete-all-cached-settings".into(),
-            label: "Delete All Cached…",
-            a11y_label: "Delete all cached music files".into(),
+            label: label("settings-cache-delete-all-open"),
+            a11y_label: label("settings-cache-delete-all-open-accessible").into(),
             availability: if execution.is_ok() {
                 StartupAvailability::Available
             } else {
@@ -132,10 +136,17 @@ impl CachedFilesVm {
         action: &CachedFileAction,
         audio_cache_dir: &std::path::Path,
     ) -> Option<CachedFileDeleteConfirmation> {
-        let (title, confirm_label, paths) = match action {
+        let (title, confirm_a11y_label, confirm_label, paths) = match action {
             CachedFileAction::Delete { path, title } => (
-                format!("Delete the cached file of \"{title}\"?"),
-                "Delete",
+                message(
+                    "settings-cache-delete-title",
+                    &[("title", title.as_str().into())],
+                ),
+                message(
+                    "settings-cache-delete-accessible",
+                    &[("title", title.as_str().into())],
+                ),
+                label("settings-cache-delete"),
                 vec![path.clone()],
             ),
             CachedFileAction::DeleteAll => {
@@ -148,21 +159,25 @@ impl CachedFilesVm {
                     .filter_map(|track| track.local_path.as_ref())
                     .map(|path| path.resolve(audio_cache_dir).display().to_string())
                     .collect();
-                let noun = if paths.len() == 1 { "file" } else { "files" };
-                let title = format!("Delete {} cached {noun}?", paths.len());
-                (title, "Delete All", paths)
+                let values = [("count", paths.len().into())];
+                (
+                    message("settings-cache-delete-all-title", &values),
+                    message("settings-cache-delete-all-accessible", &values),
+                    label("settings-cache-delete-all"),
+                    paths,
+                )
             }
         };
         if paths.iter().all(String::is_empty) {
             return None;
         }
         Some(CachedFileDeleteConfirmation {
-            confirm_a11y_label: title.trim_end_matches('?').to_owned(),
+            confirm_a11y_label,
             title,
-            message: "You cannot undo this. To use the music again, download it again.",
+            message: label("settings-cache-delete-message"),
             cancel_button_id: "cached-delete-cancel",
-            cancel_label: "Cancel",
-            cancel_a11y_label: "Keep the cached files",
+            cancel_label: label("show-dialog-cancel"),
+            cancel_a11y_label: label("settings-cache-delete-cancel-accessible"),
             confirm_button_id: "cached-delete-confirm",
             confirm_label,
             paths,
@@ -182,30 +197,26 @@ impl CachedFilesVm {
 
     pub(crate) fn title(&self) -> String {
         self.count.map_or_else(
-            || "Cached files".into(),
-            |count| format!("Cached files ({count})"),
+            || label("settings-field-cached-files").into(),
+            |count| message("settings-cache-count", &[("count", count.into())]),
         )
     }
 
     pub(crate) fn status(&self) -> Option<String> {
-        let message = match self.state {
-            LoadState::NotRequested => "App has not read the cached-file list.",
-            LoadState::Loading => "App is reading the cached-file list.",
-            LoadState::Unavailable => {
-                "App could not read the cached-file list because background tools are unavailable. Choose Check again in Diagnostics, Background tools."
-            }
-            LoadState::Failed => {
-                "App could not read the cached-file list from the database. Reopen Settings to try again."
-            }
-            LoadState::Ready if !self.has_files() => "No cached files.",
-            LoadState::Ready => return None,
+        let retained = self.count.is_some();
+        let text = match (&self.state, retained) {
+            (LoadState::NotRequested, true) => label("settings-cache-not-read-retained"),
+            (LoadState::NotRequested, false) => label("settings-cache-not-read"),
+            (LoadState::Loading, true) => label("settings-cache-loading-retained"),
+            (LoadState::Loading, false) => label("settings-cache-loading"),
+            (LoadState::Unavailable, true) => label("settings-cache-unavailable-retained"),
+            (LoadState::Unavailable, false) => label("settings-cache-unavailable"),
+            (LoadState::Failed, true) => label("settings-cache-failed-retained"),
+            (LoadState::Failed, false) => label("settings-cache-failed"),
+            (LoadState::Ready, _) if !self.has_files() => label("settings-cache-empty"),
+            (LoadState::Ready, _) => return None,
         };
-        let retained = if self.count.is_some() && self.state != LoadState::Ready {
-            " App is showing the last loaded list."
-        } else {
-            ""
-        };
-        Some(format!("{message}{retained}"))
+        Some(text.into())
     }
 
     pub(crate) fn invalidate(&mut self) {
@@ -279,6 +290,88 @@ mod tests {
                     tracks,
                 }],
             }],
+        }
+    }
+
+    #[test]
+    fn adr_0162_cached_file_counts_and_confirmation_text() {
+        let dir = std::path::Path::new("/cache");
+        let mut vm = CachedFilesVm::default();
+        let files = [(1, "a/1.mp3"), (2, "a/2.mp3")];
+        for (count, title, confirmation) in [
+            (0, "Cached files (0)", None),
+            (
+                1,
+                "Cached files (1)",
+                Some(("Delete 1 cached file?", "Delete 1 cached file")),
+            ),
+            (
+                2,
+                "Cached files (2)",
+                Some(("Delete 2 cached files?", "Delete 2 cached files")),
+            ),
+        ] {
+            vm.invalidate();
+            assert!(vm.begin_load());
+            vm.complete(Ok((count, tree(&files[..count]))));
+            assert_eq!(vm.title(), title);
+            let display = vm.delete_confirmation(&CachedFileAction::DeleteAll, dir);
+            assert_eq!(
+                display
+                    .as_ref()
+                    .map(|display| (display.title.as_str(), display.confirm_a11y_label.as_str())),
+                confirmation
+            );
+        }
+        let rows = vm.rows(dir, Ok(()));
+        let Some(CachedFileRow::Track { title, delete }) = rows.last() else {
+            panic!("the last row is a track");
+        };
+        let display = vm.delete_confirmation(&delete.action, dir).unwrap();
+        assert_eq!(delete.a11y_label, format!("Delete cached file for {title}"));
+        assert_eq!(
+            display.title,
+            format!("Delete the cached file of \"{title}\"?")
+        );
+        assert_eq!(
+            display.confirm_a11y_label,
+            format!("Delete the cached file of \"{title}\"")
+        );
+
+        vm.invalidate();
+        assert!(vm.begin_load());
+        vm.complete(Ok((1_000, LibraryTree::default())));
+        assert_eq!(vm.title(), "Cached files (1,000)");
+    }
+
+    #[test]
+    fn adr_0162_cache_status_has_complete_text_for_each_form() {
+        for (state, initial, retained) in [
+            (
+                LoadState::NotRequested,
+                "App has not read the cached-file list.",
+                "App has not read the cached-file list. App is showing the last loaded list.",
+            ),
+            (
+                LoadState::Loading,
+                "App is reading the cached-file list.",
+                "App is reading the cached-file list. App is showing the last loaded list.",
+            ),
+            (
+                LoadState::Unavailable,
+                "App could not read the cached-file list because background tools are unavailable. Choose Check again in Diagnostics, Background tools.",
+                "App could not read the cached-file list because background tools are unavailable. Choose Check again in Diagnostics, Background tools. App is showing the last loaded list.",
+            ),
+            (
+                LoadState::Failed,
+                "App could not read the cached-file list from the database. Reopen Settings to try again.",
+                "App could not read the cached-file list from the database. Reopen Settings to try again. App is showing the last loaded list.",
+            ),
+        ] {
+            let mut vm = CachedFilesVm { state, ..CachedFilesVm::default() };
+            assert_eq!(vm.status().as_deref(), Some(initial));
+            vm.count = Some(0);
+            assert_eq!(vm.status().as_deref(), Some(retained));
         }
     }
 

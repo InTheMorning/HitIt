@@ -4,13 +4,78 @@
 
 use musicindex_node::Service;
 
-use crate::config::UiScale;
-use crate::node_services::{NodeError, NodeSettings, StoredBases};
+use crate::config::{PlaybackDriver, UiScale};
+use crate::localization::{label, message};
+use crate::node_services::{NodeError, NodeNotice, NodeSettings, StoredBases};
 use crate::theme_profile::ThemeProfile;
 
 use super::form_field::{form_can_submit, FormFieldLabel, RequiredFieldState};
 use super::maintenance::{MaintenanceView, PageChoice};
 use super::startup::StartupAvailability;
+
+/// Gives the Settings and Inbox text for a node error.
+pub(crate) fn node_error_message(error: &NodeError) -> String {
+    match error {
+        NodeError::Scheme(_) => label("settings-node-error-scheme").into(),
+        NodeError::Form(_) => label("settings-node-error-form").into(),
+        NodeError::NotPrivate(_) => label("settings-node-error-not-private").into(),
+        NodeError::ListRequest { node, detail } => message(
+            "settings-node-error-list-request",
+            &[
+                ("node", node.as_str().into()),
+                ("cause", detail.as_str().into()),
+            ],
+        ),
+        NodeError::ListJson(node) => message(
+            "settings-node-error-list-json",
+            &[("node", node.as_str().into())],
+        ),
+        NodeError::ListVersion(node) => message(
+            "settings-node-error-list-version",
+            &[("node", node.as_str().into())],
+        ),
+        NodeError::ListIndex(node) => message(
+            "settings-node-error-list-index",
+            &[("node", node.as_str().into())],
+        ),
+        NodeError::ListBase { node, service } => {
+            let values = [("node", node.as_str().into())];
+            match service {
+                Service::Index => message("settings-node-error-list-base-index", &values),
+                Service::ImageCache => {
+                    message("settings-node-error-list-base-image-cache", &values)
+                }
+                Service::Lyrics => message("settings-node-error-list-base-lyrics", &values),
+                Service::Relay => message("settings-node-error-list-base-relay", &values),
+            }
+        }
+        NodeError::CapabilitiesRequest { index, detail, .. } => message(
+            "settings-node-error-capabilities-request",
+            &[
+                ("index", index.as_str().into()),
+                ("cause", detail.as_str().into()),
+            ],
+        ),
+        NodeError::CapabilitiesStatus { index, status, .. } => message(
+            "settings-node-error-capabilities-status",
+            &[
+                ("index", index.as_str().into()),
+                ("status", status.to_string().into()),
+            ],
+        ),
+    }
+}
+
+/// Gives the Inbox text for a node notice.
+pub(crate) fn node_notice_message(notice: NodeNotice) -> String {
+    match notice {
+        NodeNotice::Read(error) => node_error_message(&error),
+        NodeNotice::Store(error) => message(
+            "settings-node-store-error",
+            &[("cause", format!("{error:#}").into())],
+        ),
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum SettingsGroup {
@@ -43,66 +108,66 @@ impl SettingsGroup {
         }
     }
 
-    const fn a11y_label(self) -> &'static str {
+    fn a11y_label(self) -> &'static str {
         match self {
-            Self::General => "Show General settings",
-            Self::Audio => "Show Audio settings",
-            Self::Library => "Show Library settings",
-            Self::Studio => "Show Studio settings",
-            Self::Diagnostics => "Show Diagnostics tools",
+            Self::General => label("settings-tab-general-accessible"),
+            Self::Audio => label("settings-tab-audio-accessible"),
+            Self::Library => label("settings-tab-library-accessible"),
+            Self::Studio => label("settings-tab-studio-accessible"),
+            Self::Diagnostics => label("settings-tab-diagnostics-accessible"),
         }
     }
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::General => "General",
-            Self::Audio => "Audio",
-            Self::Library => "Library",
-            Self::Studio => "Studio",
-            Self::Diagnostics => "Diagnostics",
+            Self::General => label("settings-tab-general"),
+            Self::Audio => label("settings-tab-audio"),
+            Self::Library => label("settings-tab-library"),
+            Self::Studio => label("settings-tab-studio"),
+            Self::Diagnostics => label("settings-tab-diagnostics"),
         }
     }
 
     /// The sections and rows of the group (ADR 0093 Decision 7). Diagnostics
     /// holds tools, not settings, so it has no section.
-    pub(crate) const fn sections(self) -> &'static [SettingsSection] {
+    pub(crate) fn sections(self) -> Vec<SettingsSection> {
         use SettingsContent::{CachedFiles, Defaults, FlacPath, MusicDirectory, Scale, Theme};
         match self {
-            Self::General => &[
+            Self::General => vec![
                 SettingsSection {
-                    heading: "Appearance",
+                    heading: label("settings-section-appearance"),
                     rows: &[Scale, Theme],
                 },
                 SettingsSection {
-                    heading: "Defaults",
+                    heading: label("settings-section-defaults"),
                     rows: &[Defaults],
                 },
             ],
-            Self::Audio => &[SettingsSection {
-                heading: "Show player",
+            Self::Audio => vec![SettingsSection {
+                heading: label("settings-section-show-player"),
                 rows: &[
                     SettingsContent::ShowPlayer,
                     SettingsContent::MpvStatus,
                     SettingsContent::TestSound,
                 ],
             }],
-            Self::Library => &[
+            Self::Library => vec![
                 SettingsSection {
-                    heading: "Music Index",
+                    heading: label("settings-section-music-index"),
                     rows: &SettingsContent::NODE_FIELDS,
                 },
                 SettingsSection {
-                    heading: "Files",
+                    heading: label("settings-section-files"),
                     rows: &[MusicDirectory, FlacPath],
                 },
                 // Operator choice, 2026-11-18 (ADR 0093 Decision 7): the audio
                 // cache of ADR 0100 is a Library section, not a Diagnostics page.
                 SettingsSection {
-                    heading: "Audio cache",
+                    heading: label("settings-section-audio-cache"),
                     rows: &[CachedFiles],
                 },
             ],
-            Self::Studio | Self::Diagnostics => &[],
+            Self::Studio | Self::Diagnostics => vec![],
         }
     }
 }
@@ -132,12 +197,12 @@ impl DiagnosticPage {
         Self::Session,
     ];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Database => "Database",
-            Self::Configuration => "Configuration",
-            Self::Background => "Background tools",
-            Self::Session => "App session",
+            Self::Database => label("settings-diagnostic-database"),
+            Self::Configuration => label("settings-diagnostic-configuration"),
+            Self::Background => label("settings-diagnostic-background"),
+            Self::Session => label("settings-diagnostic-session"),
         }
     }
 
@@ -194,7 +259,7 @@ impl SettingsRowControl {
 impl SettingsContent {
     pub(crate) fn form_field_label(self) -> FormFieldLabel {
         if self == Self::NodeAddress {
-            FormFieldLabel::required(self.label(), "Add the node address.")
+            FormFieldLabel::required(self.label(), label("settings-node-required"))
         } else {
             FormFieldLabel::optional(self.label())
         }
@@ -260,41 +325,41 @@ impl SettingsContent {
         }
     }
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Scale => "UI scale",
-            Self::ShowPlayer => "Show player",
-            Self::MpvStatus => "mpv status",
-            Self::TestSound => "Test sound",
-            Self::Theme => "Theme",
-            Self::NodeAddress => "Node address",
-            Self::IndexOverride => "Index override",
-            Self::ImageCacheOverride => "Image cache override",
-            Self::RelayOverride => "Relay override",
-            Self::MusicDirectory => "Music directory",
-            Self::FlacPath => "Audio converter",
-            Self::Defaults => "Default values",
-            Self::BackgroundReports => "Background tools",
-            Self::CachedFiles => "Cached files",
-            Self::SessionMaintenance => "App session",
-            Self::DatabaseTools => "Database tools",
+            Self::Scale => label("settings-field-scale"),
+            Self::ShowPlayer => label("settings-field-player"),
+            Self::MpvStatus => label("settings-field-mpv-status"),
+            Self::TestSound => label("settings-field-test-sound"),
+            Self::Theme => label("settings-field-theme"),
+            Self::NodeAddress => label("settings-field-node-address"),
+            Self::IndexOverride => label("settings-field-index-override"),
+            Self::ImageCacheOverride => label("settings-field-image-cache-override"),
+            Self::RelayOverride => label("settings-field-relay-override"),
+            Self::MusicDirectory => label("settings-field-music-directory"),
+            Self::FlacPath => label("settings-field-converter-path"),
+            Self::Defaults => label("settings-field-defaults"),
+            Self::BackgroundReports => DiagnosticPage::Background.label(),
+            Self::CachedFiles => label("settings-field-cached-files"),
+            Self::SessionMaintenance => DiagnosticPage::Session.label(),
+            Self::DatabaseTools => label("settings-field-database-tools"),
         }
     }
 
-    pub(crate) const fn help(self) -> &'static str {
+    pub(crate) fn help(self) -> &'static str {
         match self {
-            Self::Scale => "Scales the interface. Applies immediately; click Save to persist.",
-            Self::ShowPlayer => "\"No sound\" is for tests only. Nothing plays, and the Show cannot start.",
-            Self::TestSound => "Play a tone to check the speakers.",
-            Self::Theme => "Applies immediately. Click Save to persist.",
-            Self::NodeAddress => "The address of a Music Index node, for example https://musicindex.org.",
-            Self::MusicDirectory => "Current session folder. Open Configuration repair to test and save a different existing folder after ending this session.",
-            Self::FlacPath => "Test FLAC and ffmpeg availability, edit the FLAC executable path, and save it with an original-file backup in Converter setup.",
-            Self::Defaults => "Resets the General and Library settings to the defaults and saves them.",
-            Self::CachedFiles => "Files that a Library removal moved out of the music folder. Delete removes a file for good.",
-            Self::IndexOverride => "HitIt uses this base for Index requests.",
-            Self::ImageCacheOverride => "HitIt stores this base for a later image cache client.",
-            Self::RelayOverride => "HitIt uses this base to create broadcast events.",
+            Self::Scale => label("settings-help-scale"),
+            Self::ShowPlayer => label("settings-help-player"),
+            Self::TestSound => label("settings-help-test-sound"),
+            Self::Theme => label("settings-help-theme"),
+            Self::NodeAddress => label("settings-help-node-address"),
+            Self::MusicDirectory => label("settings-help-music-directory"),
+            Self::FlacPath => label("settings-help-converter-path"),
+            Self::Defaults => label("settings-help-defaults"),
+            Self::CachedFiles => label("settings-help-cached-files"),
+            Self::IndexOverride => label("settings-help-index-override"),
+            Self::ImageCacheOverride => label("settings-help-image-cache-override"),
+            Self::RelayOverride => label("settings-help-relay-override"),
             Self::MpvStatus
             | Self::BackgroundReports
             | Self::SessionMaintenance
@@ -352,16 +417,16 @@ pub(crate) struct UseDefaultsConfirmation {
 /// The confirmation of "Use Defaults…". Only its confirm button resets and
 /// saves the defaults.
 #[must_use]
-pub(crate) const fn use_defaults_confirmation() -> UseDefaultsConfirmation {
+pub(crate) fn use_defaults_confirmation() -> UseDefaultsConfirmation {
     UseDefaultsConfirmation {
-        title: "Use the default settings?",
-        message: "This resets the General and Library settings to the defaults and saves them. You cannot undo this.",
+        title: label("settings-defaults-confirm-title"),
+        message: label("settings-defaults-confirm-body"),
         cancel_button_id: "settings-default-cancel",
-        cancel_label: "Cancel",
-        cancel_a11y_label: "Keep the current settings",
+        cancel_label: label("show-dialog-cancel"),
+        cancel_a11y_label: label("settings-defaults-cancel-accessible"),
         confirm_button_id: "settings-default-confirm",
-        confirm_label: "Use Defaults",
-        confirm_a11y_label: "Reset and save the General and Library defaults",
+        confirm_label: label("settings-defaults-confirm"),
+        confirm_a11y_label: label("settings-defaults-confirm-accessible"),
     }
 }
 
@@ -422,10 +487,15 @@ pub(crate) struct SettingsVm {
 }
 
 impl SettingsVm {
-    pub(crate) const TITLE: &'static str = "Settings";
-    pub(crate) const DIAGNOSTIC_MENU: &'static str = "Choose diagnostics page";
-    pub(crate) const SAVE_SCOPE: &'static str =
-        "Save applies General and Library controls together. Use Defaults resets and saves these controls; core paths use Configuration repair.";
+    pub(crate) fn title() -> &'static str {
+        label("shell-sidebar-settings")
+    }
+    pub(crate) fn diagnostic_menu() -> &'static str {
+        label("settings-diagnostic-menu-accessible")
+    }
+    pub(crate) fn save_scope() -> &'static str {
+        label("settings-save-scope")
+    }
 
     pub(crate) fn version_line() -> String {
         crate::build_values::info().version_line()
@@ -441,8 +511,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::CopyVersion,
             id: "settings-copy-version".into(),
-            label: "Copy".into(),
-            a11y_label: "Copy the version line".into(),
+            label: label("settings-version-copy").into(),
+            a11y_label: label("settings-version-copy-accessible").into(),
             availability: StartupAvailability::Available,
             selected: false,
         }]
@@ -471,7 +541,7 @@ impl SettingsVm {
     }
 
     /// The sections and rows of the selected group.
-    pub(crate) const fn sections(&self) -> &'static [SettingsSection] {
+    pub(crate) fn sections(&self) -> Vec<SettingsSection> {
         self.selected.sections()
     }
 
@@ -566,8 +636,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::OpenRepair,
             id: "settings-configuration-page".into(),
-            label: "Configuration repair".into(),
-            a11y_label: "Open Configuration repair".into(),
+            label: label("settings-configuration-repair").into(),
+            a11y_label: label("settings-configuration-repair-accessible").into(),
             availability: StartupAvailability::Available,
             selected: false,
         }]
@@ -577,8 +647,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::OpenConverter,
             id: "settings-converter".into(),
-            label: super::startup::converter::TITLE.into(),
-            a11y_label: "Open Converter setup to edit and test the FLAC executable path".into(),
+            label: label("settings-converter-setup").into(),
+            a11y_label: label("settings-converter-setup-accessible").into(),
             availability: StartupAvailability::Available,
             selected: false,
         }]
@@ -601,8 +671,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::UseDefaults,
             id: "settings-default".into(),
-            label: "Use Defaults…".into(),
-            a11y_label: "Reset and save General and Library defaults".into(),
+            label: label("settings-defaults-open").into(),
+            a11y_label: label("settings-defaults-open-accessible").into(),
             availability: Self::form_availability(correction_idle && !self.node_checking),
             selected: false,
         }]
@@ -628,8 +698,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::Save,
             id: "settings-save".into(),
-            label: "Save".into(),
-            a11y_label: "Save General and Library settings".into(),
+            label: label("settings-save").into(),
+            a11y_label: label("settings-save-accessible").into(),
             availability,
             selected: false,
         }]
@@ -669,8 +739,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::ResetNode,
             id: "settings-reset-node".into(),
-            label: "Reset".into(),
-            a11y_label: "Reset the node address and overrides".into(),
+            label: label("settings-node-reset").into(),
+            a11y_label: label("settings-node-reset-accessible").into(),
             availability: Self::form_availability(correction_idle && !self.node_checking),
             selected: false,
         }]
@@ -704,7 +774,7 @@ impl SettingsVm {
             Err(error) => {
                 self.node_error = Some((
                     SettingsContent::for_service(error.override_service()),
-                    error.to_string(),
+                    node_error_message(&error),
                 ));
                 None
             }
@@ -715,7 +785,7 @@ impl SettingsVm {
         self.node_checking = false;
         self.node_error = Some((
             SettingsContent::NodeAddress,
-            "HitIt could not check the node. Open HitIt again.".into(),
+            label("settings-node-worker-stopped").into(),
         ));
     }
 
@@ -724,7 +794,8 @@ impl SettingsVm {
     }
 
     pub(crate) fn node_check_message(&self) -> Option<&'static str> {
-        self.node_checking.then_some("Checking the node…")
+        self.node_checking
+            .then_some(label("settings-node-checking"))
     }
 
     pub(crate) fn clear_node_errors(&mut self) {
@@ -754,59 +825,105 @@ impl SettingsVm {
 
     pub(crate) fn scale_choices(current: UiScale) -> Vec<SettingsActionDisplay> {
         [
-            (UiScale::XSmall, "XS", "Extra small"),
-            (UiScale::Small, "S", "Small"),
-            (UiScale::Medium, "M", "Medium"),
-            (UiScale::Large, "L", "Large"),
-            (UiScale::XLarge, "XL", "Extra large"),
+            (
+                UiScale::XSmall,
+                label("settings-scale-xs"),
+                label("settings-scale-xs-accessible"),
+            ),
+            (
+                UiScale::Small,
+                label("settings-scale-s"),
+                label("settings-scale-s-accessible"),
+            ),
+            (
+                UiScale::Medium,
+                label("settings-scale-m"),
+                label("settings-scale-m-accessible"),
+            ),
+            (
+                UiScale::Large,
+                label("settings-scale-l"),
+                label("settings-scale-l-accessible"),
+            ),
+            (
+                UiScale::XLarge,
+                label("settings-scale-xl"),
+                label("settings-scale-xl-accessible"),
+            ),
         ]
         .into_iter()
-        .map(|(scale, label, full_label)| SettingsActionDisplay {
+        .map(|(scale, label, a11y_label)| SettingsActionDisplay {
             action: SettingsAction::SetScale(scale),
             id: format!("ui-scale-{}", scale.as_str()),
             label: label.into(),
-            a11y_label: format!("{full_label} UI scale"),
+            a11y_label: a11y_label.into(),
             availability: StartupAvailability::Available,
             selected: current == scale,
         })
         .collect()
     }
 
+    fn theme_labels(profile: ThemeProfile) -> (&'static str, &'static str) {
+        match profile {
+            ThemeProfile::System => (
+                label("settings-theme-system"),
+                label("settings-theme-system-accessible"),
+            ),
+            ThemeProfile::Dark => (
+                label("settings-theme-dark"),
+                label("settings-theme-dark-accessible"),
+            ),
+            ThemeProfile::Light => (
+                label("settings-theme-light"),
+                label("settings-theme-light-accessible"),
+            ),
+            ThemeProfile::HighContrastDark => (
+                label("settings-theme-high-contrast-dark"),
+                label("settings-theme-high-contrast-dark-accessible"),
+            ),
+            ThemeProfile::HighContrastLight => (
+                label("settings-theme-high-contrast-light"),
+                label("settings-theme-high-contrast-light-accessible"),
+            ),
+        }
+    }
+
     pub(crate) fn theme_choices(current: ThemeProfile) -> Vec<SettingsActionDisplay> {
         ThemeProfile::USER_SELECTABLE
             .into_iter()
-            .map(|profile| SettingsActionDisplay {
-                action: SettingsAction::SetTheme(profile),
-                id: profile.as_str().into(),
-                label: profile.settings_label().into(),
-                a11y_label: format!("{} theme profile", profile.settings_label()),
-                availability: StartupAvailability::Available,
-                selected: current == profile,
+            .map(|profile| {
+                let (label, a11y_label) = Self::theme_labels(profile);
+                SettingsActionDisplay {
+                    action: SettingsAction::SetTheme(profile),
+                    id: profile.as_str().into(),
+                    label: label.into(),
+                    a11y_label: a11y_label.into(),
+                    availability: StartupAvailability::Available,
+                    selected: current == profile,
+                }
             })
             .collect()
     }
 
-    pub(crate) fn player_choices(
-        current: crate::config::PlaybackDriver,
-    ) -> Vec<SettingsActionDisplay> {
+    pub(crate) fn player_choices(current: PlaybackDriver) -> Vec<SettingsActionDisplay> {
         [
             (
-                crate::config::PlaybackDriver::Mpv,
-                "Speakers of this computer (mpv)",
-                "Play the Show through mpv on this computer.",
+                PlaybackDriver::Mpv,
+                label("settings-player-mpv"),
+                label("settings-player-mpv-accessible"),
             ),
             (
-                crate::config::PlaybackDriver::Null,
-                "No sound",
-                "For tests only. Nothing plays, and the Show cannot start.",
+                PlaybackDriver::Null,
+                label("settings-player-null"),
+                label("settings-player-null-accessible"),
             ),
         ]
         .into_iter()
-        .map(|(driver, label, description)| SettingsActionDisplay {
+        .map(|(driver, label, a11y_label)| SettingsActionDisplay {
             action: SettingsAction::SelectDriver(driver),
             id: format!("audio-driver-{}", driver.as_str()),
             label: label.into(),
-            a11y_label: format!("{label}. {description}"),
+            a11y_label: a11y_label.into(),
             availability: StartupAvailability::Available,
             selected: driver == current,
         })
@@ -817,8 +934,8 @@ impl SettingsVm {
         vec![SettingsActionDisplay {
             action: SettingsAction::ContinueFirstStart,
             id: "audio-first-start-continue".into(),
-            label: "Continue".into(),
-            a11y_label: "Continue to Music".into(),
+            label: label("settings-audio-continue").into(),
+            a11y_label: label("settings-audio-continue-accessible").into(),
             availability: StartupAvailability::Available,
             selected: false,
         }]
@@ -827,6 +944,97 @@ impl SettingsVm {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn adr_0162_settings_node_errors_match_english_display() {
+        let node = "https://node.example";
+        let index = "https://index.example";
+        for error in [
+            NodeError::Scheme(None),
+            NodeError::Form(Some(Service::Index)),
+            NodeError::NotPrivate(Some(Service::Relay)),
+            NodeError::ListRequest {
+                node: node.into(),
+                detail: "connection refused".into(),
+            },
+            NodeError::ListJson(node.into()),
+            NodeError::ListVersion(node.into()),
+            NodeError::ListIndex(node.into()),
+            NodeError::ListBase {
+                node: node.into(),
+                service: Service::Index,
+            },
+            NodeError::ListBase {
+                node: node.into(),
+                service: Service::ImageCache,
+            },
+            NodeError::ListBase {
+                node: node.into(),
+                service: Service::Lyrics,
+            },
+            NodeError::ListBase {
+                node: node.into(),
+                service: Service::Relay,
+            },
+            NodeError::CapabilitiesRequest {
+                index: index.into(),
+                detail: "connection refused".into(),
+                index_override: false,
+            },
+            NodeError::CapabilitiesStatus {
+                index: index.into(),
+                status: 503,
+                index_override: true,
+            },
+        ] {
+            let expected = error.to_string();
+            assert_eq!(node_error_message(&error), expected);
+            assert_eq!(node_notice_message(NodeNotice::Read(error)), expected);
+        }
+        let notice = NodeNotice::Store(anyhow::anyhow!("permission denied"));
+        let expected = "HitIt could not save the service bases: permission denied";
+        assert_eq!(notice.to_string(), expected);
+        assert_eq!(node_notice_message(notice), expected);
+    }
+
+    #[test]
+    fn adr_0162_settings_choices_have_complete_accessible_names() {
+        assert_eq!(
+            SettingsVm::scale_choices(UiScale::Medium)
+                .into_iter()
+                .map(|choice| choice.a11y_label)
+                .collect::<Vec<_>>(),
+            [
+                "Extra small UI scale",
+                "Small UI scale",
+                "Medium UI scale",
+                "Large UI scale",
+                "Extra large UI scale"
+            ],
+        );
+        assert_eq!(
+            SettingsVm::theme_choices(ThemeProfile::Dark)
+                .into_iter()
+                .map(|choice| choice.a11y_label)
+                .collect::<Vec<_>>(),
+            [
+                "System theme profile",
+                "Dark theme profile",
+                "Light theme profile",
+                "High Contrast Dark theme profile",
+                "High Contrast Light theme profile"
+            ],
+        );
+        assert_eq!(
+            SettingsVm::player_choices(PlaybackDriver::Mpv)
+                .into_iter()
+                .map(|choice| choice.a11y_label)
+                .collect::<Vec<_>>(),
+            [
+                "Speakers of this computer (mpv). Play the Show through mpv on this computer.",
+                "No sound. For tests only. Nothing plays, and the Show cannot start.",
+            ],
+        );
+    }
 
     #[test]
     fn adr_0130_node_check_keeps_saved_fields_after_a_bad_list_or_index_status() {
@@ -1008,7 +1216,7 @@ mod tests {
     fn adr_0130_settings_expose_no_lyrics_override() {
         let section = SettingsGroup::Library
             .sections()
-            .iter()
+            .into_iter()
             .find(|section| section.heading == "Music Index")
             .unwrap();
         assert_eq!(section.rows, SettingsContent::NODE_FIELDS);
@@ -1022,7 +1230,7 @@ mod tests {
     fn adr_0130_relay_override_is_last_and_has_its_own_error_row() {
         let section = SettingsGroup::Library
             .sections()
-            .iter()
+            .into_iter()
             .find(|section| section.heading == "Music Index")
             .unwrap();
         assert!(section.rows.ends_with(&[
