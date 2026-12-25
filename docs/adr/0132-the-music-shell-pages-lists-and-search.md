@@ -20,6 +20,7 @@ Accepted - 2026-12-23.
 - Restates: musicindex ADR 0158 R-AGREED-1, R-AGREED-2 items 1 to 4 and R-AGREED-3 items 6 and 7 in Decision 4 and Decision 11.2. The orchestrator session sent this change on 2026-12-21. The type tab "Labels" is now "Backstage". It holds each feed with an agreed role that is not `artist`, also a word that is not a known role. A feed with `artist` and another agreed role is in the two tabs. The crate `musicindex-publisher` (musicindex-lib `7b5fef9`) gives the set and the type label. Decision 11.3 and the page headers keep the known roles only until a subsequent task applies R-AGREED-2 item 6 (open point 1 of [ADR 0126 task 003](../tasks/adr-0126-task-003-the-search-tab-backstage.md)).
 - Restates: musicindex ADR 0057 R-ARTIST-2 and musicindex ADR 0112 R-QUERY-19 and R-QUERY-20 in Decisions 8, 9.1, 10, 11.5, 11.6 and 23. The orchestrator session sent these changes after its audit of 2026-12-22. A release belongs to each of its artist pages, and no page is the main artist ([task 004](../tasks/adr-0126-task-004-a-release-belongs-to-each-of-its-artists.md)). The field list shows Music Index values after `release:` and `host:` ([task 005](../tasks/adr-0126-task-005-release-and-host-values-in-the-field-list.md)). HitIt choices, open for the operator: a single with two or more artist pages joins no singles group, and task 004 gives the read of a feed with no agreed role.
 - Restates: musicindex ADR 0118 R-QUERY-7 items 4 and 7 (musicindex commit `77e6a26`) in Decision 23. The field list opens on typed text only, and each row is one line.
+- Restates: musicindex ADR 0169 R-SINGLES-1 (musicindex commit `8571af7`) in Decision 9.1. The rule did not change. The crate `musicindex-search` now holds it, and HitIt has no copy (R-SINGLES-2).
 
 ## Context
 
@@ -179,6 +180,8 @@ A name that matches exactly one artist feed has no group of its own. Its singles
 ### 9. Releases With The Sort Newest Groups Singles By A Window
 
 #### 9.1 A Window Group Holds The Singles Of One Artist In One Window
+
+musicindex ADR 0169 R-SINGLES-1 owns the group rule of this section, and `musicindex_search::window_groups` applies it. HitIt owns the group key, the window length and Decisions 9.2 to 9.7.
 
 A window group is a set of singles with one `SinglesGroupKey`. The singles of the group have their release date in one window. The release date of a MusicIndex single is its `newest_item_at`. The release date of a Library single is the latest `pub_date` of its tracks, as in the Decision 8 groups. The window length is the setting of Decision 9.7, 14 days by default.
 

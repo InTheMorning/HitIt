@@ -25,6 +25,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use musicindex_search::window_groups::WindowLength;
+
 #[cfg(test)]
 use crate::application::library_removal::LibraryRemovalImpact;
 use crate::application::library_removal::{LibraryRemovalPlan, LibraryRemovalTarget};
@@ -34,7 +36,7 @@ use crate::application::queries::broadcast::{
 use crate::application::queries::stored_values::FeedStoredValues;
 use crate::db::{self, TrackRow};
 use crate::feed_service;
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use crate::metadata::MusicBrainzLookupResult;
 use crate::runtime::TagUpdateSnapshot;
 use crate::view_models::album_page::AlbumNameLinkVm;
@@ -119,7 +121,7 @@ use crate::view_models::text_filter::normalize;
 use crate::view_models::window_group_page::WindowGroupPageVm;
 use crate::view_models::window_groups::{
     group_key as window_group_key, NewReleasesLayout, NewReleasesLayoutItem, ReleasesWindowRows,
-    WindowGroupKey, WindowGroupSource, WindowGroupTileVm, WindowLength,
+    WindowGroupKey, WindowGroupSource, WindowGroupTileVm,
 };
 use crate::view_models::workspace::{
     FrameHeaderActionDisplay, FrameNavigationEntry, MusicDestination, NavigationPathStart,
@@ -1492,7 +1494,9 @@ impl ContentListRowKind {
     /// row names its resolved kind, and a track row names "Track".
     fn badge_label(&self) -> &'static str {
         match self {
-            Self::Release(display) => release_kind_of_feed_result(display).label(),
+            Self::Release(display) => localization::shared_label(
+                release_kind_of_feed_result(display).label(localization::language()),
+            ),
             Self::Track(_) => label("library-row-kind-track"),
         }
     }
@@ -2097,7 +2101,7 @@ impl DestinationListRowVm {
             DestinationListRowTarget::Release(_) => self.release_kind.map(|kind| RowTypeTag {
                 hollow: false,
                 kind: RowTypeKind::Release,
-                word: kind.label().to_owned(),
+                word: kind.label(localization::language()),
             }),
             DestinationListRowTarget::ArtistName(_)
             | DestinationListRowTarget::Publisher(_)

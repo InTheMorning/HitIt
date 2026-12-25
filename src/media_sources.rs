@@ -49,6 +49,20 @@ fn playable() -> PlayableTypes {
     PlayableTypes::Only(PLAYABLE_TYPES.iter().map(ToString::to_string).collect())
 }
 
+/// Gives the bitrate as a whole number, by the rule of `stophammer-parser`.
+fn whole_bitrate(text: &str) -> Option<i64> {
+    let value = text.parse::<f64>().ok()?.round();
+    // The exclusive limit is 2^63, because `f64` cannot hold `i64::MAX`.
+    if !(0.0..9_223_372_036_854_775_808.0).contains(&value) {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the value is rounded and in the range"
+    )]
+    Some(value as i64)
+}
+
 /// Gives the candidates of an RSS item.
 pub(crate) fn item_candidates(item: &rss::Item) -> Vec<MediaCandidate> {
     let attribute = |element: &rss::extension::Extension, name: &str| {
@@ -73,6 +87,13 @@ pub(crate) fn item_candidates(item: &rss::Item) -> Vec<MediaCandidate> {
                 .flatten()
                 .filter_map(|source| attribute(source, "uri"))
                 .collect(),
+            title: attribute(alternate, "title"),
+            bitrate: attribute(alternate, "bitrate").and_then(|value| whole_bitrate(&value)),
+            height: attribute(alternate, "height")
+                .and_then(|value| value.parse().ok())
+                .filter(|height: &i64| *height >= 0),
+            lang: attribute(alternate, "lang"),
+            codecs: attribute(alternate, "codecs"),
             rel: attribute(alternate, "rel"),
             default: attribute(alternate, "default")
                 .is_some_and(|value| value.eq_ignore_ascii_case("true")),
@@ -125,6 +146,12 @@ fn track_candidates(track: &Track) -> Vec<MediaCandidate> {
                     alternate.url.as_deref(),
                     alternate.sources.iter().map(|source| source.uri.as_str()),
                 ),
+                title: alternate.title.clone(),
+                // The decode of `SourceEnclosure` does not read these fields.
+                bitrate: None,
+                height: None,
+                lang: None,
+                codecs: None,
                 rel: alternate.rel.clone(),
                 default: alternate.is_default == Some(true),
             })
@@ -190,6 +217,29 @@ mod tests {
     fn musicindex_adr_0150_enclosure_with_an_empty_type_stays() {
         let item = item(r#"<enclosure url="https://a.test/play?id=1" type="" length="1"/>"#);
         assert_eq!(urls(&item_candidates(&item)), ["https://a.test/play?id=1"]);
+    }
+
+    /// An alternate keeps the facts of its version. A number that is not
+    /// valid gives no value.
+    #[test]
+    fn musicindex_adr_0150_rss_alternate_keeps_its_version_facts() {
+        let facts = |attributes: &str| {
+            let item = item(&format!(
+                r#"<podcast:alternateEnclosure type="audio/ogg" {attributes}><podcast:source uri="https://a.test/1.ogg"/></podcast:alternateEnclosure>"#
+            ));
+            item_candidates(&item).remove(0)
+        };
+        let full = facts(r#"title="High" bitrate="128000.6" height="720" lang="en" codecs="opus""#);
+        assert_eq!(full.title.as_deref(), Some("High"));
+        assert_eq!((full.bitrate, full.height), (Some(128_001), Some(720)));
+        assert_eq!(full.lang.as_deref(), Some("en"));
+        assert_eq!(full.codecs.as_deref(), Some("opus"));
+
+        let invalid = facts(r#"bitrate="-1" height="tall""#);
+        assert_eq!((invalid.bitrate, invalid.height), (None, None));
+        for bitrate in ["NaN", "inf", "1e30", "fast"] {
+            assert_eq!(whole_bitrate(bitrate), None, "{bitrate}");
+        }
     }
 
     #[test]

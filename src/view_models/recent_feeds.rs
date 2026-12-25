@@ -11,12 +11,10 @@
 
 #![warn(clippy::pedantic)]
 
+use musicindex_search::window_groups::EXTRA_PAGE_CAP;
+
 use crate::view_models::releases_everything::Revision;
 use crate::view_models::search_results::{FeedResultDisplay, SearchResultItemId};
-
-/// The largest number of extra pages for one page request (ADR 0086
-/// Decision 5). Five pages of 20 feeds give 100 feeds.
-pub(crate) const EXTRA_PAGE_CAP: usize = 5;
 
 /// Display-ready row for one Recent Feeds item.
 pub(crate) type RecentFeedResultRow = (SearchResultItemId, FeedResultDisplay);

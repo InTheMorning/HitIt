@@ -438,7 +438,10 @@ mod tests {
     /// the "Feed" and "Artist" badges keep their colors.
     #[test]
     fn adr_0098_task_002_label_role_badge_has_the_label_color() {
-        let badge = SearchRowBadge::Roles(agreed_values_label(&["label", "host"]));
+        let badge = SearchRowBadge::Roles(agreed_values_label(
+            &["label", "host"],
+            crate::localization::language(),
+        ));
         assert_eq!(entity_kind_for_badge(&badge), EntityKind::Label);
         assert_eq!(
             entity_kind_for_badge(&SearchRowBadge::Feed),
@@ -452,7 +455,10 @@ mod tests {
 
     #[test]
     fn adr_0126_other_agreed_role_dot_uses_the_muted_text_color() {
-        let badge = SearchRowBadge::Roles(agreed_values_label(&["studio"]));
+        let badge = SearchRowBadge::Roles(agreed_values_label(
+            &["studio"],
+            crate::localization::language(),
+        ));
         assert_eq!(
             entity_kind_for_badge(&badge).fill_token(),
             SemanticColor::SecondaryLabel

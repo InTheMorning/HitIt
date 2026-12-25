@@ -228,7 +228,7 @@ mod tests {
     fn adr_0087_query_parser_r87_1_04_date_that_is_not_correct_is_invalid() {
         match only_field("after:yesterday").value {
             FieldValueState::Invalid(error) => assert_eq!(
-                error.message(),
+                error.message(crate::localization::language()),
                 "after: needs a date, for example 2026-10-01"
             ),
             other => panic!("after:yesterday gives {other:?}"),
@@ -268,7 +268,9 @@ mod tests {
             FieldValue::Kinds(vec![KindValue::Single])
         );
         match only_field("kind:lp").value {
-            FieldValueState::Invalid(error) => assert!(error.message().contains("lp")),
+            FieldValueState::Invalid(error) => assert!(error
+                .message(crate::localization::language())
+                .contains("lp")),
             other => panic!("kind:lp gives {other:?}"),
         }
     }
@@ -659,7 +661,12 @@ mod tests {
         for kind in [KindValue::Album, KindValue::Ep, KindValue::Single] {
             let word = kind.word();
             let resolved = ReleaseKind::resolve(Some(word), 2);
-            assert!(resolved.label().eq_ignore_ascii_case(word), "{word}");
+            assert!(
+                resolved
+                    .label(crate::localization::language())
+                    .eq_ignore_ascii_case(word),
+                "{word}"
+            );
         }
     }
 
@@ -670,7 +677,7 @@ mod tests {
         assert_eq!(errors.len(), 2);
         let tokens = ["after:", "kind:"];
         for ((term, error), token) in errors.iter().zip(tokens) {
-            let message = error.message();
+            let message = error.message(crate::localization::language());
             assert!(!message.is_empty());
             assert!(message.starts_with(token), "{message}");
             assert!(

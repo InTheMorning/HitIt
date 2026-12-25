@@ -430,7 +430,13 @@ impl FieldListVm {
         // that an edit replaces, the name request and the field error
         // (musicindex ADR 0052 R-QUERY-7, ADR 0091). This module adds the
         // names, the marks, the availability and the edits.
-        let list = field_list_rows_with(text, cursor, Library::Present, options);
+        let list = field_list_rows_with(
+            text,
+            cursor,
+            Library::Present,
+            options,
+            localization::language(),
+        );
         let mut rows: Vec<FieldListRowVm> = Vec::new();
         if let Some(range) = list.edit.clone() {
             let add_space = range.end == cursor_term(text, cursor).range.end
@@ -569,12 +575,13 @@ fn field_row(
     } else {
         "available"
     };
+    let values_text = info.values_text(localization::language());
     let a11y_label = match examples.as_slice() {
         [placeholder, runnable] => localization::message(
             "search-field-example-available-accessible",
             &[
                 ("token", info.token.into()),
-                ("description", info.values_text.into()),
+                ("description", values_text.as_str().into()),
                 ("example", placeholder.text.as_str().into()),
                 ("runnable", runnable.text.as_str().into()),
                 ("status", status.into()),
@@ -584,7 +591,7 @@ fn field_row(
             "search-field-placeholder-accessible",
             &[
                 ("token", info.token.into()),
-                ("description", info.values_text.into()),
+                ("description", values_text.as_str().into()),
                 ("example", example.text.as_str().into()),
                 ("status", status.into()),
             ],
@@ -593,7 +600,7 @@ fn field_row(
             "search-field-example-accessible",
             &[
                 ("token", info.token.into()),
-                ("description", info.values_text.into()),
+                ("description", values_text.as_str().into()),
                 ("example", example.text.as_str().into()),
                 ("status", status.into()),
             ],
@@ -602,7 +609,7 @@ fn field_row(
             "search-field-accessible",
             &[
                 ("token", info.token.into()),
-                ("description", info.values_text.into()),
+                ("description", values_text.as_str().into()),
                 ("status", status.into()),
             ],
         ),
@@ -612,7 +619,7 @@ fn field_row(
         element_id,
         kind: FieldListRowKind::Field { field: info.name },
         label: info.token.to_owned(),
-        values_text: Some(info.values_text.to_owned()),
+        values_text: Some(values_text),
         examples,
         mark,
         note,
@@ -642,16 +649,16 @@ fn field_examples(
     values: &FieldValueRows<'_>,
     seed: u64,
 ) -> Vec<FieldListExample> {
-    let Some(placeholder) = info.placeholder else {
+    let Some(placeholder) = info.placeholder(localization::language()) else {
         return vec![FieldListExample {
             element_id: format!("{row_id}-example-0"),
-            text: info.example.to_owned(),
+            text: info.example(localization::language()),
             kind: FieldExampleKind::Fixed,
             click: None,
         }];
     };
     let start = edit_range.start + info.token.len();
-    let quoted = quote_field_value(placeholder);
+    let quoted = quote_field_value(&placeholder);
     // The selection holds the placeholder text, without its quotes.
     let inner = usize::from(quoted.len() != placeholder.len());
     let text = format!("{}{quoted}", info.token);
@@ -736,12 +743,13 @@ fn value_row(
     };
     let note = unavailable_note(availability, scope);
     let status = unavailable_status(availability, scope);
+    let description = value.description(localization::language());
     let a11y_label = localization::message(
         "search-field-fixed-value-accessible",
         &[
             ("token", token.into()),
             ("value", value.word.into()),
-            ("description", value.description.into()),
+            ("description", description.as_str().into()),
             ("status", status.into()),
         ],
     );
@@ -756,7 +764,7 @@ fn value_row(
             word: value.word,
         },
         label: value.word.to_owned(),
-        values_text: Some(value.description.to_owned()),
+        values_text: Some(description),
         examples: Vec::new(),
         mark: None,
         note,
@@ -1096,9 +1104,11 @@ mod tests {
     fn adr_0058_placeholder_row_selects_its_text_and_runs_no_search() {
         for info in QUERY_FIELDS
             .iter()
-            .filter(|info| info.placeholder.is_some())
+            .filter(|info| info.placeholder(localization::language()).is_some())
         {
-            let placeholder = info.placeholder.expect("filtered");
+            let placeholder = info
+                .placeholder(localization::language())
+                .expect("filtered");
             let prefix = bare_token(info.token);
             let vm = build_end(prefix, FieldListOpening::Open).expect("the list shows");
             let row = row(&vm, info.token);
@@ -1106,7 +1116,7 @@ mod tests {
             assert_eq!(example.kind, FieldExampleKind::Placeholder);
             let click = example.click.as_ref().expect("a placeholder has a click");
             let text = click.edit.apply(prefix);
-            assert_eq!(text, info.example);
+            assert_eq!(text, info.example(localization::language()));
             assert_eq!(&text[click.select.clone()], placeholder);
             // The edit puts text only. No action submits the search.
             assert_eq!(row.action, FieldListRowAction::InsertField(info.name));
@@ -1125,7 +1135,7 @@ mod tests {
     fn adr_0058_no_label_calls_a_placeholder_an_example() {
         for info in QUERY_FIELDS
             .iter()
-            .filter(|info| info.placeholder.is_some())
+            .filter(|info| info.placeholder(localization::language()).is_some())
         {
             let prefix = bare_token(info.token);
             let vm = build_end(prefix, FieldListOpening::Open).expect("the list shows");
@@ -1218,7 +1228,10 @@ mod tests {
             .iter()
             .zip(QueryFieldName::Kind.fixed_values().iter())
         {
-            assert_eq!(row.values_text.as_deref(), Some(value.description));
+            assert_eq!(
+                row.values_text.as_deref(),
+                Some(value.description(localization::language()).as_str())
+            );
             assert_eq!(
                 row.kind,
                 FieldListRowKind::FixedValue {
@@ -1943,6 +1956,7 @@ mod tests {
             text.len(),
             Library::Present,
             musicindex_search::plan::PlanOptions::default(),
+            localization::language(),
         )
         .error
         .expect("the crate gives the error");

@@ -15,7 +15,7 @@ use musicindex_publisher::roles::{known_roles as agreed_known_roles, role_label,
 use musicindex_publisher::row_text::RowDot;
 
 use crate::api::{Feed, PlaylistPublisherRow, PublisherRelationship, RoleAgreement};
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use crate::view_models::artist_identity::UNKNOWN_ARTIST_TEXT;
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::role_words::{known_roles, KnownRole};
@@ -134,7 +134,7 @@ impl PlaylistCurators {
             PlaylistCuratorOrder::Newest { reversed } => (CuratorOrder::Newest, reversed),
             PlaylistCuratorOrder::Title { reversed } => (CuratorOrder::Title, reversed),
         };
-        curator_rows(&route, &links, order, reversed)
+        curator_rows(&route, &links, order, reversed, localization::language())
             .into_iter()
             .map(|publisher| {
                 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
@@ -320,7 +320,7 @@ impl PlaylistCuratorFacts {
             return Some(PlaylistCuratorVm::Feed {
                 feed_guid: link.feed_guid.clone(),
                 title: link.title.clone(),
-                badge: CuratorBadgeVm::of(role_label(&roles)),
+                badge: CuratorBadgeVm::of(role_label(&roles, localization::language())),
                 a11y_label: message(
                     "playlist-curator-page-accessible",
                     &[("title", link.title.as_str().into())],

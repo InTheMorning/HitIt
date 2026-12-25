@@ -17,7 +17,7 @@
 #![warn(clippy::pedantic)]
 
 use crate::api::{AlbumNamesAs, PublisherLinkResolution, RoleAgreement};
-use crate::localization::{label, message, Value};
+use crate::localization::{self, label, message, Value};
 use crate::view_models::artist_identity::ArtistNameKey;
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
 use crate::view_models::header_glow::{GlowEntity, HeaderGlowVm};
@@ -1026,7 +1026,7 @@ impl PublisherPageVm {
                 label: Self::roles_label(),
                 value: agreed_roles
                     .iter()
-                    .map(|role| role.screen_word())
+                    .map(|role| role.screen_word(localization::language()))
                     .collect::<Vec<_>>()
                     .join(", "),
             });
@@ -1108,7 +1108,7 @@ impl PublisherPageVm {
                     // the "and" join (musicindex ADR 0097 R-ROLE-6).
                     let words: Vec<String> = known_roles(album.role.as_deref())
                         .into_iter()
-                        .map(|role| role.screen_word().to_lowercase())
+                        .map(|role| role.screen_word(localization::language()).to_lowercase())
                         .collect();
                     let heading = format!("{}{}", Self::AS_ROLES_PREFIX, role_list_text(&words));
                     as_roles

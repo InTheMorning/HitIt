@@ -11,7 +11,7 @@ pub(crate) fn musicindex_not_in_index_label() -> &'static str {
     label("item-identity-index-unavailable")
 }
 
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use std::collections::BTreeMap;
 
 use crate::view_models::album_page::{AlbumNameLinkTarget, AlbumNameLinkVm};
@@ -919,8 +919,7 @@ impl<'a> ReleaseDetailVm<'a> {
             // ADR 0084 Decision 5: the fact names the resolved kind, for
             // both origins, in place of the raw stated value.
             value: ReleaseKind::resolve(self.view.release_kind.as_deref(), self.view.track_count())
-                .label()
-                .to_string(),
+                .label(localization::language()),
         });
         // ADR 0075 packet 050, operator decision D50-1: the feed's own
         // publication date, named with the provider that supplied it.
@@ -1167,7 +1166,7 @@ impl<'a> ReleaseDetailVm<'a> {
             // R-ROLE-3). A feed with no known role is an "Also named" row.
             let words: Vec<String> = known_roles(feed.role.as_deref())
                 .into_iter()
-                .map(|role| role.screen_word().to_lowercase())
+                .map(|role| role.screen_word(localization::language()).to_lowercase())
                 .collect();
             let label = if words.is_empty() {
                 label("item-named-feed-other").to_owned()

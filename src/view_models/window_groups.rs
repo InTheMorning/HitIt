@@ -1,11 +1,12 @@
 //! The window groups of New releases (ADR 0086 Decisions 1, 2, 3 and 5).
 //!
 //! A window group holds two or more singles of one [`SinglesGroupKey`]
-//! whose release dates are in one window. This module holds the chain of
-//! Decision 1 ([`window_groups`]), the view model of a group tile
+//! whose release dates are in one window. The crate `musicindex-search`,
+//! module `window_groups`, owns that rule (musicindex ADR 0169 R-SINGLES-1
+//! and R-SINGLES-2). This module gives the rows to the rule
+//! ([`WindowRow`]). It holds the view model of a group tile
 //! ([`WindowGroupTileVm`]) and the layout of the New releases view
-//! ([`NewReleasesLayout`]). The chain reads no tree and no row type, so a
-//! saved search can use it (ADR 0086 packet 005).
+//! ([`NewReleasesLayout`]).
 //!
 //! `NewReleasesLayout::for_list` makes the layout of one list. Each caller
 //! makes it one time for each change of the rows, the tree or the window
@@ -18,6 +19,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use chrono::Datelike;
+use musicindex_search::window_groups::{
+    window_groups, WindowEntry, WindowGroup, WindowItem, WindowLength, WindowOptions,
+};
 
 use crate::localization::{label, message};
 use crate::view_models::artist_identity::{
@@ -36,9 +40,6 @@ use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::search_results::FeedResultDisplay;
 use crate::view_models::singles_group::SinglesGroupKey;
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey};
-
-/// The number of seconds in one day.
-const SECONDS_PER_DAY: i64 = 86_400;
 
 /// The start of the element id of a group tile and of a group row. The
 /// row id of the anchor follows it.
@@ -96,100 +97,27 @@ fn window_group_a11y_label(
     }
 }
 
-/// The window length of the groups, in days (ADR 0086 Decision 7). The
-/// value is 1 to 60. The default is 14.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub(crate) struct WindowLength(u32);
-
-impl WindowLength {
-    /// The default window length: 14 days.
-    pub(crate) const DEFAULT: Self = Self(14);
-    /// The smallest window length in days.
-    #[cfg(test)]
-    pub(crate) const MIN_DAYS: u32 = 1;
-    /// The largest window length in days.
-    #[cfg(test)]
-    pub(crate) const MAX_DAYS: u32 = 60;
-
-    /// The window length of `days`. `None` when `days` is not 1 to 60.
-    #[must_use]
-    #[cfg(test)]
-    pub(crate) fn from_days(days: u32) -> Option<Self> {
-        (Self::MIN_DAYS..=Self::MAX_DAYS)
-            .contains(&days)
-            .then_some(Self(days))
-    }
-
-    /// The window length in days.
-    #[must_use]
-    #[cfg(test)]
-    pub(crate) const fn days(self) -> u32 {
-        self.0
-    }
-
-    /// The window length in seconds.
-    #[must_use]
-    pub(crate) fn seconds(self) -> i64 {
-        i64::from(self.0) * SECONDS_PER_DAY
-    }
-}
-
-impl Default for WindowLength {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
-/// One loaded row, as the input of [`window_groups`]. The entries come in
-/// the order of the list.
+/// One loaded row, as the input of [`row_window_items`]. The rows come in
+/// the order of the list, and the index of a row is its position.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct WindowEntry {
-    /// The position of the row in the list.
-    pub(crate) position: usize,
+pub(crate) struct WindowRow {
     /// The release key of the row. A row with no feed GUID uses its row
-    /// id as the GUID. Such a row has no `group_key`, so no group holds
-    /// this key.
+    /// id as the GUID. Such a row has no group key, so no group holds this
+    /// key.
     pub(crate) key: ReleaseKey,
-    /// The group key of a single. `None` for an album, an EP and a row
-    /// with no artist.
-    pub(crate) group_key: Option<SinglesGroupKey>,
-    /// The release date of Decision 1, in Unix seconds.
-    pub(crate) release_date: Option<i64>,
-    /// The date that sets the order of the list: `newest_item_at`.
-    pub(crate) order_date: Option<i64>,
     /// The row shows "In library".
     pub(crate) in_library: bool,
+    /// The facts that the shared rule reads. The group key is `None` for an
+    /// album, an EP and a row with no artist.
+    pub(crate) entry: WindowEntry<SinglesGroupKey>,
 }
 
-/// Two or more singles of one key in one window (ADR 0086 Decision 1).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct WindowGroup {
-    /// The key of each single of the group.
-    pub(crate) key: SinglesGroupKey,
-    /// The position of the anchor: the newest single of the group.
-    pub(crate) anchor: usize,
-    /// The position of each single, newest first, with the anchor first.
-    pub(crate) members: Vec<usize>,
-    /// The release date of the anchor.
-    pub(crate) anchor_date: i64,
-    /// The release date of the oldest single of the group.
-    pub(crate) oldest_date: i64,
-    /// The start of the window: one window length before the anchor date.
-    pub(crate) window_start: i64,
-    /// The number of singles that show "In library".
-    pub(crate) in_library_count: usize,
-    /// The loaded rows close the window (ADR 0086 Decision 5). One entry
-    /// has an order date before `window_start`, or no order date.
-    pub(crate) closed_by_rows: bool,
-}
-
-/// One item of the list after the grouping.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum WindowItem {
-    /// The row at this position shows as itself.
-    Plain(usize),
-    /// A group shows at the position of its anchor.
-    Group(WindowGroup),
+/// The items of `rows` after the shared rule (musicindex ADR 0169
+/// R-SINGLES-1). Each position is an index in `rows`.
+#[must_use]
+pub(crate) fn row_window_items(rows: &[WindowRow], options: WindowOptions) -> Vec<WindowItem> {
+    let entries: Vec<_> = rows.iter().map(|row| row.entry.clone()).collect();
+    window_groups(&entries, options).items
 }
 
 /// The key of one window group page (ADR 0086 Decision 4, packet 004
@@ -256,87 +184,25 @@ impl Eq for WindowGroupKey {}
 /// The position of each member of the window `key`, newest first (packet
 /// 004 "The key of a window").
 ///
-/// A member is an entry of the key of the artist whose release date is in
+/// A member is a row of the key of the artist whose release date is in
 /// the stored limits of the window. Equal dates keep the list order. The
 /// result does not read the current groups, so a history entry shows the
 /// window that the curator opened (packet 004 decision D4).
 #[must_use]
-pub(crate) fn window_members(entries: &[WindowEntry], key: &WindowGroupKey) -> Vec<usize> {
-    let mut members: Vec<(i64, usize)> = entries
+pub(crate) fn window_members(rows: &[WindowRow], key: &WindowGroupKey) -> Vec<usize> {
+    let mut members: Vec<(i64, usize)> = rows
         .iter()
-        .filter(|entry| entry.group_key.as_ref() == Some(&key.group))
-        .filter_map(|entry| {
-            let date = entry.release_date?;
+        .enumerate()
+        .filter(|(_, row)| row.entry.group_key.as_ref() == Some(&key.group))
+        .filter_map(|(position, row)| {
+            let date = row.entry.date?;
             (key.window_start..=key.anchor_date)
                 .contains(&date)
-                .then_some((date, entry.position))
+                .then_some((date, position))
         })
         .collect();
     members.sort_by_key(|(date, position)| (Reverse(*date), *position));
     members.into_iter().map(|(_, position)| position).collect()
-}
-
-/// Makes the window groups of `entries` (ADR 0086 Decision 1).
-///
-/// For each key, the newest single that is in no group is the anchor of a
-/// new group. The group takes each single of the key whose release date is
-/// at or after one window length before the anchor date. Equal dates keep
-/// the list order. A single with no release date and a row with no group
-/// key are plain. A group with one single is plain.
-///
-/// The items come in the order of `entries`. A group comes at the place of
-/// its anchor. Each other member gives no item.
-#[must_use]
-pub(crate) fn window_groups(entries: &[WindowEntry], length: WindowLength) -> Vec<WindowItem> {
-    let mut by_key: BTreeMap<&SinglesGroupKey, Vec<(i64, &WindowEntry)>> = BTreeMap::new();
-    for entry in entries {
-        if let (Some(key), Some(date)) = (&entry.group_key, entry.release_date) {
-            by_key.entry(key).or_default().push((date, entry));
-        }
-    }
-
-    let mut groups_by_anchor: BTreeMap<usize, WindowGroup> = BTreeMap::new();
-    let mut grouped: BTreeSet<usize> = BTreeSet::new();
-    for (key, mut dated) in by_key {
-        dated.sort_by_key(|(date, entry)| (Reverse(*date), entry.position));
-        let mut start = 0;
-        while let Some(&(anchor_date, anchor)) = dated.get(start) {
-            let window_start = anchor_date.saturating_sub(length.seconds());
-            let count = dated[start..]
-                .iter()
-                .take_while(|(date, _)| *date >= window_start)
-                .count();
-            let members = &dated[start..start + count];
-            start += count;
-            if members.len() < 2 {
-                continue;
-            }
-            grouped.extend(members.iter().map(|(_, entry)| entry.position));
-            let group = WindowGroup {
-                key: key.clone(),
-                anchor: anchor.position,
-                members: members.iter().map(|(_, entry)| entry.position).collect(),
-                anchor_date,
-                oldest_date: members.last().map_or(anchor_date, |(date, _)| *date),
-                window_start,
-                in_library_count: members.iter().filter(|(_, entry)| entry.in_library).count(),
-                closed_by_rows: entries
-                    .iter()
-                    .any(|entry| entry.order_date.is_none_or(|date| date < window_start)),
-            };
-            groups_by_anchor.insert(anchor.position, group);
-        }
-    }
-
-    entries
-        .iter()
-        .filter_map(|entry| match groups_by_anchor.remove(&entry.position) {
-            Some(group) => Some(WindowItem::Group(group)),
-            None => {
-                (!grouped.contains(&entry.position)).then_some(WindowItem::Plain(entry.position))
-            }
-        })
-        .collect()
 }
 
 /// The date span of a group, from the oldest single to the anchor (ADR
@@ -442,7 +308,7 @@ pub(crate) struct WindowGroupTileVm {
     /// The art: the anchor cover as a square, or the logo in the entity
     /// color (ADR 0084 Decision 12).
     pub(crate) art: CollectionArtVm,
-    /// The loaded rows close the window (ADR 0086 Decision 5).
+    /// An older page can add no single to the group (ADR 0086 Decision 5).
     pub(crate) window_closed: bool,
     /// The selection facts of the tile: a group row of each member key.
     pub(crate) selection: RowSelectionVm,
@@ -454,42 +320,34 @@ pub(crate) struct WindowGroupTileVm {
 }
 
 impl WindowGroupTileVm {
-    /// The tile of `group`. `entries` holds the entries that
-    /// [`window_groups`] read. `anchor_row_id` is the row id of the anchor,
-    /// `title` is the artist name of the key and `anchor_cover` is the
-    /// cover of the anchor.
+    /// The tile of `group`. `rows` holds the rows that
+    /// [`row_window_items`] read. `anchor_row_id` is the row id of the
+    /// anchor, `title` is the artist name of the key and `anchor_cover` is
+    /// the cover of the anchor.
     #[must_use]
     pub(crate) fn new(
         group: &WindowGroup,
-        entries: &[WindowEntry],
+        rows: &[WindowRow],
         anchor_row_id: &str,
         title: &str,
         anchor_cover: Option<&str>,
     ) -> Self {
-        let member_keys: Vec<ReleaseKey> = group
-            .members
-            .iter()
-            .filter_map(|position| {
-                entries
-                    .iter()
-                    .find(|entry| entry.position == *position)
-                    .map(|entry| entry.key.clone())
-            })
-            .collect();
+        let members = || group.members.iter().map(|position| &rows[*position]);
+        let member_keys: Vec<ReleaseKey> = members().map(|row| row.key.clone()).collect();
+        let in_library_count = members().filter(|row| row.in_library).count();
+        let anchor = &rows[group.anchor()];
+        let key = anchor
+            .entry
+            .group_key
+            .clone()
+            .expect("the shared rule groups only rows with a group key");
         let count = group.members.len();
-        let state = WindowGroupStateVm::for_counts(count, group.in_library_count);
+        let state = WindowGroupStateVm::for_counts(count, in_library_count);
         let date_span = window_span_text(group.oldest_date, group.anchor_date);
-        let window_closed = group.closed_by_rows;
-        let anchor = entries
-            .iter()
-            .find(|entry| entry.position == group.anchor)
-            .map_or_else(
-                || ReleaseKey::from_index_feed_guid(anchor_row_id),
-                |entry| entry.key.clone(),
-            );
+        let window_closed = !group.open;
         let page_key = WindowGroupKey {
-            group: group.key.clone(),
-            anchor,
+            group: key.clone(),
+            anchor: anchor.key.clone(),
             anchor_date: group.anchor_date,
             window_start: group.window_start,
             artist: title.to_owned(),
@@ -501,7 +359,7 @@ impl WindowGroupTileVm {
         Self {
             element_id: format!("{WINDOW_GROUP_ELEMENT_PREFIX}{anchor_row_id}"),
             open_row_id: anchor_row_id.to_owned(),
-            key: group.key.clone(),
+            key,
             member_keys,
             title: title.to_owned(),
             kind_badge: window_group_count_badge(count, window_closed),
@@ -527,15 +385,6 @@ impl WindowGroupTileVm {
         );
         self
     }
-
-    /// Sets the window state, and the kind badge and the accessibility
-    /// label that show it (ADR 0086 Decisions 5 and 6).
-    pub(crate) fn set_window_closed(&mut self, closed: bool) {
-        self.window_closed = closed;
-        self.kind_badge = window_group_count_badge(self.count, closed);
-        self.a11y_label =
-            window_group_a11y_label(&self.title, self.count, &self.date_span, self.state, closed);
-    }
 }
 
 /// One item of the New releases view in `SelectionMode::Normal`.
@@ -552,8 +401,8 @@ pub(crate) enum NewReleasesLayoutItem {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct NewReleasesLayout {
     items: Vec<NewReleasesLayoutItem>,
-    /// The window entry of each row, by position (packet 004).
-    entries: Vec<WindowEntry>,
+    /// The window facts of each row, by position (packet 004).
+    rows: Vec<WindowRow>,
     /// The row id of each position.
     row_ids: Vec<String>,
     /// The positions of each single whose own identity is a name that the
@@ -563,30 +412,38 @@ pub(crate) struct NewReleasesLayout {
 }
 
 impl NewReleasesLayout {
-    /// The layout of `rows`, in their visible order. `tree` gives the facts
-    /// of a Library row and the "Matched by name" rule. `length` is the
-    /// window length.
+    /// The layout of `rows`, in their visible order, with no page source on
+    /// each tile. `tree` gives the facts of a Library row and the "Matched
+    /// by name" rule. The window page reads its rows from its own key, so it
+    /// needs no copy of the rows (task 039, step 6).
     #[must_use]
-    pub(crate) fn build(
+    pub(crate) fn for_rows(
         rows: &[&ContentListRowDisplay],
         tree: &LibraryTree,
         length: WindowLength,
+        has_more: bool,
     ) -> Self {
         if rows.is_empty() {
             return Self::default();
         }
-        let facts = window_entries(rows, tree);
-        let entries: Vec<WindowEntry> = facts.iter().map(|fact| fact.entry.clone()).collect();
+        let facts = window_facts(rows, tree);
+        let window_rows: Vec<WindowRow> = facts.iter().map(|fact| fact.row.clone()).collect();
         let mut layout = Self {
             row_ids: rows.iter().map(|row| row.id.clone()).collect(),
             joined_by_name: facts
                 .iter()
-                .filter(|fact| fact.joined_by_name)
-                .map(|fact| fact.entry.position)
+                .enumerate()
+                .filter(|(_, fact)| fact.joined_by_name)
+                .map(|(position, _)| position)
                 .collect(),
             ..Self::default()
         };
-        for item in window_groups(&entries, length) {
+        let options = WindowOptions {
+            length,
+            newest_first: true,
+            list_end: !has_more,
+        };
+        for item in row_window_items(&window_rows, options) {
             match item {
                 WindowItem::Plain(position) => {
                     layout.items.push(NewReleasesLayoutItem::Release {
@@ -594,16 +451,16 @@ impl NewReleasesLayout {
                     });
                 }
                 WindowItem::Group(group) => {
-                    let anchor = rows[group.anchor];
+                    let anchor = rows[group.anchor()];
                     let label = group
                         .members
                         .iter()
                         .map(|position| &facts[*position])
                         .find(|fact| fact.title_from_feed)
-                        .unwrap_or(&facts[group.anchor]);
+                        .unwrap_or(&facts[group.anchor()]);
                     let tile = WindowGroupTileVm::new(
                         &group,
-                        &entries,
+                        &window_rows,
                         &anchor.id,
                         &label.title,
                         anchor.thumbnail_href(),
@@ -614,7 +471,7 @@ impl NewReleasesLayout {
                 }
             }
         }
-        layout.entries = entries;
+        layout.rows = window_rows;
         layout
     }
 
@@ -640,23 +497,6 @@ impl NewReleasesLayout {
         layout
     }
 
-    /// The layout of `rows` with no page source on each tile. The window
-    /// page reads its rows from its own key, so it needs no copy of the rows
-    /// (task 039, step 6).
-    #[must_use]
-    pub(crate) fn for_rows(
-        rows: &[&ContentListRowDisplay],
-        tree: &LibraryTree,
-        length: WindowLength,
-        has_more: bool,
-    ) -> Self {
-        let mut layout = Self::build(rows, tree, length);
-        if !has_more {
-            layout.mark_list_end();
-        }
-        layout
-    }
-
     /// Sets the page source of each group tile to `source` (ADR 0089
     /// Decision 5). The Releases list gives each tile its rows this way.
     pub(crate) fn attach_source(&mut self, source: &WindowGroupSource) {
@@ -674,19 +514,19 @@ impl NewReleasesLayout {
     }
 
     /// The layout of the window group page of a saved search (ADR 0086
-    /// packet 005). `entries` holds the entry of each row, and `row_ids`
+    /// packet 005). `rows` holds the window facts of each row, and `row_ids`
     /// the row id of each position. `joined_by_name` holds the positions
     /// of the singles that a name match joins to an artist feed. The
     /// layout has no item, because the page reads only the members.
     #[must_use]
-    pub(crate) fn from_entries(
-        entries: Vec<WindowEntry>,
+    pub(crate) fn from_window_rows(
+        rows: Vec<WindowRow>,
         row_ids: Vec<String>,
         joined_by_name: BTreeSet<usize>,
     ) -> Self {
         Self {
             items: Vec::new(),
-            entries,
+            rows,
             row_ids,
             joined_by_name,
         }
@@ -698,7 +538,7 @@ impl NewReleasesLayout {
     /// the window.
     #[must_use]
     pub(crate) fn window_member_row_ids(&self, key: &WindowGroupKey) -> Vec<&str> {
-        window_members(&self.entries, key)
+        window_members(&self.rows, key)
             .into_iter()
             .filter_map(|position| self.row_ids.get(position).map(String::as_str))
             .collect()
@@ -732,22 +572,12 @@ impl NewReleasesLayout {
             NewReleasesLayoutItem::Release { .. } => false,
         })
     }
-
-    /// Closes the window of each group (ADR 0086 Decision 5). The list has
-    /// no more pages, so no older single exists.
-    pub(crate) fn mark_list_end(&mut self) {
-        for item in &mut self.items {
-            if let NewReleasesLayoutItem::WindowGroup(tile) = item {
-                tile.set_window_closed(true);
-            }
-        }
-    }
 }
 
-/// The window entry of one row, with the artist name of its key.
+/// The window facts of one row, with the artist name of its key.
 #[derive(Clone, Debug)]
 struct RowWindowFacts {
-    entry: WindowEntry,
+    row: WindowRow,
     title: String,
     title_from_feed: bool,
     /// The group key comes from a name that the tree matches to one artist
@@ -755,10 +585,10 @@ struct RowWindowFacts {
     joined_by_name: bool,
 }
 
-/// The window entry of each row (ADR 0086 Decision 1, packet 002
+/// The window facts of each row (ADR 0086 Decision 1, packet 002
 /// decisions D3, D4 and D5). The album map and the name matches are made
 /// one time.
-fn window_entries(rows: &[&ContentListRowDisplay], tree: &LibraryTree) -> Vec<RowWindowFacts> {
+fn window_facts(rows: &[&ContentListRowDisplay], tree: &LibraryTree) -> Vec<RowWindowFacts> {
     let mut albums: BTreeMap<&str, (&ArtistNode, &AlbumNode)> = BTreeMap::new();
     for artist in &tree.artists {
         for album in &artist.albums {
@@ -769,12 +599,11 @@ fn window_entries(rows: &[&ContentListRowDisplay], tree: &LibraryTree) -> Vec<Ro
     }
     let matches = tree_name_feed_matches(tree);
     rows.iter()
-        .enumerate()
-        .map(|(position, row)| row_window_facts(position, row, &albums, &matches))
+        .map(|row| row_window_facts(row, &albums, &matches))
         .collect()
 }
 
-/// The window entry of one row.
+/// The window facts of one row.
 ///
 /// - A row whose feed GUID the tree holds takes the kind, the identity and
 ///   the date of the Library album (D3).
@@ -783,7 +612,6 @@ fn window_entries(rows: &[&ContentListRowDisplay], tree: &LibraryTree) -> Vec<Ro
 /// - A name key that matches one Library artist feed becomes the key of
 ///   that feed (D4).
 fn row_window_facts(
-    position: usize,
     row: &ContentListRowDisplay,
     albums: &BTreeMap<&str, (&ArtistNode, &AlbumNode)>,
     matches: &NameFeedMatches,
@@ -796,17 +624,19 @@ fn row_window_facts(
     let feed_guid = remote
         .and_then(|feed| feed.feed_guid.as_deref())
         .filter(|guid| !guid.trim().is_empty());
-    let mut entry = WindowEntry {
-        position,
+    let mut window_row = WindowRow {
         key: ReleaseKey::from_index_feed_guid(feed_guid.unwrap_or(row.id.as_str())),
-        group_key: None,
-        release_date: None,
-        order_date: display.and_then(|display| display.newest_item_at),
         in_library: row.library_badge.state == ContentListLibraryBadgeState::InLibrary,
+        entry: WindowEntry {
+            group_key: None,
+            kind: None,
+            date: None,
+            order_date: display.and_then(|display| display.newest_item_at),
+        },
     };
     let (Some(display), Some(remote), Some(feed_guid)) = (display, remote, feed_guid) else {
         return RowWindowFacts {
-            entry,
+            row: window_row,
             title: unknown_artist_label().to_owned(),
             title_from_feed: false,
             joined_by_name: false,
@@ -828,7 +658,9 @@ fn row_window_facts(
             display.newest_item_at,
         ),
     };
-    entry.release_date = release_date;
+    let entry = &mut window_row.entry;
+    entry.kind = Some(kind);
+    entry.date = release_date;
     let mut joined_by_name = false;
     if kind == ReleaseKind::Single {
         (entry.group_key, joined_by_name) = group_key(identity, matches);
@@ -855,7 +687,7 @@ fn row_window_facts(
         )
     });
     RowWindowFacts {
-        entry,
+        row: window_row,
         title: title.to_owned(),
         title_from_feed,
         joined_by_name,
@@ -910,6 +742,8 @@ mod tests {
     use crate::view_models::search_results::{FeedResultDisplay, SearchResultOrigin};
     use crate::views::{FeedMetadataFacts, FeedView, LocalIdentityFacts};
 
+    const DAY_SECONDS: i64 = 86_400;
+
     /// The UTC midnight of `day` in `month` of 2026.
     fn day(month: u32, day: u32) -> i64 {
         chrono::NaiveDate::from_ymd_opt(2026, month, day)
@@ -927,36 +761,47 @@ mod tests {
         SinglesGroupKey(ArtistIdentity::Publisher(guid.to_owned()))
     }
 
-    /// One entry at `position`, with the order date equal to the release
+    /// The length of the default window in seconds.
+    fn default_window_seconds() -> i64 {
+        i64::from(WindowLength::DEFAULT.days()) * DAY_SECONDS
+    }
+
+    /// One single at `position`, with the order date equal to the release
     /// date.
-    fn entry(position: usize, key: Option<SinglesGroupKey>, date: Option<i64>) -> WindowEntry {
-        WindowEntry {
-            position,
+    fn single(position: usize, key: Option<SinglesGroupKey>, date: Option<i64>) -> WindowRow {
+        WindowRow {
             key: ReleaseKey::FeedGuid(format!("guid-{position}")),
-            group_key: key,
-            release_date: date,
-            order_date: date,
             in_library: false,
+            entry: WindowEntry {
+                group_key: key,
+                kind: Some(ReleaseKind::Single),
+                date,
+                order_date: date,
+            },
         }
     }
 
     /// Singles of one key at `dates`, in the list order.
-    fn singles(dates: &[i64]) -> Vec<WindowEntry> {
+    fn singles(dates: &[i64]) -> Vec<WindowRow> {
         dates
             .iter()
             .enumerate()
-            .map(|(position, date)| entry(position, Some(publisher("jsmovie")), Some(*date)))
+            .map(|(position, date)| single(position, Some(publisher("jsmovie")), Some(*date)))
             .collect()
     }
 
-    fn groups(items: &[WindowItem]) -> Vec<&WindowGroup> {
-        items
-            .iter()
-            .filter_map(|item| match item {
-                WindowItem::Group(group) => Some(group),
-                WindowItem::Plain(_) => None,
-            })
-            .collect()
+    /// The tile of the one group that `rows` give.
+    fn group_tile(rows: &[WindowRow], cover: Option<&str>) -> WindowGroupTileVm {
+        let options = WindowOptions {
+            length: WindowLength::DEFAULT,
+            newest_first: true,
+            list_end: false,
+        };
+        let items = row_window_items(rows, options);
+        let [WindowItem::Group(group)] = items.as_slice() else {
+            panic!("the rows give one group: {items:?}");
+        };
+        WindowGroupTileVm::new(group, rows, "index-feed:a", "jSmovie", cover)
     }
 
     fn artist_feed(guid: &str, title: &str) -> NamedFeed {
@@ -1029,162 +874,10 @@ mod tests {
             .named_feeds
             .push(artist_feed("b-guid", "B"));
         let solo = jsmovie_single("solo", 10);
-        let facts = window_entries(&[&joint, &solo], &LibraryTree::default());
-        assert!(facts[0].entry.group_key.is_none());
-        let entries: Vec<_> = facts.into_iter().map(|fact| fact.entry).collect();
-        assert_eq!(
-            window_groups(&entries, WindowLength::default()),
-            [WindowItem::Plain(0), WindowItem::Plain(1)]
-        );
-    }
-
-    /// R86-2-01: singles on Oct 20, Oct 15, Oct 8 and Oct 1 give one group
-    /// of three and one single.
-    #[test]
-    fn adr_0086_window_groups_r01_four_singles_give_a_group_of_three() {
-        let items = window_groups(
-            &singles(&[oct(20), oct(15), oct(8), oct(1)]),
-            WindowLength::DEFAULT,
-        );
-        assert_eq!(items.len(), 2);
-        assert_eq!(groups(&items).len(), 1);
-        assert_eq!(groups(&items)[0].members.len(), 3);
-    }
-
-    /// R86-2-02: the anchor is Oct 20, the members are Oct 20, Oct 15 and
-    /// Oct 8, and Oct 1 is plain at its own position.
-    #[test]
-    fn adr_0086_window_groups_r02_anchor_members_and_plain_single() {
-        let items = window_groups(
-            &singles(&[oct(20), oct(15), oct(8), oct(1)]),
-            WindowLength::DEFAULT,
-        );
-        let WindowItem::Group(group) = &items[0] else {
-            panic!("the first item is the group");
-        };
-        assert_eq!(group.anchor, 0);
-        assert_eq!(group.anchor_date, oct(20));
-        assert_eq!(group.members, [0, 1, 2]);
-        assert_eq!(group.oldest_date, oct(8));
-        assert_eq!(items[1], WindowItem::Plain(3));
-    }
-
-    /// R86-2-03: the next window does not start from Oct 8.
-    #[test]
-    fn adr_0086_window_groups_r03_the_window_does_not_slide() {
-        let items = window_groups(&singles(&[oct(20), oct(8), oct(1)]), WindowLength::DEFAULT);
-        assert_eq!(groups(&items).len(), 1);
-        assert_eq!(groups(&items)[0].members, [0, 1]);
-        assert_eq!(items[1], WindowItem::Plain(2));
-    }
-
-    /// R86-2-04: the window boundary is inclusive.
-    #[test]
-    fn adr_0086_window_groups_r04_the_boundary_is_inclusive() {
-        let length = WindowLength::DEFAULT.seconds();
-        let joins = window_groups(
-            &singles(&[oct(20), oct(20) - length]),
-            WindowLength::DEFAULT,
-        );
-        assert_eq!(groups(&joins).len(), 1);
-
-        let stays = window_groups(
-            &singles(&[oct(20), oct(20) - length - 1]),
-            WindowLength::DEFAULT,
-        );
-        assert_eq!(stays, [WindowItem::Plain(0), WindowItem::Plain(1)]);
-    }
-
-    /// R86-2-05: Oct 20, Oct 15, Oct 1 and Sep 25 give two groups.
-    #[test]
-    fn adr_0086_window_groups_r05_two_windows_give_two_groups() {
-        let items = window_groups(
-            &singles(&[oct(20), oct(15), oct(1), day(9, 25)]),
-            WindowLength::DEFAULT,
-        );
-        let anchors: Vec<i64> = groups(&items)
-            .iter()
-            .map(|group| group.anchor_date)
-            .collect();
-        assert_eq!(anchors, [oct(20), oct(1)]);
-    }
-
-    /// R86-2-08: a single with no release date never anchors and never
-    /// joins.
-    #[test]
-    fn adr_0086_window_groups_r08_no_release_date_stays_plain() {
-        let mut entries = singles(&[oct(20), oct(19), oct(18)]);
-        entries[0].release_date = None;
-        let items = window_groups(&entries, WindowLength::DEFAULT);
-        assert_eq!(items[0], WindowItem::Plain(0));
-        assert_eq!(groups(&items)[0].members, [1, 2]);
-    }
-
-    /// R86-2-09: two feeds with one artist text never share a group, and a
-    /// name key never shares a group with a feed key.
-    #[test]
-    fn adr_0086_window_groups_r09_keys_never_mix() {
-        let name = SinglesGroupKey(ArtistIdentity::Name("jsmovie".to_owned()));
-        let entries = vec![
-            entry(0, Some(publisher("a")), Some(oct(20))),
-            entry(1, Some(publisher("b")), Some(oct(19))),
-            entry(2, Some(name), Some(oct(18))),
-        ];
-        assert_eq!(
-            window_groups(&entries, WindowLength::DEFAULT),
-            [
-                WindowItem::Plain(0),
-                WindowItem::Plain(1),
-                WindowItem::Plain(2)
-            ]
-        );
-    }
-
-    /// R86-2-10: the group has the position of its anchor. The other
-    /// members give no item, and each other row keeps its order.
-    #[test]
-    fn adr_0086_window_groups_r10_group_takes_the_anchor_position() {
-        let entries = vec![
-            entry(0, None, Some(oct(21))),
-            entry(1, Some(publisher("a")), Some(oct(20))),
-            entry(2, None, Some(oct(19))),
-            entry(3, Some(publisher("a")), Some(oct(18))),
-            entry(4, None, Some(oct(17))),
-        ];
-        let items = window_groups(&entries, WindowLength::DEFAULT);
-        assert_eq!(items.len(), 4);
-        assert_eq!(items[0], WindowItem::Plain(0));
-        assert!(matches!(&items[1], WindowItem::Group(group) if group.anchor == 1));
-        assert_eq!(items[2], WindowItem::Plain(2));
-        assert_eq!(items[3], WindowItem::Plain(4));
-    }
-
-    /// R86-2-11: with one date, the row with the lower position anchors.
-    #[test]
-    fn adr_0086_window_groups_r11_equal_dates_keep_the_list_order() {
-        let items = window_groups(&singles(&[oct(20), oct(20)]), WindowLength::DEFAULT);
-        assert!(matches!(
-            &items[..],
-            [WindowItem::Group(group)] if group.anchor == 0 && group.members == [0, 1]
-        ));
-    }
-
-    /// R86-2-12: an order date before the window start, or no order date,
-    /// closes the window.
-    #[test]
-    fn adr_0086_window_groups_r12_rows_close_the_window() {
-        let open = window_groups(&singles(&[oct(20), oct(15)]), WindowLength::DEFAULT);
-        assert!(!groups(&open)[0].closed_by_rows);
-
-        let closed = window_groups(&singles(&[oct(20), oct(15), oct(1)]), WindowLength::DEFAULT);
-        assert!(groups(&closed)[0].closed_by_rows);
-
-        let mut entries = singles(&[oct(20), oct(15)]);
-        entries.push(WindowEntry {
-            order_date: None,
-            ..entry(2, None, None)
-        });
-        assert!(groups(&window_groups(&entries, WindowLength::DEFAULT))[0].closed_by_rows);
+        let rows = [joint, solo];
+        let facts = window_facts(&[&rows[0], &rows[1]], &LibraryTree::default());
+        assert!(facts[0].row.entry.group_key.is_none());
+        assert!(tiles(&layout(&rows, &LibraryTree::default())).is_empty());
     }
 
     /// R86-2-13: an Index row takes `Publisher(guid)` from its confirmed
@@ -1192,22 +885,24 @@ mod tests {
     #[test]
     fn adr_0086_window_groups_r13_index_row_reads_its_feed() {
         let rows = [jsmovie_single("a", oct(20))];
-        let facts = window_entries(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
-        assert_eq!(facts[0].entry.group_key, Some(publisher("feed-jsmovie")));
-        assert_eq!(facts[0].entry.release_date, Some(oct(20)));
-        assert_eq!(facts[0].entry.order_date, Some(oct(20)));
+        let facts = window_facts(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
+        assert_eq!(
+            facts[0].row.entry.group_key,
+            Some(publisher("feed-jsmovie"))
+        );
+        assert_eq!(facts[0].row.entry.date, Some(oct(20)));
+        assert_eq!(facts[0].row.entry.order_date, Some(oct(20)));
         assert_eq!(facts[0].title, "jSmovie");
     }
 
     /// The tile of nine singles, the first `library` of them in the
     /// Library.
     fn nine_singles(library: usize) -> WindowGroupTileVm {
-        let mut entries = singles(&(0..9).map(|n| oct(20) - n).collect::<Vec<_>>());
-        for entry in entries.iter_mut().take(library) {
-            entry.in_library = true;
+        let mut rows = singles(&(0..9).map(|n| oct(20) - n).collect::<Vec<_>>());
+        for row in rows.iter_mut().take(library) {
+            row.in_library = true;
         }
-        let items = window_groups(&entries, WindowLength::DEFAULT);
-        WindowGroupTileVm::new(groups(&items)[0], &entries, "index-feed:a", "jSmovie", None)
+        group_tile(&rows, None)
     }
 
     /// R86-2-18: five Library rows of nine give "New" and "5 in library".
@@ -1243,21 +938,13 @@ mod tests {
     /// color with no cover.
     #[test]
     fn adr_0086_window_groups_r21_art_is_the_anchor_cover() {
-        let entries = singles(&[oct(20), oct(19)]);
-        let items = window_groups(&entries, WindowLength::DEFAULT);
-        let group = groups(&items)[0];
-        let cover = WindowGroupTileVm::new(
-            group,
-            &entries,
-            "a",
-            "jSmovie",
-            Some("https://img.test/a.jpg"),
-        );
+        let rows = singles(&[oct(20), oct(19)]);
+        let cover = group_tile(&rows, Some("https://img.test/a.jpg"));
         assert_eq!(
             cover.art,
             CollectionArtVm::SingleCover("https://img.test/a.jpg".to_owned())
         );
-        let none = WindowGroupTileVm::new(group, &entries, "a", "jSmovie", None);
+        let none = group_tile(&rows, None);
         assert_eq!(
             none.art,
             CollectionArtVm::EntityColor(CollectionKind::SinglesGroup)
@@ -1268,7 +955,7 @@ mod tests {
     #[test]
     fn adr_0086_window_groups_r22_span_text() {
         assert_eq!(window_span_text(oct(20), oct(20) + 3_600), "Oct 20");
-        let dec_28_2025 = day(1, 3) - 6 * SECONDS_PER_DAY;
+        let dec_28_2025 = day(1, 3) - 6 * DAY_SECONDS;
         assert_eq!(
             window_span_text(dec_28_2025, day(1, 3)),
             "Dec 28, 2025 to Jan 3, 2026"
@@ -1301,30 +988,13 @@ mod tests {
         });
     }
 
-    /// R86-2-30 (the length part): `from_days` accepts 1 to 60.
-    #[test]
-    fn adr_0086_window_groups_r30_window_length_range() {
-        assert_eq!(WindowLength::from_days(0), None);
-        assert_eq!(WindowLength::from_days(61), None);
-        assert_eq!(
-            WindowLength::from_days(WindowLength::MIN_DAYS).map(WindowLength::days),
-            Some(1)
-        );
-        assert_eq!(
-            WindowLength::from_days(WindowLength::MAX_DAYS).map(WindowLength::days),
-            Some(60)
-        );
-        assert_eq!(WindowLength::DEFAULT.days(), 14);
-        assert_eq!(WindowLength::default(), WindowLength::DEFAULT);
-    }
-
     /// The key of the window of R86-2-01: Oct 20 back to Oct 6.
     fn r01_key(artist: &str) -> WindowGroupKey {
         WindowGroupKey {
             group: publisher("jsmovie"),
             anchor: ReleaseKey::FeedGuid("guid-0".to_owned()),
             anchor_date: oct(20),
-            window_start: oct(20) - WindowLength::DEFAULT.seconds(),
+            window_start: oct(20) - default_window_seconds(),
             artist: artist.to_owned(),
             source: WindowGroupSource::Releases(Rc::new(ReleasesWindowRows {
                 rows: Vec::new(),
@@ -1337,22 +1007,22 @@ mod tests {
     /// and Oct 8, in that order.
     #[test]
     fn adr_0086_window_group_page_r01_window_members_newest_first() {
-        let entries = singles(&[oct(8), oct(20), oct(1), oct(15)]);
-        assert_eq!(window_members(&entries, &r01_key("jSmovie")), [1, 3, 0]);
+        let rows = singles(&[oct(8), oct(20), oct(1), oct(15)]);
+        assert_eq!(window_members(&rows, &r01_key("jSmovie")), [1, 3, 0]);
     }
 
     /// R86-4-02: no entry of another key, no album and no single with no
     /// release date.
     #[test]
     fn adr_0086_window_group_page_r02_window_members_skip_other_entries() {
-        let entries = vec![
-            entry(0, Some(publisher("jsmovie")), Some(oct(20))),
-            entry(1, Some(publisher("rain")), Some(oct(18))),
-            entry(2, None, Some(oct(17))),
-            entry(3, Some(publisher("jsmovie")), None),
-            entry(4, Some(publisher("jsmovie")), Some(oct(15))),
+        let rows = vec![
+            single(0, Some(publisher("jsmovie")), Some(oct(20))),
+            single(1, Some(publisher("rain")), Some(oct(18))),
+            single(2, None, Some(oct(17))),
+            single(3, Some(publisher("jsmovie")), None),
+            single(4, Some(publisher("jsmovie")), Some(oct(15))),
         ];
-        assert_eq!(window_members(&entries, &r01_key("jSmovie")), [0, 4]);
+        assert_eq!(window_members(&rows, &r01_key("jSmovie")), [0, 4]);
     }
 
     /// R86-4-03: the artist text is a label only. Each other field decides
@@ -1389,16 +1059,12 @@ mod tests {
 
     fn layout(rows: &[ContentListRowDisplay], tree: &LibraryTree) -> NewReleasesLayout {
         let rows: Vec<&ContentListRowDisplay> = rows.iter().collect();
-        NewReleasesLayout::build(&rows, tree, WindowLength::DEFAULT)
+        NewReleasesLayout::for_rows(&rows, tree, WindowLength::DEFAULT, true)
     }
     /// R86-2-06: one single is plain. The layout gives its row as
     /// `Release`, and its kind badge stays "Single".
     #[test]
     fn adr_0086_window_groups_r06_one_single_stays_a_release() {
-        assert_eq!(
-            window_groups(&singles(&[oct(20)]), WindowLength::DEFAULT),
-            [WindowItem::Plain(0)]
-        );
         let rows = [jsmovie_single("a", oct(20))];
         let layout = layout(&rows, &LibraryTree::default());
         assert!(matches!(
@@ -1508,9 +1174,9 @@ mod tests {
                 library_album("two", &[day(1, 1)], Some(artist_feed("feed-2", "y"))),
             ],
         );
-        let facts = window_entries(&rows.iter().collect::<Vec<_>>(), &two_feeds);
+        let facts = window_facts(&rows.iter().collect::<Vec<_>>(), &two_feeds);
         assert_eq!(
-            facts[1].entry.group_key,
+            facts[1].row.entry.group_key,
             Some(SinglesGroupKey(ArtistIdentity::Name("jsmovie".to_owned())))
         );
         assert!(tiles(&layout(&rows, &two_feeds)).is_empty());
@@ -1531,9 +1197,9 @@ mod tests {
                 Some(artist_feed("feed-jsmovie", "jSmovie")),
             )],
         );
-        let facts = window_entries(&rows.iter().collect::<Vec<_>>(), &library);
-        assert_eq!(facts[1].entry.release_date, Some(oct(1)));
-        assert_eq!(facts[1].entry.order_date, Some(oct(19)));
+        let facts = window_facts(&rows.iter().collect::<Vec<_>>(), &library);
+        assert_eq!(facts[1].row.entry.date, Some(oct(1)));
+        assert_eq!(facts[1].row.entry.order_date, Some(oct(19)));
         assert!(tiles(&layout(&rows, &library)).is_empty());
     }
     /// R86-2-16: an empty artist, "Unknown Artist" and no feed GUID give
@@ -1554,8 +1220,8 @@ mod tests {
             no_guid.clone(),
             no_guid,
         ];
-        let facts = window_entries(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
-        assert!(facts.iter().all(|fact| fact.entry.group_key.is_none()));
+        let facts = window_facts(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
+        assert!(facts.iter().all(|fact| fact.row.entry.group_key.is_none()));
         assert!(tiles(&layout(&rows, &LibraryTree::default())).is_empty());
     }
     /// R86-2-20: the accessibility label and the element id. The album of
@@ -1606,25 +1272,24 @@ mod tests {
             "jSmovie: 13 singles, Oct 8 to Oct 20, New, 1 in library"
         );
     }
-    /// R86-3-20: `set_window_closed` sets the badge and the label
-    /// together.
+    /// The end of the list closes a group that has no older row. The badge
+    /// and the label show it together.
     #[test]
-    fn adr_0086_pager_windows_r20_set_window_closed() {
-        let mut rows = thirteen_singles();
-        rows.push(index_row("old", "Rain", "album", Some(oct(1)), None));
-        let layout = layout(&rows, &LibraryTree::default());
-        let mut tile = tiles(&layout)[0].clone();
-        assert!(tile.window_closed);
-
-        tile.set_window_closed(false);
-        assert!(!tile.window_closed);
-        assert_eq!(tile.kind_badge, "13+ Singles");
-        assert!(tile.a11y_label.contains("13 or more singles"));
-
-        tile.set_window_closed(true);
-        assert!(tile.window_closed);
-        assert_eq!(tile.kind_badge, "13 Singles");
-        assert!(!tile.a11y_label.contains("or more"));
+    fn adr_0086_pager_windows_r20_list_end_closes_the_window() {
+        let rows = thirteen_singles();
+        let rows: Vec<&ContentListRowDisplay> = rows.iter().collect();
+        for (has_more, badge) in [(true, "13+ Singles"), (false, "13 Singles")] {
+            let layout = NewReleasesLayout::for_rows(
+                &rows,
+                &LibraryTree::default(),
+                WindowLength::DEFAULT,
+                has_more,
+            );
+            let tile = tiles(&layout)[0];
+            assert_eq!(tile.window_closed, !has_more);
+            assert_eq!(tile.kind_badge, badge);
+            assert_eq!(tile.a11y_label.contains("or more"), has_more);
+        }
     }
     /// Packet 003 reads `any_window_open`: a group with no older row is
     /// open.
@@ -1665,9 +1330,9 @@ mod tests {
             index_row("ep", "jSmovie", "ep", Some(oct(16)), feed()),
             jsmovie_single("b", oct(14)),
         ];
-        let entries = window_entries(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
-        assert_eq!(entries[1].entry.group_key, None);
-        assert_eq!(entries[2].entry.group_key, None);
+        let facts = window_facts(&rows.iter().collect::<Vec<_>>(), &LibraryTree::default());
+        assert_eq!(facts[1].row.entry.group_key, None);
+        assert_eq!(facts[2].row.entry.group_key, None);
 
         let layout = layout(&rows, &LibraryTree::default());
         assert_eq!(
@@ -1734,7 +1399,7 @@ mod tests {
         assert_eq!(tile.page_key.anchor_date, oct(20));
         assert_eq!(
             tile.page_key.window_start,
-            oct(20) - WindowLength::DEFAULT.seconds()
+            oct(20) - default_window_seconds()
         );
         assert_eq!(tile.page_key.artist, "jSmovie");
         assert_eq!(

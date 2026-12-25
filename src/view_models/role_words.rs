@@ -14,7 +14,7 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use musicindex_publisher::roles::{normalized_role_values, rel_roles, rel_set};
 
 pub(crate) use musicindex_publisher::roles::KnownRole;
@@ -51,7 +51,7 @@ pub(crate) fn rel_known_roles(rel: Option<&str>) -> Vec<KnownRole> {
 pub(crate) fn type_label(roles: &[KnownRole]) -> String {
     roles
         .iter()
-        .map(|role| role.screen_word())
+        .map(|role| role.screen_word(localization::language()))
         .collect::<Vec<_>>()
         .join(ROLE_SEPARATOR)
 }

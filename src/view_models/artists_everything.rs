@@ -15,7 +15,7 @@ use musicindex_publisher::row_text::RowDot;
 use musicindex_search::name_order::{order_key, sort_key};
 
 use crate::api::{ArtistNameKind, ArtistNameRow};
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use crate::view_models::artist_groups::ArtistGroup;
 use crate::view_models::artist_identity::{ArtistNameKey, NameFeedMatch, NameFeedMatches};
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
@@ -166,7 +166,7 @@ impl FeedLinkClass {
         agreed_roles: Option<&[String]>,
         first_named_count: Option<i64>,
     ) -> Self {
-        let label = agreed_values_label(agreed_roles.unwrap_or_default());
+        let label = agreed_values_label(agreed_roles.unwrap_or_default(), localization::language());
         match label.dot {
             RowDot::Role(KnownRole::Artist) => Self::Artist(label),
             RowDot::Role(_) | RowDot::Neutral => Self::OtherRoles(label),
@@ -928,12 +928,13 @@ mod tests {
         fn roles(words: &[&str]) -> Vec<String> {
             words.iter().map(|word| (*word).to_owned()).collect()
         }
+        let words = |roles: &[&str]| agreed_values_label(roles, localization::language());
         let cases: [Case; 11] = [
             (
                 "Sir Libre Records",
                 Some(roles(&["label"])),
                 Some(0),
-                FeedLinkClass::OtherRoles(agreed_values_label(&["label"])),
+                FeedLinkClass::OtherRoles(words(&["label"])),
             ),
             (
                 "Kolomona Myer - AKA Sir Libre",
@@ -963,9 +964,7 @@ mod tests {
                 "HeyCitizen",
                 Some(roles(&["artist", "author", "host", "label", "producer"])),
                 Some(2),
-                FeedLinkClass::Artist(agreed_values_label(&[
-                    "artist", "label", "producer", "host", "author",
-                ])),
+                FeedLinkClass::Artist(words(&["artist", "label", "producer", "host", "author"])),
             ),
             (
                 "Official DETOX Music",
@@ -995,7 +994,7 @@ mod tests {
                 "two other roles",
                 Some(roles(&["producer", "label"])),
                 None,
-                FeedLinkClass::OtherRoles(agreed_values_label(&["label", "producer"])),
+                FeedLinkClass::OtherRoles(words(&["label", "producer"])),
             ),
         ];
         for (name, agreed_roles, first_named_count, expected) in cases {
@@ -1011,7 +1010,7 @@ mod tests {
         );
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["Artist"])), Some(0)),
-            FeedLinkClass::Artist(agreed_values_label(&["artist"])),
+            FeedLinkClass::Artist(words(&["artist"])),
             "the artist role is read without case"
         );
     }
@@ -1024,11 +1023,17 @@ mod tests {
         };
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["recordLabel"])), Some(2)),
-            FeedLinkClass::OtherRoles(agreed_values_label(&["recordLabel"]))
+            FeedLinkClass::OtherRoles(agreed_values_label(
+                &["recordLabel"],
+                localization::language()
+            ))
         );
         assert_eq!(
             FeedLinkClass::from_link_facts(Some(&roles(&["recordLabel", "LABEL"])), Some(0)),
-            FeedLinkClass::OtherRoles(agreed_values_label(&["label", "recordLabel"]))
+            FeedLinkClass::OtherRoles(agreed_values_label(
+                &["label", "recordLabel"],
+                localization::language()
+            ))
         );
     }
 

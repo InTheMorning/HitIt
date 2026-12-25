@@ -19,8 +19,8 @@ use crate::view_models::list_selection::RowSelectionVm;
 use crate::view_models::release_download_state::ReleaseDownloadStateVm;
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::singles_group::SinglesGroupKey;
-use crate::view_models::window_groups::WindowLength;
 use crate::view_models::workspace::{FrameNavigationEntry, ReleaseKey, TrackKey};
+use musicindex_search::window_groups::WindowLength;
 
 use super::{
     ArtistResultDisplay, FeedResultDisplay, SearchResultTarget, SearchResultsTab,
@@ -150,7 +150,7 @@ impl SearchRowBadge {
     #[must_use]
     pub(crate) fn label(&self) -> &str {
         match self {
-            Self::Release(kind) => kind.label(),
+            Self::Release(kind) => localization::shared_label(kind.label(localization::language())),
             Self::Playlist => localization::label("library-row-kind-playlist"),
             Self::Artist => localization::label("library-row-kind-artist"),
             Self::Roles(label) => &label.text,
@@ -277,11 +277,10 @@ pub(super) fn release_row_vm(
                     RowTypeKind::Release
                 },
                 word: if row.playlist {
-                    localization::label("library-row-kind-playlist")
+                    localization::label("library-row-kind-playlist").to_owned()
                 } else {
-                    kind.label()
-                }
-                .to_owned(),
+                    kind.label(localization::language())
+                },
             }),
             list_subtitle(row),
             None,

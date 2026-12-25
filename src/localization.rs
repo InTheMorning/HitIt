@@ -33,6 +33,7 @@ static TEXT: LazyLock<Localization> = LazyLock::new(|| {
     Localization::new(language, LANGUAGE_FILES)
 });
 static LABELS: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Mutex::default);
+static SHARED_LABELS: LazyLock<Mutex<HashSet<&'static str>>> = LazyLock::new(Mutex::default);
 static MISSING_KEYS: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
 pub(crate) enum Value<'a> {
@@ -70,6 +71,20 @@ pub(crate) fn label(key: &str) -> &'static str {
     let text: &'static str = Box::leak(text.into_boxed_str());
     labels.insert(key.to_owned(), text);
     text
+}
+
+/// Keeps a label of a shared crate until `HitIt` exits
+///
+/// Use it only for a word from a fixed set, such as a role or a release kind. Each different text uses memory
+/// until `HitIt` exits.
+pub(crate) fn shared_label(text: String) -> &'static str {
+    let mut labels = SHARED_LABELS.lock().expect("lock the shared labels");
+    if let Some(label) = labels.get(text.as_str()) {
+        return label;
+    }
+    let label: &'static str = Box::leak(text.into_boxed_str());
+    labels.insert(label);
+    label
 }
 
 pub(crate) fn language() -> Language {

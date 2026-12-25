@@ -2539,7 +2539,10 @@ mod adr_0084_name_level_query_tests {
             classes,
             [
                 Some(FeedLinkClass::OtherRoles(
-                    musicindex_publisher::roles::agreed_values_label(&["label"])
+                    musicindex_publisher::roles::agreed_values_label(
+                        &["label"],
+                        crate::localization::language()
+                    )
                 )),
                 Some(FeedLinkClass::UnverifiedArtist),
             ]

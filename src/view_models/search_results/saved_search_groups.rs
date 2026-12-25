@@ -16,6 +16,8 @@
 use crate::localization;
 use std::collections::BTreeSet;
 
+use musicindex_search::window_groups::{WindowEntry, WindowItem, WindowOptions};
+
 use crate::view_models::artist_groups::ArtistGroup;
 use crate::view_models::artist_identity::{ArtistIdentity, UNKNOWN_ARTIST_TEXT};
 use crate::view_models::detail_selection::DetailRowKey;
@@ -23,7 +25,7 @@ use crate::view_models::library::ContentListRowDisplay;
 use crate::view_models::list_selection::SelectionRow;
 use crate::view_models::singles_group::SinglesGroupKey;
 use crate::view_models::window_groups::{
-    window_groups, NewReleasesLayout, WindowEntry, WindowGroupSource, WindowGroupTileVm, WindowItem,
+    row_window_items, NewReleasesLayout, WindowGroupSource, WindowGroupTileVm, WindowRow,
 };
 use crate::view_models::workspace::ReleaseKey;
 use crate::views::FeedView;
@@ -125,7 +127,7 @@ pub(super) fn window_group_selection_row(
     )
 }
 
-/// One window entry for each merged release row, in the visible order
+/// One window row for each merged release row, in the visible order
 /// (ADR 0086 Decision 1, packet 005 "Which rows group").
 ///
 /// - A row that the Library holds takes the kind, the group key and the
@@ -133,54 +135,52 @@ pub(super) fn window_group_selection_row(
 /// - Each other row takes its own kind, the group key of its artist text
 ///   and its `newest_item_at` (decision D5).
 /// - A row that is not a single has no group key. A row with no feed GUID
-///   has no group key, by the rule of packet 002 for a `WindowEntry`.
-/// - No entry has an order date, because a relevance order never closes a
+///   has no group key, by the rule of packet 002 for a `WindowRow`.
+/// - No row has an order date, because a relevance order never closes a
 ///   window (decision D2).
 #[must_use]
-pub(crate) fn saved_search_window_entries(
+pub(crate) fn saved_search_window_rows(
     rows: &[FeedResultDisplay],
     lookup: &dyn SearchLibraryLookup,
-) -> Vec<WindowEntry> {
-    rows.iter()
-        .enumerate()
-        .map(|(position, row)| window_entry(position, row, lookup))
-        .collect()
+) -> Vec<WindowRow> {
+    rows.iter().map(|row| window_row(row, lookup)).collect()
 }
 
-fn window_entry(
-    position: usize,
-    row: &FeedResultDisplay,
-    lookup: &dyn SearchLibraryLookup,
-) -> WindowEntry {
-    let mut entry = WindowEntry {
-        position,
+fn window_row(row: &FeedResultDisplay, lookup: &dyn SearchLibraryLookup) -> WindowRow {
+    let mut window_row = WindowRow {
         key: row
             .key
             .clone()
             .unwrap_or_else(|| ReleaseKey::from_index_feed_guid(row.id.as_str())),
-        group_key: None,
-        release_date: None,
-        order_date: None,
         in_library: row
             .key
             .as_ref()
             .is_some_and(|key| lookup.release(key).is_some()),
+        entry: WindowEntry {
+            group_key: None,
+            kind: None,
+            date: None,
+            order_date: None,
+        },
     };
     let Some(key @ ReleaseKey::FeedGuid(_)) = &row.key else {
-        return entry;
+        return window_row;
     };
+    let entry = &mut window_row.entry;
     if let Some(album) = lookup.release_window_facts(key) {
-        entry.release_date = album.release_date;
+        entry.kind = Some(album.kind);
+        entry.date = album.release_date;
         if album.kind.is_single() {
             entry.group_key = album.group_key;
         }
     } else {
-        entry.release_date = row.newest_item_at;
+        entry.kind = Some(row.kind);
+        entry.date = row.newest_item_at;
         if row.kind.is_single() {
             entry.group_key = index_group_key(row, lookup).0;
         }
     }
-    entry
+    window_row
 }
 
 /// Tells if the group key of `row` comes from a name that the tree matches
@@ -228,7 +228,7 @@ fn index_group_key(
 /// feed. Each other anchor gives its artist text.
 fn group_title(
     anchor: &FeedResultDisplay,
-    entry: &WindowEntry,
+    group_key: Option<&SinglesGroupKey>,
     lookup: &dyn SearchLibraryLookup,
 ) -> String {
     if let Some(album) = anchor
@@ -238,7 +238,7 @@ fn group_title(
     {
         return album.artist_title;
     }
-    match &entry.group_key {
+    match group_key {
         Some(SinglesGroupKey(ArtistIdentity::Publisher(feed_guid))) => anchor
             .remote_feed
             .as_ref()
@@ -270,22 +270,29 @@ pub(super) fn saved_search_window_items(
     lookup: &dyn SearchLibraryLookup,
     window_closed: bool,
 ) -> Vec<SavedSearchWindowItem> {
-    let entries = saved_search_window_entries(rows, lookup);
-    window_groups(&entries, lookup.window_length())
+    let window_rows = saved_search_window_rows(rows, lookup);
+    // A saved search is not in the date order, so only its last row closes a
+    // window (packet 005 decision D3).
+    let options = WindowOptions {
+        length: lookup.window_length(),
+        newest_first: false,
+        list_end: window_closed,
+    };
+    row_window_items(&window_rows, options)
         .into_iter()
         .map(|item| match item {
             WindowItem::Plain(position) => SavedSearchWindowItem::Plain(position),
             WindowItem::Group(group) => {
-                let anchor = &rows[group.anchor];
-                let group_name = group_title(anchor, &entries[group.anchor], lookup);
+                let anchor = &rows[group.anchor()];
+                let group_key = window_rows[group.anchor()].entry.group_key.as_ref();
+                let group_name = group_title(anchor, group_key, lookup);
                 let mut tile = WindowGroupTileVm::new(
                     &group,
-                    &entries,
+                    &window_rows,
                     &anchor.id,
                     &group_name,
                     anchor.thumbnail_href.as_deref(),
                 );
-                tile.set_window_closed(window_closed);
                 tile.page_key.source = WindowGroupSource::SavedSearch(
                     group
                         .members
@@ -314,17 +321,20 @@ pub(crate) fn saved_search_window_page(
     rows: &[FeedResultDisplay],
     lookup: &dyn SearchLibraryLookup,
 ) -> (NewReleasesLayout, Vec<ContentListRowDisplay>) {
-    let entries = saved_search_window_entries(rows, lookup);
+    let window_rows = saved_search_window_rows(rows, lookup);
     let joined: BTreeSet<usize> = rows
         .iter()
-        .zip(&entries)
-        .filter(|(row, entry)| entry.group_key.is_some() && joined_by_name(row, lookup))
-        .map(|(_, entry)| entry.position)
+        .zip(&window_rows)
+        .enumerate()
+        .filter(|(_, (row, window))| {
+            window.entry.group_key.is_some() && joined_by_name(row, lookup)
+        })
+        .map(|(position, _)| position)
         .collect();
     let row_ids = rows.iter().map(|row| row.id.clone()).collect();
     let page_rows = rows.iter().map(page_row).collect();
     (
-        NewReleasesLayout::from_entries(entries, row_ids, joined),
+        NewReleasesLayout::from_window_rows(window_rows, row_ids, joined),
         page_rows,
     )
 }
@@ -357,8 +367,9 @@ mod tests {
     use crate::view_models::named_feeds::NamedFeed;
     use crate::view_models::release_kind::ReleaseKind;
     use crate::view_models::search_results::{SearchReleaseWindowFacts, SearchResultOrigin};
-    use crate::view_models::window_groups::{WindowGroupStateVm, WindowLength};
+    use crate::view_models::window_groups::WindowGroupStateVm;
     use crate::views::FeedView;
+    use musicindex_search::window_groups::WindowLength;
 
     /// The UTC midnight of `date` in October 2026.
     fn oct(date: u32) -> i64 {
@@ -539,9 +550,9 @@ mod tests {
             ReleaseKind::Album,
             oct(20),
         );
-        let entries = saved_search_window_entries(&rows, &lookup);
-        assert_eq!(entries[0].group_key, None);
-        assert!(entries[0].in_library);
+        let window_rows = saved_search_window_rows(&rows, &lookup);
+        assert_eq!(window_rows[0].entry.group_key, None);
+        assert!(window_rows[0].in_library);
     }
 
     /// R86-5-06: a Library single and an Index single whose artist text
@@ -607,9 +618,9 @@ mod tests {
         lookup
             .name_feeds
             .insert(name_sort_key("A & B"), "a-guid".to_owned());
-        let entries = saved_search_window_entries(&rows, &lookup);
-        assert_eq!(entries[0].group_key, Some(publisher("a-guid")));
-        assert_eq!(entries[1].group_key, None);
+        let window_rows = saved_search_window_rows(&rows, &lookup);
+        assert_eq!(window_rows[0].entry.group_key, Some(publisher("a-guid")));
+        assert_eq!(window_rows[1].entry.group_key, None);
         assert!(!joined_by_name(&rows[0], &lookup));
     }
 

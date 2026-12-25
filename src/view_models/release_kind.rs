@@ -56,9 +56,15 @@ mod tests {
     /// R7-01: the visible label and the action noun of each kind.
     #[test]
     fn adr_0084_release_kind_label_and_noun() {
-        assert_eq!(ReleaseKind::Album.label(), "Album");
-        assert_eq!(ReleaseKind::Ep.label(), "EP");
-        assert_eq!(ReleaseKind::Single.label(), "Single");
+        assert_eq!(
+            ReleaseKind::Album.label(crate::localization::language()),
+            "Album"
+        );
+        assert_eq!(ReleaseKind::Ep.label(crate::localization::language()), "EP");
+        assert_eq!(
+            ReleaseKind::Single.label(crate::localization::language()),
+            "Single"
+        );
 
         assert_eq!(ReleaseKind::Album.noun(), "album");
         assert_eq!(ReleaseKind::Ep.noun(), "EP");

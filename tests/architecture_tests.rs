@@ -23595,19 +23595,11 @@ fn adr_0086_parallel_reads_r86_1_06_feed_detail_reads_use_the_shared_limit() {
 /// `src/view_models/library.rs`. `files` holds each other Rust file under
 /// `src/`, by its relative path.
 fn window_groups_built_once_violations(library: &str, files: &[(String, String)]) -> Vec<String> {
-    const BUILD: &str = "NewReleasesLayout::build(";
     const SHARED: &str = "NewReleasesLayout::for_list(";
     // The window page builds the same groups without the source copy
-    // (task 039, step 6), so it calls `for_rows`. It is the same build site.
+    // (task 039, step 6), so it calls `for_rows`. `for_list` calls it too.
     const SHARED_ROWS: &str = "NewReleasesLayout::for_rows(";
     let mut violations = Vec::new();
-    // ADR 0089 packet 005 part B, requirement 3: the one build site is
-    // `NewReleasesLayout::for_list`, which Discover and the Releases list share.
-    if library.contains(BUILD) {
-        violations.push(format!(
-            "src/view_models/library.rs: call `{BUILD}` through `NewReleasesLayout::for_list`"
-        ));
-    }
     let callers = [
         "newest_releases_rows",
         "window_group_page",
@@ -23628,14 +23620,16 @@ fn window_groups_built_once_violations(library: &str, files: &[(String, String)]
             .iter()
             .any(|prefix| file.starts_with(prefix));
         if shell_or_app {
-            for call in ["window_groups(", BUILD, SHARED] {
+            for call in ["window_groups(", "row_window_items(", SHARED, SHARED_ROWS] {
                 if source.contains(call) {
                     violations.push(format!("{file}: calls `{call}`"));
                 }
             }
         }
-        if file != "src/view_models/window_groups.rs" && source.contains("fn window_groups(") {
-            violations.push(format!("{file}: defines `fn window_groups(`"));
+        for copy in ["fn window_groups(", "struct WindowLength"] {
+            if source.contains(copy) {
+                violations.push(format!("{file}: defines `{copy}`"));
+            }
         }
     }
     violations
@@ -23648,7 +23642,7 @@ fn window_groups_built_once_violations(library: &str, files: &[(String, String)]
 /// guard when ADR 0086 Decision 2 is superseded.
 #[test]
 fn adr_0086_window_groups_built_once_in_the_view_model() {
-    const FIX: &str = "ADR 0089 packet 005 part B: the window groups are built only by `NewReleasesLayout::for_list`, called from `newest_releases_rows`, `window_group_page` and `recent_music_windows_open` in `LibraryViewModel`.\nRead the cached Releases rows in the render and in each handler. Do not build the groups again.";
+    const FIX: &str = "ADR 0089 packet 005 part B: the window groups are built only by `NewReleasesLayout::for_list`, called from `newest_releases_rows`, `window_group_page` and `recent_music_windows_open` in `LibraryViewModel`.\nRead the cached Releases rows in the render and in each handler. Do not build the groups again.\nmusicindex ADR 0169 R-SINGLES-2: `musicindex_search::window_groups` owns the group rule. Call it through `row_window_items`. Do not add a copy of the rule.";
     let library = read_source(&manifest_path("src/view_models/library.rs"));
     let files: Vec<(String, String)> = rust_files_under("src")
         .into_iter()
@@ -23658,9 +23652,9 @@ fn adr_0086_window_groups_built_once_in_the_view_model() {
     let violations = window_groups_built_once_violations(&library, &files);
     assert!(violations.is_empty(), "{FIX}\n{}", violations.join("\n"));
 
-    // A copy of library.rs that calls the build function itself fails.
+    // A second caller of the build function in library.rs fails.
     let twice = format!(
-        "{library}\nfn build_again(rows: &[&Row], tree: &LibraryTree) {{ let _ = NewReleasesLayout::build(rows, tree, WindowLength::DEFAULT); }}\n"
+        "{library}\nfn build_again(rows: &[&Row], tree: &LibraryTree) {{ let _ = NewReleasesLayout::for_rows(rows, tree, WindowLength::DEFAULT, false); }}\n"
     );
     assert!(!window_groups_built_once_violations(&twice, &files).is_empty());
     // A fourth caller of the shared build fails.
@@ -23670,9 +23664,16 @@ fn adr_0086_window_groups_built_once_in_the_view_model() {
     let mut shell = files.clone();
     shell.push((
         "src/ui/shells/library/content_list.rs".to_owned(),
-        "let layout = NewReleasesLayout::build(&rows, tree, length);".to_owned(),
+        "let layout = NewReleasesLayout::for_rows(&rows, tree, length, false);".to_owned(),
     ));
     assert!(!window_groups_built_once_violations(&library, &shell).is_empty());
+    // A local copy of the shared rule fails.
+    let mut copy = files.clone();
+    copy.push((
+        "src/view_models/window_groups.rs".to_owned(),
+        "pub(crate) fn window_groups(rows: &[WindowRow]) -> Vec<WindowItem> {}".to_owned(),
+    ));
+    assert!(!window_groups_built_once_violations(&library, &copy).is_empty());
 }
 
 /// The violations of the rule that the pager decides each extra page of
@@ -23682,7 +23683,7 @@ fn adr_0086_window_groups_built_once_in_the_view_model() {
 fn pager_extra_loads_violations(app: &str, files: &[(String, String)]) -> Vec<String> {
     let mut violations = Vec::new();
     for (file, source) in files {
-        if file != "src/view_models/recent_feeds.rs" && source.contains("const EXTRA_PAGE_CAP") {
+        if source.contains("const EXTRA_PAGE_CAP") {
             violations.push(format!("{file}: defines `EXTRA_PAGE_CAP`"));
         }
         let app_or_shell = file == "src/library.rs"
@@ -23734,7 +23735,7 @@ fn pager_extra_loads_violations(app: &str, files: &[(String, String)]) -> Vec<St
 /// when ADR 0086 Decision 5 is superseded.
 #[test]
 fn adr_0086_pager_extra_loads_in_the_view_model() {
-    const FIX: &str = "ADR 0086 §5 The Pager Loads Until Each Window Closes, Up To A Cap: `RecentFeedsPageVm::next_step` decides each extra page, and a page result reaches the Releases list only through the pager read at each render.\nCall `receive_page`, `next_step` and `apply_recent_music_page` in `dispatch_recent_music_page`. Do not count pages in the app, and do not call `replace_recent_music_content` in a result callback.";
+    const FIX: &str = "ADR 0086 §5 The Pager Loads Until Each Window Closes, Up To A Cap: `RecentFeedsPageVm::next_step` decides each extra page, and a page result reaches the Releases list only through the pager read at each render.\nCall `receive_page`, `next_step` and `apply_recent_music_page` in `dispatch_recent_music_page`. Do not count pages in the app, and do not call `replace_recent_music_content` in a result callback. `EXTRA_PAGE_CAP` is in `musicindex_search::window_groups` (musicindex ADR 0169 R-SINGLES-2).";
     let app = read_source(&manifest_path("src/library/app_impl.rs"));
     let files: Vec<(String, String)> = rust_files_under("src")
         .into_iter()
@@ -23804,7 +23805,7 @@ fn adr_0086_window_group_page_built_in_the_view_model() {
         .iter()
         .map(|(file, source)| {
             let source = if file == shell_path {
-                format!("{source}\nfn members(entries: &[WindowEntry], key: &WindowGroupKey) -> Vec<usize> {{ window_members(entries, key) }}\n")
+                format!("{source}\nfn members(rows: &[WindowRow], key: &WindowGroupKey) -> Vec<usize> {{ window_members(rows, key) }}\n")
             } else {
                 source.clone()
             };
@@ -23859,25 +23860,23 @@ fn saved_search_groups_violations(
         );
     }
     let groups = code_only(production_source(groups));
-    for required in ["window_groups(", "set_window_closed("] {
+    for required in [
+        "row_window_items(",
+        "newest_first: false,",
+        "list_end: window_closed,",
+    ] {
         if !groups.contains(required) {
             violations.push(format!(
-                "src/view_models/search_results/saved_search_groups.rs: must call `{required}`"
+                "src/view_models/search_results/saved_search_groups.rs: must contain `{required}`"
             ));
         }
-    }
-    if groups.contains("closed_by_rows") {
-        violations.push(
-            "src/view_models/search_results/saved_search_groups.rs: must not read `closed_by_rows`"
-                .to_owned(),
-        );
     }
     for (file, source) in files {
         let shell_or_app = ["src/ui/", "src/library/", "src/app/"]
             .iter()
             .any(|prefix| file.starts_with(prefix));
-        if shell_or_app && source.contains("saved_search_window_entries(") {
-            violations.push(format!("{file}: calls `saved_search_window_entries(`"));
+        if shell_or_app && source.contains("saved_search_window_rows(") {
+            violations.push(format!("{file}: calls `saved_search_window_rows(`"));
         }
     }
     violations
@@ -23889,7 +23888,7 @@ fn saved_search_groups_violations(
 /// Delete this guard when ADR 0086 Decision 6 is superseded.
 #[test]
 fn adr_0086_saved_search_groups_load_no_extra_page() {
-    const FIX: &str = "ADR 0086 §6 Saved Searches Group By The Same Window: a saved search groups only its loaded rows, and a relevance order never closes a window.\nKeep one `client.search(` call with no cursor in `fetch_index_feed_result_rows`. Take the open state from `SearchResultsInspectorPageVm::release_rows_complete`, not from `WindowGroup::closed_by_rows`.";
+    const FIX: &str = "ADR 0086 §6 Saved Searches Group By The Same Window: a saved search groups only its loaded rows, and a relevance order never closes a window.\nKeep one `client.search(` call with no cursor in `fetch_index_feed_result_rows`. Take the open state from `SearchResultsInspectorPageVm::release_rows_complete`, with `newest_first: false` and `list_end: window_closed` in `WindowOptions`.";
     let search = read_source(&manifest_path("src/application/queries/search.rs"));
     let groups = read_source(&manifest_path(
         "src/view_models/search_results/saved_search_groups.rs",
@@ -23909,19 +23908,15 @@ fn adr_0086_saved_search_groups_load_no_extra_page() {
     );
     assert_ne!(second, search);
     assert!(!saved_search_groups_violations(&second, &groups, &files).is_empty());
-    // A copy of the module that reads `closed_by_rows` fails.
-    let closed = groups.replacen(
-        "tile.set_window_closed(window_closed);",
-        "tile.set_window_closed(group.closed_by_rows);",
-        1,
-    );
+    // A copy of the module that lets the rows close a window fails.
+    let closed = groups.replacen("newest_first: false,", "newest_first: true,", 1);
     assert_ne!(closed, groups);
     assert!(!saved_search_groups_violations(&search, &closed, &files).is_empty());
     // A shell that makes the entries fails.
     let mut shell = files.clone();
     shell.push((
         "src/ui/shells/search_result_rows.rs".to_owned(),
-        "let entries = saved_search_window_entries(&rows, lookup);".to_owned(),
+        "let entries = saved_search_window_rows(&rows, lookup);".to_owned(),
     ));
     assert!(!saved_search_groups_violations(&search, &groups, &shell).is_empty());
 }

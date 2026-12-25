@@ -310,7 +310,7 @@ mod tests {
             UnsupportedIndexTerms {
                 field_tokens: tokens,
             }
-            .note_title()
+            .note_title(crate::localization::language())
         };
         assert_eq!(title(vec!["kind:"]), "Music Index cannot exclude kind: yet");
         assert_eq!(

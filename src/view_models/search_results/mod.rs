@@ -550,7 +550,13 @@ impl SearchResultsInspectorPageVm {
     ) {
         self.index_loading = false;
         self.index_error = None;
-        self.index_note = search_note_with(query, plan, Library::Present, options);
+        self.index_note = search_note_with(
+            query,
+            plan,
+            Library::Present,
+            options,
+            localization::language(),
+        );
         self.refresh_empty_state();
     }
 
@@ -559,8 +565,13 @@ impl SearchResultsInspectorPageVm {
     /// and the Artists and Backstage tabs read the publisher note.
     pub(crate) fn set_scope_notes(&mut self, query: &SearchQuery, plan: &IndexSearchPlan) {
         self.scope_notes = TabScopeNotes {
-            releases: scope_note(query, plan, IndexEntity::Feed),
-            artists: scope_note(query, plan, IndexEntity::Publisher),
+            releases: scope_note(query, plan, IndexEntity::Feed, localization::language()),
+            artists: scope_note(
+                query,
+                plan,
+                IndexEntity::Publisher,
+                localization::language(),
+            ),
         };
         self.refresh_empty_state();
     }

@@ -9,7 +9,7 @@
 
 #![warn(clippy::pedantic)]
 
-use crate::localization::label;
+use crate::localization::{self, label};
 use gpui::{
     div, App, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba, SharedString, Styled,
     Window,
@@ -23,6 +23,10 @@ use crate::ui::tokens::{
 use crate::view_models::publisher_page::{HeaderRole, PublisherPageVm};
 use crate::view_models::role_words::KnownRole;
 use crate::view_models::track_metadata_grid::TrackMetadataComparisonRole;
+
+fn role_word(role: KnownRole) -> &'static str {
+    localization::shared_label(role.screen_word(localization::language()))
+}
 
 /// Domain entity kinds the badge knows how to color.
 ///
@@ -133,19 +137,19 @@ impl EntityKind {
             Self::Recording => label("item-badge-recording"),
             Self::Playlist => label("library-row-kind-playlist"),
             Self::Live => label("item-badge-live"),
-            Self::Host => KnownRole::Host.screen_word(),
-            Self::Author => KnownRole::Author.screen_word(),
-            Self::Curator => KnownRole::Curator.screen_word(),
+            Self::Host => role_word(KnownRole::Host),
+            Self::Author => role_word(KnownRole::Author),
+            Self::Curator => role_word(KnownRole::Curator),
             Self::Person => label("item-badge-person"),
-            Self::Label => KnownRole::Label.screen_word(),
+            Self::Label => role_word(KnownRole::Label),
             // ADR 0102 R-WORD-3 item 3: the word of a feed that is definitely
             // not an artist. It is the frame title of ADR 0085 Decision 7.
             Self::Publisher => PublisherPageVm::frame_title_publisher(),
-            Self::Producer => KnownRole::Producer.screen_word(),
-            Self::Network => KnownRole::Network.screen_word(),
+            Self::Producer => role_word(KnownRole::Producer),
+            Self::Network => role_word(KnownRole::Network),
             // Musicindex ADR 0097 R-WORD-15: the role hosting shows as "Publisher".
-            Self::Hosting => KnownRole::Hosting.screen_word(),
-            Self::Sponsor => KnownRole::Sponsor.screen_word(),
+            Self::Hosting => role_word(KnownRole::Hosting),
+            Self::Sponsor => role_word(KnownRole::Sponsor),
             Self::NeutralRole => label("item-badge-role"),
             Self::Generic => label("item-badge-generic"),
         }

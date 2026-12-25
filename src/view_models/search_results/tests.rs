@@ -18,7 +18,7 @@ use crate::views::{FeedView, TrackView};
 use crate::view_models::artist_identity::{ArtistIdentity, UNKNOWN_ARTIST_TEXT};
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::singles_group::SinglesGroupKey;
-use crate::view_models::window_groups::WindowLength;
+use musicindex_search::window_groups::WindowLength;
 
 use super::{
     ArtistResultDisplay, FeedResultDisplay, IndexDetailKind, IndexSearchResultRows,
@@ -2944,7 +2944,10 @@ fn adr_0091_pin_634e4cc_field_error_note_has_the_crate_words() {
     assert_eq!(state.title, "This search cannot run");
     let query = crate::view_models::search_query::SearchQuery::parse(text);
     let (_, error) = query.field_errors().first().copied().expect("an error");
-    assert_eq!(state.secondary, error.message());
+    assert_eq!(
+        state.secondary,
+        error.message(crate::localization::language())
+    );
 }
 
 /// ADR 0091, crate pin 634e4cc: a query for the Library only has no note,
@@ -3109,6 +3112,7 @@ fn adr_0116_search_skip_notes_come_from_the_crate() {
             run.index_plan(),
             musicindex_search::field_list::Library::Present,
             run.options(),
+            crate::localization::language(),
         );
         assert_eq!(page.index_note, expected);
         if text == exclusions {
