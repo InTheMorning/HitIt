@@ -2329,6 +2329,44 @@ fn adr_0162_session_report_uses_only_report_text() {
     assert!(startup.contains("ClipboardItem::new_string(vm.report.clone())"));
 }
 
+/// Situational. Musicindex ADR 0162 task 011 keeps the database report in English.
+#[test]
+fn adr_0162_database_report_uses_only_report_text() {
+    let vm = read_source(&manifest_path("src/view_models/startup/database.rs"));
+    for report in [
+        source_between(
+            &vm,
+            "fn restore_confirmation_report(",
+            "pub(crate) fn working_message(",
+        ),
+        source_between(
+            &vm,
+            "pub(crate) fn unavailable(",
+            "impl Drop for DatabaseVm",
+        ),
+        source_between(&vm, "fn preservation_report(", "#[cfg(test)]"),
+    ] {
+        adr_0162_assert_report_uses_no_view_text(
+            report,
+            &[
+                "scope(",
+                "restore_confirmation(",
+                "task_menu(",
+                "help(",
+                "limits(",
+                "choices(",
+                ".labels(",
+                ".action(",
+            ],
+        );
+    }
+    let presenter = read_source(&manifest_path("src/presentation/database_tools.rs"));
+    assert!(presenter.contains("ClipboardItem::new_string(self.vm.report.clone())"));
+    assert!(presenter.contains("eprintln!(\"{}\", &self.vm.report[prior_length..])"));
+    let form = read_source(&manifest_path("src/ui/composites/maintenance_forms.rs"));
+    assert!(form.contains("LogFrame::new(logs, LogSource::Database, vm.report.clone())"));
+}
+
 fn adr_0162_assert_report_uses_no_view_text(source: &str, view_calls: &[&str]) {
     let report = compact_source(source);
     for call in ["localization", "label(", "message("]
@@ -17697,7 +17735,7 @@ fn adr_0066_database_checks_and_snapshots_have_one_owner() {
     }
     let form = read_source(&manifest_path("src/ui/composites/maintenance_forms.rs"));
     assert!(form.contains("LogSource::Database"));
-    assert!(form.contains("DatabaseVm::SCOPE"));
+    assert!(form.contains("DatabaseVm::scope()"));
     let fixture = read_source(&manifest_path("docs/runbooks/startup-recovery-fixture.py"));
     assert!(fixture.contains("database-seed"));
     assert!(

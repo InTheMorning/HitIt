@@ -327,3 +327,98 @@ startup-log-compact-following = Following
 startup-section-disclosure-show = show
 # These hints follow collapsible section headings.
 startup-section-disclosure-hide = hide
+
+## Database task menu
+
+startup-database-task-check = Check
+startup-database-task-backup = Backup
+startup-database-task-preserve = Preserve files
+startup-database-task-restore = Restore
+startup-database-task-repair = Repair upgrade
+startup-database-task-menu = Choose database task
+
+## Database instructions
+
+startup-database-help-check =
+    1. Choose Use configured database, or enter the path of an existing database.
+    2. Choose Check database.
+    3. Read the Report. App does not change the database during this check.
+startup-database-help-backup =
+    1. Select the source database.
+    2. Enter a new backup filename in an existing folder.
+    3. Choose Back up database. App checks the backup before it saves the file. App does not overwrite an existing file.
+startup-database-help-preserve =
+    1. Select the source database.
+    2. Enter a new preservation directory.
+    3. Choose End app session.
+    4. Choose Preserve database files.
+    App copies the database and journal files after it obtains exclusive access. This file copy is not a verified backup. SQLite can recover journals or checkpoint data when it opens or closes the database.
+startup-database-help-restore =
+    1. Enter the path of a standalone backup.
+    2. Enter a new preservation directory.
+    3. Choose Review restore.
+    4. Read the destination and replacement scope in the Report.
+    5. Choose Restore database only when the review matches your intent.
+    For an older valid backup, choose Upgrade backup. App migrates a separate candidate, then returns to the review. App does not change the chosen backup. Restore replaces the configured database, regardless of the source selected on Check. App preserves its original database before replacement. App does not change music files or broadcaster token files. A candidate is a temporary copy that App checks before installation.
+startup-database-help-repair =
+    1. Choose Use configured database.
+    2. Choose Check database.
+    3. Read the Report.
+    4. Enter a new preservation directory.
+    5. Choose End app session if a session is active.
+    6. Choose Repair interrupted upgrade when App offers this action.
+    App preserves the original before it completes migration 11 in a separate candidate. App checks the records and event selections before installation. An unsupported schema does not permit this repair.
+startup-database-limits-install = Installation has a 60-second limit. Final checks can take another 60 seconds, including after cancellation. Cancel waits for a known result before App releases database access.
+startup-database-limits-preserve = App waits up to five seconds for exclusive SQLite access. File preservation has a 60-second limit. Cancel waits for a known result before App releases database access.
+startup-database-limits-check-backup = Checks and backups each have a 60-second limit. Cancel waits for a known result before App releases database access.
+startup-database-scope = A database backup contains database records, including committed WAL data. It does not include music files or broadcaster token files. Checks and backups do not change the source database or select a different library.
+# The values are paths from the current restore review.
+startup-database-restore-confirmation =
+    Ready for explicit Restore database.
+    Chosen backup: { $backup }
+    Configured database to replace: { $destination }
+    Preservation directory: { $preservation }
+    Validated candidate: { $candidate }
+    This replaces database records only. Keep the preservation directory to recover the previous database. Changes to the backup, destination, configuration or session require a new review.
+
+## Database fields
+
+startup-database-field-backup-destination = New backup file
+startup-database-field-preservation-destination = New preservation directory
+startup-database-field-source-missing = Add the database path.
+startup-database-field-backup-destination-missing = Add the backup file path.
+startup-database-field-preservation-destination-missing = Add the directory path.
+startup-database-field-restore-source-missing = Add the backup path.
+startup-database-field-source = Existing database path
+startup-database-field-restore-source = Chosen restore backup path
+
+## Database actions
+
+startup-database-action-configured-source = Use configured database
+startup-database-action-configured-source-accessible = Read the configured database path without checking or changing the database
+startup-database-action-check = Check database
+startup-database-action-check-accessible = Inspect the selected database without changing its contents or schema
+startup-database-action-backup = Back up database
+startup-database-action-backup-accessible = Save a verified database snapshot at the new backup path
+startup-database-action-end-session-accessible = Stop app work and close database connections before preserving files
+startup-database-action-preserve = Preserve database files
+startup-database-action-preserve-accessible = Preserve database and journal files under exclusive access; this is not a verified backup
+startup-database-action-upgrade-backup = Upgrade backup
+startup-database-action-upgrade-backup-accessible = Upgrade a separate candidate from the chosen older backup using the normal migrations, then review restore
+startup-database-action-repair-upgrade = Repair interrupted upgrade
+startup-database-action-repair-upgrade-accessible = Preserve the configured database and complete migration 11 broadcast_event_selection in a validated candidate before installation
+startup-database-action-review-restore = Review restore
+startup-database-action-review-restore-accessible = Validate the chosen backup and review the configured destination and preservation directory
+startup-database-action-restore = Restore database
+startup-database-action-restore-accessible = Replace the reviewed configured database after ending the app session and preserving its original data
+startup-database-action-cancel = Cancel
+startup-database-action-cancel-accessible = Request cancellation of the running database operation
+startup-database-action-copy-report = Copy database report
+startup-database-action-copy-report-accessible = Copy the complete database maintenance report
+
+## Database status
+
+startup-database-status-worker-unavailable = The independent maintenance worker is unavailable. Copy the available report and restart the app after freeing system resources.
+startup-database-status-suspended = App is checking core resources. Database tools will be available when that operation finishes.
+startup-database-status-cancelling = App requested cancellation. Waiting for the database operation to finish and report cleanup.
+startup-database-status-working = App is working on the selected database. Navigation remains available.

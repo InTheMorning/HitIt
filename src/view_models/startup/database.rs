@@ -17,7 +17,8 @@ use crate::db::{
     SchemaCompatibility,
 };
 
-use super::StartupAvailability;
+use super::{session::end_session_label, StartupAvailability};
+use crate::localization::{label, message};
 use crate::view_models::form_field::{FormFieldLabel, RequiredFieldState};
 use crate::view_models::maintenance::{MaintenanceView, PageChoice};
 
@@ -46,6 +47,55 @@ impl DatabaseAction {
             self,
             Self::Backup | Self::Preserve | Self::UpgradeBackup | Self::EndSession
         )
+    }
+
+    fn labels(self) -> (&'static str, &'static str) {
+        match self {
+            Self::ConfiguredSource => (
+                label("startup-database-action-configured-source"),
+                label("startup-database-action-configured-source-accessible"),
+            ),
+            Self::Check => (
+                label("startup-database-action-check"),
+                label("startup-database-action-check-accessible"),
+            ),
+            Self::Backup => (
+                label("startup-database-action-backup"),
+                label("startup-database-action-backup-accessible"),
+            ),
+            Self::EndSession => (
+                end_session_label(),
+                label("startup-database-action-end-session-accessible"),
+            ),
+            Self::Preserve => (
+                label("startup-database-action-preserve"),
+                label("startup-database-action-preserve-accessible"),
+            ),
+            Self::UpgradeBackup => (
+                label("startup-database-action-upgrade-backup"),
+                label("startup-database-action-upgrade-backup-accessible"),
+            ),
+            Self::RepairUpgrade => (
+                label("startup-database-action-repair-upgrade"),
+                label("startup-database-action-repair-upgrade-accessible"),
+            ),
+            Self::ReviewRestore => (
+                label("startup-database-action-review-restore"),
+                label("startup-database-action-review-restore-accessible"),
+            ),
+            Self::Restore => (
+                label("startup-database-action-restore"),
+                label("startup-database-action-restore-accessible"),
+            ),
+            Self::Cancel => (
+                label("startup-database-action-cancel"),
+                label("startup-database-action-cancel-accessible"),
+            ),
+            Self::CopyReport => (
+                label("startup-database-action-copy-report"),
+                label("startup-database-action-copy-report-accessible"),
+            ),
+        }
     }
 }
 
@@ -78,13 +128,13 @@ impl DatabaseTask {
         Self::Repair,
     ];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Check => "Check",
-            Self::Backup => "Backup",
-            Self::Preserve => "Preserve files",
-            Self::Restore => "Restore",
-            Self::Repair => "Repair upgrade",
+            Self::Check => label("startup-database-task-check"),
+            Self::Backup => label("startup-database-task-backup"),
+            Self::Preserve => label("startup-database-task-preserve"),
+            Self::Restore => label("startup-database-task-restore"),
+            Self::Repair => label("startup-database-task-repair"),
         }
     }
 
@@ -118,21 +168,21 @@ impl DatabaseTask {
         }
     }
 
-    pub(crate) const fn help(self) -> &'static str {
+    pub(crate) fn help(self) -> &'static str {
         match self {
-            Self::Check => "1. Choose Use configured database, or enter the path of an existing database.\n2. Choose Check database.\n3. Read the Report. App does not change the database during this check.",
-            Self::Backup => "1. Select the source database.\n2. Enter a new backup filename in an existing folder.\n3. Choose Back up database. App checks the backup before it saves the file. App does not overwrite an existing file.",
-            Self::Preserve => "1. Select the source database.\n2. Enter a new preservation directory.\n3. Choose End app session.\n4. Choose Preserve database files.\nApp copies the database and journal files after it obtains exclusive access. This file copy is not a verified backup. SQLite can recover journals or checkpoint data when it opens or closes the database.",
-            Self::Restore => "1. Enter the path of a standalone backup.\n2. Enter a new preservation directory.\n3. Choose Review restore.\n4. Read the destination and replacement scope in the Report.\n5. Choose Restore database only when the review matches your intent.\nFor an older valid backup, choose Upgrade backup. App migrates a separate candidate, then returns to the review. App does not change the chosen backup. Restore replaces the configured database, regardless of the source selected on Check. App preserves its original database before replacement. App does not change music files or broadcaster token files. A candidate is a temporary copy that App checks before installation.",
-            Self::Repair => "1. Choose Use configured database.\n2. Choose Check database.\n3. Read the Report.\n4. Enter a new preservation directory.\n5. Choose End app session if a session is active.\n6. Choose Repair interrupted upgrade when App offers this action.\nApp preserves the original before it completes migration 11 in a separate candidate. App checks the records and event selections before installation. An unsupported schema does not permit this repair.",
+            Self::Check => label("startup-database-help-check"),
+            Self::Backup => label("startup-database-help-backup"),
+            Self::Preserve => label("startup-database-help-preserve"),
+            Self::Restore => label("startup-database-help-restore"),
+            Self::Repair => label("startup-database-help-repair"),
         }
     }
 
-    pub(crate) const fn limits(self) -> &'static str {
+    pub(crate) fn limits(self) -> &'static str {
         match self {
-            Self::Restore | Self::Repair => "Installation has a 60-second limit. Final checks can take another 60 seconds, including after cancellation. Cancel waits for a known result before App releases database access.",
-            Self::Preserve => "App waits up to five seconds for exclusive SQLite access. File preservation has a 60-second limit. Cancel waits for a known result before App releases database access.",
-            Self::Check | Self::Backup => "Checks and backups each have a 60-second limit. Cancel waits for a known result before App releases database access.",
+            Self::Restore | Self::Repair => label("startup-database-limits-install"),
+            Self::Preserve => label("startup-database-limits-preserve"),
+            Self::Check | Self::Backup => label("startup-database-limits-check-backup"),
         }
     }
 
@@ -157,28 +207,30 @@ impl DatabaseTask {
     /// Decision 6 item 6.
     pub(crate) fn field_label(self, field: DatabaseField) -> FormFieldLabel {
         match field {
-            DatabaseField::Source => {
-                FormFieldLabel::required(DatabaseVm::SOURCE, "Add the database path.")
-            }
+            DatabaseField::Source => FormFieldLabel::required(
+                label("startup-database-field-source"),
+                label("startup-database-field-source-missing"),
+            ),
             DatabaseField::Destination => FormFieldLabel::required(
                 self.destination_label(),
                 if matches!(self, Self::Backup) {
-                    "Add the backup file path."
+                    label("startup-database-field-backup-destination-missing")
                 } else {
-                    "Add the directory path."
+                    label("startup-database-field-preservation-destination-missing")
                 },
             ),
-            DatabaseField::RestoreSource => {
-                FormFieldLabel::required(DatabaseVm::RESTORE_SOURCE, "Add the backup path.")
-            }
+            DatabaseField::RestoreSource => FormFieldLabel::required(
+                label("startup-database-field-restore-source"),
+                label("startup-database-field-restore-source-missing"),
+            ),
         }
     }
 
-    pub(crate) const fn destination_label(self) -> &'static str {
+    pub(crate) fn destination_label(self) -> &'static str {
         if matches!(self, Self::Backup) {
-            "New backup file"
+            label("startup-database-field-backup-destination")
         } else {
-            "New preservation directory"
+            label("startup-database-field-preservation-destination")
         }
     }
 }
@@ -212,11 +264,15 @@ pub(crate) struct DatabaseVm {
 }
 
 impl DatabaseVm {
-    pub(crate) const TITLE: &'static str = "Database tools";
-    pub(crate) const TASK_MENU: &'static str = "Choose database task";
-    pub(crate) const SCOPE: &'static str = "A database backup contains database records, including committed WAL data. It does not include music files or broadcaster token files. Checks and backups do not change the source database or select a different library.";
-    pub(crate) const SOURCE: &'static str = "Existing database path";
-    pub(crate) const RESTORE_SOURCE: &'static str = "Chosen restore backup path";
+    const SCOPE_REPORT: &'static str = "A database backup contains database records, including committed WAL data. It does not include music files or broadcaster token files. Checks and backups do not change the source database or select a different library.";
+
+    pub(crate) fn task_menu() -> &'static str {
+        label("startup-database-task-menu")
+    }
+
+    pub(crate) fn scope() -> &'static str {
+        label("startup-database-scope")
+    }
 
     pub(crate) fn new(worker_available: bool) -> Self {
         Self {
@@ -282,40 +338,7 @@ impl DatabaseVm {
         !self.is_working() && !self.suspended
     }
     pub(crate) fn action(&self, action: DatabaseAction) -> DatabaseActionDisplay {
-        let (label, a11y_label) = match action {
-            DatabaseAction::ConfiguredSource => (
-                "Use configured database",
-                "Read the configured database path without checking or changing the database",
-            ),
-            DatabaseAction::Check => (
-                "Check database",
-                "Inspect the selected database without changing its contents or schema",
-            ),
-            DatabaseAction::Backup => (
-                "Back up database",
-                "Save a verified database snapshot at the new backup path",
-            ),
-            DatabaseAction::EndSession => (
-                "End app session",
-                "Stop app work and close database connections before preserving files",
-            ),
-            DatabaseAction::Preserve => (
-                "Preserve database files",
-                "Preserve database and journal files under exclusive access; this is not a verified backup",
-            ),
-            DatabaseAction::UpgradeBackup => ("Upgrade backup", "Upgrade a separate candidate from the chosen older backup using the normal migrations, then review restore"),
-            DatabaseAction::RepairUpgrade => ("Repair interrupted upgrade", "Preserve the configured database and complete migration 11 broadcast_event_selection in a validated candidate before installation"),
-            DatabaseAction::ReviewRestore => ("Review restore", "Validate the chosen backup and review the configured destination and preservation directory"),
-            DatabaseAction::Restore => ("Restore database", "Replace the reviewed configured database after ending the app session and preserving its original data"),
-            DatabaseAction::Cancel => (
-                "Cancel",
-                "Request cancellation of the running database operation",
-            ),
-            DatabaseAction::CopyReport => (
-                "Copy database report",
-                "Copy the complete database maintenance report",
-            ),
-        };
+        let (label, a11y_label) = action.labels();
         let paths_valid = |fields: &[DatabaseField]| {
             fields
                 .iter()
@@ -492,6 +515,30 @@ impl DatabaseVm {
     pub(crate) fn restore_confirmation(&self) -> Option<String> {
         self.current_review().map(|review| {
             let candidate = &review.candidate;
+            let text = message(
+                "startup-database-restore-confirmation",
+                &[
+                    ("backup", candidate.backup.display().to_string().into()),
+                    (
+                        "destination",
+                        candidate.destination.display().to_string().into(),
+                    ),
+                    (
+                        "preservation",
+                        candidate.preservation.display().to_string().into(),
+                    ),
+                    (
+                        "candidate",
+                        candidate.candidate_path().display().to_string().into(),
+                    ),
+                ],
+            );
+            crate::diagnostics::redact_endpoint_details(&text)
+        })
+    }
+    fn restore_confirmation_report(&self) -> Option<String> {
+        self.current_review().map(|review| {
+            let candidate = &review.candidate;
             crate::diagnostics::redact_endpoint_details(&format!(
                 "Ready for explicit Restore database.\nChosen backup: {}\nConfigured database to replace: {}\nPreservation directory: {}\nValidated candidate: {}\nThis replaces database records only. Keep the preservation directory to recover the previous database. Changes to the backup, destination, configuration or session require a new review.",
                 candidate.backup.display(), candidate.destination.display(), candidate.preservation.display(), candidate.candidate_path().display()))
@@ -499,12 +546,18 @@ impl DatabaseVm {
     }
     pub(crate) fn working_message(&self) -> Option<&'static str> {
         if !self.worker_available {
-            return Some("The independent maintenance worker is unavailable. Copy the available report and restart the app after freeing system resources.");
+            return Some(label("startup-database-status-worker-unavailable"));
         }
         if self.suspended {
-            return Some("App is checking core resources. Database tools will be available when that operation finishes.");
+            return Some(label("startup-database-status-suspended"));
         }
-        self.running.as_ref().map(|c| if c.load(Ordering::Acquire) { "App requested cancellation. Waiting for the database operation to finish and report cleanup." } else { "App is working on the selected database. Navigation remains available." })
+        self.running.as_ref().map(|c| {
+            if c.load(Ordering::Acquire) {
+                label("startup-database-status-cancelling")
+            } else {
+                label("startup-database-status-working")
+            }
+        })
     }
     pub(crate) fn unavailable(&mut self, generation: u64, recorded_at: std::time::SystemTime) {
         if generation != self.generation || self.running.take().is_none() {
@@ -545,7 +598,7 @@ impl DatabaseVm {
         match result_review {
             Ok(review) => {
                 self.review = Some(review);
-                if let Some(confirmation) = self.restore_confirmation() {
+                if let Some(confirmation) = self.restore_confirmation_report() {
                     let _ = writeln!(&mut text, "App validated a separate restore candidate. App did not replace the chosen backup or the configured database.\n{confirmation}");
                 }
             }
@@ -610,7 +663,7 @@ impl DatabaseVm {
                         );
                     }
                 }
-                text.push_str(Self::SCOPE);
+                text.push_str(Self::SCOPE_REPORT);
                 false
             }
             DatabaseOutcome::Preserved(result_copy) => {
@@ -826,6 +879,24 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn adr_0162_database_choices_keep_stable_ids_and_full_accessible_names() {
+        let choices = DatabaseTask::Restore.choices();
+        let expected = [
+            ("check", "Check", "Open Check"),
+            ("backup", "Backup", "Open Backup"),
+            ("preserve", "Preserve files", "Open Preserve files"),
+            ("restore", "Restore", "Open Restore, selected"),
+            ("repair", "Repair upgrade", "Open Repair upgrade"),
+        ];
+        assert_eq!(choices.len(), expected.len());
+        for (choice, (id, label, accessible)) in choices.iter().zip(expected) {
+            assert_eq!(choice.id, id);
+            assert_eq!(choice.label, label);
+            assert_eq!(choice.a11y_label, accessible);
+        }
+    }
 
     /// Musicindex ADR 0042 R-ACT-4: Back up writes a file. A check writes
     /// nothing.
@@ -1061,8 +1132,28 @@ mod tests {
         let (generation, command) = vm
             .begin(DatabaseAction::ReviewRestore, config.clone())
             .unwrap();
-        vm.complete(generation, command.execute());
+        let mut result = command.execute();
+        result.recorded_at = std::time::UNIX_EPOCH;
+        vm.complete(generation, result);
         let summary = vm.restore_confirmation().unwrap();
+        let review = vm.current_review().unwrap();
+        let confirmation = format!(
+            "Ready for explicit Restore database.\nChosen backup: {}\nConfigured database to replace: {}\nPreservation directory: {}\nValidated candidate: {}\nThis replaces database records only. Keep the preservation directory to recover the previous database. Changes to the backup, destination, configuration or session require a new review.",
+            chosen.display(),
+            source.display(),
+            vm.destination,
+            review.candidate.candidate_path().display(),
+        );
+        assert_eq!(summary, confirmation);
+        assert_eq!(
+            vm.report,
+            format!(
+                "1970-01-01 00:00:00 UTC — App reviewed backup {} for the database configured in {}. Preservation requested at {}.\nApp validated a separate restore candidate. App did not replace the chosen backup or the configured database.\n{confirmation}\n\n\n",
+                chosen.display(),
+                config.display(),
+                vm.destination,
+            ),
+        );
         for path in [&source, &chosen, &PathBuf::from(&vm.destination)] {
             assert!(summary.contains(path.to_str().unwrap()));
         }
@@ -1298,7 +1389,8 @@ mod tests {
         assert!(vm.report.contains("App saved a verified SQLite backup"));
         assert!(vm
             .report
-            .contains("does not include music files or broadcaster token files"));
+            .ends_with(&format!("{}\n\n", DatabaseVm::SCOPE_REPORT)));
+        assert_eq!(DatabaseVm::scope(), DatabaseVm::SCOPE_REPORT);
         worker.finish();
     }
 

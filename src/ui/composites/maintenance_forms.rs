@@ -16,7 +16,7 @@ use crate::ui::primitives::Button;
 use crate::ui::sizable_bridge::SizableScaled as _;
 use crate::ui::tokens::{color, FontSize, SemanticColor, Spacing};
 use crate::view_models::log_view::LogSource;
-use crate::view_models::settings::DiagnosticPage;
+use crate::view_models::settings::{DiagnosticPage, SettingsContent};
 use crate::view_models::startup::session::{SessionAction, SessionActionDisplay, SessionReportVm};
 use crate::view_models::startup::StartupAvailability;
 
@@ -334,7 +334,7 @@ pub(crate) fn database_tools(
             div()
                 .whitespace_normal()
                 .text_size(FontSize::Caption.scaled(cx))
-                .child(DatabaseVm::SCOPE),
+                .child(DatabaseVm::scope()),
         );
     let field_labels = vm.task.field_labels();
     let marks = FormFieldLabel::shows_marks(&field_labels);
@@ -403,7 +403,7 @@ pub(crate) fn database_tools(
     }
     report = report.child(LogFrame::new(logs, LogSource::Database, vm.report.clone()).fill());
     MaintenancePage::new(
-        DatabaseVm::TITLE,
+        SettingsContent::DatabaseTools.label(),
         navigation,
         actions,
         body.into_any_element(),
@@ -411,7 +411,7 @@ pub(crate) fn database_tools(
     )
     .selector(PageMenu::new(
         "database-task-menu",
-        DatabaseVm::TASK_MENU,
+        DatabaseVm::task_menu(),
         vm.task.choices(),
         task_callback.clone(),
     ))

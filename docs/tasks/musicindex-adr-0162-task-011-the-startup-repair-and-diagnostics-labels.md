@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 011: The Startup, Repair And Diagnostics Labels
 
-Status: Ready - 2026-12-24. Runs 1 to 3 are implemented, and V1 and V2 are Green. Runs 4 and 5, V4 and the Database tools part of V3 are open.
+Status: Ready - 2026-12-24. Runs 1 to 4 are implemented, and V1 to V3 are Green. Run 5 and V4 are open.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 011.
@@ -192,3 +192,16 @@ These texts stay in the code:
 - The configuration names on the buttons of the editor.
 
 The main session walked these parts of V3 on Xvfb, in Settings, Diagnostics: Configuration repair, its editor, Converter setup and App session. The texts are correct. The walk saved no configuration and ended no session. Unit tests cover the page that shows while a session ends.
+
+## Result Of Run 4
+
+Run 4 is implemented. No English text changed. The IDs of the task menu did not change.
+
+The guard `adr_0162_database_report_uses_only_report_text` proves that the database report uses no message. A test compares the complete report of a restore review with its English text.
+
+These texts stay in the code:
+
+- The database report. The screen, the copy and stderr give the same text. It has its own English scope text and restore confirmation.
+- The SQLite names, the paths and the migration names.
+
+The main session walked the last part of V3 on Xvfb, in Settings, Diagnostics: the five database tasks and their menu. The texts are correct. The walk started no check, backup, repair or restore. Unit tests cover the text of a restore review.
