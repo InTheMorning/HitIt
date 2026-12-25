@@ -24,7 +24,7 @@ use crate::view_models::artist_identity::{
     unknown_artist_label, ArtistIdentity, NameFeedMatch, NameFeedMatches, UNKNOWN_ARTIST_TEXT,
 };
 use crate::view_models::collection_art::{CollectionArtVm, CollectionKind};
-use crate::view_models::format::{fmt_date, fmt_month_day};
+use crate::view_models::format::{fmt_date, fmt_month_day, local_day};
 use crate::view_models::index_name_list::name_sort_key;
 use crate::view_models::library::{
     release_kind_of_feed_result, tree_name_feed_matches, AlbumNode, ArtistNode,
@@ -340,15 +340,15 @@ pub(crate) fn window_groups(entries: &[WindowEntry], length: WindowLength) -> Ve
 }
 
 /// The date span of a group, from the oldest single to the anchor (ADR
-/// 0086 Decision 3). The day is the calendar day in UTC.
+/// 0086 Decision 3). The day is the day in the local time zone, as in
+/// [`fmt_date`] (musicindex ADR 0085 R-DATE-1 item 1).
 ///
 /// - Two times on one day give one date, for example "Oct 20".
 /// - Two days in one year give "Oct 8 to Oct 20".
 /// - Two days in different years give the full date of each day.
 #[must_use]
 pub(crate) fn window_span_text(oldest: i64, anchor: i64) -> String {
-    let day = |time: i64| chrono::DateTime::from_timestamp(time, 0).map(|date| date.date_naive());
-    let (Some(oldest_day), Some(anchor_day)) = (day(oldest), day(anchor)) else {
+    let (Some(oldest_day), Some(anchor_day)) = (local_day(oldest), local_day(anchor)) else {
         return String::new();
     };
     if oldest_day == anchor_day {
@@ -905,6 +905,7 @@ mod tests {
 
     use super::*;
     use crate::db::TrackRow;
+    use crate::view_models::format::with_test_offset_secs;
     use crate::view_models::named_feeds::NamedFeed;
     use crate::view_models::search_results::{FeedResultDisplay, SearchResultOrigin};
     use crate::views::{FeedMetadataFacts, FeedView, LocalIdentityFacts};
@@ -1272,6 +1273,32 @@ mod tests {
             window_span_text(dec_28_2025, day(1, 3)),
             "Dec 28, 2025 to Jan 3, 2026"
         );
+    }
+
+    /// The one-day check and the one-year check use the local day that the
+    /// text shows (musicindex ADR 0085 R-DATE-1 item 1).
+    #[test]
+    fn adr_0086_window_groups_span_text_uses_the_local_day() {
+        const HOUR: i32 = 3_600;
+        let hour = i64::from(HOUR);
+        // One UTC day, two local days.
+        with_test_offset_secs(-5 * HOUR, || {
+            assert_eq!(
+                window_span_text(oct(20) + hour, oct(20) + 12 * hour),
+                "Oct 19 to Oct 20"
+            );
+        });
+        // Two UTC days, one local day.
+        with_test_offset_secs(2 * HOUR, || {
+            assert_eq!(window_span_text(oct(20) - hour, oct(20) + hour), "Oct 20");
+        });
+        // One UTC year, two local years.
+        with_test_offset_secs(-5 * HOUR, || {
+            assert_eq!(
+                window_span_text(day(1, 1) + hour, day(1, 3)),
+                "Dec 31, 2025 to Jan 2, 2026"
+            );
+        });
     }
 
     /// R86-2-30 (the length part): `from_days` accepts 1 to 60.

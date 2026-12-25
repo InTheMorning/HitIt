@@ -219,14 +219,14 @@ Each later packet uses these names as follows:
 - **D12. The group art is the anchor cover as a square.** ADR 0084 Decision 12 shows one cover as a square, and the logo in the entity color for no cover. The app layer resolves the art through `collection_art_image`. `ThumbnailSize::Xl` gives the 152 px tile size, the same as `ImageSize::Xl`.
 - **D13. The window boundary is inclusive.** A single exactly one window length before the anchor joins the group. Equal dates keep the list order, so the earlier row is the anchor. A single with no release date never anchors and never joins.
 - **D14. A group with no Library member shows "New" with no count.** "0 in library" gives no new fact, and a single tile with "New" shows no count.
-- **D15. The date span follows the calendar day in UTC, as `fmt_date` does.** Two dates in one year give "Oct 8 to Oct 20". Two dates on one day give "Oct 20". Two dates in different years give the full `fmt_date` text of each date.
+- **D15. The date span follows the day in the local time zone, as `fmt_date` does (musicindex ADR 0085 R-DATE-1 item 1).** Two dates in one year give "Oct 8 to Oct 20". Two dates on one day give "Oct 20". Two dates in different years give the full `fmt_date` text of each date.
 - **D16. The thumbnail requests do not change.** Each loaded row still loads its cover. Selection mode thus shows each cover at once.
 
 ## Required Changes
 
 1. `src/view_models/search_results/results.rs`: add `FeedResultDisplay::newest_item_at` with the value `None` in `new`, and add `with_newest_item_at`.
 2. `src/application/queries/search.rs`: in `index_feed_display`, set `newest_item_at` from the feed before `FeedView::from_api`.
-3. `src/view_models/format.rs`: add `fmt_month_day`, with the format `"%b %-d"` in UTC.
+3. `src/view_models/format.rs`: add `fmt_month_day`, with the day and the short month in the system language, for the local day.
 4. `src/view_models/window_groups.rs`: add the new module with each name of the `window_groups.rs` group in "Names For Later Packets". Start it with a `//!` comment that names ADR 0086, and `#![warn(clippy::pedantic)]`.
 5. `src/view_models/mod.rs`: add `pub(crate) mod window_groups;`.
 6. `src/view_models/library.rs`:

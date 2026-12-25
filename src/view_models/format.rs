@@ -8,7 +8,7 @@
 
 #![warn(clippy::pedantic)]
 
-use chrono::{Datelike, FixedOffset, Offset, TimeZone, Timelike};
+use chrono::{Datelike, FixedOffset, Timelike};
 use icu_datetime::fieldsets::zone::LocalizedOffsetShort;
 use icu_datetime::fieldsets::{MD, T, YMD};
 use icu_datetime::input::{Date, Time, UtcOffset, ZonedDateTime};
@@ -68,15 +68,44 @@ pub fn fmt_duration(secs: i64) -> String {
 
 /// The UTC offset of the local time zone at `ts`, in seconds. A time out of
 /// range gives zero. Unit tests use UTC, so that their dates do not depend on
-/// the machine. The tests of the `_in` functions give an offset.
+/// the machine. A test gives a different offset with
+/// [`with_test_offset_secs`].
+#[cfg(not(test))]
 pub(crate) fn local_offset_secs(ts: i64) -> i32 {
-    if cfg!(test) {
-        return 0;
-    }
+    use chrono::{Offset, TimeZone};
+
     chrono::Local
         .timestamp_opt(ts, 0)
         .single()
         .map_or(0, |time| time.offset().fix().local_minus_utc())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The local UTC offset of the unit test on this thread, in seconds.
+    static TEST_OFFSET_SECS: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+}
+
+/// The UTC offset of the unit test on this thread, in seconds.
+#[cfg(test)]
+pub(crate) fn local_offset_secs(_ts: i64) -> i32 {
+    TEST_OFFSET_SECS.get()
+}
+
+/// Runs `check` with the local UTC offset `offset_secs`, then sets UTC again.
+#[cfg(test)]
+pub(crate) fn with_test_offset_secs<T>(offset_secs: i32, check: impl FnOnce() -> T) -> T {
+    TEST_OFFSET_SECS.set(offset_secs);
+    let result = check();
+    TEST_OFFSET_SECS.set(0);
+    result
+}
+
+/// The calendar day of `ts` in the local time zone, the day that [`fmt_date`]
+/// and [`fmt_month_day`] show. Returns `None` if the timestamp is out of range.
+#[must_use]
+pub(crate) fn local_day(ts: i64) -> Option<chrono::NaiveDate> {
+    local_time(ts, local_offset_secs(ts)).map(|time| time.date_naive())
 }
 
 /// The time `ts` in the time zone with the given offset.
