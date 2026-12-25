@@ -14,6 +14,7 @@ use crate::config;
 use crate::db::{self, TrackRow};
 use crate::identity_ingest;
 use crate::library_path::LibraryRelativePath;
+use crate::localization::message;
 use crate::metadata::{
     sanitize_feed_source_text, sanitize_track_context_source_text, sanitize_track_source_text,
     source_text_missing, TagCompareResult, TrackContext,
@@ -41,10 +42,35 @@ pub struct SubscribeTrackOutcome {
     pub path: PathBuf,
     pub relative_path: Option<LibraryRelativePath>,
     pub format_warning: Option<String>,
+    pub(crate) format_warning_report: Option<String>,
     pub conversion: musicindex_convert::ConversionOutcome,
     pub applied_edits: usize,
     pub marked_downloaded: bool,
     pub compare: Option<TagCompareResult>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct DownloadWarning {
+    pub(crate) view_text: String,
+    pub(crate) report_text: String,
+}
+
+impl DownloadWarning {
+    pub(crate) fn append_to(self, warnings: &mut Option<Self>) {
+        *warnings = Some(match warnings.take() {
+            None => self,
+            Some(previous) => Self {
+                view_text: message(
+                    "tag-download-warnings",
+                    &[
+                        ("source", previous.view_text.into()),
+                        ("conversion", self.view_text.into()),
+                    ],
+                ),
+                report_text: format!("{}; {}", previous.report_text, self.report_text),
+            },
+        });
+    }
 }
 
 pub struct SubscribeFeedRequest {
@@ -133,7 +159,7 @@ impl PreparedTrack {
         }
     }
 
-    fn format_warning(&self) -> Option<String> {
+    fn format_warning(&self) -> Option<DownloadWarning> {
         match self {
             PreparedTrack::Existing { .. } => None,
             PreparedTrack::Downloaded(d) => d.format_warning.clone(),
@@ -618,34 +644,40 @@ fn subscribe_track_from_search_internal(
 /// The write runs also with no edit. Then the crate repairs a bad frame,
 /// changes an older tag to ID3v2.4 and removes an ID3v1 tag (musicindex ADR
 /// 0093 R-TAG-10 item 1). A correct tag with no edit does not change.
-fn apply_id3_edits_nonfatal(path: &Path, edits: &[Id3v24Edit]) -> (usize, Option<String>) {
+fn apply_id3_edits_nonfatal(path: &Path, edits: &[Id3v24Edit]) -> (usize, Option<DownloadWarning>) {
     match write_id3v24_edits(path, edits) {
         Ok(write) => (write.applied, skipped_tags_warning(&write.skipped)),
-        Err(err) => (
-            0,
-            Some(crate::diagnostics::redact_endpoint_details(&format!(
-                "App saved the track but could not write its tags: {err:#}"
-            ))),
-        ),
+        Err(error) => (0, Some(tag_write_warning(&error))),
     }
 }
 
-/// The warning for a file with a bad ID3v2 tag header. The crate does not
-/// change such a file (musicindex ADR 0101 R-TAG-7 item 5).
-pub(crate) fn bad_tag_warning(error: &anyhow::Error) -> String {
-    crate::diagnostics::redact_endpoint_details(&format!(
-        "App saved the track but could not write its tags: {error:#}"
-    ))
+/// Gives the warning when the tag writer cannot write the tags.
+fn tag_write_warning(error: &anyhow::Error) -> DownloadWarning {
+    let error = format!("{error:#}");
+    let view_text = message(
+        "tag-download-tag-write-failed",
+        &[("error", error.as_str().into())],
+    );
+    let report_text = format!("App saved the track but could not write its tags: {error}");
+    DownloadWarning {
+        view_text: crate::diagnostics::redact_endpoint_details(&view_text),
+        report_text: crate::diagnostics::redact_endpoint_details(&report_text),
+    }
 }
 
-/// The warning for the edits that the tag writer skipped, or `None` when it
-/// skipped no edit.
-pub(crate) fn skipped_tags_warning(skipped: &[String]) -> Option<String> {
+/// Gives the warning when the tag writer skips edits.
+fn skipped_tags_warning(skipped: &[String]) -> Option<DownloadWarning> {
     (!skipped.is_empty()).then(|| {
-        crate::diagnostics::redact_endpoint_details(&format!(
-            "App wrote the tags but skipped: {}",
-            skipped.join("; ")
-        ))
+        let skipped = skipped.join("; ");
+        let view_text = message(
+            "tag-download-tags-skipped",
+            &[("edits", skipped.as_str().into())],
+        );
+        let report_text = format!("App wrote the tags but skipped: {skipped}");
+        DownloadWarning {
+            view_text: crate::diagnostics::redact_endpoint_details(&view_text),
+            report_text: crate::diagnostics::redact_endpoint_details(&report_text),
+        }
     })
 }
 
@@ -914,6 +946,16 @@ mod tests {
             ..SourceEnclosure::default()
         }]);
         t
+    }
+
+    #[test]
+    fn adr_0162_download_warnings_join_complete_sentences() {
+        let mut warnings = skipped_tags_warning(&["TIT2".into(), "TALB".into()]);
+        tag_write_warning(&anyhow!("no free space")).append_to(&mut warnings);
+        let warnings = warnings.unwrap();
+        let expected = "App wrote the tags but skipped: TIT2; TALB; App saved the track but could not write its tags: no free space";
+        assert_eq!(warnings.view_text, expected);
+        assert_eq!(warnings.report_text, expected);
     }
 
     #[test]

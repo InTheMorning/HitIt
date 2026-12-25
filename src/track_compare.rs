@@ -17,6 +17,7 @@ use crate::audio_tags::AudioTags;
 use crate::config::DownloadConfig;
 use crate::http_client::enclosure_client as download_client;
 use crate::localization::message;
+use crate::subscribe_service::DownloadWarning;
 use musicindex_convert::ConversionOutcome;
 use musicindex_feed::{SourceAction, SourceFailure, SourceInput};
 
@@ -58,9 +59,9 @@ pub struct DownloadedTrack {
     pub final_path: PathBuf,
     pub enclosure: SelectedEnclosure,
     pub detected_format: AudioFormat,
-    pub format_warning: Option<String>,
+    pub(crate) format_warning: Option<DownloadWarning>,
     pub conversion: ConversionOutcome,
-    source_warning: Option<String>,
+    source_warning: Option<DownloadWarning>,
     input: Option<retained::RetainedArtifact>,
     staging_dir: Option<retained::OwnedStaging>,
 }
@@ -188,22 +189,19 @@ impl DownloadedTrack {
             }
             Err(error) => {
                 self.conversion = ConversionOutcome::WavRetained;
-                let conversion = message(
-                    "tag-download-wav-retained",
-                    &[("error", format!("{error:#}").into())],
-                );
-                self.format_warning = Some(self.source_warning.as_ref().map_or_else(
-                    || conversion.clone(),
-                    |source| {
-                        message(
-                            "tag-download-warnings",
-                            &[
-                                ("source", source.as_str().into()),
-                                ("conversion", conversion.as_str().into()),
-                            ],
-                        )
-                    },
-                ));
+                let error = format!("{error:#}");
+                let mut warnings = self.source_warning.clone();
+                DownloadWarning {
+                    view_text: message(
+                        "tag-download-wav-retained",
+                        &[("error", error.as_str().into())],
+                    ),
+                    report_text: format!(
+                        "App retained usable WAV input after conversion failed: {error}"
+                    ),
+                }
+                .append_to(&mut warnings);
+                self.format_warning = warnings;
             }
         }
     }
@@ -536,13 +534,15 @@ fn download_track_with(
     let format_warning = declared_format
         .filter(|declared| *declared != detected_format)
         .map(|declared| {
-            message(
-                "tag-download-format-mismatch",
-                &[
-                    ("declared", declared.display_label().into()),
-                    ("detected", detected_format.display_label().into()),
-                ],
-            )
+            let declared = declared.display_label();
+            let detected = detected_format.display_label();
+            DownloadWarning {
+                view_text: message(
+                    "tag-download-format-mismatch",
+                    &[("declared", declared.into()), ("detected", detected.into())],
+                ),
+                report_text: format!("RSS declared {declared} but file is {detected}"),
+            }
         });
 
     // Rename within the staging dir so the extension matches the detected
@@ -921,6 +921,7 @@ mod tests {
                     .format_warning
                     .as_ref()
                     .unwrap()
+                    .view_text
                     .contains("flac_path is invalid"));
             }
             let final_path = downloaded.finalize().unwrap();
@@ -1367,7 +1368,7 @@ mod tests {
             ["/a.flac", "/b.mp3", "/c.mp3", "/d.mp3"]
         );
         assert_eq!(downloaded.enclosure.url, format!("{base}/d.mp3"));
-        assert_eq!(downloaded.format_warning, None);
+        assert!(downloaded.format_warning.is_none());
         assert_eq!(fs::read(&downloaded.path).unwrap(), MP3);
         assert!(downloaded.final_path.ends_with("04 - Song- Title-.mp3"));
     }

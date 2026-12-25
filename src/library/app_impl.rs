@@ -3812,7 +3812,6 @@ impl LibraryApp {
             SubscribeTrackRequest::LibraryTrack {
                 track: Box::new(track),
             },
-            "Downloaded track",
         );
         present_command(
             &self.command_runner,

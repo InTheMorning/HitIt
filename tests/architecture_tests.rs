@@ -2217,8 +2217,7 @@ fn adr_0162_capability_report_uses_only_report_text() {
             "#[cfg(test)]\nmod tests",
         ),
     ] {
-        // The stored result is an input to the report.
-        let report = compact_source(report).replace("result.message()", "");
+        let report = compact_source(report);
         for view_call in [
             "localization",
             "label(",
@@ -2238,6 +2237,25 @@ fn adr_0162_capability_report_uses_only_report_text() {
             );
         }
     }
+    let conversions = read_source(&manifest_path("src/application/conversion_recovery.rs"));
+    for report in [
+        source_between(&conversions, "fn failure_subject_report(", "fn report("),
+        source_between(
+            &conversions,
+            "fn conversion_result_report(",
+            "fn mark_report_running(",
+        ),
+    ] {
+        adr_0162_assert_report_uses_no_view_text(
+            report,
+            &["conversion_result_text(", ".format_warning.", ".view_text"],
+        );
+    }
+    let recovery = read_source(&manifest_path("src/application/capability_recovery.rs"));
+    let report = source_between(&recovery, "fn report_text(", "fn message(");
+    adr_0162_assert_report_uses_no_view_text(report, &["view_text("]);
+    assert!(recovery.contains("report_text: report.report_text.clone()"));
+    assert!(tools.contains("result.report_text()"));
     let adapter = read_source(&manifest_path("src/app/capabilities.rs"));
     assert!(adapter.contains("ClipboardItem::new_string(self.capability_vm.report())"));
     assert!(adapter.contains("dependency_title_report(dependency)"));

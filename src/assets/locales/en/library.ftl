@@ -724,3 +724,31 @@ library-download-track-success = Downloaded track
 
 # The text gives the start of the full description.
 library-description-preview = { $text }…
+
+## Feed results
+
+library-release-download-skipped =
+    { $skipped ->
+        [one] The app did not complete the download of { $skipped } track.
+       *[other] The app did not complete the download of { $skipped } tracks.
+    }
+library-release-download-without-guid =
+    { $without_guid ->
+        [one] The feed has { $without_guid } item with no GUID. The app did not add it.
+       *[other] The feed has { $without_guid } items with no GUID. The app did not add them.
+    }
+library-release-download-incomplete =
+    { library-release-download-skipped } { library-release-download-without-guid }
+library-feed-update-result =
+    { $tracks ->
+        [0] Stored no Music Index track record. No audio file changed
+        [one] Stored the Music Index record of { $tracks } track. No audio file changed
+       *[other] Stored the Music Index record of { $tracks } tracks. No audio file changed
+    }
+# $errors contains the causes of the feed errors.
+library-feed-update-result-errors =
+    { $tracks ->
+        [0] Stored no Music Index track record. No audio file changed — Feed errors ({ $count }): { $errors }
+        [one] Stored the Music Index record of { $tracks } track. No audio file changed — Feed errors ({ $count }): { $errors }
+       *[other] Stored the Music Index record of { $tracks } tracks. No audio file changed — Feed errors ({ $count }): { $errors }
+    }

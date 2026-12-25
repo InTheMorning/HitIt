@@ -52,7 +52,6 @@ pub struct LibraryRemovalPlan {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LibraryRemovalExecution {
     target: LibraryRemovalTarget,
-    message: &'static str,
     feed_changed: bool,
 }
 
@@ -89,14 +88,9 @@ impl LibraryRemovalPlan {
 
 impl LibraryRemovalExecution {
     #[must_use]
-    pub const fn new(
-        target: LibraryRemovalTarget,
-        message: &'static str,
-        feed_changed: bool,
-    ) -> Self {
+    pub const fn new(target: LibraryRemovalTarget, feed_changed: bool) -> Self {
         Self {
             target,
-            message,
             feed_changed,
         }
     }
@@ -104,11 +98,6 @@ impl LibraryRemovalExecution {
     #[must_use]
     pub const fn target(&self) -> LibraryRemovalTarget {
         self.target
-    }
-
-    #[must_use]
-    pub const fn message(&self) -> &'static str {
-        self.message
     }
 
     #[must_use]
@@ -279,7 +268,6 @@ fn execute_track_removal(
     }
     Ok(LibraryRemovalExecution::new(
         LibraryRemovalTarget::Track(track_id),
-        "Removed track",
         feed_changed,
     ))
 }
@@ -334,7 +322,6 @@ fn execute_feed_removal(
     }
     Ok(LibraryRemovalExecution::new(
         LibraryRemovalTarget::Feed(feed_id),
-        "Removed feed",
         true,
     ))
 }

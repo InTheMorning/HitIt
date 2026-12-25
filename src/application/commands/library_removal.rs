@@ -20,19 +20,13 @@ type SharedConnection = Arc<Mutex<Connection>>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RemoveFromLibraryResult {
-    message: &'static str,
     target: LibraryRemovalTarget,
 }
 
 impl RemoveFromLibraryResult {
     #[must_use]
-    pub const fn new(message: &'static str, target: LibraryRemovalTarget) -> Self {
-        Self { message, target }
-    }
-
-    #[must_use]
-    pub const fn message(&self) -> &'static str {
-        self.message
+    pub const fn new(target: LibraryRemovalTarget) -> Self {
+        Self { target }
     }
 
     #[must_use]
@@ -78,7 +72,7 @@ impl ApplicationCommand for RemoveFromLibrary {
             execute_library_removal(&conn, &self.music_dir, &self.audio_cache_dir, self.target)
                 .map_err(|error| CommandError::Other(format!("{error:#}")))?;
         Ok(CommandOutcome::new(
-            RemoveFromLibraryResult::new(execution.message(), execution.target()),
+            RemoveFromLibraryResult::new(execution.target()),
             removal_events(&execution),
         ))
     }
@@ -152,7 +146,10 @@ mod tests {
         let db = conn.lock().expect("lock db");
         let track = db::track_row_by_id(&db, track_id)?.expect("track");
         assert!(!track.is_in_library);
-        assert_eq!(outcome.value().message(), "Removed track");
+        assert_eq!(
+            outcome.value().target(),
+            LibraryRemovalTarget::Track(track_id)
+        );
         assert_eq!(
             outcome.events(),
             &[
@@ -186,7 +183,10 @@ mod tests {
         let db = conn.lock().expect("lock db");
         let track = db::track_row_by_id(&db, track_id)?.expect("track");
         assert!(!track.is_in_library);
-        assert_eq!(outcome.value().message(), "Removed feed");
+        assert_eq!(
+            outcome.value().target(),
+            LibraryRemovalTarget::Feed(feed_id)
+        );
         assert_eq!(
             outcome.events(),
             &[

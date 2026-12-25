@@ -2642,19 +2642,20 @@ pub fn tmcl_value(
     ))
 }
 
-/// The message for each performer row of the credits that the crate cannot
-/// build as a `TMCL` text. The download shows each message to the user.
-pub fn tmcl_errors(contributors: &[Contributor]) -> Vec<String> {
+/// The message for one cause of [`tmcl_causes`]. The download shows it to the
+/// user.
+pub(crate) fn tmcl_warning(error: &str) -> String {
+    message("tag-download-tmcl-failed", &[("error", error.into())])
+}
+
+/// The cause for each performer row of the credits that the crate cannot build
+/// as a `TMCL` text.
+pub(crate) fn tmcl_causes(contributors: &[Contributor]) -> Vec<String> {
     contributor_id3_rows(contributors)
         .into_iter()
         .filter(|(_, frame, _)| *frame == "TMCL")
         .filter_map(|(field, _, value)| tmcl_value(&field, &value)?.err())
-        .map(|error| {
-            message(
-                "tag-download-tmcl-failed",
-                &[("error", error.to_string().into())],
-            )
-        })
+        .map(|error| error.to_string())
         .collect()
 }
 

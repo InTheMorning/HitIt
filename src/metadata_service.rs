@@ -900,18 +900,18 @@ mod tests {
             !edits.iter().any(|edit| edit.frame_label == "TMCL"),
             "edits: {edits:?}"
         );
-        let errors = crate::metadata::tmcl_errors(
+        let causes = crate::metadata::tmcl_causes(
             context
                 .track
                 .source_contributors
                 .as_deref()
                 .unwrap_or_default(),
         );
-        assert_eq!(errors.len(), 1, "errors: {errors:?}");
+        assert_eq!(causes.len(), 1, "causes: {causes:?}");
+        let warning = crate::metadata::tmcl_warning(&causes[0]);
         assert!(
-            errors[0].starts_with("App wrote no TMCL frame: "),
-            "{}",
-            errors[0]
+            warning.starts_with("App wrote no TMCL frame: "),
+            "{warning}"
         );
     }
 

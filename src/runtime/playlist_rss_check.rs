@@ -2125,26 +2125,39 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_checked_feed_with_an_item_that_has_no_guid_tells_the_curator() {
-        let url = "https://noguid.test/feed.xml";
-        let (conn, playlist_id, _) = database(&[(url, 1)]);
-        let clock = FakeClock::new();
-        let fetcher = FakeFetcher::new(Arc::clone(&clock), |url: &str| {
-            let body = String::from_utf8(RSS.to_vec()).unwrap().replace(
-                "</channel>",
-                "<item><title>No GUID</title></item></channel>",
-            );
-            response(url, 200, &[], Some(body.as_bytes()))
-        });
-        let session = SessionLifecycle::new();
-        let handle = start(&conn, &fetcher, &clock, &session);
-        assert!(handle.start(playlist_id, RssCheckTrigger::Button));
-        let run = finished(&handle, playlist_id).await;
-        assert_eq!(run.feeds[0].outcome, Some(RssFeedOutcome::Document));
-        assert_eq!(
-            run.feeds[0].message.as_deref(),
-            Some("The feed has 1 item with no GUID. The app did not add it.")
-        );
+    async fn adr_0162_missing_guid_notice_stays_in_english_in_the_database() {
+        for (count, expected) in [
+            (0, None),
+            (
+                1,
+                Some("The feed has 1 item with no GUID. The app did not add it."),
+            ),
+            (
+                2,
+                Some("The feed has 2 items with no GUID. The app did not add them."),
+            ),
+        ] {
+            let url = format!("https://noguid.test/feed-{count}.xml");
+            let (conn, playlist_id, _) = database(&[(url.as_str(), 1)]);
+            let clock = FakeClock::new();
+            let fetcher = FakeFetcher::new(Arc::clone(&clock), move |url: &str| {
+                let items = "<item><title>No GUID</title></item>".repeat(count);
+                let body = String::from_utf8(RSS.to_vec())
+                    .unwrap()
+                    .replace("</channel>", &format!("{items}</channel>"));
+                response(url, 200, &[], Some(body.as_bytes()))
+            });
+            let session = SessionLifecycle::new();
+            let handle = start(&conn, &fetcher, &clock, &session);
+            assert!(handle.start(playlist_id, RssCheckTrigger::Button));
+            let run = finished(&handle, playlist_id).await;
+            assert_eq!(run.feeds[0].outcome, Some(RssFeedOutcome::Document));
+            assert_eq!(run.feeds[0].message.as_deref(), expected);
+
+            let conn = conn.lock().unwrap();
+            let stored = store::latest_run(&conn, playlist_id).unwrap().unwrap();
+            assert_eq!(stored.results[0].message.as_deref(), expected);
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

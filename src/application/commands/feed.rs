@@ -23,7 +23,7 @@ use crate::application::ports::download_manager::{DownloadError, DownloadManager
 use crate::application::queries::PARALLEL_DETAIL_READS;
 use crate::provider_observation::{ObservationReceipt, ProviderObservationRecorder};
 use crate::subscribe_service::{SubscribeFeedOutcome, SubscribeFeedRequest};
-use crate::{db, feed_service};
+use crate::{db, feed_service, localization::message};
 use feed_service::StaleFeed;
 
 type SharedConnection = Arc<Mutex<Connection>>;
@@ -555,22 +555,28 @@ impl ApplicationCommand for CheckFeedsAndRepairRoutes {
     }
 }
 
-/// The words for a release download that ended with some tracks left out.
+/// Gives the notice for the tracks that the release download did not add.
 fn incomplete_release_notice(outcome: &SubscribeFeedOutcome) -> Option<String> {
-    let skipped = (outcome.skipped > 0).then(|| {
-        format!(
-            "The app did not complete the download of {} track{}.",
-            outcome.skipped,
-            plural(outcome.skipped)
-        )
-    });
-    let sentences: Vec<String> = skipped
-        .into_iter()
-        .chain(crate::rss::items_without_guid_notice(
-            outcome.items_without_guid,
-        ))
-        .collect();
-    (!sentences.is_empty()).then(|| sentences.join(" "))
+    let skipped = outcome.skipped;
+    let without_guid = outcome.items_without_guid;
+    match (skipped, without_guid) {
+        (0, 0) => None,
+        (_, 0) => Some(message(
+            "library-release-download-skipped",
+            &[("skipped", skipped.into())],
+        )),
+        (0, _) => Some(message(
+            "library-release-download-without-guid",
+            &[("without_guid", without_guid.into())],
+        )),
+        _ => Some(message(
+            "library-release-download-incomplete",
+            &[
+                ("skipped", skipped.into()),
+                ("without_guid", without_guid.into()),
+            ],
+        )),
+    }
 }
 
 /// Command result for subscribing/downloading a feed.
@@ -579,7 +585,6 @@ pub struct SubscribeFeedResult {
     downloaded: usize,
     applied_edits: usize,
     skipped: usize,
-    message: String,
     notice: Option<String>,
 }
 
@@ -587,29 +592,10 @@ impl SubscribeFeedResult {
     /// Creates a feed subscription result from the service outcome.
     #[must_use]
     pub fn from_outcome(outcome: &SubscribeFeedOutcome) -> Self {
-        let message = if outcome.skipped == 0 {
-            format!(
-                "Downloaded feed; downloaded {} track{}, applied {} ID3 edit{}",
-                outcome.downloaded,
-                plural(outcome.downloaded),
-                outcome.applied_edits,
-                plural(outcome.applied_edits)
-            )
-        } else {
-            format!(
-                "Downloaded feed; downloaded {} track{}, applied {} ID3 edit{}, skipped {}",
-                outcome.downloaded,
-                plural(outcome.downloaded),
-                outcome.applied_edits,
-                plural(outcome.applied_edits),
-                outcome.skipped
-            )
-        };
         Self {
             downloaded: outcome.downloaded,
             applied_edits: outcome.applied_edits,
             skipped: outcome.skipped,
-            message,
             notice: incomplete_release_notice(outcome),
         }
     }
@@ -636,12 +622,6 @@ impl SubscribeFeedResult {
     #[must_use]
     pub const fn skipped(&self) -> usize {
         self.skipped
-    }
-
-    /// Returns the user-facing completion message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
     }
 }
 
@@ -683,28 +663,6 @@ impl ApplicationCommand for SubscribeFeed {
     }
 }
 
-/// Command result for removing a feed subscription.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnsubscribeFeedResult {
-    message: String,
-}
-
-impl UnsubscribeFeedResult {
-    /// Creates an unsubscribe result.
-    #[must_use]
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-
-    /// Returns the user-facing completion message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
-
 /// Removes a local feed subscription by local feed id.
 #[derive(Clone, Debug)]
 pub struct UnsubscribeFeedById {
@@ -721,7 +679,7 @@ impl UnsubscribeFeedById {
 }
 
 impl ApplicationCommand for UnsubscribeFeedById {
-    type Output = UnsubscribeFeedResult;
+    type Output = ();
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let conn = self.conn.lock().map_err(|_| feed_lock_error())?;
@@ -729,10 +687,7 @@ impl ApplicationCommand for UnsubscribeFeedById {
             .map_err(|error| feed_command_error(&error))?;
         db::unsubscribe_feed_tracks(&conn, self.feed_id)
             .map_err(|error| feed_command_error(&error))?;
-        Ok(CommandOutcome::new(
-            UnsubscribeFeedResult::new("Removed feed"),
-            feed_changed_events(),
-        ))
+        Ok(CommandOutcome::new((), feed_changed_events()))
     }
 }
 
@@ -752,7 +707,7 @@ impl UnsubscribeFeedByUrl {
 }
 
 impl ApplicationCommand for UnsubscribeFeedByUrl {
-    type Output = UnsubscribeFeedResult;
+    type Output = ();
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let feed_url = self
@@ -761,10 +716,7 @@ impl ApplicationCommand for UnsubscribeFeedByUrl {
         let conn = self.conn.lock().map_err(|_| feed_lock_error())?;
         db::set_feed_subscribed_by_url(&conn, &feed_url, false)
             .map_err(|error| feed_command_error(&error))?;
-        Ok(CommandOutcome::new(
-            UnsubscribeFeedResult::new("Removed feed"),
-            feed_changed_events(),
-        ))
+        Ok(CommandOutcome::new((), feed_changed_events()))
     }
 }
 
@@ -858,34 +810,21 @@ fn feed_download_error(error: DownloadError) -> CommandError {
     }
 }
 
-fn plural(count: usize) -> &'static str {
-    if count == 1 {
-        ""
-    } else {
-        "s"
-    }
-}
-
-/// ADR 0076 Decision 8: the message states that the update changed no audio
-/// file. The "Update n file(s)" button offers the file write.
+/// Gives the result of the database update (ADR 0076 Decision 8).
 fn feed_apply_message(tracks_refreshed: usize, feed_errors: &[String]) -> String {
-    let mut parts = Vec::new();
-    parts.push(if tracks_refreshed == 0 {
-        "Stored no Music Index track record. No audio file changed".to_owned()
+    let tracks = ("tracks", tracks_refreshed.into());
+    if feed_errors.is_empty() {
+        message("library-feed-update-result", &[tracks])
     } else {
-        format!(
-            "Stored the Music Index record of {tracks_refreshed} track{}. No audio file changed",
-            plural(tracks_refreshed)
+        message(
+            "library-feed-update-result-errors",
+            &[
+                tracks,
+                ("count", feed_errors.len().into()),
+                ("errors", feed_errors.join("; ").into()),
+            ],
         )
-    });
-    if !feed_errors.is_empty() {
-        parts.push(format!(
-            "Feed errors ({}): {}",
-            feed_errors.len(),
-            feed_errors.join("; ")
-        ));
     }
-    parts.join(" — ")
 }
 
 #[cfg(test)]
@@ -1007,6 +946,42 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn adr_0162_release_download_notice_covers_each_count_and_form() {
+        for (skipped, without_guid, expected) in [
+            (0, 0, None),
+            (1, 0, Some("The app did not complete the download of 1 track.")),
+            (2, 0, Some("The app did not complete the download of 2 tracks.")),
+            (0, 1, Some("The feed has 1 item with no GUID. The app did not add it.")),
+            (0, 2, Some("The feed has 2 items with no GUID. The app did not add them.")),
+            (1, 1, Some("The app did not complete the download of 1 track. The feed has 1 item with no GUID. The app did not add it.")),
+            (2, 2, Some("The app did not complete the download of 2 tracks. The feed has 2 items with no GUID. The app did not add them.")),
+        ] {
+            let outcome = SubscribeFeedOutcome {
+                downloaded: 1,
+                applied_edits: 0,
+                skipped,
+                items_without_guid: without_guid,
+            };
+            assert_eq!(incomplete_release_notice(&outcome).as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_feed_update_result_covers_each_count_and_form() {
+        let errors = ["Feed A: offline".into(), "Feed B: timeout".into()];
+        for (tracks, errors, expected) in [
+            (0, &errors[..0], "Stored no Music Index track record. No audio file changed"),
+            (1, &errors[..0], "Stored the Music Index record of 1 track. No audio file changed"),
+            (2, &errors[..0], "Stored the Music Index record of 2 tracks. No audio file changed"),
+            (0, &errors[..1], "Stored no Music Index track record. No audio file changed — Feed errors (1): Feed A: offline"),
+            (1, &errors[..1], "Stored the Music Index record of 1 track. No audio file changed — Feed errors (1): Feed A: offline"),
+            (2, &errors[..2], "Stored the Music Index record of 2 tracks. No audio file changed — Feed errors (2): Feed A: offline; Feed B: timeout"),
+        ] {
+            assert_eq!(feed_apply_message(tracks, errors), expected);
+        }
+    }
+
     #[derive(Debug)]
     struct FakeDownloadManager;
 
@@ -1062,10 +1037,6 @@ mod tests {
         assert_eq!(outcome.value().applied_edits(), 3);
         assert_eq!(outcome.value().skipped(), 1);
         assert_eq!(
-            outcome.value().message(),
-            "Downloaded feed; downloaded 2 tracks, applied 3 ID3 edits, skipped 1"
-        );
-        assert_eq!(
             outcome.value().notice(),
             Some(
                 "The app did not complete the download of 1 track. The feed has 2 items with no GUID. The app did not add them."
@@ -1091,7 +1062,6 @@ mod tests {
             &CommandContext::next(),
         )?;
 
-        assert_eq!(outcome.value().message(), "Removed feed");
         assert_eq!(outcome.events(), feed_changed_events());
         let db = conn.lock().expect("lock test db");
         assert!(!db::feed_is_subscribed_by_url(

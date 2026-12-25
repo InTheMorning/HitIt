@@ -1043,7 +1043,7 @@ fn recovery_summary_report(entry: &RecoveryIntent) -> String {
     let at: chrono::DateTime<chrono::Utc> = entry.recorded_at.into();
     let state;
     let result = if let Some(result) = &entry.result {
-        result.message()
+        result.report_text()
     } else if entry.running {
         "App is running the original action."
     } else if entry.checked.is_some() {
@@ -1315,6 +1315,33 @@ mod tests {
     }
 
     #[test]
+    fn adr_0162_background_tools_copy_uses_the_conversion_report() {
+        use crate::application::conversion_recovery::{ConversionReport, ConversionState};
+        let mut vm = CapabilityReportVm::new(CapabilitySnapshot::default(), true);
+        let report = ConversionReport {
+            id: 1_001,
+            track_id: 2_002,
+            title: "Original track".into(),
+            state: ConversionState::Running,
+            failure: FailureClass::Conversion,
+            report_text: "App is retrying the original track with its retained edits.".into(),
+            view_text: "Displayed retry text.".into(),
+            recorded_at: SystemTime::UNIX_EPOCH,
+        };
+        vm.pending.sync_conversions(&[report], 1);
+        let entry = &vm.pending.entries()[0];
+        assert_eq!(
+            recovery_summary(entry),
+            "[1970-01-01 00:00:00 UTC] Conversion: Original track (track 2002). Displayed retry text."
+        );
+        let copied = vm.report();
+        assert!(copied.contains(
+            "[1970-01-01 00:00:00 UTC] Conversion: Original track (track 2002). App is retrying the original track with its retained edits."
+        ));
+        assert!(!copied.contains("Displayed retry text."));
+    }
+
+    #[test]
     fn adr_0066_conversion_controls_preserve_subject_and_explain_explicit_redownload() {
         use crate::application::conversion_recovery::{ConversionReport, ConversionState};
         let mut vm = CapabilityReportVm::new(std::collections::BTreeMap::default(), true);
@@ -1324,7 +1351,8 @@ mod tests {
             title: "Original track".into(),
             state: ConversionState::WavRetained,
             failure: crate::application::conversion_recovery::FailureClass::Conversion,
-            message: "App kept usable WAV input in the library.".into(),
+            report_text: "App kept usable WAV input in the library.".into(),
+            view_text: "App kept usable WAV input in the library.".into(),
             recorded_at: SystemTime::now(),
         };
         vm.pending.sync_conversions(&[report.clone()], 1);
@@ -1355,7 +1383,7 @@ mod tests {
             StartupAvailability::Unavailable
         );
         report.state = ConversionState::RedownloadRequired;
-        report.message = "App could not find retained input /music/original.wav.".into();
+        report.report_text = "App could not find retained input /music/original.wav.".into();
         report.recorded_at += Duration::from_secs(1);
         vm.pending.sync_conversions(&[report], 1);
         assert_eq!(vm.pending.entries().len(), 1);
@@ -1383,7 +1411,8 @@ mod tests {
             title: format!("Track {id}"),
             state,
             failure,
-            message: "App recorded the fixture result.".into(),
+            report_text: "App recorded the fixture result.".into(),
+            view_text: "App recorded the fixture result.".into(),
             recorded_at: SystemTime::now(),
         };
         let mut vm = CapabilityReportVm::new(CapabilitySnapshot::default(), true);

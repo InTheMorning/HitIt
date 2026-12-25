@@ -241,6 +241,16 @@ tag-download-warnings = { $source }; { $conversion }
 # $error is the cause from the tag writer.
 tag-download-tmcl-failed = App wrote no TMCL frame: { $error }
 
+# $error is the cause from the tag writer or the file operation.
+tag-download-tag-write-failed = App saved the track but could not write its tags: { $error }
+tag-download-tags-skipped = App wrote the tags but skipped: { $edits }
+tag-download-staging-release-failed = App saved the track but could not release its staging: { $error }. Dismiss retries cleanup of owned staging only.
+tag-download-tag-comparison-failed = App saved the track but could not read its tag comparison: { $error }
+
+## Tag edit results
+
+tag-edit-apply-skipped = The app wrote the other tags, but it skipped: { $edits }
+
 ## MusicBrainz release picker
 
 # $country is a country code. $format is the release format.

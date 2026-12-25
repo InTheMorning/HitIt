@@ -338,8 +338,7 @@ mod adr_0124_command_tests {
             mark_feed_subscribed: false,
             return_tag_compare: false,
         };
-        let result =
-            SubscribeTrack::new(conn, manager, request, "Downloaded track").execute(&context);
+        let result = SubscribeTrack::new(conn, manager, request).execute(&context);
         assert_eq!(result.unwrap_err(), CommandError::Cancelled);
         assert!(reports.borrow().is_empty());
     }

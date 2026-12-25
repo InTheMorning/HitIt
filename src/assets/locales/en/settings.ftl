@@ -282,3 +282,11 @@ settings-grant-error-result-unknown-relay =
         [revoke] The result of the publisher grant revoke command is not known, so read the grant list again: { $error } The grant can still be valid. (relay code { $relay })
         *[other] The result of the publisher { $command } command is not known, so read the grant list again: { $error } (relay code { $relay })
     }
+
+## Cache deletion results
+
+settings-cache-delete-result =
+    { $count ->
+        [one] Deleted { $count } cached file
+       *[other] Deleted { $count } cached files
+    }

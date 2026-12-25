@@ -17,6 +17,7 @@ use crate::application::ports::download_manager::{DownloadError, DownloadManager
 use crate::library_path::LibraryRelativePath;
 use crate::library_service;
 use crate::library_service::AppendToPlaylistOutcome;
+use crate::localization::message;
 use crate::metadata::TagCompareResult;
 use crate::subscribe_service::{SubscribeTrackOutcome, SubscribeTrackRequest};
 
@@ -32,13 +33,12 @@ pub struct SubscribeTrackResult {
     applied_edits: usize,
     marked_downloaded: bool,
     compare: Option<TagCompareResult>,
-    message: String,
 }
 
 impl SubscribeTrackResult {
     /// Creates a track subscription result from the service outcome.
     #[must_use]
-    pub fn from_outcome(outcome: SubscribeTrackOutcome, message: String) -> Self {
+    pub fn from_outcome(outcome: SubscribeTrackOutcome) -> Self {
         Self {
             path: outcome.path.display().to_string(),
             relative_path: outcome.relative_path,
@@ -47,7 +47,6 @@ impl SubscribeTrackResult {
             applied_edits: outcome.applied_edits,
             marked_downloaded: outcome.marked_downloaded,
             compare: outcome.compare,
-            message,
         }
     }
 
@@ -96,12 +95,6 @@ impl SubscribeTrackResult {
     pub fn into_compare(self) -> Option<TagCompareResult> {
         self.compare
     }
-
-    /// Returns the user-facing completion message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
 }
 
 /// Subscribes/downloads one track.
@@ -109,7 +102,6 @@ pub struct SubscribeTrack {
     conn: SharedConnection,
     download_manager: Arc<dyn DownloadManager>,
     request: SubscribeTrackRequest,
-    success_message: String,
 }
 
 impl SubscribeTrack {
@@ -119,13 +111,11 @@ impl SubscribeTrack {
         conn: SharedConnection,
         download_manager: Arc<dyn DownloadManager>,
         request: SubscribeTrackRequest,
-        success_message: impl Into<String>,
     ) -> Self {
         Self {
             conn,
             download_manager,
             request,
-            success_message: success_message.into(),
         }
     }
 }
@@ -139,7 +129,7 @@ impl ApplicationCommand for SubscribeTrack {
             .subscribe_track(self.conn, self.request, context)
             .map_err(download_error)?;
         Ok(CommandOutcome::new(
-            SubscribeTrackResult::from_outcome(outcome, self.success_message),
+            SubscribeTrackResult::from_outcome(outcome),
             download_changed_events(),
         ))
     }
@@ -169,7 +159,7 @@ impl ApplicationCommand for RetryConversion {
                 )))
             })?;
         Ok(CommandOutcome::new(
-            SubscribeTrackResult::from_outcome(outcome, "Original track retry finished".into()),
+            SubscribeTrackResult::from_outcome(outcome),
             download_changed_events(),
         ))
     }
@@ -278,28 +268,6 @@ impl ApplicationCommand for SubscribeThenAppendToPlaylist {
     }
 }
 
-/// Command result for removing a track from the local library.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RemoveTrackFromLibraryResult {
-    message: String,
-}
-
-impl RemoveTrackFromLibraryResult {
-    /// Creates a track removal result.
-    #[must_use]
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-
-    /// Returns the user-facing completion message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
-
 /// Command result for removing cached local files.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RemoveCachedFilesResult {
@@ -311,10 +279,12 @@ impl RemoveCachedFilesResult {
     /// Creates a cached-file removal result.
     #[must_use]
     pub fn new(removed_count: usize) -> Self {
-        let file_label = if removed_count == 1 { "file" } else { "files" };
         Self {
             removed_count,
-            message: format!("Deleted {removed_count} cached {file_label}"),
+            message: message(
+                "settings-cache-delete-result",
+                &[("count", removed_count.into())],
+            ),
         }
     }
 
@@ -335,29 +305,19 @@ impl RemoveCachedFilesResult {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SetTrackLibraryMembershipResult {
     in_library: bool,
-    message: String,
 }
 
 impl SetTrackLibraryMembershipResult {
     /// Creates a track membership result.
     #[must_use]
-    pub fn new(in_library: bool, message: impl Into<String>) -> Self {
-        Self {
-            in_library,
-            message: message.into(),
-        }
+    pub const fn new(in_library: bool) -> Self {
+        Self { in_library }
     }
 
     /// Returns whether the track is now in the library.
     #[must_use]
     pub const fn in_library(&self) -> bool {
         self.in_library
-    }
-
-    /// Returns the user-facing completion message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
     }
 }
 
@@ -388,13 +348,8 @@ impl ApplicationCommand for SetTrackLibraryMembership {
         let conn = self.conn.lock().map_err(|_| download_lock_error())?;
         library_service::set_track_in_library(&conn, self.track_id, self.in_library)
             .map_err(|error| download_command_error(&error))?;
-        let message = if self.in_library {
-            "Subscribed track"
-        } else {
-            "Unsubscribed track"
-        };
         Ok(CommandOutcome::new(
-            SetTrackLibraryMembershipResult::new(self.in_library, message),
+            SetTrackLibraryMembershipResult::new(self.in_library),
             vec![ApplicationEvent::Library(LibraryEvent::Changed)],
         ))
     }
@@ -416,7 +371,7 @@ impl RemoveTrackFromLibrary {
 }
 
 impl ApplicationCommand for RemoveTrackFromLibrary {
-    type Output = RemoveTrackFromLibraryResult;
+    type Output = ();
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let conn = self.conn.lock().map_err(|_| download_lock_error())?;
@@ -436,10 +391,7 @@ impl ApplicationCommand for RemoveTrackFromLibrary {
         } else {
             false
         };
-        Ok(CommandOutcome::new(
-            RemoveTrackFromLibraryResult::new("Removed track"),
-            track_removed_events(feed_changed),
-        ))
+        Ok(CommandOutcome::new((), track_removed_events(feed_changed)))
     }
 }
 
@@ -471,7 +423,7 @@ impl RemoveTrackFromLibraryByMatch {
 }
 
 impl ApplicationCommand for RemoveTrackFromLibraryByMatch {
-    type Output = RemoveTrackFromLibraryResult;
+    type Output = ();
 
     fn execute(self, _context: &CommandContext) -> CommandResult<Self::Output> {
         let conn = self.conn.lock().map_err(|_| download_lock_error())?;
@@ -490,10 +442,7 @@ impl ApplicationCommand for RemoveTrackFromLibraryByMatch {
         } else {
             false
         };
-        Ok(CommandOutcome::new(
-            RemoveTrackFromLibraryResult::new("Removed track"),
-            track_removed_events(feed_changed),
-        ))
+        Ok(CommandOutcome::new((), track_removed_events(feed_changed)))
     }
 }
 
@@ -594,6 +543,17 @@ mod tests {
     use crate::db;
     use crate::metadata::TrackContext;
 
+    #[test]
+    fn adr_0162_cache_deletion_result_covers_each_count() {
+        for (count, expected) in [
+            (0, "Deleted 0 cached files"),
+            (1, "Deleted 1 cached file"),
+            (2, "Deleted 2 cached files"),
+        ] {
+            assert_eq!(RemoveCachedFilesResult::new(count).message(), expected);
+        }
+    }
+
     fn setup_test_db() -> anyhow::Result<SharedConnection> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -642,6 +602,7 @@ mod tests {
                 path: PathBuf::from("/tmp/fake.mp3"),
                 relative_path: None,
                 format_warning: Some("format warning".to_string()),
+                format_warning_report: None,
                 applied_edits: 2,
                 marked_downloaded: true,
                 compare: None,
@@ -687,7 +648,6 @@ mod tests {
             &CommandContext::next(),
         )?;
 
-        assert_eq!(outcome.value().message(), "Removed track");
         assert_eq!(outcome.events(), track_removed_events(true));
         let db = conn.lock().expect("lock test db");
         let track = db::track_row_by_id(&db, track_id)?.expect("track exists");
@@ -783,12 +743,7 @@ mod tests {
         };
 
         let outcome = CommandBus::new().execute(
-            SubscribeTrack::new(
-                Arc::clone(&conn),
-                Arc::new(FakeDownloadManager),
-                request,
-                "Downloaded track",
-            ),
+            SubscribeTrack::new(Arc::clone(&conn), Arc::new(FakeDownloadManager), request),
             &CommandContext::next(),
         )?;
 
@@ -796,7 +751,6 @@ mod tests {
         assert_eq!(outcome.value().format_warning(), Some("format warning"));
         assert_eq!(outcome.value().applied_edits(), 2);
         assert!(outcome.value().marked_downloaded());
-        assert_eq!(outcome.value().message(), "Downloaded track");
         assert_eq!(outcome.events(), download_changed_events());
 
         Ok(())
@@ -843,7 +797,6 @@ mod tests {
         )?;
 
         assert!(outcome.value().in_library());
-        assert_eq!(outcome.value().message(), "Subscribed track");
         assert_eq!(
             outcome.events(),
             &[ApplicationEvent::Library(LibraryEvent::Changed)]
@@ -874,7 +827,6 @@ mod tests {
             &CommandContext::next(),
         )?;
 
-        assert_eq!(outcome.value().message(), "Removed track");
         assert_eq!(outcome.events(), track_removed_events(true));
         let db = conn.lock().expect("lock test db");
         let track = db::track_row_by_id(&db, track_id)?.expect("track exists");

@@ -367,12 +367,25 @@ impl CapabilityRevision {
 pub(crate) enum RecoveryResult {
     Completed(String),
     Failed(String),
+    Conversion {
+        completed: bool,
+        report_text: String,
+        view_text: String,
+    },
 }
 
 impl RecoveryResult {
+    pub(crate) fn report_text(&self) -> &str {
+        match self {
+            Self::Completed(text) | Self::Failed(text) => text,
+            Self::Conversion { report_text, .. } => report_text,
+        }
+    }
+
     pub(crate) fn message(&self) -> &str {
         match self {
-            Self::Completed(message) | Self::Failed(message) => message,
+            Self::Completed(text) | Self::Failed(text) => text,
+            Self::Conversion { view_text, .. } => view_text,
         }
     }
 }
@@ -394,7 +407,16 @@ pub(crate) struct RecoveryIntent {
 
 impl RecoveryIntent {
     pub(crate) fn completed(&self) -> bool {
-        matches!(self.result, Some(RecoveryResult::Completed(_)))
+        matches!(
+            self.result,
+            Some(
+                RecoveryResult::Completed(_)
+                    | RecoveryResult::Conversion {
+                        completed: true,
+                        ..
+                    }
+            )
+        )
     }
 }
 
@@ -440,10 +462,10 @@ impl RecoveryIntents {
                 entry.running = report.state == ConversionState::Running;
                 entry.recorded_at = report.recorded_at;
                 entry.checked = None;
-                entry.result = Some(if report.state == ConversionState::Completed {
-                    RecoveryResult::Completed(report.message.clone())
-                } else {
-                    RecoveryResult::Failed(report.message.clone())
+                entry.result = Some(RecoveryResult::Conversion {
+                    completed: report.state == ConversionState::Completed,
+                    report_text: report.report_text.clone(),
+                    view_text: report.view_text.clone(),
                 });
             }
         }

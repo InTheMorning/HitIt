@@ -1,6 +1,6 @@
 # Musicindex ADR 0162 Task 011: The Startup, Repair And Diagnostics Labels
 
-Status: Ready - 2026-12-24. Runs 1 to 4 are implemented, and V1 to V3 are Green. Run 5 and V4 are open.
+Status: Implemented - 2026-12-24. Runs 1 to 5 are implemented. V1 to V4 are Green in the agent walk.
 
 - Owner: musicindex ADR 0162 R-LANG-1, R-LANG-2, R-LANG-4 and R-LANG-7 (musicindex commit `6289a45`).
 - Plan: [translations phase plan](../plans/musicindex-adr-0162-translations-phase-plan.md), packet 011.
@@ -205,3 +205,19 @@ These texts stay in the code:
 - The SQLite names, the paths and the migration names.
 
 The main session walked the last part of V3 on Xvfb, in Settings, Diagnostics: the five database tasks and their menu. The texts are correct. The walk started no check, backup, repair or restore. Unit tests cover the text of a restore review.
+
+## Result Of Run 5
+
+Run 5 is implemented. One English form changed: a count of 1,000 or more has a group separator.
+
+`ConversionReport`, `RecoveryResult::Conversion` and `DownloadWarning` have a report text and a view text. The guard `adr_0162_capability_report_uses_only_report_text` proves that the report functions use no message.
+
+No view read the success texts of the download, feed and Library removal commands. The change deletes the texts, their accessors and the function `tmcl_errors`, which only a test used.
+
+These texts stay in the code:
+
+- The report texts of a conversion and of a download warning.
+- `ReleaseDownloadError` and `MissingRssTrack`, which are causes.
+- The stored RSS result sentence. Open point 3 of the plan owns it.
+
+The main session walked V4 on Xvfb with a test library and one cached file. "Delete All" deleted the file and its database row. Settings showed "Deleted 1 cached file".

@@ -201,9 +201,9 @@ impl ApplicationCommand for ApplyTrackId3Edits {
         let write = write_id3v24_edits(&self.path, &edits)
             .map_err(|error| metadata_command_error(&error))?;
         if !write.skipped.is_empty() {
-            return Err(CommandError::Metadata(format!(
-                "The app wrote the other tags, but it skipped: {}",
-                write.skipped.join("; ")
+            return Err(CommandError::Metadata(crate::localization::message(
+                "tag-edit-apply-skipped",
+                &[("edits", write.skipped.join("; ").into())],
             )));
         }
         let comparison =

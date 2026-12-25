@@ -593,7 +593,6 @@ impl LibraryApp {
                 mark_feed_subscribed: false,
                 return_tag_compare: true,
             },
-            "Downloaded track".to_string(),
         );
         present_command(
             &self.command_runner,

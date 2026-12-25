@@ -10,6 +10,7 @@ use rusqlite::Connection;
 use tokio::sync::watch;
 
 use crate::config::ConfigSnapshot;
+use crate::localization::{label, message};
 use crate::subscribe_service::materialization::Materialization;
 pub(crate) use crate::subscribe_service::materialization::{FailureClass, StorageOperation};
 use crate::subscribe_service::{self, SubscribeTrackOutcome, SubscribeTrackRequest};
@@ -32,7 +33,8 @@ pub(crate) struct ConversionReport {
     pub(crate) state: ConversionState,
     /// The class of the failure that this report records (ADR 0066 task 014).
     pub(crate) failure: FailureClass,
-    pub(crate) message: String,
+    pub(crate) report_text: String,
+    pub(crate) view_text: String,
     pub(crate) recorded_at: SystemTime,
 }
 
@@ -304,12 +306,7 @@ impl ConversionRecovery {
                 .find(|row| row.id == id)
                 .map(|row| row.failure);
             state.running.insert(entry.key.clone());
-            update_report(
-                &mut state,
-                id,
-                ConversionState::Running,
-                "App is retrying the original track with its retained edits.".into(),
-            );
+            mark_report_running(&mut state, id);
             self.updates.send_replace(state.reports.clone());
             (entry, previous)
         };
@@ -492,7 +489,7 @@ fn supersede(state: &mut State, key: &str, keep: Option<u64>, without_input: boo
     removed
 }
 
-fn failure_subject(failure: FailureClass) -> &'static str {
+fn failure_subject_report(failure: FailureClass) -> &'static str {
     match failure {
         FailureClass::Download => "App could not download the original enclosure",
         FailureClass::Conversion => "App could not convert the WAV input",
@@ -524,16 +521,90 @@ fn report(
             .or(previous)
             .unwrap_or(FailureClass::Storage(StorageOperation::Database)),
     };
-    let (state, mut message) = match outcome {
+    let has_retained_input = outcome.is_err() && operation.has_retained_input();
+    let (state, report_text) = conversion_result_report(outcome, failure, has_retained_input);
+    let view_text = conversion_result_text(outcome, failure, state);
+    ConversionReport {
+        id,
+        track_id: operation.track_id(),
+        title: operation.title(),
+        state,
+        failure,
+        report_text,
+        view_text,
+        recorded_at: SystemTime::now(),
+    }
+}
+
+fn conversion_result_text(
+    outcome: &Result<SubscribeTrackOutcome>,
+    failure: FailureClass,
+    state: ConversionState,
+) -> String {
+    let text = match outcome {
+        Ok(outcome) => {
+            let path = ("path", outcome.path.display().to_string().into());
+            let warning = (
+                "warning",
+                outcome.format_warning.as_deref().unwrap_or("none").into(),
+            );
+            match outcome.conversion {
+                ConversionOutcome::WavRetained => {
+                    message("startup-tools-conversion-wav-retained", &[path, warning])
+                }
+                ConversionOutcome::Flac => {
+                    message("startup-tools-conversion-flac", &[path, warning])
+                }
+                ConversionOutcome::FfmpegFallback => {
+                    message("startup-tools-conversion-ffmpeg", &[path, warning])
+                }
+                ConversionOutcome::NotRequired => {
+                    message("startup-tools-conversion-not-required", &[path, warning])
+                }
+            }
+        }
+        Err(error) => {
+            let kind = match failure {
+                FailureClass::Download => "download",
+                FailureClass::Conversion => "conversion",
+                FailureClass::Storage(StorageOperation::Database) => "database",
+                FailureClass::Storage(StorageOperation::File) => "file",
+            };
+            let input = if state == ConversionState::Failed {
+                "retained"
+            } else if failure == FailureClass::Download {
+                "deleted"
+            } else {
+                "missing"
+            };
+            message(
+                "startup-tools-conversion-failure",
+                &[
+                    ("kind", kind.into()),
+                    ("error", format!("{error:#}").into()),
+                    ("input", input.into()),
+                ],
+            )
+        }
+    };
+    crate::diagnostics::redact_endpoint_details(&text)
+}
+
+fn conversion_result_report(
+    outcome: &Result<SubscribeTrackOutcome>,
+    failure: FailureClass,
+    has_retained_input: bool,
+) -> (ConversionState, String) {
+    let (state, mut text) = match outcome {
         Ok(outcome) => match outcome.conversion {
-            ConversionOutcome::WavRetained => (ConversionState::WavRetained, format!("App kept usable WAV {} in the library. {} Open converter setup, check it, then retry this track.", outcome.path.display(), outcome.format_warning.as_deref().unwrap_or("Conversion did not complete."))),
+            ConversionOutcome::WavRetained => (ConversionState::WavRetained, format!("App kept usable WAV {} in the library. {} Open converter setup, check it, then retry this track.", outcome.path.display(), outcome.format_warning_report.as_deref().unwrap_or("Conversion did not complete."))),
             ConversionOutcome::Flac => (ConversionState::Completed, format!("FLAC converted the original track. App updated its existing library entry: {}.", outcome.path.display())),
             ConversionOutcome::FfmpegFallback => (ConversionState::Completed, format!("ffmpeg fallback converted the original track. App updated its existing library entry: {}.", outcome.path.display())),
             ConversionOutcome::NotRequired => (ConversionState::Completed, format!("App completed the original track: {}.", outcome.path.display())),
         },
         Err(error) => {
-            let subject = failure_subject(failure);
-            if operation.has_retained_input() {
+            let subject = failure_subject_report(failure);
+            if has_retained_input {
                 (ConversionState::Failed, format!("{subject}: {error:#}. Available input is retained for this session."))
             } else if failure == FailureClass::Download {
                 (ConversionState::RedownloadRequired, format!("{subject}: {error:#}. App deleted the downloaded input."))
@@ -544,27 +615,20 @@ fn report(
     };
     if let Ok(outcome) = outcome {
         if outcome.conversion != ConversionOutcome::WavRetained {
-            if let Some(warning) = &outcome.format_warning {
-                message.push(' ');
-                message.push_str(warning);
+            if let Some(warning) = &outcome.format_warning_report {
+                text.push(' ');
+                text.push_str(warning);
             }
         }
     }
-    ConversionReport {
-        id,
-        track_id: operation.track_id(),
-        title: operation.title(),
-        state,
-        failure,
-        message: crate::diagnostics::redact_endpoint_details(&message),
-        recorded_at: SystemTime::now(),
-    }
+    (state, crate::diagnostics::redact_endpoint_details(&text))
 }
 
-fn update_report(state: &mut State, id: u64, status: ConversionState, message: String) {
+fn mark_report_running(state: &mut State, id: u64) {
     if let Some(row) = state.reports.iter_mut().find(|row| row.id == id) {
-        row.state = status;
-        row.message = message;
+        row.state = ConversionState::Running;
+        row.report_text = "App is retrying the original track with its retained edits.".into();
+        row.view_text = label("startup-tools-conversion-running").into();
         row.recorded_at = SystemTime::now();
     }
 }
@@ -592,6 +656,89 @@ mod tests {
     use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn adr_0162_conversion_result_covers_each_success_form() {
+        for (conversion, warning, expected) in [
+            (ConversionOutcome::WavRetained, None, "App kept usable WAV /music/track in the library. Conversion did not complete. Open converter setup, check it, then retry this track."),
+            (ConversionOutcome::WavRetained, Some("Converter failed."), "App kept usable WAV /music/track in the library. Converter failed. Open converter setup, check it, then retry this track."),
+            (ConversionOutcome::Flac, None, "FLAC converted the original track. App updated its existing library entry: /music/track."),
+            (ConversionOutcome::Flac, Some("Tag skipped."), "FLAC converted the original track. App updated its existing library entry: /music/track. Tag skipped."),
+            (ConversionOutcome::FfmpegFallback, None, "ffmpeg fallback converted the original track. App updated its existing library entry: /music/track."),
+            (ConversionOutcome::FfmpegFallback, Some("Tag skipped."), "ffmpeg fallback converted the original track. App updated its existing library entry: /music/track. Tag skipped."),
+            (ConversionOutcome::NotRequired, None, "App completed the original track: /music/track."),
+            (ConversionOutcome::NotRequired, Some("Tag skipped."), "App completed the original track: /music/track. Tag skipped."),
+        ] {
+            let outcome = Ok(SubscribeTrackOutcome {
+                path: PathBuf::from("/music/track"),
+                relative_path: None,
+                format_warning: warning.map(str::to_owned),
+                format_warning_report: warning.map(str::to_owned),
+                conversion,
+                applied_edits: 0,
+                marked_downloaded: true,
+                compare: None,
+            });
+            let (state, report) = conversion_result_report(&outcome, FailureClass::Conversion, false);
+            assert_eq!(report, expected);
+            assert_eq!(conversion_result_text(&outcome, FailureClass::Conversion, state), expected);
+        }
+    }
+
+    #[test]
+    fn adr_0162_conversion_result_covers_each_failure_form() {
+        for (failure, subject) in [
+            (
+                FailureClass::Download,
+                "App could not download the original enclosure",
+            ),
+            (
+                FailureClass::Conversion,
+                "App could not convert the WAV input",
+            ),
+            (
+                FailureClass::Storage(StorageOperation::Database),
+                "App could not complete the library database operation for this track",
+            ),
+            (
+                FailureClass::Storage(StorageOperation::File),
+                "App could not complete the music file operation for this track",
+            ),
+        ] {
+            for retained in [false, true] {
+                let input = match (retained, failure) {
+                    (true, _) => "Available input is retained for this session.",
+                    (false, FailureClass::Download) => "App deleted the downloaded input.",
+                    (false, _) => "App has no retained input for this track.",
+                };
+                let expected = format!("{subject}: fixture error. {input}");
+                let outcome = Err(anyhow!("fixture error"));
+                let (state, report) = conversion_result_report(&outcome, failure, retained);
+                assert_eq!(report, expected);
+                assert_eq!(conversion_result_text(&outcome, failure, state), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn adr_0162_conversion_report_uses_the_english_warning() {
+        let outcome = Ok(SubscribeTrackOutcome {
+            path: PathBuf::from("/music/track"),
+            relative_path: None,
+            format_warning: Some("Displayed warning.".into()),
+            format_warning_report: Some("English warning.".into()),
+            conversion: ConversionOutcome::Flac,
+            applied_edits: 0,
+            marked_downloaded: true,
+            compare: None,
+        });
+        let (state, report) = conversion_result_report(&outcome, FailureClass::Conversion, false);
+        assert_eq!(report, "FLAC converted the original track. App updated its existing library entry: /music/track. English warning.");
+        assert_eq!(
+            conversion_result_text(&outcome, FailureClass::Conversion, state),
+            "FLAC converted the original track. App updated its existing library entry: /music/track. Displayed warning."
+        );
+    }
 
     fn fixture() -> (
         tempfile::TempDir,
@@ -781,7 +928,7 @@ mod tests {
             assert_eq!(reports[0].failure, FailureClass::Download);
             assert_eq!(reports[0].state, ConversionState::RedownloadRequired);
             assert!(reports[0]
-                .message
+                .report_text
                 .starts_with("App could not download the original enclosure"));
             let vm = view(&reports);
             let entry = &vm.pending.entries()[0];
@@ -844,9 +991,11 @@ mod tests {
             FailureClass::Storage(StorageOperation::Database)
         );
         assert_eq!(reports[0].state, ConversionState::Failed);
-        assert!(reports[0].message.contains("library database operation"));
         assert!(reports[0]
-            .message
+            .report_text
+            .contains("library database operation"));
+        assert!(reports[0]
+            .report_text
             .contains("Available input is retained for this session."));
         let vm = view(&reports);
         assert_ne!(vm.pending.entries()[0].dependency, Dependency::Converter);
@@ -997,9 +1146,11 @@ mod tests {
         let staging = temp.path().join(".hitit-staging");
         assert!(fs::read_dir(&staging).map_or(true, |mut dir| dir.next().is_none()));
         let reports = recovery.subscribe().borrow().clone();
-        assert!(!reports[0].message.contains("Available input is retained"));
+        assert!(!reports[0]
+            .report_text
+            .contains("Available input is retained"));
         assert!(reports[0]
-            .message
+            .report_text
             .contains("App deleted the downloaded input."));
     }
 

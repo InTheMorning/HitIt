@@ -422,3 +422,42 @@ startup-database-status-worker-unavailable = The independent maintenance worker 
 startup-database-status-suspended = App is checking core resources. Database tools will be available when that operation finishes.
 startup-database-status-cancelling = App requested cancellation. Waiting for the database operation to finish and report cleanup.
 startup-database-status-working = App is working on the selected database. Navigation remains available.
+
+## Conversion results
+
+# $path is the local file path. $warning is a complete download warning.
+# "none" means that there is no warning.
+startup-tools-conversion-wav-retained =
+    { $warning ->
+        [none] App kept usable WAV { $path } in the library. Conversion did not complete. Open converter setup, check it, then retry this track.
+       *[other] App kept usable WAV { $path } in the library. { $warning } Open converter setup, check it, then retry this track.
+    }
+startup-tools-conversion-flac =
+    { $warning ->
+        [none] FLAC converted the original track. App updated its existing library entry: { $path }.
+       *[other] FLAC converted the original track. App updated its existing library entry: { $path }. { $warning }
+    }
+startup-tools-conversion-ffmpeg =
+    { $warning ->
+        [none] ffmpeg fallback converted the original track. App updated its existing library entry: { $path }.
+       *[other] ffmpeg fallback converted the original track. App updated its existing library entry: { $path }. { $warning }
+    }
+startup-tools-conversion-not-required =
+    { $warning ->
+        [none] App completed the original track: { $path }.
+       *[other] App completed the original track: { $path }. { $warning }
+    }
+# `$kind` identifies the operation. `$input` identifies the input condition.
+# `$error` gives the cause.
+startup-tools-conversion-failure =
+    { $kind ->
+        [download] App could not download the original enclosure: { $error }.
+        [conversion] App could not convert the WAV input: { $error }.
+        [database] App could not complete the library database operation for this track: { $error }.
+       *[file] App could not complete the music file operation for this track: { $error }.
+    } { $input ->
+        [retained] Available input is retained for this session.
+        [deleted] App deleted the downloaded input.
+       *[missing] App has no retained input for this track.
+    }
+startup-tools-conversion-running = App is retrying the original track with its retained edits.

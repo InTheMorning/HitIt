@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex};
 use anyhow::{anyhow, Context, Result};
 use rusqlite::Connection;
 
-use super::{PreparedTrack, SubscribeTrackOutcome};
+use super::{DownloadWarning, PreparedTrack, SubscribeTrackOutcome};
 use crate::audio_format::AudioFormat;
 use crate::audio_tags::write_id3v24_edits;
 use crate::config::DownloadConfig;
 use crate::db::{self, TrackRow};
 use crate::library_path::LibraryRelativePath;
+use crate::localization::message;
 use crate::metadata::TrackContext;
 use crate::metadata_service::{
     id3_edits_for_track_context, with_stored_route_frame, RouteFrameWrite,
@@ -316,11 +317,12 @@ impl Materialization {
                 .source_contributors
                 .as_deref()
                 .unwrap_or_default();
-            for message in crate::metadata::tmcl_errors(credits) {
-                warning = Some(warning.map_or_else(
-                    || message.clone(),
-                    |warning| format!("{warning}; {message}"),
-                ));
+            for error in crate::metadata::tmcl_causes(credits) {
+                DownloadWarning {
+                    view_text: crate::metadata::tmcl_warning(&error),
+                    report_text: format!("App wrote no TMCL frame: {error}"),
+                }
+                .append_to(&mut warning);
             }
         }
         let applied_edits = if conversion == ConversionOutcome::WavRetained {
@@ -331,31 +333,21 @@ impl Materialization {
             // stays a warning (R-TAG-7 item 5); each other error stops.
             match write_id3v24_edits(&working_path, &edits) {
                 Ok(write) => {
-                    if let Some(message) = super::skipped_tags_warning(&write.skipped) {
-                        warning = Some(warning.map_or_else(
-                            || message.clone(),
-                            |warning| format!("{warning}; {message}"),
-                        ));
+                    if let Some(skipped) = super::skipped_tags_warning(&write.skipped) {
+                        skipped.append_to(&mut warning);
                     }
                     write.applied
                 }
                 Err(error) if error.downcast_ref::<crate::audio_tags::BadTag>().is_some() => {
-                    let message = super::bad_tag_warning(&error);
-                    warning = Some(warning.map_or_else(
-                        || message.clone(),
-                        |warning| format!("{warning}; {message}"),
-                    ));
+                    super::tag_write_warning(&error).append_to(&mut warning);
                     0
                 }
                 Err(error) => return Err(error),
             }
         } else {
             let (applied, tag_warning) = super::apply_id3_edits_nonfatal(&working_path, &edits);
-            if let Some(message) = tag_warning {
-                warning = Some(warning.map_or_else(
-                    || message.clone(),
-                    |warning| format!("{warning}; {message}"),
-                ));
+            if let Some(tag_warning) = tag_warning {
+                tag_warning.append_to(&mut warning);
             }
             applied
         };
@@ -432,11 +424,14 @@ impl Materialization {
         } else {
             None
         };
-        let cleanup = self.cleanup().err();
-        let warning = cleanup.map_or(warning.clone(), |error| {
-            let message = format!("App saved the track but could not release its staging: {error:#}. Dismiss retries cleanup of owned staging only.");
-            Some(warning.map_or_else(|| message.clone(), |warning| format!("{warning}; {message}")))
-        });
+        if let Err(error) = self.cleanup() {
+            let error = format!("{error:#}");
+            DownloadWarning {
+                view_text: message("tag-download-staging-release-failed", &[("error", error.as_str().into())]),
+                report_text: format!("App saved the track but could not release its staging: {error}. Dismiss retries cleanup of owned staging only."),
+            }
+            .append_to(&mut warning);
+        }
         self.outcome(path, &stored, conversion, warning, applied_edits)
     }
 
@@ -482,30 +477,40 @@ impl Materialization {
         path: PathBuf,
         stored: &TrackContext,
         conversion: ConversionOutcome,
-        mut format_warning: Option<String>,
+        mut format_warning: Option<DownloadWarning>,
         applied_edits: usize,
     ) -> Result<SubscribeTrackOutcome> {
         let compare = if self.return_tag_compare {
             match super::compare_downloaded_track_path(&path, stored) {
                 Ok(compare) => Some(compare),
                 Err(error) => {
-                    let message = crate::diagnostics::redact_endpoint_details(&format!(
-                        "App saved the track but could not read its tag comparison: {error:#}"
-                    ));
-                    format_warning = Some(format_warning.map_or_else(
-                        || message.clone(),
-                        |warning| format!("{warning}; {message}"),
-                    ));
+                    let error = format!("{error:#}");
+                    let view_text = message(
+                        "tag-download-tag-comparison-failed",
+                        &[("error", error.as_str().into())],
+                    );
+                    let report_text = format!(
+                        "App saved the track but could not read its tag comparison: {error}"
+                    );
+                    DownloadWarning {
+                        view_text: crate::diagnostics::redact_endpoint_details(&view_text),
+                        report_text: crate::diagnostics::redact_endpoint_details(&report_text),
+                    }
+                    .append_to(&mut format_warning);
                     None
                 }
             }
         } else {
             None
         };
+        let (format_warning, format_warning_report) = format_warning
+            .map(|warning| (warning.view_text, warning.report_text))
+            .unzip();
         Ok(SubscribeTrackOutcome {
             relative_path: Some(LibraryRelativePath::from_absolute(&self.music_dir, &path)?),
             path,
             format_warning,
+            format_warning_report,
             conversion,
             applied_edits,
             marked_downloaded: true,
