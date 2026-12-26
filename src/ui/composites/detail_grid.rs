@@ -9,11 +9,12 @@
 #![warn(clippy::pedantic)]
 
 use gpui::{
-    div, AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window,
+    div, AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window,
 };
 
-use crate::ui::primitives::{HStack, VStack};
-use crate::ui::tokens::{resolve_color, Appearance, FontSize, ScaleFactor, SemanticColor, Spacing};
+use crate::ui::primitives::{HStack, Label, VStack};
+use crate::ui::tokens::{Appearance, FontSize, ScaleFactor, SemanticColor, Spacing};
 
 /// Single key/value row in a [`DetailGrid`]. The value is an
 /// already-built `AnyElement` so callers may render rich content
@@ -92,6 +93,7 @@ fn compare_value_lines(value: &str, max_lines: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::primitives::fit_probe;
 
     #[test]
     fn text_row_uses_display_contract() {
@@ -107,6 +109,44 @@ mod tests {
     #[test]
     fn text_row_clamps_empty_values_for_baseline() {
         assert_eq!(compare_value_lines("", 2), vec![" ".to_string()]);
+    }
+
+    struct LongKeyGrid;
+
+    impl gpui::Render for LongKeyGrid {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .font_family(crate::ui::fonts::FIGTREE_FAMILY)
+                .child(DetailGrid::new(vec![DetailRow::text(DetailTextRow {
+                    key: LONG_ROLE.into(),
+                    value: "HeyCitizen".to_owned(),
+                    max_lines: 1,
+                })]))
+        }
+    }
+
+    /// The longest French credit role name of musicindex-lib.
+    const LONG_ROLE: &str = "Producteur principal / Productrice principale";
+
+    /// musicindex ADR 0065 R-FIT-3: a long credit role stays in the key column
+    /// and does not cover the name of the person.
+    #[test]
+    fn adr_0097_a_long_key_wraps_in_its_column() {
+        let mut cx = fit_probe::figtree_test_context();
+        cx.update(gpui_component::init);
+        let (_, window) = cx.add_window_view(|_, _| LongKeyGrid);
+        window.simulate_resize(gpui::size(gpui::px(390.), gpui::px(300.)));
+        window.run_until_parked();
+        fit_probe::clear();
+        window.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        let names = fit_probe::recorded_names();
+        let faults = fit_probe::faults();
+        cx.quit();
+        assert!(names.iter().any(|name| name == LONG_ROLE), "{names:?}");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 }
 
@@ -137,7 +177,6 @@ const KEY_COL_BASE: f32 = 124.0;
 
 impl RenderOnce for DetailGrid {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let key_color = resolve_color(cx, SemanticColor::SecondaryLabel, self.appearance);
         // ADR 0039: a fixed-width label column is geometry — CHROME domain.
         let mult = ScaleFactor::current(cx).chrome_multiplier();
         let key_width = gpui::px(KEY_COL_BASE * mult);
@@ -145,18 +184,22 @@ impl RenderOnce for DetailGrid {
 
         let mut stack = VStack::new().spacing(Spacing::XS).stretch();
         for row in self.rows {
+            // A feed can give a role of any text, so one long word can break.
+            let mut key = Label::new(row.key)
+                .break_anywhere()
+                .size(FontSize::Micro)
+                .weight(FontWeight::NORMAL)
+                .color(SemanticColor::SecondaryLabel);
+            if let Some(appearance) = self.appearance {
+                key = key.appearance(appearance);
+            }
             stack = stack.child(
                 HStack::new()
                     .spacing(Spacing::MD)
                     .top()
                     .child(
-                        div()
-                            .w(key_width)
-                            .flex_shrink_0()
-                            .text_color(key_color)
-                            .whitespace_nowrap()
-                            .text_size(body_size)
-                            .child(row.key),
+                        // A long key wraps in its column. Without the wrap it covers the value.
+                        div().w(key_width).flex_shrink_0().child(key),
                     )
                     .child(
                         div()
