@@ -127,7 +127,7 @@ mod tests {
     }
 
     /// The longest French credit role name of musicindex-lib.
-    const LONG_ROLE: &str = "Producteur principal / Productrice principale";
+    const LONG_ROLE: &str = "Responsable des réseaux sociaux";
 
     /// musicindex ADR 0065 R-FIT-3: a long credit role stays in the key column
     /// and does not cover the name of the person.

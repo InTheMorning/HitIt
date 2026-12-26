@@ -1619,5 +1619,5 @@ The agent did not examine "Contributors", because the scratch app could not down
 A credit role of the shared list shows the name of the list, in English also (R-LANG-10 item 4). Thus `vocalist` shows as "Vocalist".
 For V1, open a track page and examine "Credits". Then open the release page from the Library and examine "Contributors".
 Make sure a role of the list has capital first letters, and a role that is not in the list keeps the text of the feed.
-A long role name uses more than one line in "Credits" and does not cover the name of the person. The agent examined "Producteur principal / Productrice principale" there in a temporary French build on 2026-12-26.
+A long role name uses more than one line in "Credits" and does not cover the name of the person. The agent examined a role name of 45 characters there in a temporary French build on 2026-12-26.
 The capitals of item 4 are an open operator choice of musicindex ADR 0162.
