@@ -15,12 +15,27 @@
 #![warn(clippy::pedantic)]
 
 use crate::localization::{self, label, message};
+use crate::views::ContributorView;
+use musicindex_language::{credit_roles, Language};
 use musicindex_publisher::roles::{normalized_role_values, rel_roles, rel_set};
 
 pub(crate) use musicindex_publisher::roles::KnownRole;
 
 fn nonempty(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
+}
+
+/// Gives the shown name of a credit role in `language` (musicindex ADR 0162 R-LANG-10).
+///
+/// Use the name only as shown text. A row key, a tag and a stored value keep
+/// the feed role. The result is `None` when the credit has no role.
+#[must_use]
+pub(crate) fn credit_role_name(
+    contributor: &ContributorView,
+    language: Language,
+) -> Option<String> {
+    nonempty(contributor.role.as_deref())
+        .map(|role| credit_roles::role_name(role, contributor.group_name.as_deref(), language))
 }
 
 /// The separator between two roles of a type label (musicindex ADR 0102
@@ -135,6 +150,37 @@ fn side_text(rel: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Musicindex ADR 0162 R-LANG-10: the reader language gives the name, the
+    /// feed group selects "Editor", and an unlisted role keeps its feed text.
+    #[test]
+    fn adr_0162_r_lang_10_a_credit_role_uses_the_reader_language() {
+        let name = |role: Option<&str>, group: Option<&str>, language| {
+            let contributor = ContributorView {
+                role: role.map(str::to_owned),
+                group_name: group.map(str::to_owned),
+                ..ContributorView::default()
+            };
+            credit_role_name(&contributor, language)
+        };
+        let (en, fr) = (Language::En, Language::Fr);
+
+        assert_eq!(
+            name(Some("vocalist"), None, en).as_deref(),
+            Some("Vocalist")
+        );
+        let writing = name(Some("editor"), Some("writing"), fr);
+        let video = name(Some("editor"), Some("video post-production"), fr);
+        assert_eq!(video.as_deref(), Some("Monteur"));
+        assert_ne!(writing, video);
+        assert_eq!(name(Some("editor"), None, fr), writing);
+        assert_eq!(
+            name(Some("Guitar"), Some("music"), fr).as_deref(),
+            Some("Guitar")
+        );
+        assert_eq!(name(Some("  "), Some("music"), fr), None);
+        assert_eq!(name(None, None, fr), None);
+    }
 
     /// R85-3-10: `role_list_text` gives "label", "label and producer" and
     /// "distributor, label and producer".

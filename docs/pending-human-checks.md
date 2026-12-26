@@ -1610,3 +1610,13 @@ V1 examines the focus ring of the payment cell and of the recipient rows, in Lig
 V2 needs a screen reader, for example Orca. The agent cannot do V2.
 V3 examines Tab and Escape after a mouse click on "Compare ID3". The agent walk of V3 was correct.
 [Task 004](tasks/adr-0124-task-004-value-routes-keyboard-and-names.md#operator-visual-check)
+
+## 87. Musicindex ADR 0162 Credit Role Names - 2026-12-26
+
+Operator visual check V1 remains open.
+The agent examined "Credits" on the track page "MoeFactz" on Xvfb on 2026-12-26, in English and in a temporary French build. The names were correct.
+The agent did not examine "Contributors", because the scratch app could not download a track in the sandbox.
+A credit role of the shared list shows the name of the list, in English also (R-LANG-10 item 4). Thus `vocalist` shows as "Vocalist".
+For V1, open a track page and examine "Credits". Then open the release page from the Library and examine "Contributors".
+Make sure a role of the list has capital first letters, and a role that is not in the list keeps the text of the feed.
+The capitals of item 4 and the masculine French names of item 9 are open operator choices of musicindex ADR 0162.

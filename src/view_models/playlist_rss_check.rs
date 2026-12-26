@@ -18,13 +18,14 @@
 
 use serde_json::Value;
 
-use crate::localization::{label, message, Value as LocaleValue};
+use crate::localization::{self, label, message, Value as LocaleValue};
 use crate::runtime::{
     wait_seconds, DifferenceKind, HostStopReason, PlaylistRssCheckSnapshot, PlaylistRssRun,
     RssCheckRunState, RssCheckTrigger, RssFeedCheck, RssFeedOutcome, RssField, StoppedHost,
     StoredDifference,
 };
 use crate::view_models::format::fmt_duration;
+use musicindex_language::credit_roles::role_name;
 
 /// The podping.me page. ADR 0075 Decision I and ADR 0076 Decision 4 direct
 /// the operator there. The app sends no podping.
@@ -577,10 +578,15 @@ fn value_text(field: RssField, value: Option<&Value>) -> String {
                     .as_str()
                     .unwrap_or(label("playlist-check-person-unnamed"));
                 match person["role"].as_str() {
-                    Some(role) => message(
-                        "item-contributor-name-role",
-                        &[("name", name.into()), ("role", role.into())],
-                    ),
+                    // Musicindex ADR 0162 R-LANG-10: only the shown name changes.
+                    Some(role) => {
+                        let role =
+                            role_name(role, person["group"].as_str(), localization::language());
+                        message(
+                            "item-contributor-name-role",
+                            &[("name", name.into()), ("role", role.into())],
+                        )
+                    }
                     None => name.to_owned(),
                 }
             })
@@ -1205,7 +1211,7 @@ mod tests {
         let persons = serde_json::json!([{"name": "Rae", "role": "host"}, {}]);
         assert_eq!(
             value_text(RssField::Persons, Some(&persons)),
-            "Rae (host), A person without a name"
+            "Rae (Host), A person without a name"
         );
     }
 

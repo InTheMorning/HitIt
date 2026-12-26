@@ -8,13 +8,14 @@
 
 use super::artist_identity::{unknown_artist_label, UNKNOWN_ARTIST_TEXT};
 use super::entity_detail::{musicindex_not_in_index_label, MUSICINDEX_NOT_IN_INDEX_ID};
-use crate::localization::{label, message};
+use crate::localization::{self, label, message};
 use crate::view_models::entity_detail::{
     EntityActionKind, EntityActionTarget, EntityActionTone, EntityActionVm,
 };
 use crate::view_models::format::fmt_date;
 use crate::view_models::named_feeds::{artist_pages, ArtistPageKind, NamedFeed};
 use crate::view_models::release_kind::ReleaseKind;
+use crate::view_models::role_words::credit_role_name;
 use crate::view_models::track::fmt_dur;
 use crate::view_models::track_metadata_grid::TrackMetadataGridVm;
 use crate::view_models::track_page::TrackFeedFacts;
@@ -523,12 +524,11 @@ impl<'a> TrackDetailVm<'a> {
             let Some(name) = contributor.name.as_deref().and_then(nonempty) else {
                 continue;
             };
-            let role = contributor.role.as_deref().and_then(nonempty);
-            if seen.insert((name, role.unwrap_or("Credit"))) {
+            let role = credit_role_name(contributor, localization::language())
+                .unwrap_or_else(|| label("item-track-credit-role-fallback").to_owned());
+            if seen.insert((name, role.clone())) {
                 credits.push(TrackCreditVm {
-                    role: role
-                        .unwrap_or_else(|| label("item-track-credit-role-fallback"))
-                        .to_owned(),
+                    role,
                     name: name.to_owned(),
                 });
             }
@@ -1102,7 +1102,8 @@ pub struct TrackNameLinkVm {
 /// One credit of a track: a role and a name.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TrackCreditVm {
-    /// The role, for example "Vocals".
+    /// The shown name of the role, for example "Vocalist" (musicindex ADR 0162
+    /// R-LANG-10).
     pub role: String,
     /// The name of the person or group.
     pub name: String,
@@ -1804,6 +1805,8 @@ mod tests {
             credit(Some("Zed"), Some("Vocals")),
             credit(None, Some("Drums")),
             credit(Some("Bo"), None),
+            credit(Some("Cy"), Some("audio engineer")),
+            credit(Some("Cy"), Some("Audio  Engineer")),
         ];
         let credits = TrackDetailVm::new(&track, TrackDetailSurfaceContext::Library).credits();
         let pairs: Vec<_> = credits
@@ -1812,7 +1815,12 @@ mod tests {
             .collect();
         assert_eq!(
             pairs,
-            vec![("Vocals", "Zed"), ("Guitar", "Amy"), ("Credit", "Bo")]
+            vec![
+                ("Vocals", "Zed"),
+                ("Guitar", "Amy"),
+                ("Credit", "Bo"),
+                ("Audio Engineer", "Cy"),
+            ]
         );
     }
 

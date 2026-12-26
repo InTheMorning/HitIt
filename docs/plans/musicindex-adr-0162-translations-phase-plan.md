@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Packets 001 to 012 are implemented. They use musicindex-lib `4e98f3e`. Packets 013 and 014 wait for other repositories.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Musicindex `cf9c2d6` adds R-LANG-10, the credit roles. Packets 001 to 012 and the credit roles are implemented. They use musicindex-lib `5371239`. Packets 013 and 014 wait for other repositories.
 
 ## Goal
 
@@ -58,6 +58,7 @@ The first packets contain the screens that a person uses in each session. The st
 | 010 | [Tags and the metadata grid](../tasks/musicindex-adr-0162-task-010-the-tag-and-metadata-labels.md). See "The Two Uses Of A Metadata Name" | `src/view_models/tag_update.rs`, `track_metadata_grid.rs`, `src/metadata.rs`, `src/track_compare.rs` | 75, and about 66 in `src/metadata.rs` | Implemented |
 | 011 | [Startup, repair, Diagnostics and the texts of a download result](../tasks/musicindex-adr-0162-task-011-the-startup-repair-and-diagnostics-labels.md) | `src/view_models/startup.rs`, `startup/`, `maintenance.rs`, `log_view.rs`, `src/app/startup.rs`, `src/app/bootstrap.rs` | 417 | Implemented |
 | 012 | The language parameter of each musicindex-lib text function | Each call of a lib text function | Not counted | Implemented. Each call gives `localization::language()`. The compiler finds a call with no language, so the packet has no task file |
+| Credit roles | The shown name of each credit role (R-LANG-10) | `src/view_models/role_words.rs`, `entity_detail.rs`, `track_detail.rs`, `playlist_rss_check.rs` | None | Implemented on 2026-12-26. The row ids, the tags and the stored values keep the feed role. HitIt shows no group name. A French reader sees the French names after packet 013. The packet has no task file |
 | 013 | The French files and the Quebec French differences | `src/assets/locales/fr/`, `src/assets/locales/fr-CA/` | None | Waits for the musicindex glossary |
 | 014 | Dates and times in the language of the labels. See "The Language Of A Date" | `src/view_models/format.rs`, `src/view_models/status_bar.rs`, `src/localization.rs` | None | Waits for the new text of R-LANG-5 |
 

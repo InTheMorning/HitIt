@@ -19,7 +19,7 @@ use crate::view_models::format::{fmt_date, fmt_runtime};
 use crate::view_models::named_feeds::{artist_pages, ArtistPage, ArtistPageKind, NamedFeed};
 use crate::view_models::release_kind::ReleaseKind;
 use crate::view_models::role_words::{
-    capitalize_first, known_roles, role_list_text, stated_sides_text,
+    capitalize_first, credit_role_name, known_roles, role_list_text, stated_sides_text,
 };
 use crate::view_models::{ActionStatusMessageDisplay, ActionStatusMessageWidth};
 use crate::views::{
@@ -1361,9 +1361,15 @@ impl<'a> ContributorRowVm<'a> {
         )
     }
 
+    /// The role as the feed gives it. A row key uses this value.
+    fn feed_role(&self) -> Option<&'a str> {
+        nonempty(self.contributor.role.as_deref())
+    }
+
+    /// The shown name of the role (musicindex ADR 0162 R-LANG-10).
     #[must_use]
     pub fn role_label(&self) -> Option<String> {
-        nonempty(self.contributor.role.as_deref()).map(str::to_string)
+        credit_role_name(self.contributor, localization::language())
     }
 
     #[must_use]
@@ -1382,7 +1388,7 @@ impl<'a> ContributorRowVm<'a> {
     pub fn identity_actions(&self) -> Vec<ContributorIdentityActionDisplay> {
         let id_prefix = self.identity_action_prefix();
         let name = self.name_key();
-        let id_label = match self.role_label() {
+        let id_label = match self.feed_role() {
             Some(role) => format!("{name} ({role})"),
             None => name.to_owned(),
         };
@@ -1524,34 +1530,38 @@ impl<'a> ContributorPersonVm<'a> {
     pub fn roles(&self) -> Vec<String> {
         self.distinct_roles()
             .into_iter()
-            .map(|role| role.unwrap_or_else(|| label("item-contributor-role-fallback").to_owned()))
+            .map(|(role, _)| role)
             .collect()
     }
 
-    fn distinct_roles(&self) -> Vec<Option<String>> {
-        let mut keys = std::collections::HashSet::new();
+    /// Each shown role one time, with the first credit that has it. "Editor"
+    /// of two groups can give two names (musicindex ADR 0162 R-LANG-10 item 5).
+    fn distinct_roles(&self) -> Vec<(String, &ContributorRowVm<'a>)> {
+        let mut seen = std::collections::HashSet::new();
         self.contributors
             .iter()
             .filter_map(|contributor| {
-                let role = contributor.role_label();
-                let key = role.as_deref().unwrap_or("Contributor");
-                keys.insert(key.to_owned()).then_some(role)
+                let role = contributor
+                    .role_label()
+                    .unwrap_or_else(|| label("item-contributor-role-fallback").to_owned());
+                seen.insert(role.clone()).then_some((role, contributor))
             })
             .collect()
     }
 
+    /// The role rows. Each id has the feed role and the feed group, so it does
+    /// not change with the language.
     #[must_use]
     pub fn role_rows(&self) -> Vec<ContributorRoleRowVm> {
         self.distinct_roles()
             .into_iter()
-            .map(|role| {
-                let id_role = role.as_deref().unwrap_or("Contributor");
-                let text = role
-                    .as_deref()
-                    .unwrap_or_else(|| label("item-contributor-role-fallback"));
+            .map(|(role, credit)| {
+                let id_role = credit.feed_role().unwrap_or("Contributor");
+                let id_group = nonempty(credit.contributor.group_name.as_deref())
+                    .map_or_else(String::new, |group| format!(":{group}"));
                 ContributorRoleRowVm {
-                    id: format!("contributor-role:{}:{id_role}", self.name),
-                    label: message("item-contributor-role-row", &[("role", text.into())]),
+                    id: format!("contributor-role:{}:{id_role}{id_group}", self.name),
+                    label: message("item-contributor-role-row", &[("role", role.into())]),
                 }
             })
             .collect()
@@ -2424,7 +2434,7 @@ mod tests {
         assert_eq!(
             people[0].role_rows(),
             vec![ContributorRoleRowVm {
-                id: "contributor-role:Alice:vocals".to_string(),
+                id: "contributor-role:Alice:vocals:Band".to_string(),
                 label: "- vocals".to_string(),
             }]
         );
@@ -2527,7 +2537,42 @@ mod tests {
         assert_eq!(people[0].name(), "Alice");
         assert_eq!(
             people[0].roles(),
-            vec!["vocals".to_string(), "producer".to_string()]
+            vec!["vocals".to_string(), "Producer".to_string()]
+        );
+    }
+
+    /// Musicindex ADR 0162 R-LANG-10 items 2 and 4: the shown role is the name
+    /// of the list, and each id keeps the feed role.
+    #[test]
+    fn adr_0162_r_lang_10_a_shown_role_does_not_change_an_id() {
+        let credit = |role: &str| ContributorView {
+            name: Some("Alice".into()),
+            role: Some(role.into()),
+            group_name: Some("music".into()),
+            href: Some("https://example.test/alice".into()),
+            ..ContributorView::default()
+        };
+        let contributors = [credit("vocalist"), credit("Vocalist"), credit("Guitar")];
+        let people = ContributorListVm::new(&contributors, EntitySurfaceContext::Discover).people();
+
+        assert_eq!(
+            people[0].role_rows(),
+            vec![
+                ContributorRoleRowVm {
+                    id: "contributor-role:Alice:vocalist:music".to_owned(),
+                    label: "- Vocalist".to_owned(),
+                },
+                ContributorRoleRowVm {
+                    id: "contributor-role:Alice:Guitar:music".to_owned(),
+                    label: "- Guitar".to_owned(),
+                },
+            ]
+        );
+        let primary = people[0].primary().expect("Alice has a credit");
+        assert_eq!(primary.full_label(), "Alice (Vocalist)");
+        assert_eq!(
+            primary.identity_actions()[0].id,
+            "contributor-website:Alice (vocalist):https://example.test/alice"
         );
     }
 

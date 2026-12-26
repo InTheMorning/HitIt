@@ -34,6 +34,7 @@ The app name is HitIt, with the machine name `hitit`
   applies musicindex ADR 0162. `src/localization.rs` gives the labels and
   their language. Packets 001 to 012 are implemented. Packets 013 and
   014 wait for the inputs that the plan names. A new label goes in `src/assets/locales/en/`.
+  The credit role names of R-LANG-10 are implemented. Their check is open in section 87.
 
 ### Documents And Checks
 
