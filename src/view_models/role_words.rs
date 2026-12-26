@@ -173,6 +173,11 @@ mod tests {
         let video = name(Some("editor"), Some("video post-production"), fr);
         assert_eq!(video.as_deref(), Some("Monteur"));
         assert_ne!(writing, video);
+        // Stophammer keeps the group as the feed writes it, for example with hyphens.
+        assert_eq!(
+            name(Some("editor"), Some("video-post-production"), fr),
+            video
+        );
         assert_eq!(name(Some("editor"), None, fr), writing);
         assert_eq!(
             name(Some("Guitar"), Some("music"), fr).as_deref(),

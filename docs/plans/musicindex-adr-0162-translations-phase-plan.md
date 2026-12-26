@@ -2,7 +2,7 @@
 
 ## Status
 
-Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Musicindex `cf9c2d6` adds R-LANG-10, the credit roles. Packets 001 to 012 and the credit roles are implemented. They use musicindex-lib `5371239`. Packets 013 and 014 wait for other repositories.
+Active - 2026-12-24. This plan is advisory. It states no rule. Musicindex ADR 0162 (musicindex `6289a45`) owns the rules R-LANG-1 to R-LANG-8. Musicindex `cf9c2d6` adds R-LANG-10, the credit roles. Packets 001 to 012 and the credit roles are implemented. They use musicindex-lib `16f9285`. Packets 013 and 014 wait for other repositories.
 
 ## Goal
 
