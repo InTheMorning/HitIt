@@ -9,7 +9,7 @@ orchestrator session relayed the acceptance.
 - Bar: crosses modules. The rule binds each removal of the app, the status bar
   and the keyboard. An agent can also make the opposite choice by mistake and
   add a confirmation to a removal that has an undo.
-- Applies: musicindex ADR 0139 R-NOTICE-3 and R-NOTICE-5 items 2 and 3.
+- Applies: musicindex ADR 0174 R-NOTICE-3 and R-NOTICE-5 items 2 and 3.
 - Uses: musicindex ADR 0080 R-ACT-3 and ADR 0085 R-CONFIRM-1 for each removal
   that keeps its confirmation.
 - Uses: [ADR 0124](0124-the-design-language-follows-the-shared-rules.md)
